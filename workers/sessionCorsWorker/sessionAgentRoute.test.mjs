@@ -7,7 +7,7 @@ import { dispatchAuthenticatedSecretActionRoute } from './authenticatedSecretAct
 import { groupLockedAccess } from '../../shared/sessionContextSources.mjs';
 import { SESSION_AGENT_LIMITS } from '../../shared/sessionAgent.mjs';
 import { ADMIN, PARTICIPANT, harness, idOf, json } from './contextSourceTestFixture.mjs';
-import { dispatchSessionAgentHistoryStore, listSessionAgentHistory } from './sessionAgentHistory.js';
+import { dispatchSessionAgentHistoryStore, listSessionAgentHistory, sessionAgentHistoryScope } from './sessionAgentHistory.js';
 import { SESSION_AGENT_SIGNED_OUT, dispatchSessionAgentRoute, resultsQuestions } from './sessionAgentRoute.js';
 import { readSessionLinks as readSessionLinksBoundary } from './sessionLinkReading.js';
 import { getStorageIndexBinding } from './storageKvBindings.js';
@@ -1142,4 +1142,304 @@ test('a question reads the session’s saved links in the background, never an a
   calls.length = 0;
   await ask(h, { body: { question: '' }, deps: { readSessionLinks } });
   assert.deepEqual(calls, []);
+});
+
+// A group's own agent: the same route with a group named. `circle` and `other`
+// each have members, and each member answered the one question everyone got.
+const OTHER = `0x${'4'.repeat(40)}`;
+const CIRCLE = [MEMBER, `0x${'5'.repeat(40)}`, `0x${'6'.repeat(40)}`];
+const OTHERS = [OTHER, `0x${'7'.repeat(40)}`, `0x${'8'.repeat(40)}`];
+const MEMBERS = { circle: CIRCLE, other: OTHERS };
+const groupAgent = (groupId, setting = { audiences: [{ who: everyone, answers: 'detailed' }] }) => ({ groupId, ...setting });
+// Each group's setting as its record holds it, and the session letting groups have agents.
+const agentOf = (h) => async ({ groupId }) => {
+  const { groupId: found, ...setting } = h.groupAgents.find((agent) => agent.groupId === groupId) || {};
+  return found ? setting : null;
+};
+const groupDeps = (calls = []) => ({
+  isWorkerGroupMember: async ({ groupId, requesterAddress }) => (MEMBERS[groupId]?.includes(requesterAddress)
+    ? { ok: true }
+    : { ok: false, status: 403, reason: 'worker_group_membership_denied' }),
+  listWorkerGroupMembers: async (args) => {
+    calls.push(args);
+    return MEMBERS[args.groupId]
+      ? { ok: true, members: MEMBERS[args.groupId].map((address) => ({ principal: { kind: 'evm_address', address } })), nextCursor: '' }
+      : { ok: false, status: 404, reason: 'worker_group_not_found' };
+  },
+  loadWorkerCanonicalResultsAnalysisSource: async () => {
+    const everyoneAsked = [...CIRCLE, ...OTHERS];
+    return {
+      ok: true,
+      snapshot: {
+        questions: [{ id: 'q1', prompt: 'What should change?', type: 'text' }, { id: 'q2', prompt: 'What should stay?', type: 'text' }],
+        responses: [
+          ...everyoneAsked.map((address, index) => ({
+            questionId: 'q1', answer: `${CIRCLE.includes(address) ? 'CIRCLEVIEW' : 'OTHERVIEW'} ${index}`, participantId: `p${index}`,
+          })),
+          // Two of the circle and one of the other group answered the second question: three in all.
+          { questionId: 'q2', answer: 'CIRCLEKEEP 0', participantId: 'p0' },
+          { questionId: 'q2', answer: 'CIRCLEKEEP 1', participantId: 'p1' },
+          { questionId: 'q2', answer: 'OTHERKEEP 3', participantId: 'p3' },
+        ],
+      },
+      participantAddresses: new Map(everyoneAsked.map((address, index) => [`p${index}`, address])),
+    };
+  },
+});
+const groupSeeded = async (groupAgents = [groupAgent('circle'), groupAgent('other')]) => {
+  const h = await seeded(null);
+  await idOf(await h.uploadFile({
+    name: 'other.txt', type: 'text/plain', bytes: encode('ELSEWHERE notes'), extra: { accessConditions: JSON.stringify(groupLockedAccess(['other'])) },
+  }));
+  // The base session's own group file belongs to neither group here.
+  await idOf(await h.uploadFile({
+    name: 'circle.txt', type: 'text/plain', bytes: encode('CIRCLE notes'), extra: { accessConditions: JSON.stringify(groupLockedAccess(['circle'])) },
+  }));
+  h.groupAgents = groupAgents;
+  h.state.config.groupAgents = { answers: 'detailed' };
+  return h;
+};
+const askGroup = (h, groupId, { body = {}, path = '/group-agent/ask', deps = {}, ...rest } = {}) => ask(h, {
+  path, body: path.endsWith('/status') ? { groupId } : { groupId, question: 'What do people want?', ...body }, deps: { ...groupDeps(), readWorkerGroupAgent: agentOf(h), ...deps }, ...rest,
+});
+
+test('a group’s agent is on only for a group the setting names, and its routes need the group named', async () => {
+  const h = await groupSeeded([groupAgent('circle')]);
+  const status = async (groupId, address = MEMBER) => (await askGroup(h, groupId, { path: '/group-agent/status', address })).body;
+  assert.deepEqual(await status('circle'), { on: true, answers: 'detailed', audience: 0, optedOut: false, unattributed: false, recording: false });
+  // The group is named as groups are everywhere: trimmed and in lower case.
+  assert.equal((await status(' Circle ')).on, true);
+  assert.deepEqual(await status('other', OTHER), { on: false, answers: null, audience: null });
+  const off = await askGroup(h, 'other', { address: OTHER });
+  assert.deepEqual([off.status, off.body, off.calls.ai], [403, { error: 'This group has no agent.', reason: 'session_agent_off' }, []]);
+  for (const groupId of [undefined, '', 'not a group', 7, ['circle'], { id: 'circle' }]) {
+    for (const path of ['/group-agent/status', '/group-agent/ask']) {
+      const refused = await askGroup(h, groupId, { path });
+      assert.deepEqual([refused.status, refused.body.reason, refused.calls.ai], [400, 'group_agent_group_required', []], `${path} ${JSON.stringify(groupId)}`);
+    }
+  }
+  // A group's agent is not the session's: neither setting turns the other on.
+  assert.deepEqual((await ask(h, { path: '/session-agent/status', body: {} })).body, { on: false, answers: null, audience: null });
+  const sessionOnly = await seeded();
+  assert.deepEqual((await askGroup(sessionOnly, 'circle', { path: '/group-agent/status', address: MEMBER })).body, { on: false, answers: null, audience: null });
+});
+
+test('a session’s admins decide whether groups have agents, and the most those give', async () => {
+  const h = await groupSeeded();
+  // No setting in the session: no group's agent answers anyone, an admin included, and no record is read.
+  delete h.state.config.groupAgents;
+  const unread = { readWorkerGroupAgent: async () => assert.fail('no group record is read') };
+  for (const address of [MEMBER, ADMIN]) {
+    assert.deepEqual((await askGroup(h, 'circle', { path: '/group-agent/status', address, deps: unread })).body, { on: false, answers: null, audience: null });
+    const off = await askGroup(h, 'circle', { address, deps: unread });
+    assert.deepEqual([off.status, off.body.reason, off.calls.ai], [403, 'session_agent_off', []], address);
+  }
+  // General at most: the group's own Detailed audience gives General, and no member's answer is read.
+  h.state.config.groupAgents = { answers: 'general' };
+  const capped = await askGroup(h, 'circle', { address: MEMBER });
+  assert.deepEqual([capped.status, capped.body.answers], [200, 'general']);
+  assert.match(capped.prompt, /CIRCLE notes/);
+  assert.doesNotMatch(capped.prompt, /CIRCLEVIEW|OTHERVIEW/);
+  assert.equal((await askGroup(h, 'circle', { path: '/group-agent/status', address: MEMBER })).body.answers, 'general');
+  // A session admin, who may read every answer anyway, is answered as before.
+  assert.equal((await askGroup(h, 'circle', { address: ADMIN })).body.answers, 'detailed');
+  // A setting that isn't one allows nothing.
+  h.state.config.groupAgents = { answers: 'everything' };
+  assert.equal((await askGroup(h, 'circle', { address: MEMBER })).status, 403);
+  // A group record that can't be read leaves the answer unknown.
+  h.state.config.groupAgents = { answers: 'detailed' };
+  const down = await askGroup(h, 'circle', { address: MEMBER, deps: { readWorkerGroupAgent: async () => { throw new Error('KV is down'); } } });
+  assert.deepEqual([down.status, down.calls.ai], [503, []]);
+});
+
+test('only a group’s members and admins may ask its agent, whatever its audiences say', async () => {
+  const h = await groupSeeded();
+  const member = await askGroup(h, 'circle', { address: MEMBER });
+  assert.deepEqual([member.status, member.body.answers, member.body.audience], [200, 'detailed', 0]);
+  const admin = await askGroup(h, 'circle', { address: ADMIN });
+  assert.deepEqual([admin.status, admin.body.answers, admin.body.audience], [200, 'detailed', 'admin']);
+  // Someone in no group, whom the audience ("anyone signed in") would admit, and a member of another group. Each is
+  // told what they are told of a group that has no agent, or that isn't there: no reply says which groups exist.
+  const noAgent = [403, { error: 'This group has no agent.', reason: 'session_agent_off' }, []];
+  const offStatus = { on: false, answers: null, audience: null };
+  for (const address of [PARTICIPANT, OTHER]) {
+    for (const groupId of ['circle', 'no-such-group']) {
+      const refused = await askGroup(h, groupId, { address, body: { store: true } });
+      assert.deepEqual([refused.status, refused.body, refused.calls.ai], noAgent, `${address} ${groupId}`);
+      assert.deepEqual((await askGroup(h, groupId, { path: '/group-agent/status', address })).body, offStatus, `${address} ${groupId}`);
+    }
+  }
+  // In an ended session too, where a member's status still says the agent is there.
+  const endsAt = h.state.config.sessionEndsAt;
+  h.state.config.sessionEndsAt = '2020-01-01T00:00:00.000Z';
+  assert.deepEqual((await askGroup(h, 'circle', { path: '/group-agent/status', address: OTHER })).body, offStatus);
+  const closed = (await askGroup(h, 'circle', { path: '/group-agent/status', address: MEMBER })).body;
+  assert.deepEqual([closed.on, closed.answers, closed.closed], [true, null, 'session_ended']);
+  for (const groupId of ['circle', 'no-such-group']) assert.equal((await askGroup(h, groupId, { address: OTHER })).status, (await askGroup(h, 'circle', { address: MEMBER })).status);
+  h.state.config.sessionEndsAt = endsAt;
+  // A session admin is told the same of a group with no agent.
+  const none = await askGroup(h, 'no-such-group', { address: ADMIN });
+  assert.deepEqual([none.status, none.body, none.calls.ai], noAgent);
+  // The other group's member asks their own group's agent.
+  assert.equal((await askGroup(h, 'other', { address: OTHER })).status, 200);
+  assert.equal((await askGroup(h, 'other', { address: MEMBER })).status, 403);
+  // Membership that can't be checked refuses with 503, as an audience's does.
+  const down = { isWorkerGroupMember: async () => { throw new Error('coordinator down'); } };
+  assert.equal((await askGroup(h, 'circle', { address: MEMBER, deps: down })).status, 503);
+  assert.equal((await askGroup(h, 'circle', { path: '/group-agent/status', address: MEMBER, deps: down })).status, 503);
+  // No one asks a group's agent without signing in.
+  const visitor = await dispatchSessionAgentRoute({
+    path: '/group-agent/ask', body: { groupId: 'circle', question: 'What do people want?' }, config: h.state.config, slug: h.state.config.slug, address: '',
+    env: h.env, headers: {}, scopes: { ai: true }, deps: { ...h.deps, ...groupDeps() }, signedOut: { identity: 'anon:203.0.113.7' },
+  });
+  assert.deepEqual([visitor.status, (await visitor.json()).reason], [401, 'session_agent_sign_in_required']);
+});
+
+test('a group’s audiences choose among its members and never admit anyone else', async () => {
+  const hosts = { match: 'any', conditions: [{ kind: 'worker_group', groupIds: ['other'] }] };
+  const h = await groupSeeded([groupAgent('circle', { audiences: [{ who: hosts, answers: 'detailed' }] })]);
+  // A member of the circle whom its one audience doesn't admit is told so.
+  const unmatched = await askGroup(h, 'circle', { address: MEMBER });
+  assert.deepEqual([unmatched.status, unmatched.body, unmatched.calls.ai], [
+    403, { error: 'This group’s agent isn’t open to you.', reason: 'session_agent_not_admitted' }, [],
+  ]);
+  assert.deepEqual((await askGroup(h, 'circle', { path: '/group-agent/status', address: MEMBER })).body, {
+    on: true, answers: null, audience: null, optedOut: false, unattributed: false, recording: false,
+  });
+  // The audience's own group, who are not in the circle, are outsiders still.
+  const outside = await askGroup(h, 'circle', { address: OTHER });
+  assert.deepEqual([outside.status, outside.body.reason, outside.calls.ai], [403, 'session_agent_off', []]);
+  const general = await groupSeeded([groupAgent('circle', { audiences: [{ who: everyone, answers: 'general' }] })]);
+  const reply = await askGroup(general, 'circle', { address: MEMBER });
+  assert.deepEqual([reply.status, reply.body.answers], [200, 'general']);
+  // General answers read no one's answers, so the group's members are not listed.
+  assert.doesNotMatch(reply.prompt, /CIRCLEVIEW|OTHERVIEW/);
+});
+
+test('a group’s agent reads its own members’ answers and never anyone else’s', async () => {
+  const h = await groupSeeded();
+  const listed = [];
+  const circle = await askGroup(h, 'circle', { address: MEMBER, deps: groupDeps(listed) });
+  assert.equal(circle.status, 200);
+  assert.deepEqual(listed.map(({ groupId, slug, light }) => [groupId, slug, light]), [['circle', h.state.config.slug, true]]);
+  for (const index of [0, 1, 2]) assert.match(circle.prompt, new RegExp(`CIRCLEVIEW ${index}`));
+  assert.doesNotMatch(circle.prompt, /OTHERVIEW|OTHERKEEP/);
+  // Three people answered the second question, but only two of them are in the
+  // circle: someone outside the group never counts towards its minimum.
+  assert.doesNotMatch(circle.prompt, /CIRCLEKEEP/);
+  // An admin reads from one answer up, and still only this group's.
+  const admin = await askGroup(h, 'circle', { address: ADMIN });
+  assert.match(admin.prompt, /CIRCLEKEEP 0/);
+  assert.match(admin.prompt, /CIRCLEKEEP 1/);
+  assert.doesNotMatch(admin.prompt, /OTHERVIEW|OTHERKEEP/);
+  // The other group's agent reads the other group's.
+  const other = await askGroup(h, 'other', { address: ADMIN });
+  assert.match(other.prompt, /OTHERVIEW 3/);
+  assert.match(other.prompt, /OTHERKEEP 3/);
+  assert.doesNotMatch(other.prompt, /CIRCLEVIEW|CIRCLEKEEP/);
+  // How few answers a question needs is the session's to lower, never a group's own setting alone.
+  const lowered = await groupSeeded([groupAgent('circle', { audiences: [{ who: everyone, answers: 'detailed' }], minAnswers: 1 })]);
+  for (const sessionAgent of [undefined, twoAudiences, { ...twoAudiences, minAnswers: 4 }]) {
+    lowered.state.config.sessionAgent = sessionAgent;
+    assert.doesNotMatch((await askGroup(lowered, 'circle', { address: MEMBER })).prompt, /CIRCLEKEEP/, JSON.stringify(sessionAgent?.minAnswers));
+  }
+  // A group may ask for more than the session does.
+  const raised = await groupSeeded([groupAgent('circle', { audiences: [{ who: everyone, answers: 'detailed' }], minAnswers: 4 })]);
+  raised.state.config.sessionAgent = { ...twoAudiences, minAnswers: 2 };
+  assert.doesNotMatch((await askGroup(raised, 'circle', { address: MEMBER })).prompt, /CIRCLEVIEW|CIRCLEKEEP/);
+  // Where the session lowers it to two, a group that does the same hears the second question too.
+  lowered.groupAgents = [groupAgent('circle', { audiences: [{ who: everyone, answers: 'detailed' }], minAnswers: 2 })];
+  lowered.state.config.sessionAgent = { ...twoAudiences, minAnswers: 2 };
+  const two = await askGroup(lowered, 'circle', { address: MEMBER });
+  assert.match(two.prompt, /CIRCLEKEEP 0/);
+  assert.doesNotMatch(two.prompt, /OTHERKEEP/);
+  // Someone who opted out stays out of their group's agent too.
+  const optedOut = { callSessionAgentOptOutStore: async (env, slug, operation) => (
+    operation === 'list' ? { ok: true, body: { addresses: [CIRCLE[1]], unattributed: [] } } : { ok: true, body: {} }) };
+  const without = await askGroup(h, 'circle', { address: ADMIN, deps: optedOut });
+  assert.match(without.prompt, /CIRCLEVIEW 0/);
+  assert.doesNotMatch(without.prompt, /CIRCLEVIEW 1|CIRCLEKEEP 1/);
+});
+
+test('a group whose members can’t be listed, or has too many to list, gets an answer without members’ answers', async () => {
+  const h = await groupSeeded();
+  const NOT_READ = /Members’ answers couldn’t be read for this answer\./;
+  for (const listWorkerGroupMembers of [
+    async () => { throw new Error('KV down'); },
+    async () => ({ ok: false, status: 503, reason: 'worker_group_store_unavailable' }),
+    // A list that never ends: 250 members a page, past the most one question lists.
+    async ({ cursor }) => ({
+      ok: true, nextCursor: `${cursor || 'page'}+`,
+      members: Array.from({ length: 250 }, () => ({ principal: { kind: 'evm_address', address: MEMBER } })),
+    }),
+  ]) {
+    const reply = await askGroup(h, 'circle', { address: MEMBER, deps: { listWorkerGroupMembers } });
+    assert.equal(reply.status, 200);
+    assert.match(reply.body.note, NOT_READ);
+    assert.doesNotMatch(reply.prompt, /CIRCLEVIEW|OTHERVIEW/);
+  }
+  // A group that no longer exists has no members, so its agent reads no answers.
+  const gone = await groupSeeded([groupAgent('gone')]);
+  const reply = await askGroup(gone, 'gone', { address: ADMIN });
+  assert.equal(reply.status, 200);
+  assert.doesNotMatch(reply.prompt, /CIRCLEVIEW|OTHERVIEW/);
+});
+
+test('a group’s agent reads what is open to everyone and what is locked to its group, for an admin too, and no published results', async () => {
+  const h = await groupSeeded();
+  await idOf(await h.uploadFile({
+    name: 'both.txt', type: 'text/plain', bytes: encode('SHARED notes'), extra: { accessConditions: JSON.stringify(groupLockedAccess(['other', 'circle'])) },
+  }));
+  for (const address of [MEMBER, ADMIN]) {
+    const reply = await askGroup(h, 'circle', { address });
+    assert.equal(reply.status, 200);
+    for (const read of [/CONTEXT for everyone/, /OPEN agenda/, /CIRCLE notes/, /SHARED notes/]) assert.match(reply.prompt, read, `${address} ${read}`);
+    // Another group's file and the admins' file are never read, and the
+    // results, built from every group's answers, are left out.
+    assert.doesNotMatch(reply.prompt, /ELSEWHERE notes|GROUP notes|ADMINS plan|RESULTS: shorter meetings/, address);
+    assert.deepEqual(reply.body.sources.filter((source) => source.kind === 'file').map((source) => source.title).sort(), ['agenda.md', 'both.txt', 'circle.txt']);
+  }
+  // General answers read the same files: what the whole group may read.
+  const general = await groupSeeded([groupAgent('circle', { audiences: [{ who: everyone, answers: 'general' }] })]);
+  const reply = await askGroup(general, 'circle', { address: MEMBER });
+  assert.match(reply.prompt, /CIRCLE notes/);
+  assert.doesNotMatch(reply.prompt, /ELSEWHERE notes|GROUP notes|ADMINS plan|RESULTS: shorter meetings/);
+  // The other group's agent reads the other group's file.
+  const other = await askGroup(h, 'other', { address: ADMIN });
+  assert.match(other.prompt, /ELSEWHERE notes/);
+  assert.match(other.prompt, /SHARED notes/);
+  assert.doesNotMatch(other.prompt, /CIRCLE notes|GROUP notes|ADMINS plan/);
+  // The session's own agent still reads the admins' file and the results for an admin.
+  h.state.config.sessionAgent = twoAudiences;
+  const session = await ask(h, { address: ADMIN });
+  assert.match(session.prompt, /ADMINS plan/);
+  assert.match(session.prompt, /RESULTS: shorter meetings/);
+});
+
+test('a group’s agent stores a chat under its own group, where its own setting records chats', async () => {
+  const records = { audiences: [{ who: everyone, answers: 'detailed' }], history: true };
+  const h = await groupSeeded([groupAgent('circle', records), groupAgent('other')]);
+  h.state.config.sessionAgent = twoAudiences;
+  const { storage } = createDurableStorage();
+  const coordinator = { state: { storage }, readSessionConfigAuthority: async () => ({ config: h.state.config }), readWorkerGroupAgent: agentOf(h) };
+  const sent = [];
+  const callSessionAgentHistoryStore = async (env, slug, operation, payload) => {
+    sent.push(payload.groupId);
+    const response = await dispatchSessionAgentHistoryStore(coordinator, operation, { slug, ...payload });
+    return { ok: response.ok, status: response.status, body: await response.json() };
+  };
+  const deps = { callSessionAgentHistoryStore, now: () => Date.parse('2026-11-24T23:30:00.000Z') };
+  const kept = (groupId) => listSessionAgentHistory(storage, sessionAgentHistoryScope(groupId));
+  assert.equal((await askGroup(h, 'circle', { path: '/group-agent/status', address: MEMBER })).body.recording, true);
+  const stored = await askGroup(h, 'circle', { address: MEMBER, body: { store: true }, deps });
+  assert.deepEqual([stored.status, stored.body.stored, sent], [200, true, ['circle']]);
+  // It drew on the circle's own file, which the entry says, as the session agent's would.
+  assert.deepEqual((await kept('circle')).map(({ id, question, groups }) => [id, question, groups]), [['000000000001', 'What do people want?', ['circle']]]);
+  assert.deepEqual([await kept('other'), await kept(undefined)], [[], []]);
+  // The other group's agent doesn't record, and the session's own setting doesn't either: nothing more is kept.
+  const unkept = await askGroup(h, 'other', { address: OTHER, body: { store: true }, deps });
+  assert.deepEqual([unkept.status, 'stored' in unkept.body], [200, false]);
+  const session = await ask(h, { address: MEMBER, body: { question: 'What do people want?', store: true }, deps });
+  assert.deepEqual([session.status, 'stored' in session.body], [200, false]);
+  assert.deepEqual([(await kept('circle')).length, await kept('other'), await kept(undefined)], [1, [], []]);
 });

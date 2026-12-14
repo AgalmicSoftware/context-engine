@@ -24,7 +24,7 @@ import { normalizeWorkerSessionAppearance } from '../shared/sessionColorSchemeCo
 import { validResultsAnalysisSettings } from '../../shared/resultsAnalysisSettings.mjs';
 import { WORKER_GROUP_MEMBER_CEILING_MAX } from '../../shared/workerGroupJoin.mjs';
 import { validateSessionContext } from '../../shared/sessionContext.mjs';
-import { validateSessionAgent } from '../../shared/sessionAgent.mjs';
+import { validateGroupAgents, validateSessionAgent } from '../../shared/sessionAgent.mjs';
 import { validateAtlasQuestionSummaries } from '../../shared/atlasQuestionSummaries.mjs';
 import { validateSessionLinkReading } from '../../shared/sessionLinkReading.mjs';
 import { SESSION_AI_SERVICE_TIERS } from './aiRequestPolicy.js';
@@ -424,6 +424,11 @@ export const applySessionConfigMutation = ({ existingConfig, mutation, slug } = 
       if (!sessionAgent.ok) return { ok: false, status: 400, error: `Invalid Session Agent setting: ${sessionAgent.errors[0].message}` };
       incomingConfig = { ...incomingConfig, sessionAgent: sessionAgent.value };
     }
+    if (hasOwn(incomingConfig, 'groupAgents')) {
+      const groupAgents = validateGroupAgents(incomingConfig.groupAgents);
+      if (!groupAgents.ok) return { ok: false, status: 400, error: `Invalid group agents setting: ${groupAgents.error}` };
+      incomingConfig = { ...incomingConfig, groupAgents: groupAgents.value };
+    }
     // A patch may update the profile without resending the already-persisted
     // canonical storage object. The complete merged record below remains
     // strict and is the only record eligible for persistence.
@@ -445,6 +450,7 @@ export const applySessionConfigMutation = ({ existingConfig, mutation, slug } = 
     mergedConfig = mergeWorkerConfigRecords({ existingConfig: existing, incomingConfig, slug });
     // The Session Agent is off when there is no setting, so null removes it.
     if (mergedConfig.sessionAgent === null) delete mergedConfig.sessionAgent;
+    if (mergedConfig.groupAgents === null) delete mergedConfig.groupAgents;
     if (mergedConfig.atlasQuestionSummaries === null) delete mergedConfig.atlasQuestionSummaries;
     if (mergedConfig.sessionLinkReading === null) delete mergedConfig.sessionLinkReading;
   } else if (kind === 'set-limits') {

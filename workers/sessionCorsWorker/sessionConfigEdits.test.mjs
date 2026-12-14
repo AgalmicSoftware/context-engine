@@ -191,6 +191,30 @@ test('a Session Agent setting saves in its checked form, signs no one out, and n
   assert.equal(Object.hasOwn(off.config, 'sessionAgent'), false);
 });
 
+test('whether groups may have agents saves as the most those may give, signs no one out, and null turns it off', () => {
+  for (const answers of ['general', 'detailed']) {
+    const saved = setConfig({ groupAgents: { answers } });
+    assert.equal(saved.ok, true, JSON.stringify(saved));
+    assert.deepEqual(saved.config.groupAgents, { answers });
+  }
+  const groupAgents = { answers: 'detailed' };
+  assert.deepEqual(classify({}, { groupAgents }), { content: ['groupAgents'], authority: [], signsParticipantsOut: false });
+  assert.equal(revokes({ groupAgents }, {}), false);
+  // Each group's own setting lives in the group's record, never here.
+  for (const bad of [true, 'detailed', {}, { answers: 'everything' }, { answers: 'detailed', circle: { audiences: [] } }, [{ groupId: 'circle', audiences: [] }]]) {
+    assert.deepEqual(setConfig({ groupAgents: bad }), {
+      ok: false, status: 400, error: 'Invalid group agents setting: Group agents must say the most they may give: General or Detailed answers.',
+    }, JSON.stringify(bad));
+  }
+  const off = applySessionConfigMutation({
+    existingConfig: { ...workerCanonicalConfig(), groupAgents },
+    mutation: { kind: 'set-config', incomingConfig: { groupAgents: null } },
+    slug: 'session-a',
+  });
+  assert.equal(off.ok, true, JSON.stringify(off));
+  assert.equal(Object.hasOwn(off.config, 'groupAgents'), false);
+});
+
 test('turning chat recording on or off later saves, and signs no one out', () => {
   const everyone = { match: 'any', conditions: [{ kind: 'agent_grant_scope', scope: 'ai' }] };
   const sessionAgent = { audiences: [{ who: everyone, answers: 'general' }] };

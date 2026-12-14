@@ -281,6 +281,26 @@ export const sessionAgentSettingOf = (value) => {
   return checked.ok ? checked.value : null;
 };
 
+/**
+ * Whether a session's groups may have agents of their own: no setting, and
+ * they may not. With one, `answers` is the most any group's agent gives someone
+ * who is not a session admin, whatever the group's own setting says: a group's
+ * admins choose within what the session's admins allow.
+ */
+export const validateGroupAgents = (value) => {
+  if (value == null) return { ok: true, value: null };
+  if (!isRecord(value) || Object.keys(value).some((key) => key !== 'answers') || !SESSION_AGENT_STYLES.includes(value.answers)) {
+    return { ok: false, error: 'Group agents must say the most they may give: General or Detailed answers.' };
+  }
+  return { ok: true, value: { answers: value.answers } };
+};
+
+/** The most a group's agent may give in this session, or null where groups may have none. */
+export const groupAgentsCeiling = (value) => {
+  const checked = validateGroupAgents(value);
+  return checked.ok && checked.value ? checked.value.answers : null;
+};
+
 /** How many members must have answered a question before someone who is not an admin hears from it. */
 export const sessionAgentMinAnswers = (setting) => setting?.minAnswers || L.minAnswers;
 

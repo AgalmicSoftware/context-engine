@@ -55,6 +55,7 @@ export const WORKER_CANONICAL_SET_CONFIG_KEYS = Object.freeze([
   'groupMemberCeiling',
   'contextAdditionPolicy',
   'sessionAgent',
+  'groupAgents',
   'storageProfile',
   'answerStore',
   'storageEnvelope',
@@ -111,8 +112,8 @@ const CONTENT_FIELDS = new Set([
   // Read on each interview request and never held in a sign-in, so changing
   // any interview setting, even turning interviews off, signs no one out.
   'interviewModeEnabled', 'interviewMode',
-  // Checked on each question to the Session Agent, the same way.
-  'sessionAgent',
+  // Checked on each question to the Session Agent or a group's agent, the same way.
+  'sessionAgent', 'groupAgents',
   // Checked on each group join, the same way.
   'groupMemberCeiling',
   // Checked on each analysis card picture, save and read, the same way.

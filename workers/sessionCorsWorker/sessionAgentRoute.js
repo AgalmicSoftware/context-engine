@@ -1,6 +1,6 @@
 import {
-  SESSION_AGENT_LIMITS, buildSessionAgentMessages, sessionAgentAskersMustHaveAnswered, sessionAgentContextLimits, sessionAgentMinAnswers,
-  sessionAgentOpenToAnyone, sessionAgentSettingOf, sessionAgentStoresChats,
+  SESSION_AGENT_LIMITS, buildSessionAgentMessages, groupAgentsCeiling, sessionAgentAskersMustHaveAnswered, sessionAgentContextLimits,
+  sessionAgentMinAnswers, sessionAgentOpenToAnyone, sessionAgentSettingOf, sessionAgentStoresChats,
 } from '../../shared/sessionAgent.mjs';
 import { namesSomeone } from '../../shared/sessionAgentExport.mjs';
 import { buildSessionEndedResponse } from '../shared/sessionLifecycle.mjs';
@@ -17,10 +17,12 @@ import {
 import { blockedQuestionIds } from './blockedQuestionIds.js';
 import { getStorageIndexBinding } from './storageKvBindings.js';
 import { listHiddenStorageResourceIds } from './storageResourceOwnership.js';
+import { groupLockedIds } from '../../shared/sessionContextSources.mjs';
 import { sessionContextNotes } from '../../shared/sessionContextText.mjs';
 import { canOptOut } from './sessionAgentOptOuts.js';
 import { isListedResultsBuilder } from './resultsBuild.js';
 import { callSessionConfigCoordinator } from './sessionConfigAuthority.js';
+import { resolveCanonicalWorkerSessionIdHex } from './sessionConfigMutation.js';
 import { readResponderHasAnswered } from './sessionWriteCoordinator.js';
 import { resolveAiDailyLimit } from './aiRateLimitPolicy.js';
 import { resolveAnonymousIpDailyLimit } from './anonymousRateLimitPolicy.js';
@@ -31,6 +33,7 @@ import {
   createRequesterAccessChecks,
 } from './storageRouteExecution.js';
 import { resolveSessionAdminAddresses } from './sessionAdmins.js';
+import { MAX_WORKER_GROUP_MEMBER_PAGE_SIZE, listWorkerGroupMembers, normalizeWorkerGroupId, readWorkerGroupAgent } from './workerGroups.js';
 
 // POST /session-agent/status says how this person would be answered,
 // POST /session-agent/ask answers one question, and POST /session-agent/opt-out
@@ -38,17 +41,30 @@ import { resolveSessionAdminAddresses } from './sessionAdmins.js';
 // judges who may ask afresh and gathers what the person's answer style may
 // read; the page sends the question and, where the session stores chats,
 // whether to store this one, with the asker's address or without, and a name.
+//
+// A group's own agent answers on POST /group-agent/status and
+// POST /group-agent/ask, whose body names the group (`groupId`). It is the same
+// agent with one more rule, held in the places marked "group" below: only that
+// group's members and admins may ask, and it reads only the session's shared
+// context, what is locked to that group, and that group's members' answers.
+const GROUP_AGENT_PATHS = Object.freeze(['/group-agent/status', '/group-agent/ask']);
 export const SESSION_AGENT_PATHS = Object.freeze([
-  '/session-agent/status', '/session-agent/ask', '/session-agent/opt-out', '/session-agent/attribution',
+  '/session-agent/status', '/session-agent/ask', '/session-agent/opt-out', '/session-agent/attribution', ...GROUP_AGENT_PATHS,
 ]);
 const OPT_OUTS_UNAVAILABLE = 'Who turned the Session Agent off couldn’t be read just now. Try again shortly.';
 
 const callOptOutStore = (env, slug, operation, payload = {}) =>
   callSessionConfigCoordinator({ env, slug, path: `session-agent/${operation}`, ...payload });
 
-/** The session's stored chats, in its coordinator: `add`, `list`, `all` and `delete`. */
+/** The session's stored chats, in its coordinator: `add`, `list`, `all` and `delete`. A `groupId` in the payload names a group's agent's chats. */
 export const callSessionAgentHistoryStore = (env, slug, operation, payload = {}) =>
   callSessionConfigCoordinator({ env, slug, path: `session-agent-history/${operation}`, ...payload });
+
+// A group as a request names it: its ID, trimmed and in lower case, or '' for anything that is not one.
+const groupIdOf = (value) => (typeof value === 'string' ? normalizeWorkerGroupId(value) : '');
+
+/** What names one group's agent's chats to that store. An ID that is no group's is sent as '', which the store refuses. */
+export const groupAgentChatsOf = (groupId) => ({ groupId: groupIdOf(groupId) });
 
 const trim = (value) => (typeof value === 'string' ? value.trim() : '');
 const lower = (value) => trim(value).toLowerCase();
@@ -57,6 +73,8 @@ const clip = (value, max) => (value.length <= max ? value : `${value.slice(0, Ma
 const NOT_ADMITTED = {
   ok: false, status: 403, error: 'The Session Agent isn’t open to you in this session.', reason: 'session_agent_not_admitted',
 };
+
+const GROUP_NOT_ADMITTED = { ...NOT_ADMITTED, error: 'This group’s agent isn’t open to you.' };
 
 const UNCHECKED = { ok: false, status: 503, error: 'Who may ask could not be checked just now. Try again shortly.' };
 
@@ -97,20 +115,37 @@ const countSignedOutQuestion = async ({ env, slug, config, identity, deps, json 
 // else must pass the session's own gate, so the agent is never open to
 // someone the session keeps out, whatever the audiences say; then the first
 // audience that admits them sets their answers. An outage before a match
-// leaves the answer unknown, so it refuses.
-const resolveAsker = async ({ setting, config, address, aiScope, access }) => {
-  if (!aiScope) return NOT_ADMITTED;
+// leaves the answer unknown, so it refuses. A group's agent has one gate more:
+// whatever its audiences say, they only choose among that group's members. And
+// one limit: no one but a session admin gets more from it than the session's
+// `groupAgents` setting allows.
+//
+// `outsider` marks someone a group's agent refuses before its audiences are
+// read: they are told what they would be told of a group with no agent, so no
+// reply says which groups exist.
+const resolveAsker = async ({ setting, config, address, aiScope, access, groupId }) => {
+  const refused = groupId ? GROUP_NOT_ADMITTED : NOT_ADMITTED;
+  const outsider = groupId ? { ...refused, outsider: true } : refused;
+  if (!aiScope) return outsider;
   if (resolveSessionAdminAddresses(config).has(lower(address))) {
     return { ok: true, answers: 'detailed', audience: 'admin' };
   }
   const gate = await access.sessionGate();
-  if (!gate.ok) return gate.unavailable ? UNCHECKED : NOT_ADMITTED;
+  if (!gate.ok) return gate.unavailable ? UNCHECKED : outsider;
+  if (groupId) {
+    const member = await access.admits({ match: 'any', conditions: [{ kind: 'worker_group', groupIds: [groupId] }] });
+    if (member.outcome === 'unavailable') return UNCHECKED;
+    if (!member.ok) return outsider;
+  }
   for (const [index, audience] of setting.audiences.entries()) {
     const result = await access.admits(audience.who);
     if (result.outcome === 'unavailable') return UNCHECKED;
-    if (result.ok) return { ok: true, answers: audience.answers, audience: index };
+    if (result.ok) {
+      const general = groupId && groupAgentsCeiling(config?.groupAgents) !== 'detailed';
+      return { ok: true, answers: general ? 'general' : audience.answers, audience: index };
+    }
   }
-  return NOT_ADMITTED;
+  return refused;
 };
 
 // Where the setting says so, someone who isn't an admin may ask only once they
@@ -224,12 +259,15 @@ const LIMIT_SYMBOLS = { rows: TOO_MANY_STORED, answerBytes: TOO_LARGE_STORED, pa
 const UNAVAILABLE = new Map([[TOO_MANY_STORED, 'too_many'], [TOO_LARGE_STORED, 'too_large'], [TOO_MUCH_STORED, 'too_much']]);
 // With `writers`, each answer also says whose it is (`from`), for an export
 // that shows it; the agent's own answers are never given that. With `ids`,
-// each question says which it is, so an answer can link to it.
-export const readMemberAnswers = async ({ env, slug, config, optedOut, minAnswers = 1, writers = false, ids = false, deps }) => {
-  // An export names each answer's writer, so it needs every answer; the agent's
-  // own reading takes exact counts and a sample of what was written where the
-  // session is too large to read whole.
-  const source = await (deps.loadWorkerCanonicalResultsAnalysisSource || loadWorkerCanonicalResultsAnalysisSource)({ env, slug, config, sample: writers ? false : 'written' });
+// each question says which it is, so an answer can link to it. With `members`
+// (a group's agent), only an answer from one of those addresses is read at all:
+// anyone else's is neither used nor counted, towards `minAnswers` or as left out.
+export const readMemberAnswers = async ({ env, slug, config, optedOut, minAnswers = 1, writers = false, ids = false, members = null, deps }) => {
+  // An export names each answer's writer, and a group's agent reads its members'
+  // answers only, so each needs every answer; the Session Agent's own reading
+  // takes exact counts and a sample of what was written where the session is
+  // too large to read whole.
+  const source = await (deps.loadWorkerCanonicalResultsAnalysisSource || loadWorkerCanonicalResultsAnalysisSource)({ env, slug, config, sample: writers || members ? false : 'written' });
   if (!source?.ok) {
     if (source?.reason !== 'results_analysis_snapshot_limit') return null;
     return Object.hasOwn(LIMIT_SYMBOLS, source.limit) ? LIMIT_SYMBOLS[source.limit] : TOO_MUCH_STORED;
@@ -245,6 +283,7 @@ export const readMemberAnswers = async ({ env, slug, config, optedOut, minAnswer
     const from = source.participantAddresses?.get(response.participantId);
     const group = byQuestion.get(response.questionId);
     if (!group) return;
+    if (members && !(from && members.has(from))) return;
     if (!from) {
       leftOut.withoutAddress += 1;
       return;
@@ -266,25 +305,90 @@ export const readMemberAnswers = async ({ env, slug, config, optedOut, minAnswer
   };
 };
 
+/**
+ * The addresses in one group, a page at a time, within what is left of
+ * `budget`. A member without an address (one who joined through Telegram or
+ * as an agent grant) can't be listed and is counted instead. Null when the
+ * group can't be read just now. `light` takes each member from the list where
+ * it says enough, in place of a read of every record.
+ */
+export const readGroupMembers = async ({ env, slug, sessionId, groupId, budget, light = false, deps }) => {
+  const list = deps.listWorkerGroupMembers || listWorkerGroupMembers;
+  const members = [];
+  let withoutAddress = 0;
+  for (let cursor = ''; ;) {
+    const limit = Math.min(MAX_WORKER_GROUP_MEMBER_PAGE_SIZE, budget.left);
+    if (limit < 1) return { groupId, members, withoutAddress, complete: false };
+    let page = null;
+    try {
+      page = await list({ env, slug, sessionId, groupId, cursor, limit, ...(light ? { light } : {}) });
+    } catch {
+      return null;
+    }
+    // A group the rules name that no longer exists has no members.
+    if (!page?.ok) return page?.status === 404 ? { groupId, members: [], withoutAddress: 0 } : null;
+    const rows = Array.isArray(page.members) ? page.members : [];
+    budget.left -= Math.max(1, rows.length);
+    rows.forEach((member) => {
+      const address = lower(member?.principal?.address);
+      if (address) members.push(address);
+      else withoutAddress += 1;
+    });
+    const next = trim(page.nextCursor);
+    if (!next) return { groupId, members, withoutAddress };
+    // A cursor that doesn't move on would list for ever.
+    if (next === cursor) return null;
+    cursor = next;
+  }
+};
+
+// The most members a group's agent reads the list of for one question. A
+// larger group's answers are not read, and the answer says so.
+export const GROUP_AGENT_MEMBERS_READ = 2000;
+
+// A group's agent reads answers from that group's members only: who they are
+// now, by the group's own list. A list that can't be read, or isn't whole,
+// reads no one's answers.
+const readGroupAnswers = async ({ env, slug, config, groupId, deps, ...rest }) => {
+  const group = await readGroupMembers({
+    env, slug, groupId, deps, light: true, sessionId: resolveCanonicalWorkerSessionIdHex(config), budget: { left: GROUP_AGENT_MEMBERS_READ },
+  });
+  if (!group || group.complete === false) return null;
+  return readMemberAnswers({ env, slug, config, deps, ...rest, members: new Set(group.members) });
+};
+
+// A file or link locked to this group, and under no other rule.
+const lockedToGroup = (row, groupId) => row.payloadEncrypted !== true && (groupLockedIds(row.accessConditions) || []).includes(groupId);
+
 // What each style reads, decided here and nowhere else. General: the
 // session's context, the files open to everyone, and results the person may
 // see. Detailed: every file they may read, and members' answers as well.
 // Neither reads the answers or files of anyone who opted out; the published
 // results, built from everyone's answers, are read as the Results page shows them.
-const gatherMaterial = async ({ env, slug, config, setting, address, scopes, asker, access, optedOut, contextLimits, deps }) => {
+// A group's agent (`groupId`) reads less, whoever asks, an admin included: of
+// the files, those open to everyone and those locked to its group; of the
+// answers, its group's members'; and no published results, which are built
+// from every group's answers.
+const gatherMaterial = async ({ env, slug, config, setting, address, scopes, asker, access, optedOut, contextLimits, groupId, deps }) => {
   const detailed = asker.answers === 'detailed';
+  // A group's own setting may ask for more answers than the session's does,
+  // never fewer: how few is the session's admins' to say, not a group's.
+  const minAnswers = groupId
+    ? Math.max(sessionAgentMinAnswers(setting), sessionAgentMinAnswers(sessionAgentSettingOf(config?.sessionAgent)))
+    : sessionAgentMinAnswers(setting);
+  const answersWanted = { env, slug, config, optedOut, deps, ids: true, minAnswers: asker.audience === 'admin' ? 1 : minAnswers };
   const [context, results, answers] = await Promise.all([
     loadParticipantContextSources({
       env, slug, config, deps, principal: lower(address), leaveOutUploaders: optedOut,
       totalChars: contextLimits.totalChars, itemChars: contextLimits.itemChars, maxSources: contextLimits.items,
       // A General asker reads the files open to everyone the session admits;
       // each read checks the session's own gate again, as a file read does.
-      readable: detailed ? access.canRead : async (row) => forEveryone(row, config) && access.canRead(row),
+      readable: groupId
+        ? async (row) => (forEveryone(row, config) || lockedToGroup(row, groupId)) && access.canRead(row)
+        : detailed ? access.canRead : async (row) => forEveryone(row, config) && access.canRead(row),
     }),
-    readVisibleResults({ env, slug, config, address, scopes, deps }),
-    detailed ? readMemberAnswers({
-      env, slug, config, optedOut, deps, ids: true, minAnswers: asker.audience === 'admin' ? 1 : sessionAgentMinAnswers(setting),
-    }) : { groups: [] },
+    groupId ? NO_RESULTS : readVisibleResults({ env, slug, config, address, scopes, deps }),
+    !detailed ? { groups: [] } : groupId ? readGroupAnswers({ ...answersWanted, groupId }) : readMemberAnswers(answersWanted),
   ]);
   return {
     material: {
@@ -380,7 +484,7 @@ const storeRequestOf = ({ body, setting, address }) => {
 // The entry says whom the answer was fit for, because an answer can hold what
 // only they may read: an admin's or results admin's (admins-only context,
 // thinly answered questions, results not yet open), or a group's locked files.
-const storeExchange = async ({ env, slug, request, question, reply, style, adminOnly, lockedTo, signedOut, deps }) => {
+const storeExchange = async ({ env, slug, request, question, reply, style, adminOnly, lockedTo, signedOut, groupId, deps }) => {
   if (namesSomeone(question)) return { stored: false, why: 'This chat wasn’t stored: the question holds an address, an email or a long number.' };
   const entry = {
     day: new Date(deps.now?.() ?? Date.now()).toISOString().slice(0, 10),
@@ -396,7 +500,8 @@ const storeExchange = async ({ env, slug, request, question, reply, style, admin
   };
   let saved = null;
   try {
-    saved = await (deps.callSessionAgentHistoryStore || callSessionAgentHistoryStore)(env, slug, 'add', { entry });
+    // A group's agent's chats are kept under that group, apart from the session's and every other group's.
+    saved = await (deps.callSessionAgentHistoryStore || callSessionAgentHistoryStore)(env, slug, 'add', { entry, ...(groupId ? { groupId } : {}) });
   } catch {
     saved = null;
   }
@@ -415,7 +520,31 @@ const accessFor = ({ env, config, slug, address, scopes, deps }) =>
 // says, and have no switches.
 export const dispatchSessionAgentRoute = async ({ path, body, config, slug, address, env, headers, scopes, deps, signedOut = null } = {}) => {
   const json = (payload, status = 200) => deps.json(payload, status, headers);
-  const setting = sessionAgentSettingOf(config?.sessionAgent);
+  // Group: which agent this is. Everything below is the one agent's code; `groupId` is set only for a group's.
+  const ofGroup = GROUP_AGENT_PATHS.includes(path);
+  const groupId = ofGroup ? groupIdOf(body?.groupId) : undefined;
+  // Membership needs a sign-in, so no one asks a group's agent without one.
+  if (ofGroup && signedOut) return json(SIGN_IN_TO_ASK, 401);
+  if (ofGroup && !groupId) return json({ error: 'Name the group whose agent this is.', reason: 'group_agent_group_required' }, 400);
+  const isStatus = path.endsWith('/status');
+  // A group's agent is set in the group's own record, where its admins change
+  // it, and answers only in a session whose admins let groups have agents.
+  let held = config?.sessionAgent;
+  if (ofGroup && !groupAgentsCeiling(config?.groupAgents)) held = null;
+  else if (ofGroup) {
+    try {
+      held = await (deps.readWorkerGroupAgent || readWorkerGroupAgent)({ env, slug, groupId, sessionId: resolveCanonicalWorkerSessionIdHex(config) });
+    } catch {
+      return json({ error: UNCHECKED.error }, 503);
+    }
+  }
+  // A group with no agent is asked as one that admits no one, then refused
+  // below exactly as an outsider to a group that has one.
+  const absent = ofGroup && !sessionAgentSettingOf(held);
+  const setting = absent ? { audiences: [] } : sessionAgentSettingOf(held);
+  const noGroupAgent = () => (isStatus
+    ? json({ on: false, answers: null, audience: null })
+    : json({ error: 'This group has no agent.', reason: 'session_agent_off' }, 403));
   const store = deps.callSessionAgentOptOutStore || callOptOutStore;
   if (signedOut && (path === '/session-agent/opt-out' || path === '/session-agent/attribution')) {
     return json({ error: 'Sign in to change this.', reason: 'session_agent_sign_in_required' }, 401);
@@ -433,7 +562,7 @@ export const dispatchSessionAgentRoute = async ({ path, body, config, slug, addr
     return json({ unattributed: saved.body.unattributed });
   }
   if (!setting) {
-    return path === '/session-agent/status'
+    return isStatus
       ? json({ on: false, answers: null, audience: null })
       : json({ error: 'This session has no Session Agent.', reason: 'session_agent_off' }, 403);
   }
@@ -444,16 +573,19 @@ export const dispatchSessionAgentRoute = async ({ path, body, config, slug, addr
   const aiOff = config?.scopes?.ai === false;
   // Status only decides what the page shows, so it reads the sign-in's
   // scopes; each question checks them afresh before anything is read.
-  if (path === '/session-agent/status') {
+  if (isStatus) {
     const closed = ended ? 'session_ended' : aiOff ? 'ai_disabled' : '';
-    const [asker, own] = await Promise.all([
-      closed || !openToThem ? { ok: false } : resolveAsker({
-        setting, config, address, aiScope: scopes?.ai === true, access: accessFor({ env, config, slug, address, scopes, deps }),
+    // A group's status is worked out even when closed, to tell its members from everyone else.
+    const [resolved, own] = await Promise.all([
+      (closed && !ofGroup) || !openToThem ? { ok: false } : resolveAsker({
+        setting, config, address, groupId, aiScope: scopes?.ai === true, access: accessFor({ env, config, slug, address, scopes, deps }),
       }).then((admitted) => requireAnswered({ env, slug, setting, asker: admitted, address, deps })),
       canOptOut(address) ? store(env, slug, 'read', { address }) : { ok: true, body: {} },
     ]);
-    if (!asker.ok && asker.status === 503) return json({ error: asker.error }, 503);
+    if (!resolved.ok && resolved.status === 503) return json({ error: resolved.error }, 503);
     if (!own.ok) return json({ error: OPT_OUTS_UNAVAILABLE }, 503);
+    if (absent || resolved.outsider) return noGroupAgent();
+    const asker = closed ? { ok: false } : resolved;
     return json({
       on: true,
       answers: asker.ok ? (signedOut ? 'general' : asker.answers) : null,
@@ -504,9 +636,11 @@ export const dispatchSessionAgentRoute = async ({ path, body, config, slug, addr
     asker = await requireAnswered({
       env, slug, setting, address, deps,
       asker: await resolveAsker({
-        setting, config, address, aiScope: preflight.tokenHasScope === true, access: accessFor({ env, config, slug, address, scopes: currentScopes, deps }),
+        setting, config, address, groupId, aiScope: preflight.tokenHasScope === true,
+        access: accessFor({ env, config, slug, address, scopes: currentScopes, deps }),
       }),
     });
+    if ((absent || asker.outsider) && asker.status !== 503) return noGroupAgent();
     if (!asker.ok) return json({ error: asker.error, ...(asker.reason ? { reason: asker.reason } : {}) }, asker.status);
     countQuestion = () => preflight.count?.();
   }
@@ -529,7 +663,7 @@ export const dispatchSessionAgentRoute = async ({ path, body, config, slug, addr
   if (refused) return refused;
   const optedOut = new Set(optOuts.body.addresses);
   const { material, answersUnavailable, contextLeftOut, lockedTo } = await gatherMaterial({
-    env, slug, config, setting, address, scopes: currentScopes, asker, access, optedOut, contextLimits, deps,
+    env, slug, config, setting, address, scopes: currentScopes, asker, access, optedOut, contextLimits, groupId, deps,
   });
   const payment = await (deps.checkSessionAgentPayment || checkSessionAgentPayment)({ audience: asker.audience, answers: asker.answers });
   if (!payment?.ok) return json({ error: payment?.error || 'This answer needs payment first.', reason: 'session_agent_payment_required' }, 402);
@@ -540,7 +674,7 @@ export const dispatchSessionAgentRoute = async ({ path, body, config, slug, addr
   if (!reply.ok) return json(reply.body, reply.status);
   const kept = storeRequest.keep
     ? await storeExchange({
-      env, slug, request: storeRequest, question, reply: reply.answer, style: asker.answers, lockedTo, deps, signedOut: !!signedOut,
+      env, slug, request: storeRequest, question, reply: reply.answer, style: asker.answers, lockedTo, groupId, deps, signedOut: !!signedOut,
       adminOnly: asker.audience === 'admin' || isListedResultsBuilder(config, address),
     })
     : null;

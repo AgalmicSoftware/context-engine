@@ -51,6 +51,7 @@ export const PUBLIC_WORKER_CONFIG_FIELDS = Object.freeze([
   'groupMemberCeiling',
   'contextAdditionPolicy',
   'sessionAgent',
+  'groupAgents',
   'linkedWorkerGroups',
   'storageProfile',
   'answerStore',
@@ -106,6 +107,11 @@ export const GROUP_ADMINS_FIELD = 'groupAdmins';
 // sets none and takes 0 to clear one. Older Workers apply 1,000 and refuse 0.
 export const GROUP_CEILING_OPTIONAL_FIELD = 'groupCeilingOptional';
 
+// Set the same way: this Worker answers a group's own agent, keeps its setting
+// in the group's record and accepts the session's `groupAgents` setting, which
+// older Workers refuse.
+export const GROUP_AGENTS_READY_FIELD = 'groupAgentsReady';
+
 // Every "this Worker supports X" field above, in one list: the Worker sets
 // each on every public config read, and Create's readback check skips them.
 export const WORKER_SUPPORT_FIELDS = Object.freeze([
@@ -118,4 +124,5 @@ export const WORKER_SUPPORT_FIELDS = Object.freeze([
   DEBATE_ATLAS_QUESTION_ANALYSIS_FIELD,
   GROUP_ADMINS_FIELD,
   GROUP_CEILING_OPTIONAL_FIELD,
+  GROUP_AGENTS_READY_FIELD,
 ]);

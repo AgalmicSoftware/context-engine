@@ -62,7 +62,7 @@ import { canBuildResults } from './resultsBuild.js';
 import { callSessionFeedbackStore } from './sessionFeedbackRoute.js';
 import { callSessionNamesStore, isNameHolder } from './sessionNames.js';
 import { SESSION_AGENT_EXPORT_ACTION, exportSessionAgent } from './sessionAgentExport.js';
-import { callSessionAgentHistoryStore } from './sessionAgentRoute.js';
+import { callSessionAgentHistoryStore, groupAgentChatsOf } from './sessionAgentRoute.js';
 
 const RESULTS_BUILDER_ACTIONS = new Set([
   DEBATE_ATLAS_BUILD_ACTION,
@@ -357,15 +357,17 @@ export const dispatchAdminRequest = async ({
   }
 
   // Stored chats are cleared by full admins only, and read with the sign-in
-  // token (GET /admin/session-agent/chats).
-  if (action === 'session-agent/chats/delete') {
+  // token (GET /admin/session-agent/chats). A group's agent's chats are cleared
+  // the same way, with the group named (`groupId`), and read at /admin/group-agent/chats.
+  if (action === 'session-agent/chats/delete' || action === 'group-agent/chats/delete') {
     const privateHeaders = withPrivateNoStoreHeaders(headers);
+    const ofGroup = action === 'group-agent/chats/delete';
     const result = await (deps?.callSessionAgentHistoryStore || callSessionAgentHistoryStore)(
-      env, targetSlug, 'delete', { ids: body?.ids, through: body?.through },
+      env, targetSlug, 'delete', { ids: body?.ids, through: body?.through, ...(ofGroup ? groupAgentChatsOf(body?.groupId) : {}) },
     );
     if (result?.ok) return deps?.json?.(result.body, 200, privateHeaders);
     return result?.status === 400
-      ? deps?.json?.({ error: 'Name the chats to delete.', reason: result.body?.reason }, 400, privateHeaders)
+      ? deps?.json?.({ error: ofGroup ? 'Name the group and the chats to delete.' : 'Name the chats to delete.', reason: result.body?.reason }, 400, privateHeaders)
       : deps?.json?.({ error: 'Stored chats couldn’t be reached just now. Try again shortly.', reason: 'session_agent_chats_unavailable' }, 503, privateHeaders);
   }
 

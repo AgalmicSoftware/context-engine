@@ -40,6 +40,10 @@ export const FEATURES = Object.freeze([
   'context_sources_v1',
   'draft_text_v1',
   'envelope_export_identity_v1',
+  // A group may have an agent of its own: the session's groupAgents setting, a group record's `agent`,
+  // /group-agent/status and /group-agent/ask, and each group's stored chats, carried by a backup. An older Worker
+  // refuses the session's setting on save and drops a group's `agent` unsaved, so sites check before offering either.
+  'group_agents_v1',
   // A one-use group code can read without being spent, with a proof made for this Worker. Listed only by a
   // Worker deployed with CE_GROUP_CODE_READS on (see workerGroupCodeReadsOn).
   WORKER_GROUP_READ_CODE_FEATURE,
