@@ -1,0 +1,333 @@
+/** @file The dialog that updates a session's Worker, or takes it back a release: backup first, counts check after. */
+import { useEffect, useRef, useState } from 'react';
+import { Modal, ModalBody } from 'reactstrap';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
+import CETooltip from '../Shared/CETooltip';
+import dialogStyles from '../Shared/RecoveryKeyDialog.module.scss';
+import type { WorkerReleaseNote, WorkerReleaseTarget } from '../../domains/worker/workerUpdatePlan';
+import {
+  backupBlob,
+  backupFileName,
+  backupMustRestart,
+  checkBackup,
+  compareBackupSummaries,
+  fetchBackupPages,
+  saveBackupFile,
+  sha256OfBlob,
+  type BackupPage,
+  type BackupSummary,
+} from '../../utilities/worker/sessionBackupArchive';
+import { buildPublicRepoBlobUrl } from '../../variables/publicRepoMetadata';
+import { tr } from '../../utilities/i18n/translate';
+
+type RequestArgs = { action: string; path: string; body: Record<string, unknown> };
+type Props = {
+  workerUrl: string;
+  sessionSlug: string;
+  target: WorkerReleaseTarget;
+  /** `back` puts an earlier release in place; the steps are the same. */
+  direction: 'update' | 'back';
+  /** The bundle the Worker ran when the page read it; the Worker refuses if it has moved since. */
+  fromBundle: string;
+  changes: WorkerReleaseNote[];
+  earlier: boolean;
+  postSignedRequest: (args: RequestArgs) => Promise<{ data?: unknown }>;
+  /** Called on close; `bundle` is set when the Worker's code was replaced. */
+  onClose: (updated: { release: string; bundle: string } | null) => void;
+  fetchImpl?: typeof fetch;
+  wait?: (ms: number) => Promise<void>;
+};
+type Step = 'ready' | 'working' | 'confirm' | 'done';
+type Saved = { pages: BackupPage[]; summary: BackupSummary; sha256: string };
+
+const record = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+const message = (failure: unknown) => (failure instanceof Error ? failure.message : tr('The update failed.'));
+// The Worker's reasons after which its code may have changed; after any other, the old Worker still runs.
+const MAY_HAVE_CHANGED = ['update_unconfirmed', 'update_rolled_back', 'update_bindings_lost'];
+
+const AdminWorkerUpgradeDialog = ({
+  workerUrl,
+  sessionSlug,
+  target,
+  direction,
+  fromBundle,
+  changes,
+  earlier,
+  postSignedRequest,
+  onClose,
+  fetchImpl = fetch,
+  wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+}: Props) => {
+  const [step, setStep] = useState<Step>('ready');
+  const [token, setToken] = useState('');
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const [updated, setUpdated] = useState('');
+  const [differences, setDifferences] = useState<string[] | null>(null);
+  const [backedUp, setBackedUp] = useState(false);
+  const saved = useRef<Saved | null>(null);
+  const open = useRef(true);
+  useEffect(
+    () => () => {
+      open.current = false;
+    },
+    [],
+  );
+
+  const request = async (action: string, body: Record<string, unknown>) => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return (await postSignedRequest({ action, path: `/admin/${action}`, body: { sessionSlug, ...body } })).data;
+      } catch (failure) {
+        if (Number(record(failure).status) !== 429 || attempt >= 2) throw failure;
+        setStatus(tr('Worker rate limit reached. Resuming in one minute…'));
+        await wait(61_000);
+      }
+    }
+  };
+  // A session that changes while it is exported starts again; a busy one gets three tries.
+  const readSession = async (): Promise<{ pages: BackupPage[]; summary: BackupSummary }> => {
+    for (let attempt = 0; ; attempt += 1) {
+      const pages: BackupPage[] = [];
+      try {
+        await fetchBackupPages({ request, slug: sessionSlug, pages, onStatus: setStatus });
+        return { pages, summary: await checkBackup(pages, sessionSlug) };
+      } catch (failure) {
+        if (!backupMustRestart(failure) || attempt >= 2) throw failure;
+      }
+    }
+  };
+  const release = {
+    bundleUrl: target.bundleUrl,
+    bundleManifestUrl: target.bundleManifestUrl,
+    ...(target.manifestSha256 ? { manifestSha256: target.manifestSha256 } : {}),
+    ...(fromBundle ? { fromBundleSha256: fromBundle } : {}),
+  };
+  const fail = (failure: unknown, uploading = false) => {
+    if (!open.current) return;
+    const stillOld = !MAY_HAVE_CHANGED.includes(String(record(failure).reason));
+    setError(
+      record(failure).reason && stillOld
+        ? tr('{message} The old Worker is still running; nothing was changed.', { message: message(failure) })
+        : uploading && record(failure).noResponse
+          ? tr(
+              'No reply came back, so the update may still have gone through. Reload this page to see which release the Worker runs.',
+            )
+          : message(failure),
+    );
+    setStatus('');
+    setStep('ready');
+  };
+
+  // Waits for the new code to answer, then reads the session again and compares it with the backup.
+  const update = async () => {
+    setStep('working');
+    setError('');
+    try {
+      setStatus(tr('Replacing the Worker’s code…'));
+      const result = record(
+        await request('update-worker', { cloudflareApiToken: token, ...release }).catch((failure) => {
+          throw Object.assign(failure, { uploading: true });
+        }),
+      );
+      setToken('');
+      const bundle = String(result.bundle || '');
+      setUpdated(bundle);
+      setStatus(tr('Waiting for the new Worker to answer…'));
+      const origin = new URL(workerUrl).origin;
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        const seen = await fetchImpl(`${origin}/capabilities?slug=${encodeURIComponent(sessionSlug)}`, {
+          cache: 'no-store',
+          credentials: 'omit',
+        })
+          .then((response) => response.json())
+          .catch(() => null);
+        if (record(seen).bundle === bundle) break;
+        await wait(3000);
+      }
+      try {
+        const after = await readSession();
+        if (open.current) setDifferences(compareBackupSummaries(saved.current!.summary, after.summary));
+      } catch (failure) {
+        if (open.current)
+          setError(
+            tr(
+              'The Worker was updated, but the check afterwards could not finish: {message} Download a backup from Backup & restore to check by hand.',
+              { message: message(failure) },
+            ),
+          );
+      }
+      if (!open.current) return;
+      setStatus('');
+      setStep('done');
+    } catch (failure) {
+      fail(failure, record(failure).uploading === true);
+    }
+  };
+  const start = async () => {
+    if (saved.current) return update();
+    setStep('working');
+    setError('');
+    try {
+      setStatus(tr('Checking the token with Cloudflare…'));
+      await request('update-worker', { cloudflareApiToken: token, dryRun: true, ...release });
+      const { pages, summary } = await readSession();
+      setStatus(tr('Checking the backup…'));
+      saved.current = { pages, summary, sha256: await sha256OfBlob(backupBlob(pages)) };
+      saveBackupFile(pages, sessionSlug);
+      if (!open.current) return;
+      setBackedUp(true);
+      setStatus('');
+      setStep('confirm');
+    } catch (failure) {
+      fail(failure);
+    }
+  };
+  const confirm = async (file: File | undefined) => {
+    if (!file || !saved.current) return;
+    setError('');
+    if ((await sha256OfBlob(file)) !== saved.current.sha256)
+      return setError(
+        tr('That file is not the backup just saved. Choose {name} from your downloads.', {
+          name: backupFileName(sessionSlug),
+        }),
+      );
+    return update();
+  };
+
+  const back = direction === 'back';
+  const working = step === 'working';
+  return (
+    <Modal
+      isOpen
+      backdrop="static"
+      keyboard={false}
+      labelledBy="ce-worker-upgrade-title"
+      contentClassName={dialogStyles.dialog}
+    >
+      <ModalBody data-testid="ce-worker-upgrade-dialog">
+        <h2 id="ce-worker-upgrade-title">
+          {back
+            ? tr('Take the Worker back to {release}', { release: target.release })
+            : tr('Update the Worker to {release}', { release: target.release })}
+        </h2>
+        {step === 'ready' && (
+          <>
+            <p>
+              {tr(
+                'Only the Worker’s code is replaced. Answers, context, settings, groups, sign-ins and keys stay where they are.',
+              )}{' '}
+              <FontAwesomeIcon icon={faQuestionCircle} id="ce-worker-upgrade-steps-tip" tabIndex={0} />
+              <CETooltip placement="right" trigger="hover focus click" target="ce-worker-upgrade-steps-tip">
+                {tr(
+                  'First a backup of the session is downloaded and checked. After the update the session is read again and compared with it. The swap takes a few seconds; an answer sent in that moment may need sending again.',
+                )}
+              </CETooltip>
+            </p>
+            {!back && changes.length > 0 && (
+              <>
+                <h3>{tr('What changes')}</h3>
+                {changes.map((note) => (
+                  <div key={note.release}>
+                    <strong>{note.release}</strong>
+                    <ul>
+                      {note.changes.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </>
+            )}
+            {!back && earlier && (
+              <p>
+                {tr('This Worker is older than this list.')}{' '}
+                <a href={buildPublicRepoBlobUrl('CHANGELOG.md')} target="_blank" rel="noreferrer">
+                  {tr('Earlier changes')}
+                </a>
+              </p>
+            )}
+            <label htmlFor="ce-worker-upgrade-token">
+              {tr('Cloudflare API token')}{' '}
+              <FontAwesomeIcon icon={faQuestionCircle} id="ce-worker-upgrade-token-tip" tabIndex={0} />
+            </label>
+            <CETooltip placement="right" trigger="hover focus click" target="ce-worker-upgrade-token-tip">
+              {tr(
+                'A token for the Cloudflare account that hosts this session, allowed to edit Workers Scripts. It goes to this session’s Worker for this update only and is not stored.',
+              )}
+            </CETooltip>
+            <input
+              id="ce-worker-upgrade-token"
+              type="password"
+              autoComplete="off"
+              value={token}
+              onChange={(event) => setToken(event.target.value)}
+            />
+            <button type="button" className={dialogStyles.primary} disabled={!token.trim()} onClick={start}>
+              {backedUp ? tr('Try again') : back ? tr('Back up and go back') : tr('Back up and update')}
+            </button>
+            <button type="button" onClick={() => onClose(null)}>
+              {tr('Cancel')}
+            </button>
+          </>
+        )}
+        {step === 'confirm' && (
+          <>
+            <p>
+              {tr('The backup was saved as {name}. Choose that file to confirm it is on this device.', {
+                name: backupFileName(sessionSlug),
+              })}
+            </p>
+            <label htmlFor="ce-worker-upgrade-file">{tr('Saved backup file')}</label>
+            <input
+              id="ce-worker-upgrade-file"
+              type="file"
+              accept=".jsonl"
+              onChange={(event) => void confirm(event.target.files?.[0])}
+            />
+            <button type="button" onClick={() => saveBackupFile(saved.current!.pages, sessionSlug)}>
+              {tr('Save it again')}
+            </button>
+            <button type="button" onClick={() => onClose(null)}>
+              {tr('Cancel')}
+            </button>
+          </>
+        )}
+        {working && <p role="status">{status}</p>}
+        {step === 'done' && (
+          <>
+            <p>{tr('The Worker now runs {release}.', { release: target.release })}</p>
+            {differences?.length === 0 && (
+              <p>{tr('The session holds the same answers, context, groups and settings as the backup.')}</p>
+            )}
+            {!!differences?.length && (
+              <>
+                <p>
+                  {tr(
+                    'The session differs from the backup taken before the update. New activity during the update explains a rise; anything else needs a look.',
+                  )}
+                </p>
+                <ul>
+                  {differences.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <button
+              type="button"
+              className={dialogStyles.primary}
+              onClick={() => onClose({ release: target.release, bundle: updated })}
+            >
+              {tr('Close')}
+            </button>
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+      </ModalBody>
+    </Modal>
+  );
+};
+export default AdminWorkerUpgradeDialog;

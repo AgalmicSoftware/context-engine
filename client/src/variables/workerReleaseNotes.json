@@ -1,0 +1,25 @@
+[
+  {
+    "release": "0.9.62",
+    "date": "2026-12-14",
+    "canGoBack": false,
+    "changes": [
+      "An answer sent twice, or retried after a dropped connection, is saved once and counted once.",
+      "Backups and restores handle long agent chat histories, and an interrupted restore can be resumed.",
+      "Automatic analysis and AI views sample answers more evenly across questions and people.",
+      "A storage listing that comes back incomplete is retried instead of being read as the full list."
+    ]
+  },
+  {
+    "release": "0.9.61",
+    "date": "2026-12-11",
+    "commit": "f9352b68627a2ab924a9668824f5f8c467e350c6",
+    "canGoBack": false,
+    "changes": [
+      "An admin the creator added can do everything the creator can.",
+      "An agent key made from a person's sign-in acts as a member, never as an admin.",
+      "Sign-in codes are refused inside uploaded text, and copied encrypted answer fields are refused.",
+      "Lit requests go to Lit's new address; the old one stops working on 31 December 2026."
+    ]
+  }
+]

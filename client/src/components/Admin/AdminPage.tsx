@@ -2832,6 +2832,8 @@ const AdminPageRuntime = ({
             <AdminWorkerCapabilities
               workerUrl={baseWorkerUrl || selectedConfigWorkerUrl}
               sessionSlug={normalizeSlug(selectedSlug)}
+              canAdminWorker={canAdminWorker}
+              postSignedRequest={postSignedAdminRequest}
             />
             <AdminSessionDiagnostics
               workerUrl={baseWorkerUrl || selectedConfigWorkerUrl}

@@ -1,14 +1,38 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Button } from 'reactstrap';
 import {
   KNOWN_WORKER_FEATURES,
   readWorkerCapabilities,
   type WorkerCapabilities,
 } from '../../utilities/worker/workerCapabilities';
+import {
+  planWorkerUpdate,
+  WORKER_SELF_UPDATE_FEATURE,
+  type WorkerReleaseTarget,
+} from '../../domains/worker/workerUpdatePlan';
 import styles from './AdminPage.module.scss';
 import { tr } from '../../utilities/i18n/translate';
 
-const AdminWorkerCapabilities = ({ workerUrl, sessionSlug }: { workerUrl: string; sessionSlug: string }) => {
+const AdminWorkerUpgradeDialog = lazy(() => import('./AdminWorkerUpgradeDialog'));
+const appRelease = (): string => (typeof __CE_APP_RELEASE__ === 'string' ? __CE_APP_RELEASE__ : '');
+
+type Props = {
+  workerUrl: string;
+  sessionSlug: string;
+  /** With these two, an admin is offered the update this site can make. */
+  canAdminWorker?: boolean;
+  postSignedRequest?: (args: {
+    action: string;
+    path: string;
+    body: Record<string, unknown>;
+  }) => Promise<{ data?: unknown }>;
+};
+
+const AdminWorkerCapabilities = ({ workerUrl, sessionSlug, canAdminWorker = false, postSignedRequest }: Props) => {
   const [result, setResult] = useState<{ target: string; capabilities: WorkerCapabilities } | null>(null);
+  const [dialog, setDialog] = useState<{ direction: 'update' | 'back'; target: WorkerReleaseTarget } | null>(null);
+  // What an update in this visit left the Worker running; the capabilities read is cached for minutes.
+  const [updated, setUpdated] = useState<{ target: string; release: string; bundle: string } | null>(null);
   const target = JSON.stringify([workerUrl, sessionSlug]);
   useEffect(() => {
     let active = true;
@@ -21,7 +45,14 @@ const AdminWorkerCapabilities = ({ workerUrl, sessionSlug }: { workerUrl: string
     };
   }, [workerUrl, sessionSlug, target]);
   if (!workerUrl) return null;
-  const capabilities = result?.target === target ? result.capabilities : null;
+  const read = result?.target === target ? result.capabilities : null;
+  const capabilities = read && updated?.target === target ? { ...read, ...updated } : read;
+  const plan =
+    capabilities && !capabilities.unavailable
+      ? planWorkerUpdate({ workerRelease: capabilities.release || '', appRelease: appRelease() })
+      : null;
+  const updatesItself = !!capabilities?.features.includes(WORKER_SELF_UPDATE_FEATURE);
+  const mayUpdate = canAdminWorker && !!postSignedRequest && updatesItself;
   return (
     <div className={styles.inlineResourceCard} data-testid="ce-admin-worker-capabilities">
       <div className={styles.inlineResourceBalance}>{tr('Worker version')}</div>
@@ -36,9 +67,40 @@ const AdminWorkerCapabilities = ({ workerUrl, sessionSlug }: { workerUrl: string
           <p className={styles.inlineResourceStatus}>
             {tr('API version: {version}', { version: capabilities.apiVersion ?? tr('Unknown') })}
           </p>
+          <p className={styles.inlineResourceStatus}>
+            {tr('Release: {release}', { release: capabilities.release || tr('Not reported') })}
+          </p>
           <p className={styles.inlineResourceStatus} style={{ overflowWrap: 'anywhere' }}>
             {tr('Bundle: {bundle}', { bundle: capabilities.bundle || tr('Not reported') })}
           </p>
+          {plan?.update && (
+            <p className={styles.inlineResourceStatus}>
+              {updatesItself
+                ? tr('Release {release} is available.', { release: plan.update.release })
+                : tr(
+                    'Release {release} is available. This Worker cannot update itself yet: update it once another way, and later updates can be made here.',
+                    { release: plan.update.release },
+                  )}
+            </p>
+          )}
+          {mayUpdate && plan?.update && (
+            <Button
+              type="button"
+              className={styles.actionButton}
+              onClick={() => setDialog({ direction: 'update', target: plan.update! })}
+            >
+              {tr('Update Worker…')}
+            </Button>
+          )}
+          {mayUpdate && plan?.back && (
+            <Button
+              type="button"
+              className={styles.actionButton}
+              onClick={() => setDialog({ direction: 'back', target: plan.back! })}
+            >
+              {tr('Go back to {release}…', { release: plan.back.release })}
+            </Button>
+          )}
           {(capabilities.legacy ||
             KNOWN_WORKER_FEATURES.some((feature) => !capabilities.features.includes(feature))) && (
             <p className={styles.inlineResourceStatus}>
@@ -48,6 +110,24 @@ const AdminWorkerCapabilities = ({ workerUrl, sessionSlug }: { workerUrl: string
             </p>
           )}
         </>
+      )}
+      {dialog && plan && postSignedRequest && (
+        <Suspense fallback={null}>
+          <AdminWorkerUpgradeDialog
+            workerUrl={workerUrl}
+            sessionSlug={sessionSlug}
+            target={dialog.target}
+            direction={dialog.direction}
+            fromBundle={capabilities?.bundle || ''}
+            changes={plan.changes}
+            earlier={plan.earlier}
+            postSignedRequest={postSignedRequest}
+            onClose={(done) => {
+              setDialog(null);
+              if (done) setUpdated({ target, ...done });
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );
