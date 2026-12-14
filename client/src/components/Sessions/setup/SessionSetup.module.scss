@@ -892,3 +892,72 @@ a.button {
     }
   }
 }
+
+// Estimate AI cost: the dialog's inputs on one wrapping row, then one line per use.
+.costInputs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin-bottom: 10px;
+
+  // Each number keeps its label's line, so two fit a row where there is room.
+  // Written to outrank .field's full-width and inline controls.
+  .field.fieldInline {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+
+    input.costNumber {
+      box-sizing: border-box;
+      flex: 0 0 5.5rem;
+      width: 5.5rem;
+      min-width: 0;
+    }
+  }
+}
+
+.costTable {
+  width: 100%;
+  margin: 4px 0 12px;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+
+  th,
+  td {
+    padding: 6px 8px 6px 0;
+    border-top: 1px solid var(--ce-card-border);
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  thead th {
+    border-top: 0;
+    color: var(--ce-panel-text-muted);
+    font-weight: 600;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: 0;
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+
+.costTotal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0 0 6px;
+  font-size: 1.1rem;
+  font-weight: 700;
+
+  .hint {
+    font-weight: 400;
+  }
+}
+
+.costActions {
+  margin-top: 12px;
+}

@@ -13,6 +13,7 @@ import {
 } from '../sessionWizardAiConfig';
 import { DEFAULT_WORKERS_AI_MODEL } from '../../../../../shared/workersAiModels.mjs';
 import { SetupCheck, SetupField, SetupSection, setupHelpId } from './SetupPrimitives';
+import AiCostCalculator from './AiCostCalculator';
 import SetupAiPrompts from './SetupAiPrompts';
 import { asRecord, text, type SetupSectionProps } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
@@ -156,7 +157,12 @@ export const SetupAiSection = ({
         .join(' · ')}
       open={open}
       onToggle={onToggle}
-      quick={keys}
+      quick={
+        <>
+          {keys}
+          <AiCostCalculator draft={draft} />
+        </>
+      }
     >
       <SetupField
         id="ce-setup-ai-provider"
