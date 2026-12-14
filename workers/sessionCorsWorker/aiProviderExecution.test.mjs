@@ -499,6 +499,7 @@ test('proxyOpenRouter preserves request apiKey precedence, header shaping, and s
   assert.deepEqual(JSON.parse(fetchArgs?.[1]?.body), {
     model: 'openai/o3-mini',
     messages: [{ role: 'user', content: 'hello' }],
+    provider: { zdr: true, data_collection: 'deny', require_parameters: true },
     response_format: { type: 'json_schema' },
     tools: [{ type: 'function', function: { name: 'lookup' } }],
     reasoning_effort: 'high',
@@ -531,6 +532,8 @@ test('proxyOpenRouter gives an open thinking model room to think and sends no te
   assert.equal(sent.max_tokens, 16000);
   assert.equal(sent.max_completion_tokens, undefined);
   assert.equal(sent.temperature, undefined);
+  // Only zero-data-retention providers that take every parameter sent.
+  assert.deepEqual(sent.provider, { zdr: true, data_collection: 'deny', require_parameters: true });
 });
 
 test('proxyOpenRouter preserves upstream error fallback to OpenRouter error', async () => {

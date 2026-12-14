@@ -18,6 +18,9 @@ const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 const OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
 const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
 const OPENROUTER_CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
+// Route only to providers that keep no prompts or replies (zero data retention), never to ones that
+// may store them, and only to ones that take every parameter sent, so a JSON schema is never ignored.
+const OPENROUTER_PROVIDER_PREFERENCES = Object.freeze({ zdr: true, data_collection: 'deny', require_parameters: true });
 
 export const CUSTOM_RPC_URL_OVERRIDE_REQUIRES_REQUEST_KEY_ERROR =
   'Custom provider rpcUrl override requires a request apiKey/rpcKey.';
@@ -338,6 +341,7 @@ export const proxyOpenRouter = async ({
   const body = {
     model: model || 'openrouter/auto',
     messages: messages || [{ role: 'user', content: String(prompt || '') }],
+    provider: { ...OPENROUTER_PROVIDER_PREFERENCES },
   };
   if (response_format) body.response_format = response_format;
   if (payload?.tools) body.tools = payload.tools;

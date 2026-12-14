@@ -401,8 +401,12 @@ OpenRouter key, with these models:
 | Everyday  | `z-ai/glm-5.3`, `deepseek/deepseek-v4.1-flash`, `openai/gpt-oss-120b`, `openai/gpt-6.1-terra`, `anthropic/claude-sonnet-5.5`               |
 | Thinking  | `z-ai/glm-5.4`, `deepseek/deepseek-v4-pro`, `moonshotai/kimi-k3.1-pro`, `openai/gpt-6.1-sol`, `anthropic/claude-opus-5.5`                  |
 
-Each takes tool calls and JSON-schema replies on OpenRouter. Reading context
-PDFs and images still needs Claude or OpenAI.
+Each takes tool calls and JSON-schema replies on OpenRouter. The Worker asks
+OpenRouter to route only to providers with zero data retention that take every
+parameter it sends (`provider: { zdr: true, data_collection: "deny",
+require_parameters: true }`); a model with no such provider at that moment
+fails rather than falling back. Reading context PDFs and images still needs
+Claude or OpenAI.
 
 Each key is AES-GCM encrypted in the per-session
 Worker KV secrets envelope under a Worker-only KEK; it is never stored in the
