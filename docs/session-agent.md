@@ -663,6 +663,19 @@ checks and rate limit first. Before the AI is called, `ask` refuses:
 A provider error comes back as `502`, never as the provider's own reply, and
 never as a `401`, which the page would take for its own sign-in failing.
 
+### A group's own agent
+
+`POST /group-agent/status` and `POST /group-agent/ask` take the same bodies
+with a `groupId` added and answer for that group's agent. The session's
+`groupAgents` setting says whether groups may have agents and the most those
+give; each group's own setting is the `agent` field of its group record, which
+the group's admins and session admins save. Only the group's members and
+session admins may ask, and the agent reads the session's context, what is
+open to everyone or locked to that group, and that group's members' answers;
+it reads no published results. Its chats are kept and read apart from the
+session's. The Worker serves this and the site has no page for it yet;
+[session-cors-worker.md](session-cors-worker.md) has the rules.
+
 ## On the session page
 
 While the setting is on, the session's Context has a **Session Agent** button for

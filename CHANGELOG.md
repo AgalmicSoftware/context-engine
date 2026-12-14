@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Session Worker and analysis
+
+- **A group can have an agent of its own.** A session's admins allow it with the new `groupAgents` setting, which also says the most a group's agent may give: General or Detailed answers. Each group's own setting is the Session Agent's, kept in the group's record and saved with `groups/update`, so a group's admins set their group's agent and change nothing else in the session. `POST /group-agent/status` and `POST /group-agent/ask` take a `groupId` and run the Session Agent's code with one more rule: only that group's members and session admins may ask. The agent reads the session's context, the files open to everyone or locked to that group, and that group's members' answers, never another group's files or answers, an admins-only file, or the published results. The fewest answers a question needs is counted within the group. Each group's stored chats are kept apart, read at `GET /admin/group-agent/chats` and cleared with `group-agent/chats/delete`, and a backup carries the settings and the chats. Workers that have this list `group_agents_v1` and set `groupAgentsReady`. The site has no page for it yet.
+
 ## [0.9.62] - 2026-12-14
 
 Answers, drafts and results stay consistent across tabs, caches and retries; `/new` gains set-up by voice and questions from a link; and the benchmark report gains a Wording view. The Session Worker, the site and the MCP package change; the MCP takes version 0.9.62.

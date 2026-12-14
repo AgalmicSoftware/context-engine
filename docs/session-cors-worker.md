@@ -3241,7 +3241,7 @@ Never return secrets in responses.
   `appearance`, `sessionHeaderImg`, `contextAdditionPolicy`,
   `resultsAdminAddresses`, `analysisCardEnabled`, every interview setting (`interviewModeEnabled` and
   all of `interviewMode`, which each interview request reads afresh),
-  `sessionAgent`, `groupMemberCeiling`, `feedbackEnabled`, `namesEnabled`, `namesPublic`, `answersPull`, `manualInputEnabled` and `contextCardsEnabled`
+  `sessionAgent`, `groupAgents`, `groupMemberCeiling`, `feedbackEnabled`, `namesEnabled`, `namesPublic`, `answersPull`, `manualInputEnabled` and `contextCardsEnabled`
   (each read afresh where it applies), and the curated lists `HIGHLIGHTED_QUESTION_IDS`, `BLOCKED_QUESTION_IDS`,
   `HIGHLIGHTED_SURVEY_IDS` and `BLOCKED_SURVEY_IDS`.
   Adding unique `agentHttp.invites` also preserves authorization when all prior
@@ -3766,6 +3766,80 @@ Signed login/bootstrap requests:
     `workers_ai_v1` in `/capabilities`; Settings offers the choice only then.
     Cloudflare says it doesn't train on Workers AI prompts or keep them after
     the reply.
+- `POST /group-agent/status` and `POST /group-agent/ask` are the same routes
+  for one group's own agent, with the group named in the body (`groupId`). They
+  run the Session Agent's code, so everything above holds unless said here.
+  Workers that serve them list `group_agents_v1` and set
+  `groupAgentsReady: true` in the public config. Nothing here has a page in
+  the site yet.
+  - The session's switch. `groupAgents` in the session's config is
+    `{ answers: "general" | "detailed" }`: with it, the session's groups may
+    have agents, and `answers` is the most any group's agent gives someone who
+    is not a session admin. Without it no group's agent answers anyone, and
+    `status` reads `on: false`. Session admins set it like any setting; `null`
+    removes it. It is public, and changing it signs no one out.
+  - A group's setting. It is the group's own record's `agent` field: the
+    `sessionAgent` setting, checked by the same validator. It is saved with
+    the signed action `groups/update` (`{ groupId, group: { agent } }`), so
+    whoever may change the group may change its agent: the group's admins for
+    their group, session admins for every group, checked as the save is made.
+    A group admin changes nothing in the session's config this way. `null`
+    removes it; an update that names no `agent` keeps it; one that is not a
+    valid setting is refused with `invalid_group_agent`. It shows wherever the
+    group's record does, and goes when the group is deleted. Only Worker
+    groups have one. `treasury` is a name kept on the record for later: a
+    save that sets it is refused (`group_treasury_unavailable`).
+  - Who may ask. A session admin, or someone the session admits who is a
+    member of that group and whom one of the setting's audiences then admits.
+    The audiences choose General or Detailed among the group's members and
+    admit no one else. No one asks without a sign-in, so `anyoneCanAsk` has no
+    effect here. A group's own admins ask as its members do. Anyone else is
+    answered as for a group with no agent (`status` reads `on: false`, `ask`
+    answers `403` `session_agent_off`), so no reply says which groups exist;
+    a member no audience admits gets `session_agent_not_admitted`. A missing
+    or invalid `groupId` answers `400` (`group_agent_group_required`); a group
+    record that can't be read answers `503`; the other refusals keep the
+    Session Agent's reasons.
+  - What it reads, for every asker, a session admin included: the session's
+    context; files and links open to everyone and those locked to this group
+    that the asker may read; and, for Detailed answers, members' answers from
+    the addresses in this group's member list alone. It never reads a file
+    locked only to other groups, an admins-only file, another group's
+    members' answers, or the published results, which are built from every
+    group's answers.
+  - The minimum. `minAnswers` counts this group's members only, and is the
+    larger of the group's own and the session's `sessionAgent.minAnswers` (3
+    where either is unset): a group may ask for more answers than the session
+    does, never fewer. With the default a group of two hears no members'
+    answers from its agent and a group of three only where all three answered.
+    Session admins read from one answer up; a group's own admins do not.
+  - The member list is read from the group store for each Detailed question,
+    at most 2,000 addresses. A larger group, or a list that can't be read, is
+    answered without members' answers and with a note saying so. The list is
+    in Workers KV, as the group's record is, so a join, a removal or a changed
+    setting can take about a minute to show.
+  - A person's opt-out and the `askersMustHaveAnswered` rule are the session's:
+    one switch keeps their answers and files from every agent, and an answer
+    anywhere in the session counts.
+  - Chats. Where a group's setting has `history: true`, `ask` can store a chat
+    under that group: Durable Object keys `group-agent-history-v1:<groupId>:<id>`,
+    with the count in `group-agent-history-meta-v1:<groupId>`, apart from the
+    session's `session-agent-history-v1:` and from every other group's. A
+    group keeps its newest 1,000. Full admins read them with
+    `GET /admin/group-agent/chats?slug=<slug>&groupId=<id>[&cursor=][&limit=]`
+    and clear them with the signed action `group-agent/chats/delete`
+    (`{ groupId, ids }` or `{ groupId, through }`). Chats stay when the
+    setting or the group is removed; a deleted group's ID is never reused.
+  - Backup. The session's switch travels in the config and each group's
+    setting in its group record. Each group's chats follow the session's in
+    `history` entries that name their group and its count
+    (`{ kind: "history", groupId, total, entries }`), a group at a time, and
+    the manifest's `groupHistories` says how many groups have any. A group's
+    first stored chat, or a deleted one, during an export restarts it. A
+    restore puts each group's chats back under the same ids, and a backup
+    with no group chats restores as before.
+  - Not covered: the admin export (`session-agent/export`) holds no group
+    agent's setting or chats, and the MCP has no call for a group's agent.
 - `GET /agent/interview-catalog?slug=<slug>&sessionUrl=<https-session-url>[&ticket=<ticket>]`
   (`/agent/interview-brief` remains a compatibility alias)
   - Public, CORS-scoped, and disabled when `interviewModeEnabled=false` or
