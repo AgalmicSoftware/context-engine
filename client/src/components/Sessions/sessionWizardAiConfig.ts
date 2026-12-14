@@ -18,7 +18,7 @@ export const DEFAULT_AI_MODELS = SHARED_AI_MODELS;
 export const AI_PROVIDER_OPTIONS = [
   { value: 'openai', label: 'OpenAI' }, // i18n-ignore: brand name
   { value: 'anthropic', label: 'Anthropic' }, // i18n-ignore: brand name
-  { value: 'openrouter', label: 'OpenRouter', disabled: true }, // i18n-ignore: brand name
+  { value: 'openrouter', label: 'OpenRouter' }, // i18n-ignore: brand name
   { value: 'custom', label: tr('Custom'), disabled: true },
 ];
 
@@ -33,9 +33,25 @@ export const AI_MODEL_OPTIONS = Object.freeze({
     fast: ['gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6-astra'],
     thinking: ['gpt-6.1-sol', 'gpt-6-astra', 'gpt-6.1-terra'],
   },
+  // Open models first, then OpenAI's and Anthropic's defaults on the same key. Each takes
+  // tool calls and JSON-schema replies on OpenRouter and has zero-data-retention providers
+  // there (OpenRouter's model list, read 13 December 2026). GLM 5.3 is the model the
+  // Session Agent already runs on Cloudflare.
   openrouter: {
-    fast: [],
-    thinking: [],
+    fast: [
+      'z-ai/glm-5.3',
+      'deepseek/deepseek-v4.1-flash',
+      'openai/gpt-oss-120b',
+      'openai/gpt-6.1-terra',
+      'anthropic/claude-sonnet-5.5',
+    ],
+    thinking: [
+      'z-ai/glm-5.4',
+      'deepseek/deepseek-v4-pro',
+      'moonshotai/kimi-k3.1-pro',
+      'openai/gpt-6.1-sol',
+      'anthropic/claude-opus-5.5',
+    ],
   },
   custom: {
     fast: [],

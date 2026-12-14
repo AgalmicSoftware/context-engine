@@ -52,7 +52,22 @@ describe('sessionWizardAiConfig', () => {
 
     expect(normalizeAiModelForProvider('fast', 'openai', 'not-a-real-model')).toBe('gpt-6.1-terra');
     expect(normalizeAiModelForProvider('thinking', 'anthropic', 'claude-fable-5-1')).toBe('claude-fable-5-1');
-    expect(normalizeAiModelForProvider('fast', 'openrouter', 'custom/model')).toBe('custom/model');
+    expect(normalizeAiModelForProvider('fast', 'custom', 'my/model')).toBe('my/model');
+  });
+
+  it('offers OpenRouter with its own short model lists, open models first', () => {
+    expect(AI_PROVIDER_OPTIONS.find((option) => option.value === 'openrouter')).not.toHaveProperty('disabled');
+    expect(getAiModelOptions('fast', 'openrouter')[0]).toBe('z-ai/glm-5.3');
+    expect(getAiModelOptions('thinking', 'openrouter')[0]).toBe('z-ai/glm-5.4');
+    // Every listed id names its maker, as OpenRouter spells it.
+    for (const role of ['fast', 'thinking']) {
+      for (const model of getAiModelOptions(role, 'openrouter')) expect(model).toMatch(/^[a-z0-9-]+\/[a-z0-9.-]+$/);
+    }
+    // An OpenAI or Claude id carried over from another provider moves to OpenRouter's default.
+    expect(normalizeAiModelForProvider('fast', 'openrouter', 'gpt-6.1-terra')).toBe('z-ai/glm-5.3');
+    expect(normalizeAiModelForProvider('thinking', 'openrouter', 'deepseek/deepseek-v4-pro')).toBe(
+      'deepseek/deepseek-v4-pro',
+    );
   });
 
   it('lists only current Anthropic models, the everyday and thinking defaults first', () => {
@@ -98,7 +113,18 @@ describe('sessionWizardAiConfig', () => {
       resolveSessionWizardAiModelProviderPatch({
         models: {
           fast: { provider: 'openai', model: 'gpt-6-luna' },
-          thinking: { provider: 'openrouter', model: 'custom/thinking' },
+          thinking: { provider: 'custom', model: 'custom/thinking' },
+        },
+      }),
+    ).toEqual({
+      hasChanges: false,
+      models: {},
+    });
+    expect(
+      resolveSessionWizardAiModelProviderPatch({
+        models: {
+          fast: { provider: 'openrouter', model: 'openai/gpt-oss-120b' },
+          thinking: { provider: 'openrouter', model: 'moonshotai/kimi-k3.1-pro' },
         },
       }),
     ).toEqual({

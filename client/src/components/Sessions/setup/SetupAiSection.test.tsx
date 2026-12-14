@@ -32,6 +32,17 @@ describe('SetupAiSection', () => {
     expect(screen.getByTestId('ce-setup-summary-ai')).toHaveTextContent('OpenAI gpt-5.6-terra · medium effort');
   });
 
+  it('offers OpenRouter and moves both models onto its list', () => {
+    const onChange = renderAi('create');
+    const option = screen.getByRole('option', { name: 'OpenRouter' }) as HTMLOptionElement;
+    expect(option.disabled).toBe(false);
+    fireEvent.change(screen.getByTestId('ce-setup-ai-provider'), { target: { value: 'openrouter' } });
+    expect(onChange).toHaveBeenCalledWith(['ai', 'models'], {
+      fast: { provider: 'openrouter', model: 'z-ai/glm-5.3' },
+      thinking: { provider: 'openrouter', model: 'z-ai/glm-5.4' },
+    });
+  });
+
   it('names the transcription model new sessions use behind the Provider’s "?"', () => {
     renderAi('create');
     expect(screen.getByRole('button', { name: 'About Provider' })).toBeInTheDocument();
