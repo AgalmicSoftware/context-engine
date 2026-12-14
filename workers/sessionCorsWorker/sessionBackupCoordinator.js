@@ -8,7 +8,7 @@ import { resolveCoordinatorSessionSlugStorageKey } from './sessionSlugResolution
 import { isEncryptedSessionSecretsEnvelope } from '../shared/sessionSecretsEnvelope.mjs';
 import { backupImportJournalKey, journalBackupImportWrite, cleanupBackupImportJournal, clearBackupImportMetadata } from './sessionBackupLifecycle.js';
 import { listSessionAgentOptOuts, listSessionAgentUnattributed } from './sessionAgentOptOuts.js';
-import { backupHistoryPosition } from './sessionAgentHistory.js';
+import { backupGroupHistoryPositions, backupHistoryPosition } from './sessionAgentHistory.js';
 import { listSessionNames } from './sessionNames.js';
 import { listAgentLinks } from './agentSignInStore.js';
 
@@ -55,6 +55,7 @@ export const exportCoordinatorBackup = async (coordinator, payload) => {
   const secrets = secretAuthority?.envelope || null;
   if (signer && !isEncryptedSessionSecretsEnvelope(signer.envelope)) fail('Invalid wrapped authorization signer.', 409);
   return json({ ok: true, history: await backupHistoryPosition(coordinator.state.storage),
+    groupHistory: await backupGroupHistoryPositions(coordinator.state.storage),
     writeRevision: await coordinator.state.storage.get(STORAGE_BACKUP_REVISION_KEY) || 0, leaseSince, coordinator: {
     configAuthority: { ...current, config: stripAgentAdmissionFromBackup(current.config) },
     wrappedSessionKeys: {

@@ -8,7 +8,7 @@ import { sha256Hex } from '../shared/deployHelperCore.mjs';
 import { base64urlToBytes, bytesToBase64url } from './storageEnvelopeEncryption.js';
 import { BACKUP_RESOURCES, MAX_BACKUP_COORDINATOR_BYTES } from './sessionBackupImport.js';
 import { isSafeCloudflareStorageRefId } from './storageRefNormalization.js';
-import { isSessionAgentHistoryBackup } from './sessionAgentHistory.js';
+import { isSessionAgentHistoryBackup, sessionAgentHistoryScope } from './sessionAgentHistory.js';
 import { toStr } from './stringCoercion.js';
 import {
   getStorageIndexBinding, getStorageR2Binding, buildIndexKey, buildPayloadKey, readStoredCloudflarePayloadBytes,
@@ -183,11 +183,19 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
     ...(env.CE_STORAGE_ENVELOPE_PREVIOUS_KEK ? { previousKekFingerprint: await recoveryKeyFingerprint(env.CE_STORAGE_ENVELOPE_PREVIOUS_KEK) } : {}),
   };
   const history = parsed.continuation?.history || { ...current.body.history, remaining: current.body.history.total };
-  if (history.deleted !== current.body.history.deleted ||
+  // Each group's agent's chats follow the session's, a group at a time by id.
+  // The cursor has no room for a list of groups, so it holds which groups had
+  // chats at the start, and how many each had lost, as one digest: a group's
+  // first chat or a deleted one since then restarts the export. A group's
+  // window is fixed as its turn comes.
+  const groupChats = current.body.groupHistory || [];
+  const groupChatsDigest = (body) => sha256Hex(JSON.stringify((body.groupHistory || []).map(({ groupId, deleted }) => [groupId, deleted])));
+  const groupHistory = parsed.continuation?.groupHistory || { digest: await groupChatsDigest(current.body), groups: groupChats.length, after: '' };
+  if (history.deleted !== current.body.history.deleted || groupHistory.digest !== await groupChatsDigest(current.body) ||
       (parsed.continuation && JSON.stringify(parsed.continuation.source) !== JSON.stringify(source))) {
     fail('The Worker or chat history changed. Restart the export.', 409, 'backup_session_changed');
   }
-  const position = parsed.continuation || { phase: 0, listCursor: '', lastKey: '', chunk: -1, pageNumber: 0, history, source,
+  const position = parsed.continuation || { phase: 0, listCursor: '', lastKey: '', chunk: -1, pageNumber: 0, history, groupHistory, source,
     coverage: { digest: '0', balance: 0 },
     exportedAt: new Date().toISOString(), writeRevision: current.body.writeRevision, leaseSince: current.body.leaseSince,
     configDigest: await sha256Hex(JSON.stringify(coordinator)), counts: { records: 0, payloads: 0, owners: 0, hidden: 0, bytes: 0 } };
@@ -196,8 +204,8 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
     fail('Backup cursor is obsolete. Restart the export.', 409, 'backup_cursor_invalid');
   }
   // A write marked since the start, or the lease lapsed so writes skipped marks.
-  const changedSince = (result) => position.writeRevision !== result.body.writeRevision || position.leaseSince !== result.body.leaseSince ||
-    history.deleted !== result.body.history.deleted;
+  const changedSince = async (result) => position.writeRevision !== result.body.writeRevision || position.leaseSince !== result.body.leaseSince ||
+    history.deleted !== result.body.history.deleted || groupHistory.digest !== await groupChatsDigest(result.body);
   const nextCursor = () => signBackupCursor(storageExportCursor({ prefix, sessionId, continuation: position }), env);
   if (position.configDigest !== await sha256Hex(JSON.stringify(coordinator))) fail('Session config changed during backup. Restart the export.', 409, 'backup_session_changed');
   const groups = await coordinateWorkerGroupBackup({ env, slug, sessionId, operation: 'export',
@@ -244,6 +252,7 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
   const manifest = { type: 'ce_session_backup', version: answerStore ? 2 : 1, ...(answerStore ? { answerStore } : {}), sessionSlug: keySlug, sessionId,
     exportedAt: position.exportedAt, ...position.source,
     ...(history.segmented ? { historyCount: history.total } : {}),
+    ...(groupHistory.groups ? { groupHistories: groupHistory.groups } : {}),
     counts: position.counts, complete: false };
   const page = { ok: true, manifest, pageNumber: position.pageNumber, entries: [], nextCursor: '', snapshotDigest,
     archiveId: position.archiveId };
@@ -251,7 +260,7 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
     const latest = await readExport();
     const groupCheck = await coordinateWorkerGroupBackup({ env, slug, sessionId, operation: 'export', snapshotId: position.groupSnapshotId, checkOnly: true });
     if (!groupCheck.ok && groupCheck.status !== 409) fail(groupCheck.error || 'Group backup is unavailable.', groupCheck.status);
-    if (!groupCheck.ok || changedSince(latest)) {
+    if (!groupCheck.ok || await changedSince(latest)) {
       manifest.complete = false;
       page.nextCursor = '';
       page.reason = 'backup_session_changed';
@@ -259,7 +268,7 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
     }
     return signBackupPage(page, env);
   };
-  if (changedSince(current)) return finish();
+  if (await changedSince(current)) return finish();
   let used = jsonByteLength(page) + 16384;
   let rows = 0;
   const append = (entry) => {
@@ -307,6 +316,30 @@ export const exportSessionBackup = async ({ env, slug, expectedAuthority, cursor
       history.through = String(Number(chats[0].id) - 1).padStart(12, '0');
     }
     if (history.remaining) {
+      position.pageNumber += 1;
+      page.nextCursor = await nextCursor();
+      return finish();
+    }
+  }
+  // Then each group's chats, always in segments named for their group and
+  // saying how many that group has in all, a segment a page.
+  if (!groupHistory.groupId) {
+    const next = groupChats.find((row) => row.groupId > groupHistory.after);
+    if (next) Object.assign(groupHistory, { groupId: next.groupId, through: next.through, remaining: next.total, total: next.total });
+  }
+  if (groupHistory.groupId) {
+    const { groupId, through, remaining, total } = groupHistory;
+    const result = await callSessionConfigCoordinator({ env, slug, path: 'session-agent-history/backup', groupId, through, remaining });
+    const entries = result.body?.entries;
+    if (!result.ok || !isSessionAgentHistoryBackup(entries, sessionAgentHistoryScope(groupId)) || !entries.length || entries.length > remaining) {
+      fail('Stored chats could not be read. Restart the export.', 409, 'backup_session_changed');
+    }
+    if (append({ kind: 'history', groupId, total, entries })) {
+      Object.assign(groupHistory, remaining > entries.length
+        ? { remaining: remaining - entries.length, through: String(Number(entries[0].id) - 1).padStart(12, '0') }
+        : { after: groupId, groupId: undefined, through: undefined, remaining: undefined, total: undefined });
+    }
+    if (groupHistory.groupId || groupChats.some((row) => row.groupId > groupHistory.after)) {
       position.pageNumber += 1;
       page.nextCursor = await nextCursor();
       return finish();
