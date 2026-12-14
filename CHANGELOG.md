@@ -21,6 +21,8 @@ All notable changes to this project will be documented in this file.
 - **Key fields** have an eye button that shows what was typed, and take a row each where two do not fit side by side. The OpenAI key is required while voice interviews are on, since they run on OpenAI.
 - **Tidier `/new`.** The Runs on help is shorter, with a blank line between its two parts; Appearance is not offered on a new session; the Cloudflare token hint drops its second sentence.
 - **What each AI use runs on.** The AI section of `/new` lists Everyday, Thinking, Session Agent, Transcription and Voice interview before the key fields. Everyday and Thinking each take their own provider; the Session Agent starts on the everyday model and can take a provider and model of its own, or Cloudflare's open model; a provider only it uses has its key asked for too.
+### Site
+- **A login file keeps a browser signed in for 7 days**, up from 6 hours.
 
 ## [0.9.62] - 2026-12-14
 

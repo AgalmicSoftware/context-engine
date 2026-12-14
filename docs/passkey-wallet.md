@@ -311,8 +311,9 @@ first.
   provider, session, signatures and transactions, none of which asks again while
   the file is loaded. No Worker or contract knows the difference. It is a
   different account from any passkey's.
-- The file stays loaded for 6 hours from the moment it is chosen, across reloads;
-  use of the page does not extend that. In that time the key rests in the
+- The file stays loaded for 7 days from the moment it is chosen, across reloads;
+  use of the page does not extend that. (It was 6 hours until December 2026;
+  people were asked for their file too often.) In that time the key rests in the
   wallet's IndexedDB record (`keyMode: 'login-file'`), encrypted with AES-GCM
   under a non-extractable WebCrypto key kept in the same record. That keeps the
   key out of anything that reads storage as text, and no more. A script running
@@ -321,12 +322,12 @@ first.
   key for good. With a passkey account such a script can only ask for signatures
   while the wallet is unlocked. A copy of the browser's profile holds the key
   too.
-- After 6 hours, and on Disconnect, the key is wiped from the record: by a timer
+- After 7 days, and on Disconnect, the key is wiped from the record: by a timer
   on an open page, and otherwise at the next page load or signature. What is left
   names the account and holds no key, so another tab on that account is told
   "Your login file is needed again." rather than asked for a passkey. A browser
   that never opens the site again keeps the sealed key until it does.
-- A page left open past the 6 hours still shows the account until it is
+- A page left open past the 7 days still shows the account until it is
   reloaded. When a Submit of answers meets that, a window opens at once ("LOGIN
   FILE": "Your unsent answers are kept.", **Login with file**, Close), and the
   Submit waits behind it. The same file, chosen there, signs the account back in
@@ -346,7 +347,7 @@ first.
     section. Every Submit of answers goes through it: the pile, All questions,
     a survey, the one-question page and the interview's Submit, and the read of
     saved answers that comes before a pile Submit. Anything else that needs a
-    signature past the 6 hours (joining a group, for one) fails with the same
+    signature past the 7 days (joining a group, for one) fails with the same
     message and no window.
 - **A password, if asked for.** "Add a password", behind the caret on "Create
   login file" (closed at first; while it is ticked it stays open and Create shows
@@ -376,7 +377,7 @@ first.
     a mistyped password fails there, while the account is still empty and another
     file can be made.
   - After the file is opened, everything is as without a password: the same
-    account on every device, and the key sealed in the browser for its 6 hours,
+    account on every device, and the key sealed in the browser for its 7 days,
     during which the password is not asked for again. Files without a password,
     and the 12 words alone, work as before.
   - A password protects the file at rest. It does not protect a signed-in

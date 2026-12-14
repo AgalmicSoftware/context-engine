@@ -14,7 +14,7 @@ import { tr } from '../../utilities/i18n/translate';
 import { trRich } from '../../utilities/i18n/translateRich';
 
 const LOGIN_FILE_HELP = tr(
-  'A login file signs you in without a passkey. Anyone who has the file can sign in as you, so keep it private, and keep it: it cannot be replaced. This browser asks for the file again after 6 hours, and after you disconnect. If no file was saved, open this page in Safari or Chrome and create it there.',
+  'A login file signs you in without a passkey. Anyone who has the file can sign in as you, so keep it private, and keep it: it cannot be replaced. This browser asks for the file again after 7 days, and after you disconnect. If no file was saved, open this page in Safari or Chrome and create it there.',
 );
 
 const NEW_PASSWORD_HELP = tr(

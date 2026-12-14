@@ -77,7 +77,7 @@
   "A link can be for everyone or for admins only. Change “Visible to” to add it.": "連結可以開放給所有人，或僅限管理員。請變更「可見範圍」後再新增。",
   "A link can be for everyone, so for {audience} this address is kept as a note.": "連結只能設為所有人可見，因此可見範圍為{audience}時，這個網址會存成筆記。",
   "A link: type or paste its address, then press +. {linkHelp} A file: Upload picks a PDF, a text or data file, or an image where Context cards are on; Add file then adds it.": "連結：輸入或貼上網址，然後按 +。{linkHelp}檔案：「上傳」可選擇 PDF、文字或資料檔，開啟背景資料卡片時也可選擇圖片；接著按「新增檔案」加入。",
-  "A login file signs you in without a passkey. Anyone who has the file can sign in as you, so keep it private, and keep it: it cannot be replaced. This browser asks for the file again after 6 hours, and after you disconnect. If no file was saved, open this page in Safari or Chrome and create it there.": "有了登入檔案，不用密碼金鑰也能登入。任何拿到這個檔案的人都能以你的身分登入，所以請勿外流，並妥善保存：檔案無法補發。這個瀏覽器會在 6 小時後，以及你中斷連線後，再次要求提供檔案。如果檔案沒有存下來，請用 Safari 或 Chrome 開啟此頁面，並在那裡建立。",
+  "A login file signs you in without a passkey. Anyone who has the file can sign in as you, so keep it private, and keep it: it cannot be replaced. This browser asks for the file again after 7 days, and after you disconnect. If no file was saved, open this page in Safari or Chrome and create it there.": "有了登入檔案，不用密碼金鑰也能登入。任何拿到這個檔案的人都能以你的身分登入，所以請勿外流，並妥善保存：檔案無法補發。這個瀏覽器會在 7 天後，以及你中斷連線後，再次要求提供檔案。如果檔案沒有存下來，請用 Safari 或 Chrome 開啟此頁面，並在那裡建立。",
   "A lone * can't be saved; add more text.": "單獨一個 * 無法儲存；請多輸入一些文字。",
   "A model with no list price here is left out of the total.": "此處沒有定價的模型不計入總額。",
   "A new passphrase was generated; the previous one was not saved.": "已產生新的密碼片語；先前的密碼片語未儲存。",
