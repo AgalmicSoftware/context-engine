@@ -754,6 +754,22 @@ test('an unusable winning revision cannot reveal a stale question or block unrel
   assert.equal(calls.uploads, 1);
 });
 
+test('readable malformed winning question revisions are omitted without marking questionsComplete false', async t => {
+  const { participant, payloads, questionMetadata } = await setup(t, { questions: 3, uploads: true, keyMadeHere: true });
+  payloads.set('badAdminNull', null);
+  questionMetadata.set('badAdminNull', { resourceId: questionId(0), uploadAuthority: 'admin' });
+  payloads.set('badOptions', { ...payloads.get('q1'), type: 'multichoice', options: [{ label: { toString: null } }, {}] });
+  questionMetadata.set('badOptions', { resourceId: questionId(1), uploadAuthority: 'admin' });
+
+  const listed = await participant.listQuestions();
+  assert.deepEqual(listed.questions.map(q => q.id), [questionId(2)]);
+  assert.equal(listed.questionsComplete, undefined);
+
+  const missingAttempt = await participant.answer({ answers: [{ questionId: questionId(0), value: 'Agree' }] });
+  assert.equal(missingAttempt.failed, 1);
+  assert.match(missingAttempt.results[0].error, /No question in list_questions has this id/);
+});
+
 test('a listed unread revision without a resource id requires a fresh complete listing before submission', async t => {
   const { participant, payloads, questionMetadata, calls } = await setup(t, { questions: 1, uploads: true });
   payloads.set('unknown', undefined);

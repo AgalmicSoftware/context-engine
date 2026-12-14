@@ -305,11 +305,15 @@ const sanitizeQuestion = (payload, id) => {
     scale: cleanScale(payload.scale),
     ratingScale: cleanScale(payload.ratingScale ?? payload.rating_scale),
   }, type);
+  const locked = isLockedQuestion(payload);
+  if (!locked && (fields.type === 'multichoice' || fields.type === 'quadratic') && !fields.options.length) {
+    throw new Error('Choice question has no valid options.');
+  }
   return {
     id,
     ...fields,
     prompt: payload.prompt,
-    ...(isLockedQuestion(payload) ? { locked: true } : {}),
+    ...(locked ? { locked: true } : {}),
     ...(payload.participant?.kind === 'agent' ? { participant: { kind: 'agent' } } : {}),
   };
 };
@@ -1205,24 +1209,21 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
     // Choose by listing metadata before interpreting the payload. If the
     // winning correction is malformed, never fall back to a previous version.
     const all = [];
-    for (const [id, { payload, createdAt, uploadAuthority }] of versions) {
+    for (const [id, { payload, createdAt }] of versions) {
       if (unavailable.has(id)) continue;
       try {
         const valid = isRecord(payload) && typeof payload.prompt === 'string' && storedQuestionType(payload)
           && (!text(payload.id) || text(payload.id).toLowerCase() === id)
           && text(payload.sessionSlug) === ctx.info.slug
           && (!text(payload.sessionId) || normalizeSessionIdHex(text(payload.sessionId)) === ctx.client.sessionId);
-        if (!valid) {
-          if (uploadAuthority === 'admin') unavailable.add(id);
-          continue;
-        }
+        if (!valid) continue;
         const question = sanitizeQuestion(payload, id);
         all.push({
           ...question, createdAt, highlighted: highlighted.has(id),
           authoredByAgent: question.participant?.kind === 'agent',
         });
       } catch {
-        unavailable.add(id);
+        /* One readable but malformed record must not mark the catalog unreadable. */
       }
     }
     all.sort((left, right) => {
