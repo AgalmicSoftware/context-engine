@@ -14,6 +14,7 @@ import {
 import { DEFAULT_WORKERS_AI_MODEL } from '../../../../../shared/workersAiModels.mjs';
 import { SetupCheck, SetupField, SetupSection, setupHelpId } from './SetupPrimitives';
 import AiCostCalculator from './AiCostCalculator';
+import AiUseTable from './AiUseTable';
 import SetupAiPrompts from './SetupAiPrompts';
 import { asRecord, text, type SetupSectionProps } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
@@ -111,39 +112,7 @@ export const SetupAiSection = ({
   sessionAgent = null,
   workerHosted = false,
 }: AiProps) => {
-  const { provider, fast, thinking } = readModels(draft);
   const ai = asRecord(draft.ai);
-  const setProvider = (next: string) => {
-    const models = asRecord(ai.models);
-    // Each model moves onto the new provider's list.
-    const moved = (role: 'fast' | 'thinking') => {
-      const entry = asRecord(models[role]);
-      return { ...entry, provider: next, model: normalizeAiModelForProvider(role, next, entry.model) };
-    };
-    onChange(['ai', 'models'], { ...models, fast: moved('fast'), thinking: moved('thinking') });
-  };
-  const modelSelect = (role: 'fast' | 'thinking', label: string, value: string, help: string) => {
-    const id = `ce-setup-ai-${role}`;
-    const options = getAiModelOptions(role, provider);
-    return (
-      <SetupField id={id} inline label={label} help={help}>
-        <Input
-          id={id}
-          type="select"
-          value={value}
-          aria-describedby={setupHelpId(id)}
-          data-testid={id}
-          onChange={(event) => onChange(['ai', 'models', role, 'model'], event.target.value)}
-        >
-          {(options.includes(value) || !value ? options : [value, ...options]).map((model) => (
-            <option key={model} value={model}>
-              {model}
-            </option>
-          ))}
-        </Input>
-      </SetupField>
-    );
-  };
   return (
     <SetupSection
       sectionKey="ai"
@@ -159,37 +128,12 @@ export const SetupAiSection = ({
       onToggle={onToggle}
       quick={
         <>
+          <AiUseTable draft={draft} onChange={onChange} sessionAgent={!!sessionAgent && !!draft.sessionAgent} />
           {keys}
           <AiCostCalculator draft={draft} />
         </>
       }
     >
-      <SetupField
-        id="ce-setup-ai-provider"
-        inline
-        label={tr('Provider')}
-        help={tr(
-          'The AI company whose models the session uses, with its key above. Transcription always uses OpenAI {model}, so voice interviews and group recordings need an OpenAI key too.',
-          { model: DEFAULT_TRANSCRIPTION_MODEL },
-        )}
-      >
-        <Input
-          id="ce-setup-ai-provider"
-          type="select"
-          value={provider}
-          aria-describedby={setupHelpId('ce-setup-ai-provider')}
-          data-testid={E2E_TESTIDS.SETUP_AI_PROVIDER}
-          onChange={(event) => setProvider(event.target.value)}
-        >
-          {AI_PROVIDER_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value} disabled={option.disabled}>
-              {option.label}
-            </option>
-          ))}
-        </Input>
-      </SetupField>
-      {modelSelect('fast', tr('Everyday model'), fast, tr('Used for quick tasks such as tagging and drafts.'))}
-      {modelSelect('thinking', tr('Thinking model'), thinking, tr('Used for harder tasks such as analysis.'))}
       <SetupField
         id="ce-setup-ai-effort"
         inline
@@ -228,8 +172,6 @@ export const SetupAiSection = ({
       </SetupField>
       {workerHosted ? <AnalysisCardChoice id="ce-setup-analysis-card" draft={draft} onChange={onChange} /> : null}
       {sessionAgent}
-      {/* A Worker deployed from this release has the AI binding the choice needs. */}
-      {sessionAgent && draft.sessionAgent ? <SessionAgentModelChoice draft={draft} onChange={onChange} /> : null}
     </SetupSection>
   );
 };

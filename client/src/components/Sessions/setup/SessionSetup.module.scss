@@ -961,3 +961,51 @@ a.button {
 .costActions {
   margin-top: 12px;
 }
+
+// The AI section's uses: one row per kind of AI work, with its provider and model.
+.aiUses {
+  display: flex;
+  flex-direction: column;
+}
+
+.aiUse {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 5fr);
+  gap: 4px 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--ce-card-border);
+  overflow-wrap: anywhere;
+
+  // A hint or a note takes its own line under the label or the value.
+  .hint {
+    display: block;
+  }
+
+  select {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+.aiUsesHead {
+  border-top: 0;
+  color: var(--ce-panel-text-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+// Where three columns do not fit: the label's line, then the provider and the model side by side.
+@media (max-width: 560px) {
+  .aiUsesHead {
+    display: none;
+  }
+
+  .aiUse {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .aiUseLabel {
+    grid-column: 1 / -1;
+  }
+}
