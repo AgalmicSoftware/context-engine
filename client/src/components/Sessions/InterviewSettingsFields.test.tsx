@@ -10,8 +10,8 @@ import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 
 const toggle = () => screen.getByRole('button', { name: 'Interview settings' });
 // The settings sit behind their toggle; the tests below read them open.
-const render: typeof renderClosed = (...args: Parameters<typeof renderClosed>) => {
-  const rendered = renderClosed(...args);
+const render = (ui: React.ReactElement) => {
+  const rendered = renderClosed(ui);
   if (toggle().getAttribute('aria-expanded') === 'false') fireEvent.click(toggle());
   return rendered;
 };
