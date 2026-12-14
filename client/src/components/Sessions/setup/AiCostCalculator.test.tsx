@@ -38,6 +38,11 @@ describe('AiCostCalculator', () => {
     fireEvent.change(screen.getByTestId('ce-ai-cost-participants'), { target: { value: '500' } });
     expect(total()).not.toBe(before);
     fireEvent.click(screen.getByTestId('ce-ai-cost-voice'));
+    fireEvent.change(screen.getByTestId('ce-ai-cost-minutes'), { target: { value: '10' } });
+    // The plus and minus buttons move it five minutes at a time.
+    fireEvent.click(screen.getByRole('button', { name: 'More minutes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More minutes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fewer minutes' }));
     fireEvent.change(screen.getByTestId('ce-ai-cost-minutes'), { target: { value: '20' } });
     // 500 people for 20 minutes at $0.05 a minute.
     expect(screen.getByTestId('ce-ai-cost-line-voice')).toHaveTextContent('gpt-live-1.1');

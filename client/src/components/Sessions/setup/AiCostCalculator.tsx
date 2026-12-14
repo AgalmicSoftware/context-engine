@@ -53,7 +53,7 @@ const readDraft = (draft: SetupSectionProps['draft']) => {
         ? { provider: WORKERS_AI_PROVIDER, model: DEFAULT_WORKERS_AI_MODEL }
         : fast,
     interviews: draft.interviewModeEnabled !== false,
-    voiceModel: text(asRecord(draft.interviewMode).model) || DEFAULT_REALTIME_INTERVIEW_MODEL,
+    voiceModel: text(asRecord(draft.interviewMode).realtimeModel) || DEFAULT_REALTIME_INTERVIEW_MODEL,
   };
 };
 
@@ -96,23 +96,39 @@ export const AiCostCalculator = ({ draft }: Props) => {
   const copyLink = async () => {
     setCopied(await copyText(`${window.location.origin}${window.location.pathname}${AI_COST_HASH}`));
   };
-  const numberField = (id: string, label: string, value: number, set: (next: number) => void) => (
-    <div className={`${styles.field} ${styles.fieldInline}`}>
-      <label htmlFor={id} className={styles.fieldLabel}>
-        {label}
-      </label>
-      <Input
-        id={id}
-        type="number"
-        min={0}
-        inputMode="numeric"
-        className={styles.costNumber}
-        value={value}
-        data-testid={id}
-        onChange={(event) => set(wholeNumber(event.target.value))}
-      />
-    </div>
-  );
+  // `step` adds a minus and a plus button around the number.
+  const numberField = (id: string, label: string, value: number, set: (next: number) => void, step = 0) => {
+    const stepButton = (by: number, name: string, sign: string) => (
+      <button
+        type="button"
+        className={`${styles.button} ${styles.iconButton}`}
+        aria-label={name}
+        data-testid={`${id}-${by < 0 ? 'less' : 'more'}`}
+        onClick={() => set(Math.max(0, value + by))}
+      >
+        <span aria-hidden="true">{sign}</span>
+      </button>
+    );
+    return (
+      <div className={`${styles.field} ${styles.fieldInline}`}>
+        <label htmlFor={id} className={styles.fieldLabel}>
+          {label}
+        </label>
+        {step ? stepButton(-step, tr('Fewer minutes'), '−') : null}
+        <Input
+          id={id}
+          type="number"
+          min={0}
+          inputMode="numeric"
+          className={styles.costNumber}
+          value={value}
+          data-testid={id}
+          onChange={(event) => set(wholeNumber(event.target.value))}
+        />
+        {step ? stepButton(step, tr('More minutes'), '+') : null}
+      </div>
+    );
+  };
 
   return (
     <div className={styles.buttonRow}>
@@ -156,7 +172,7 @@ export const AiCostCalculator = ({ draft }: Props) => {
               checked={voice}
               onChange={setVoice}
             />
-            {voice ? numberField('ce-ai-cost-minutes', tr('Minutes each'), minutesEach, setMinutesEach) : null}
+            {voice ? numberField('ce-ai-cost-minutes', tr('Minutes each'), minutesEach, setMinutesEach, 5) : null}
           </div>
           <table className={styles.costTable}>
             <thead>
