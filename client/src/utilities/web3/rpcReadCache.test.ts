@@ -88,15 +88,16 @@ describe('rpcReadCache evictExpiredEntries', () => {
 
   it('rechecks latest reads when this provider observes a newer block inside the TTL', async () => {
     let head = 100;
-    const { provider } = createWrappedProvider(async method =>
+    const { provider } = createWrappedProvider(async (method) =>
       method === 'eth_getBlockByNumber' ? { number: head } : method === 'eth_getLogs' ? [head] : head,
     );
     const block = () => provider.send('eth_getBlockByNumber', ['latest', false]);
-    const latest = () => Promise.all([
-      provider.send('eth_blockNumber', []),
-      provider.send('eth_call', [{ to: LOG_ADDRESS, data: '0x1234' }, 'latest']),
-      provider.send('eth_getLogs', [{ address: LOG_ADDRESS, fromBlock: '0x10', toBlock: 'latest' }]),
-    ]);
+    const latest = () =>
+      Promise.all([
+        provider.send('eth_blockNumber', []),
+        provider.send('eth_call', [{ to: LOG_ADDRESS, data: '0x1234' }, 'latest']),
+        provider.send('eth_getLogs', [{ address: LOG_ADDRESS, fromBlock: '0x10', toBlock: 'latest' }]),
+      ]);
     await block();
     expect(await latest()).toEqual([100, 100, [100]]);
     head = 101;

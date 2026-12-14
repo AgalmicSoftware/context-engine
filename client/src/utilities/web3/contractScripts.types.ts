@@ -655,12 +655,7 @@ export type SurveyWriteDeps<
 };
 
 export type SurveyWriteContext = Pick<SurveyPayloadReadContext, 'getResponseHash' | 'getResponse'> & {
-  getSurveyDataById(
-    provider: unknown,
-    id: unknown,
-    group: unknown,
-    opts?: SurveyPayloadReadOptions,
-  ): Promise<unknown>;
+  getSurveyDataById(provider: unknown, id: unknown, group: unknown, opts?: SurveyPayloadReadOptions): Promise<unknown>;
   getProviderLocation(providerName: unknown): providers.ExternalProvider | providers.JsonRpcFetchFunc;
   getSurveyResponse(
     provider: unknown,

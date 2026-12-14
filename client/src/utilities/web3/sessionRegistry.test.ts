@@ -2413,18 +2413,30 @@ describe('registry listing pages', () => {
   it('keeps the newest metadata when a prior listing finishes after a newer registry read', async () => {
     contract.getSessionCount.mockResolvedValue(1);
     let release!: () => void;
-    const delayed = new Promise<void>((resolve) => { release = resolve; });
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     let started!: () => void;
-    const ready = new Promise<void>((resolve) => { started = resolve; });
+    const ready = new Promise<void>((resolve) => {
+      started = resolve;
+    });
     const tuple = (updatedAt: number) => [
-      'fixture-0', CONFIGURED_REGISTRY_CHAIN_ID, '', '', TEST_SIGNER_ADDRESS, 1, updatedAt,
+      'fixture-0',
+      CONFIGURED_REGISTRY_CHAIN_ID,
+      '',
+      '',
+      TEST_SIGNER_ADDRESS,
+      1,
+      updatedAt,
       '0x00000000000000000000000000000055',
     ];
-    contract.getSessionBySlug.mockImplementationOnce(async () => {
-      started();
-      await delayed;
-      return tuple(2);
-    }).mockResolvedValue(tuple(3));
+    contract.getSessionBySlug
+      .mockImplementationOnce(async () => {
+        started();
+        await delayed;
+        return tuple(2);
+      })
+      .mockResolvedValue(tuple(3));
     const first = load({ pageSize: 1 });
     await ready;
     const newer = await load({ slugs: ['fixture-0'] });

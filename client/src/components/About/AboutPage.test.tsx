@@ -421,8 +421,10 @@ describe('AboutPage', () => {
       'https://app.primeintellect.ai/dashboard/environments/charliethompson/commonground-elicit',
     );
     const practice = within(screen.getByTestId('ce-about-used-by'));
-    expect(PRACTICE_ENTRIES.find(entry => entry.id === 'agent-village')?.image).toBe(agentVillageBadge);
-    expect(fs.statSync(path.join(__dirname, '../../assets/img/about/agent-village-badge.jpg')).size).toBeLessThan(16_384);
+    expect(PRACTICE_ENTRIES.find((entry) => entry.id === 'agent-village')?.image).toBe(agentVillageBadge);
+    expect(fs.statSync(path.join(__dirname, '../../assets/img/about/agent-village-badge.jpg')).size).toBeLessThan(
+      16_384,
+    );
     expect(practice.getByRole('link', { name: 'Reverse Alignment salon · RadicalxChange 2026' })).toHaveAttribute(
       'href',
       'https://www.radicalxchange.org/updates/blog/a-call-for-civic-tech-stewards/',

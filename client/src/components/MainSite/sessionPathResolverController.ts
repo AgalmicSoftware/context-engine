@@ -283,15 +283,18 @@ export function createSessionPathResolverController(host: SessionPathResolverHos
         changed = resolved;
         if (kind === 'id' && maybeCanonicalizeSessionIdRoute(host, key)) changed = true;
       } catch (error) {
-        host.warn('[SessionRegistry] Failed resolving /session/:' + (kind === 'id' ? 'sessionId' : 'slug') + ' path:', error);
+        host.warn(
+          '[SessionRegistry] Failed resolving /session/:' + (kind === 'id' ? 'sessionId' : 'slug') + ' path:',
+          error,
+        );
       } finally {
         if (pending.delete(key)) settleResolve(host, changed);
       }
     })();
   };
 
-  controller.resolveId = sessionId => resolve('id', sessionRegistryUtils.formatSessionId(sessionId));
-  controller.resolveSlug = slug => resolve('slug', normalizeSessionSlug(slug));
+  controller.resolveId = (sessionId) => resolve('id', sessionRegistryUtils.formatSessionId(sessionId));
+  controller.resolveSlug = (slug) => resolve('slug', normalizeSessionSlug(slug));
 
   controller.getIdStatus = (sessionIdIn: string): ResolveStatus => {
     const sessionId = sessionRegistryUtils.formatSessionId(sessionIdIn);

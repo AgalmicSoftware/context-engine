@@ -474,11 +474,14 @@ describe('createSessionPathResolverController', () => {
     expect(replaceStateSpy).not.toHaveBeenCalled();
   });
 
-  it.each(['questions', 'questions/results'])('leaves /%s intact when the ID finishes loading', async section => {
+  it.each(['questions', 'questions/results'])('leaves /%s intact when the ID finishes loading', async (section) => {
     const controller = createSessionPathResolverController(makeHost());
     const path = '/session/0xabc/' + section;
     window.history.replaceState({ idx: 3 }, '', path + '?mode=all#comments');
-    sessionRegistryModule.sessionRegistryUtils.fetchSessionFromRegistry.mockResolvedValue({ sessionId: '0xabc', slug: 'alpha' });
+    sessionRegistryModule.sessionRegistryUtils.fetchSessionFromRegistry.mockResolvedValue({
+      sessionId: '0xabc',
+      slug: 'alpha',
+    });
     controller.resolveId('0xabc');
     await flushMicrotasks();
     expect(window.location.pathname).toBe(path);
@@ -490,18 +493,21 @@ describe('createSessionPathResolverController', () => {
   it('keeps the navigation state when canonicalizing the session root', async () => {
     const controller = createSessionPathResolverController(makeHost());
     window.history.replaceState({ idx: 3 }, '', '/session/0xabc');
-    sessionRegistryModule.sessionRegistryUtils.fetchSessionFromRegistry.mockResolvedValue({ sessionId: '0xabc', slug: 'alpha' });
+    sessionRegistryModule.sessionRegistryUtils.fetchSessionFromRegistry.mockResolvedValue({
+      sessionId: '0xabc',
+      slug: 'alpha',
+    });
     controller.resolveId('0xabc');
     await flushMicrotasks();
     expect(window.location.pathname).toBe('/session/alpha');
     expect(window.history.state).toEqual({ idx: 3 });
   });
 
-  it.each(['id', 'slug'])('clears a prior %s failure when the registry recovers with no match', async kind => {
+  it.each(['id', 'slug'])('clears a prior %s failure when the registry recovers with no match', async (kind) => {
     const controller = createSessionPathResolverController(makeHost());
     const lookup = sessionRegistryModule.sessionRegistryUtils.fetchSessionFromRegistry;
     lookup.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(null);
-    const status = () => kind === 'id' ? controller.getIdStatus('0xabc') : controller.getSlugStatus('alpha');
+    const status = () => (kind === 'id' ? controller.getIdStatus('0xabc') : controller.getSlugStatus('alpha'));
     if (kind === 'id') controller.resolveId('0xabc');
     else controller.resolveSlug('alpha');
     await flushMicrotasks();

@@ -974,7 +974,9 @@ describe('contractHelpers session-aware cache keys', () => {
   it('does not let an older block read undo a forced refresh', async () => {
     const { helper, alphaProvider } = makeReadHelper();
     let release;
-    const earlier = new Promise((resolve) => { release = resolve; });
+    const earlier = new Promise((resolve) => {
+      release = resolve;
+    });
     alphaProvider.getBlockNumber.mockReturnValueOnce(earlier).mockResolvedValue(202);
     const old = helper.getLatestBlockNumber('none', 'alpha');
     const forced = helper.getLatestBlockNumber('none', 'alpha', { force: true });
@@ -1109,8 +1111,13 @@ describe('contractHelpers getBlockWithCaching', () => {
 
   it('shares in-flight block lookups and retries immediately after a missing block or a failed request', async () => {
     const { helper } = buildHelper();
-    const provider = { getBlock: jest.fn().mockResolvedValueOnce(null)
-      .mockRejectedValueOnce(new Error('Unavailable')).mockResolvedValue({ number: 34 }) };
+    const provider = {
+      getBlock: jest
+        .fn()
+        .mockResolvedValueOnce(null)
+        .mockRejectedValueOnce(new Error('Unavailable'))
+        .mockResolvedValue({ number: 34 }),
+    };
     const read = () => helper.getBlockWithCaching(provider, 34, 'none', '84532');
     expect(await read()).toBeNull();
     await expect(read()).rejects.toThrow('Unavailable');

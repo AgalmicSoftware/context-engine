@@ -3249,7 +3249,7 @@ describe('AppShell route render smoke', () => {
     subject.componentWillUnmount();
   });
 
-  it.each(['edge', SESSION_ID])('preserves question results and navigation state for /session/%s', async token => {
+  it.each(['edge', SESSION_ID])('preserves question results and navigation state for /session/%s', async (token) => {
     const sessionConfig = buildSessionConfig({
       sessionName: 'Signals Session',
     });

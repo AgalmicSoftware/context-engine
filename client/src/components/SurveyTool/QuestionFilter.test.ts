@@ -1034,7 +1034,10 @@ describe('SBT filter state resets and AI Top-N override isolation', () => {
 
     // In AI Top-N Override mode, emit the AI-ranked questions array directly instead of waiting on or truncating via disabled SBT maps
     instance.handleApplyFilters(true);
-    expect(onFilter).toHaveBeenLastCalledWith([q2, q1], expect.objectContaining({ aiFilter: 'governance', aiCombine: false }));
+    expect(onFilter).toHaveBeenLastCalledWith(
+      [q2, q1],
+      expect.objectContaining({ aiFilter: 'governance', aiCombine: false }),
+    );
 
     // Removing the last SBT chip resets pendingSbtFilteredQuestions / sbtResponsesByQuestion and reapplies immediately
     onFilter.mockClear();

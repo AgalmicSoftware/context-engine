@@ -1432,7 +1432,8 @@ const mergeSessionFieldsIntoCachedConfig = async ({
 // A slow listing and a single-session refresh can finish in either order.
 // Compare the registry's own revision only within the same session and chain.
 const hasNewerSessionRevision = (previous: RegistryConfig | undefined, incoming: RegistryConfig) => {
-  if (!previous || getCachedSessionRegistryChainId(previous) !== getCachedSessionRegistryChainId(incoming)) return false;
+  if (!previous || getCachedSessionRegistryChainId(previous) !== getCachedSessionRegistryChainId(incoming))
+    return false;
   const id = normalizeSessionIdHex(previous.__registry?.sessionIdHex || previous.sessionId);
   if (!id || id !== normalizeSessionIdHex(incoming.__registry?.sessionIdHex || incoming.sessionId)) return false;
   return Number(previous.__registry?.updatedAt) > Number(incoming.__registry?.updatedAt);
@@ -1916,11 +1917,13 @@ export const loadSessionRegistryCache = async ({
     });
   }
 
-  const extractCoveredRanges = (
-    page: NonNullable<RegistryChainCache['pagination']>,
-  ): Array<[number, number]> => {
+  const extractCoveredRanges = (page: NonNullable<RegistryChainCache['pagination']>): Array<[number, number]> => {
     if (Array.isArray(page.coveredRanges)) return page.coveredRanges;
-    if (Number.isSafeInteger(page.nextIndex) && Number.isSafeInteger(page.totalCount) && page.nextIndex < page.totalCount) {
+    if (
+      Number.isSafeInteger(page.nextIndex) &&
+      Number.isSafeInteger(page.totalCount) &&
+      page.nextIndex < page.totalCount
+    ) {
       return [[page.nextIndex, page.totalCount]];
     }
     return [];

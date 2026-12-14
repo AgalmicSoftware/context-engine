@@ -195,7 +195,9 @@ export const SessionTemplateActions = ({
       if (previewNextDraft) {
         const appliedDraft = previewNextDraft(candidate.template, candidate.named, candidate.given);
         const applied = sessionTemplateFromDraft(appliedDraft);
-        const after = applied.ok ? applied.template : (pickTemplateFields(appliedDraft, candidate.template) as SessionTemplate);
+        const after = applied.ok
+          ? applied.template
+          : (pickTemplateFields(appliedDraft, candidate.template) as SessionTemplate);
         return diffDraftToTemplate(previewDraft, after).filter((change) => !kept.includes(change.path));
       }
       return diffDraftToTemplate(previewDraft, next).filter((change) => !kept.includes(change.path));

@@ -663,7 +663,8 @@ export const createContractScriptsSurveyWriteMethods = <
           const raw = { throwOnError: true, rawPayload: true, forceArweaveFetch: true, blockTag: 'latest' } as const;
           const stored = await this.getSurveyResponse('none', userAddress, hashedSurveyId, cfg, raw);
           const snapshot = await recoverTerminalSnapshot(stored, questionResponses, {
-            readSurvey: () => this.getSurveyDataById('none', hashedSurveyId, cfg, { throwOnFailure: true, skipDecrypt: true }),
+            readSurvey: () =>
+              this.getSurveyDataById('none', hashedSurveyId, cfg, { throwOnFailure: true, skipDecrypt: true }),
             readAnswer: (id) => this.getResponse('none', userAddress, id, cfg, raw),
           });
           surveyResponse = mergeSurveyResponseSnapshot(snapshot, submittedSurveyResponse, questionResponses);

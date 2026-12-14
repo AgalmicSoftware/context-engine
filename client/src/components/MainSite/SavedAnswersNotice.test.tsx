@@ -93,11 +93,15 @@ it('reads failure and progress from one snapshot and ignores a different session
 
 it('restarts the slow-load timer for another session even when its slug is the same', () => {
   const { rerender } = render(notice({}));
-  act(() => { jest.advanceTimersByTime(SAVED_ANSWERS_SLOW_MS); });
+  act(() => {
+    jest.advanceTimersByTime(SAVED_ANSWERS_SLOW_MS);
+  });
   expect(screen.getByRole('status')).toHaveTextContent('still loading');
   rerender(notice({ sessionConfig: { ...sessionConfig, sessionId: `0x${'2'.repeat(32)}` } }));
   expect(screen.getByRole('status')).not.toHaveTextContent('still loading');
-  act(() => { jest.advanceTimersByTime(SAVED_ANSWERS_SLOW_MS); });
+  act(() => {
+    jest.advanceTimersByTime(SAVED_ANSWERS_SLOW_MS);
+  });
   expect(screen.getByRole('status')).toHaveTextContent('still loading');
 });
 
@@ -112,8 +116,7 @@ it('leaves a failed load, or a partial load of this session, to their own messag
 });
 
 it('stops saying the answers are loading once their list has failed, as a cut request leaves it', () => {
-  const status = (workerResponseHydrationStatus: string) =>
-    setStoredAnswers({ workerResponseHydrationStatus });
+  const status = (workerResponseHydrationStatus: string) => setStoredAnswers({ workerResponseHydrationStatus });
   status('loading');
   const { rerender } = render(notice({}));
   act(() => {

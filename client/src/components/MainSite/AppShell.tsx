@@ -2765,9 +2765,7 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
     this.syncSessionFallbackRedirectConsumption({ pathIn: currPathRaw });
     const prevSessionToken = this.getSessionTokenFromPath(prevPath);
     const currSessionToken = this.getSessionTokenFromPath(currPath);
-    const prevSlugFromPath = prevSessionToken
-      ? this.resolveSessionSlugFromPathToken(prevSessionToken)
-      : '';
+    const prevSlugFromPath = prevSessionToken ? this.resolveSessionSlugFromPathToken(prevSessionToken) : '';
     const currSlugFromPath = currSessionToken
       ? this.resolveSessionSlugFromPathToken(currSessionToken, { allowAsyncResolve: true })
       : '';

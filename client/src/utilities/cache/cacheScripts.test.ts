@@ -603,7 +603,9 @@ describe('cacheScripts', () => {
     await cacheScripts.writeCache('questionsCache', 'slow', { value: 1 });
     idb.get.mockClear();
     let release!: () => void;
-    const delayed = new Promise<void>((resolve) => { release = resolve; });
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     idb.get.mockImplementationOnce(async () => {
       await delayed;
       return { value: 1 };
@@ -623,7 +625,9 @@ describe('cacheScripts', () => {
     const key = 'dg:questionsCache:slow-remove';
     await cacheScripts.writeCache('questionsCache', 'slow-remove', { value: 1 });
     let release!: () => void;
-    const delayed = new Promise<void>((resolve) => { release = resolve; });
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     let started = false;
     idb.del.mockImplementationOnce(async () => {
       started = true;
@@ -647,9 +651,13 @@ describe('cacheScripts', () => {
     const key = 'ce:cache-generation:questionsCache';
     localStorage.setItem(key, 'next');
     window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'next', storageArea: localStorage }));
-    expect(listener).toHaveBeenCalledWith(expect.objectContaining({
-      action: 'remove', namespace: 'questionsCache', source: 'storage',
-    }));
+    expect(listener).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'remove',
+        namespace: 'questionsCache',
+        source: 'storage',
+      }),
+    );
     expect(cacheScripts.peekCacheSync('questionsCache', 'remote-clear')).toBeNull();
     unsubscribe();
   });

@@ -2,7 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { isWorkerCanonicalSessionConfig } from '../../utilities/session/sessionCapabilityProjection';
 import { resolveWorkerResponseHydrationRun } from '../../utilities/survey/workerResponseHydrationRuntime';
 import type { WorkerResponseLoadProgress } from '../../utilities/survey/workerResponseHydration';
-import { readScopedCacheNode, WORKER_CANONICAL_CACHE_SCOPE_KEY } from '../../utilities/survey/workerCanonicalCacheIdentity';
+import {
+  readScopedCacheNode,
+  WORKER_CANONICAL_CACHE_SCOPE_KEY,
+} from '../../utilities/survey/workerCanonicalCacheIdentity';
 import { peekCacheSync } from '../../utilities/cache/cacheScripts.js';
 import { displayLocale, tr } from '../../utilities/i18n/translate';
 
