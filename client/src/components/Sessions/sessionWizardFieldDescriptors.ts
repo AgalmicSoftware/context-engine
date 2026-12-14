@@ -122,6 +122,7 @@ const FIELD_LABELS: Record<string, string> = {
   interviewModeEnabled: tr('Voice interview modes'),
   contextCardsEnabled: tr('Context cards'),
   manualInputEnabled: tr('Manual input'),
+  googleSignInEnabled: tr('Offer Google sign-in'),
   interviewMode: tr('Interview settings'),
   resultsAnalysis: tr('Results analysis'),
   analysisCardEnabled: tr('Analysis card'),

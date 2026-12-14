@@ -563,6 +563,52 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
     );
   });
 
+  it('sends the Google sign-in choice where the page states one, and keeps what a session holds', async () => {
+    const google = (
+      page: Record<string, unknown>,
+      stored: Record<string, unknown> | null,
+      features: string[] | null = ['google_sign_in_switch_v1'],
+    ) =>
+      withStoredConfigKept({
+        config: {
+          sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+          ...page,
+        } as Record<string, unknown>,
+        workerOrigin: WORKER_ORIGIN,
+        slug: 'worker-session',
+        fetchImpl: async (url: RequestInfo | URL) => {
+          if (String(url).includes('/capabilities')) {
+            return features ? jsonResponse(200, { features }) : jsonResponse(503, {});
+          }
+          return stored ? jsonResponse(200, { config: stored }) : jsonResponse(404, { error: 'Session not found.' });
+        },
+      }).then(
+        (config: Record<string, unknown>) => ('googleSignInEnabled' in config ? config.googleSignInEnabled : 'no key'),
+        (error: Error) => error.message,
+      );
+    // A box never moved says nothing. A new session, and one that never saved the switch, is sent no key, so
+    // any Worker takes the save; a session that holds the switch is sent it back as it is, and the Worker's
+    // answer then matches what was sent.
+    expect(await google({}, null, null)).toBe('no key');
+    expect(await google({}, EXISTS, null)).toBe('no key');
+    expect(await google({}, { ...EXISTS, googleSignInEnabled: false }, null)).toBe(false);
+    expect(await google({}, { ...EXISTS, googleSignInEnabled: true }, null)).toBe(true);
+    // Ticked again is a choice made on the page: it turns a session that holds the switch back on, and a
+    // session that holds none is still sent no key.
+    expect(await google({ googleSignInEnabled: true }, { ...EXISTS, googleSignInEnabled: false }, null)).toBe(true);
+    expect(await google({ googleSignInEnabled: true }, EXISTS, null)).toBe('no key');
+    expect(await google({ googleSignInEnabled: true }, null, null)).toBe('no key');
+    // Unticked is a choice made on the page: sent where the Worker keeps it, and the save stops where it can't.
+    expect(await google({ googleSignInEnabled: false }, null)).toBe(false);
+    expect(await google({ googleSignInEnabled: false }, EXISTS)).toBe(false);
+    expect(await google({ googleSignInEnabled: false }, null, ['manual_input_v1'])).toBe(
+      'This Session Worker is too old to leave out Google sign-in. Tick Offer Google sign-in under Participation, or update the Worker, then try again.',
+    );
+    expect(await google({ googleSignInEnabled: false }, null, null)).toBe(
+      "The Session Worker couldn't be checked for the Google sign-in choice, so the settings weren't saved. Try again.",
+    );
+  });
+
   it('sends Manual input only when ticked, to a Worker that takes it, and keeps what a session holds', async () => {
     const manual = (
       page: Record<string, unknown>,

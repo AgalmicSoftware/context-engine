@@ -144,6 +144,7 @@ export const buildSessionSettingsDraft = (config: unknown): SetupDraft => {
     agentSignInLinksEnabled: source.agentSignInLinksEnabled === true,
     namesPublic: source.namesPublic === true,
     manualInputEnabled: source.manualInputEnabled === true,
+    googleSignInEnabled: source.googleSignInEnabled !== false,
     contextCardsEnabled: source.contextCardsEnabled === true,
     defaultFilterState: formatFilterState(source.defaultFilterState),
     defaultSbtTags: text(source.defaultSbtTags),
@@ -358,6 +359,10 @@ const editedValues = (before: Config, draft: SetupDraft, { nowMs, onChain }: Edi
   if (!onChain && (draft.manualInputEnabled === true) !== (before.manualInputEnabled === true)) {
     values.manualInputEnabled = draft.manualInputEnabled === true;
   }
+  // Google sign-in is offered unless turned off. Only a changed choice is stored, for the same reason.
+  if (!onChain && (draft.googleSignInEnabled !== false) !== (before.googleSignInEnabled !== false)) {
+    values.googleSignInEnabled = draft.googleSignInEnabled !== false;
+  }
   // Context cards are off unless turned on. Only a changed choice is stored, for the same reason.
   if (!onChain && (draft.contextCardsEnabled === true) !== (before.contextCardsEnabled === true)) {
     values.contextCardsEnabled = draft.contextCardsEnabled === true;
@@ -412,6 +417,7 @@ const unchanged = (key: string, before: unknown, after: unknown) => {
   if (key === 'agentSignInLinksEnabled') return (before === true) === after;
   if (key === 'namesPublic') return (before === true) === after;
   if (key === 'manualInputEnabled') return (before === true) === after;
+  if (key === 'googleSignInEnabled') return (before !== false) === after;
   if (key === 'contextCardsEnabled') return (before === true) === after;
   return same(before, after) || (isBlank(before) && isBlank(after));
 };
@@ -569,6 +575,7 @@ const LABELS: Record<string, string> = {
   agentSignInLinksEnabled: tr('Sign-in links from agents'),
   namesPublic: tr('Show usernames to signed-out visitors'),
   manualInputEnabled: tr('Manual input'),
+  googleSignInEnabled: tr('Offer Google sign-in'),
   contextCardsEnabled: tr('Context cards'),
   defaultFilterState: tr('Default filters'),
   defaultSbtTags: tr('SBT tags'),

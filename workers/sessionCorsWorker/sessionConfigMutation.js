@@ -101,6 +101,10 @@ const validManualInputConfig = (config) =>
 // Signing in from an agent's link: off unless true, and then only where agents are.
 const validAgentSignInLinksConfig = (config) =>
   !hasOwn(config, 'agentSignInLinksEnabled') || typeof config.agentSignInLinksEnabled === 'boolean';
+// Whether the session's page offers "Continue with Google": on unless false. The page reads it; an account
+// made that way is an account like any other, so the Worker checks nothing by it.
+const validGoogleSignInConfig = (config) =>
+  !hasOwn(config, 'googleSignInEnabled') || typeof config.googleSignInEnabled === 'boolean';
 // Reading answers as data, a page at a time (/storage/answers): on unless false.
 const validAnswersPullConfig = (config) =>
   !hasOwn(config, 'answersPull') || typeof config.answersPull === 'boolean';
@@ -315,6 +319,7 @@ const SETTINGS_CHECKS = Object.freeze([
   [validAgentParticipationConfig, 'agentParticipationEnabled must be true or false.'],
   [validAgentSignInLinksConfig, 'agentSignInLinksEnabled must be true or false.'],
   [validManualInputConfig, 'manualInputEnabled must be true or false.'],
+  [validGoogleSignInConfig, 'googleSignInEnabled must be true or false.'],
   [validAnswersPullConfig, 'answersPull must be true or false.'],
   [validAiDailyLimit, `limits.aiPerWalletPerDay must be a whole number from 0 to ${AI_DAILY_LIMIT_MAX}, or empty.`, { mergedOnly: true }],
   [validInterviewModeConfig, 'Invalid interview mode config.'],

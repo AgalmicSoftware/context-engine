@@ -667,6 +667,35 @@ describe('saving the edit page through the Session Worker', () => {
     expect(untouched.save.patch).toEqual({ sessionName: 'Renamed' });
   });
 
+  it('saves the Google sign-in choice only when it changes, and signs no one out', () => {
+    const stored = publishedSession();
+    // Offered unless turned off: a session that never set it shows the box ticked.
+    const off = editAndSave(stored, (draft) => {
+      expect(draft.googleSignInEnabled).toBe(true);
+      draft.googleSignInEnabled = false;
+    });
+    expect(off.save.patch).toEqual({ googleSignInEnabled: false });
+    expect(off.save.classification).toMatchObject({ content: ['googleSignInEnabled'], signsParticipantsOut: false });
+    expect(describeSessionSettingsPath('googleSignInEnabled')).toBe('Offer Google sign-in');
+    expect(off.result).toMatchObject({ ok: true });
+    expect(projectPublicWorkerSessionConfig(readCacheFixture(off, ['result', 'config'])).googleSignInEnabled).toBe(
+      false,
+    );
+
+    const on = editAndSave(readCacheFixture(off, ['result', 'config']), (draft) => {
+      expect(draft.googleSignInEnabled).toBe(false);
+      draft.googleSignInEnabled = true;
+    });
+    expect(on.save.patch).toEqual({ googleSignInEnabled: true });
+    expect(on.result).toMatchObject({ ok: true });
+
+    // Left alone, it is never sent, so a Worker too old to know it refuses nothing.
+    const untouched = editAndSave(stored, (draft) => {
+      draft.sessionName = 'Renamed';
+    });
+    expect(untouched.save.patch).toEqual({ sessionName: 'Renamed' });
+  });
+
   it('saves the manual input choice only when it changes, and signs no one out', () => {
     const stored = publishedSession();
     // Off unless turned on: a session that never set it shows the box clear.

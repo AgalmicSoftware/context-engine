@@ -108,8 +108,23 @@ A client ID is not a secret. Google ties each one to the site addresses its
 owner registered, so Context Engine's ID works on Context Engine's site only,
 and yours on yours. There is no client secret anywhere in this flow.
 
-A setting per session ("Offer Google sign-in", on by default) is planned and
-needs a Session Worker release; until then the button follows the site alone.
+### One session can leave it out
+
+A session's admin can untick **Offer Google sign-in**, under Participation on
+`/new` and in Session Settings. It is ticked unless they untick it. Unticked,
+that session's log-in window shows no "Continue with Google". The box appears
+only on a site that has a Google client ID, for a session whose Session Worker
+keeps the choice (`googleSignInEnabled` in its settings; a Worker that does
+lists `google_sign_in_switch_v1`). A session on an older Worker, and a session
+whose settings did not load, offers Google as the site does. A private
+session's choice reaches a visitor who has not signed in yet, with the few
+settings signing in needs.
+
+The switch hides an offer. It is not a rule about who may take part: an
+account made with Google is an account like any other, so a person who
+already has one can still sign in to that session with its downloaded login
+file, and is asked for Google again when their 7 days end. A session that
+must keep certain people out uses its access settings, as for every account.
 
 ## Set it up for your own site
 

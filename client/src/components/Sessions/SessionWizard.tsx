@@ -44,7 +44,7 @@ import useSessionWizardWorkerDeploy, {
   type SessionWizardWorkerDeployRuntime,
 } from './hooks/useSessionWizardWorkerDeploy';
 import useSessionSlugState from './hooks/useSessionSlugState.js';
-import useWorkerTakesManualInput from './hooks/useWorkerTakesManualInput';
+import useWorkerTakesManualInput, { useWorkerHasGoogleSignInSwitch } from './hooks/useWorkerTakesManualInput';
 import useSessionHeaderPreview from './hooks/useSessionHeaderPreview';
 import useSessionWizardChromeState from './hooks/useSessionWizardChromeState';
 import useSessionWizardLiveRefs from './hooks/useSessionWizardLiveRefs';
@@ -274,6 +274,7 @@ import type {
   SessionWizardProps,
 } from './sessionWizardTypes';
 import { tr } from '../../utilities/i18n/translate';
+import { googleClientId } from '../../utilities/session/googleSignIn';
 
 export {
   LOCAL_WORKER_BUNDLE_FALLBACK_FILE_PATH,
@@ -2491,6 +2492,11 @@ const SessionWizard = ({
     deployVerifiedInUi ? displayedWorkerUrl || resolvedWorkerBaseUrl : '',
     toStr(draft.slug || resolvedActiveSessionSlug).trim(),
   );
+  // Whether to offer the Google sign-in choice: only where this site has Google sign-in at all.
+  const workerHasGoogleSignInSwitch = useWorkerHasGoogleSignInSwitch(
+    deployVerifiedInUi ? displayedWorkerUrl || resolvedWorkerBaseUrl : '',
+    toStr(draft.slug || resolvedActiveSessionSlug).trim(),
+  );
   const allowNativeWorkerVerification =
     sessionModeRequirements.selected &&
     sessionModeRequirements.usesWorkerRuntime &&
@@ -2929,6 +2935,7 @@ const SessionWizard = ({
       onRegistryChainIdChange={handleRegistryChainIdChange}
       isWorkerCanonical={sessionModeRequirements.isWorkerCanonical}
       manualInputSupported={manualInputSupported}
+      googleSignInSupported={workerHasGoogleSignInSwitch && !!googleClientId()}
       renderField={renderField}
       slugPreview={
         <SetupSlugPreview

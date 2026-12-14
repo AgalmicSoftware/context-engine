@@ -28,6 +28,7 @@ export const WORKER_CANONICAL_SET_CONFIG_KEYS = Object.freeze([
   'agentParticipationEnabled',
   'agentSignInLinksEnabled',
   'manualInputEnabled',
+  'googleSignInEnabled',
   'answersPull',
   'defaultFilterState',
   'defaultFeaturedSBTs',
@@ -130,6 +131,8 @@ const CONTENT_FIELDS = new Set([
   'agentSignInLinksEnabled',
   // Checked on each grant an admin asks for and each upload marked as manual input, the same way.
   'manualInputEnabled',
+  // Read by the page when it draws its log-in window; the Worker holds it and checks nothing by it.
+  'googleSignInEnabled',
   // Checked on each page of answers read as data, the same way.
   'answersPull',
   ...CURATED_ID_LIST_KEYS,

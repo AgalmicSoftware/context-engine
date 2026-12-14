@@ -435,6 +435,44 @@ const withSwitchesTheWorkerHas = async <T extends UnknownRecord>(
   return rest as T;
 };
 
+// Google sign-in is offered unless a session turns it off, and a Worker too old to keep the choice refuses
+// the key. So off is sent as it is, and checked first: it is a choice the admin made on the page, and a Worker
+// too old for it, or one that cannot be asked, stops the save and says so, rather than leaving the button
+// showing. On is sent only to a session that already holds the switch, which its Worker therefore keeps; a
+// session that never saved it is given none, since absent means offered.
+const withGoogleSignInOffChecked = async <T extends UnknownRecord>(
+  config: T,
+  workerOrigin: string,
+  slug: string,
+  fetchImpl: SessionWizardWorkerConfigFetchPort,
+): Promise<T> => {
+  const features = await readWorkerFeatures(workerOrigin, slug, fetchImpl);
+  if (!features) {
+    throw new Error(
+      tr(
+        "The Session Worker couldn't be checked for the Google sign-in choice, so the settings weren't saved. Try again.",
+      ),
+    );
+  }
+  if (!features.includes('google_sign_in_switch_v1')) {
+    throw new Error(
+      tr(
+        'This Session Worker is too old to leave out Google sign-in. Tick Offer Google sign-in under Participation, or update the Worker, then try again.',
+      ),
+    );
+  }
+  return config;
+};
+// held: what the session's Worker holds; undefined where it holds none, or there is no session yet.
+const withGoogleSignInKept = <T extends UnknownRecord>(config: T, held: boolean | undefined): T => {
+  const said = config.googleSignInEnabled;
+  if (said === false) return config;
+  const { googleSignInEnabled: _none, ...rest } = config;
+  if (held === undefined) return rest as T;
+  // A box never moved says nothing, so what an admin set in Settings stays.
+  return { ...rest, googleSignInEnabled: said === true ? true : held } as unknown as T;
+};
+
 // A session made from `/new?answerStore=coordinator-v1` keeps its answers in
 // its coordinator. The Worker accepts the key only as the session is made and
 // never lets it change, so it is sent only when the address asks, and a Worker
@@ -494,7 +532,11 @@ export const withStoredConfigKept = async <T extends UnknownRecord>(input: Store
     input.slug,
     input.fetchImpl,
   );
-  return withAnswersPullAsked(kept, input.workerOrigin, input.slug, input.fetchImpl);
+  const asked = await withAnswersPullAsked(kept, input.workerOrigin, input.slug, input.fetchImpl);
+  // Only the page's own off is checked: an off the session already holds, its Worker already keeps.
+  return input.config.googleSignInEnabled === false
+    ? withGoogleSignInOffChecked(asked, input.workerOrigin, input.slug, input.fetchImpl)
+    : asked;
 };
 
 const storedConfigKept = async <T extends UnknownRecord>({
@@ -513,7 +555,11 @@ const storedConfigKept = async <T extends UnknownRecord>({
   const switches = CARD_SWITCHES.filter((field) => !has(field) || config[field] === true);
   const limits = config.limits && typeof config.limits === 'object' ? (config.limits as UnknownRecord) : null;
   const keepsAiLimit = !!limits && !Object.prototype.hasOwnProperty.call(limits, 'aiPerWalletPerDay');
-  if (!leftOut.length && !switches.length && !keepsAiLimit) return config;
+  // The Google sign-in choice stated as on is sent only where the session already holds the switch, so it
+  // needs the look at what is stored. Unstated, it is settled below with that look, which every save from
+  // /new makes: its card switches are each left out or on.
+  const googleSaidOn = config.googleSignInEnabled === true;
+  if (!leftOut.length && !switches.length && !keepsAiLimit && !googleSaidOn) return config;
   let response: Response;
   try {
     response = await fetchImpl(`${workerOrigin}/session-config`, {
@@ -526,7 +572,9 @@ const storedConfigKept = async <T extends UnknownRecord>({
     throw new Error(tr("The Session Worker couldn't be reached, so the settings weren't saved. Try again."));
   }
   // No session there yet: it is made as the page says.
-  if (response.status === 404) return withSwitchesTheWorkerHas(config, switches, workerOrigin, slug, fetchImpl);
+  if (response.status === 404) {
+    return withSwitchesTheWorkerHas(withGoogleSignInKept(config, undefined), switches, workerOrigin, slug, fetchImpl);
+  }
   if (!response.ok) {
     throw new Error(
       tr("The Session Worker's settings couldn't be read ({status}), so the settings weren't saved. Try again.", {
@@ -542,6 +590,9 @@ const storedConfigKept = async <T extends UnknownRecord>({
       : { ...config };
   const held = (field: string): boolean | undefined =>
     typeof stored[field] === 'boolean' ? (stored[field] as boolean) : undefined;
+  const google = withGoogleSignInKept(next, held('googleSignInEnabled'));
+  if ('googleSignInEnabled' in google) next.googleSignInEnabled = google.googleSignInEnabled;
+  else delete next.googleSignInEnabled;
   // Context cards or Manual input left out: what the Worker holds stays. Ticked is this page's choice, checked below.
   const ticked = TICKED_CHOICE_FIELDS.filter((field) => switches.includes(field) && has(field));
   TICKED_CHOICE_FIELDS.forEach((field) => {

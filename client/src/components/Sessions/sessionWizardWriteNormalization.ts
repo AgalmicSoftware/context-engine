@@ -198,9 +198,11 @@ export const sanitizeSessionWizardMetadataPayload = (
   let next = cloneValue(metadata) as AnyRecord;
   next = stripAuthoritativeSessionGateFields(next) as AnyRecord;
   next = stripWorkerOnlyMetadataFields(next) as AnyRecord;
-  // Context cards and Manual input are Session Worker settings; no published metadata carries either switch.
+  // Context cards, Manual input and the Google sign-in choice are Session Worker settings; no published
+  // metadata carries any of them.
   delete next.contextCardsEnabled;
   delete next.manualInputEnabled;
+  delete next.googleSignInEnabled;
   next = normalizeLitMetadataNetwork(next) as AnyRecord;
   next = normalizeSessionNaming(next) as AnyRecord;
   next.sessionName = trimString(next.sessionName);
@@ -523,6 +525,11 @@ export const buildSessionWizardWorkerConfigPayload = ({
     if (resolvedDraft.contextCardsEnabled === true) next.contextCardsEnabled = true;
     // Manual input, the same way: only a ticked box is sent.
     if (resolvedDraft.manualInputEnabled === true) next.manualInputEnabled = true;
+    // The Google sign-in choice, where the page states one: a box never moved states none. The save
+    // (withStoredConfigKept) decides what a Worker is sent.
+    if (typeof resolvedDraft.googleSignInEnabled === 'boolean') {
+      next.googleSignInEnabled = resolvedDraft.googleSignInEnabled;
+    }
     // Blank sets no ceiling and is left out, so a Worker without the setting takes the session.
     const ceiling = trimString(resolvedDraft.groupMemberCeiling);
     if (ceiling) {

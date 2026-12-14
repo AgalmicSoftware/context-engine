@@ -443,6 +443,49 @@ describe('LoginAndSettingsModal rendered auth flow', () => {
     expect(treeHasElementType(tree, MetaMaskLoginButton)).toBe(false);
   });
 
+  it('offers Continue with Google where the site has it, unless the selected session turned it off', () => {
+    const original = process.env.REACT_APP_CE_GOOGLE_CLIENT_ID;
+    const shown = (activeSessionSlug, sessionConfig) => {
+      const props = buildProps({ activeSessionSlug, ...(sessionConfig ? { sessionConfig } : {}) });
+      const { unmount } = render(new LoginAndSettingsModal(props).getModalDisplay());
+      const there = !!screen.queryByTestId('ce-google-signin-button');
+      unmount();
+      return there;
+    };
+    getSessionConfigBySlugOrDefault.mockImplementation((slug) =>
+      slug === 'google-off'
+        ? { ...buildPureWorkerSessionConfig(), slug, googleSignInEnabled: false }
+        : slug === 'google-on'
+          ? { ...buildPureWorkerSessionConfig(), slug, googleSignInEnabled: true }
+          : slug === 'demo-sh'
+            ? buildPureWorkerSessionConfig()
+            : {},
+    );
+    try {
+      // A site with no Google client offers it nowhere.
+      delete process.env.REACT_APP_CE_GOOGLE_CLIENT_ID;
+      expect(shown('demo-sh')).toBe(false);
+      process.env.REACT_APP_CE_GOOGLE_CLIENT_ID = 'site.apps.googleusercontent.com';
+      // A session that never saved the choice, as on a Worker too old to keep it, offers it.
+      expect(shown('demo-sh')).toBe(true);
+      expect(shown('google-on')).toBe(true);
+      expect(shown('google-off')).toBe(false);
+      // A session page hands the window the settings it read from the session's Worker: those decide.
+      const fromWorker = (googleSignInEnabled) => ({
+        ...buildPureWorkerSessionConfig(),
+        slug: 'demo-sh',
+        googleSignInEnabled,
+      });
+      expect(shown('demo-sh', fromWorker(false))).toBe(false);
+      expect(shown('demo-sh', fromWorker(true))).toBe(true);
+      // With no session selected the site alone decides.
+      expect(shown('')).toBe(true);
+    } finally {
+      if (original === undefined) delete process.env.REACT_APP_CE_GOOGLE_CLIENT_ID;
+      else process.env.REACT_APP_CE_GOOGLE_CLIENT_ID = original;
+    }
+  });
+
   it('retains the signed-out wallet identity path for registry sessions', () => {
     getSessionConfigBySlugOrDefault.mockImplementation((slug) =>
       slug === 'registry' ? buildRegistrySessionConfig({ slug: 'registry' }) : {},

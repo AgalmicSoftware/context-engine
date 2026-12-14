@@ -6,6 +6,7 @@ import {
   readWorkerCountsAiLimit,
   readWorkerHasAgentSignIn,
   readWorkerHasAnalysisCard,
+  readWorkerHasGoogleSignInSwitch,
   readWorkerKeepsContextCards,
   readWorkerKeepsDraftText,
   readWorkerReadsSessionLinks,
@@ -20,6 +21,7 @@ import {
   readWorkerTakesQuestionOrder,
   readWorkerTakesVoiceContext,
 } from '../../../domains/worker/workerRelease';
+import { googleClientId } from '../../../utilities/session/googleSignIn';
 import { sessionLinksReadChars } from '../setup/SetupContentSections';
 import { readRegistryFacts } from './sessionSettingsChain';
 import { workerAnswersSessionAgent, workerShowsMemberResults } from './sessionSettingsEdits';
@@ -39,6 +41,8 @@ export type SessionSettingsWorker = {
   hasAgentSwitch: boolean;
   /** Whether it takes answers admins enter from elsewhere. */
   takesManualInput: boolean;
+  /** Whether it keeps the choice to leave out Google sign-in; an older one would refuse the setting. */
+  hasGoogleSwitch: boolean;
   /** Whether it keeps context cards. */
   keepsCards: boolean;
   /** Whether it can show names to people signed out. */
@@ -69,6 +73,7 @@ const UNKNOWN: SessionSettingsWorker = {
   takesFeedback: false,
   hasAgentSwitch: false,
   takesManualInput: false,
+  hasGoogleSwitch: false,
   keepsCards: false,
   showsPublicNames: false,
   readsLinks: false,
@@ -106,6 +111,7 @@ export const useSessionSettingsWorker = (
     read('readsLinks', readWorkerReadsSessionLinks);
     read('hasAgentSwitch', readWorkerHasAgentSignIn);
     read('takesManualInput', readWorkerTakesManualInput);
+    read('hasGoogleSwitch', readWorkerHasGoogleSignInSwitch);
     read('countsAiLimit', readWorkerCountsAiLimit);
     read('runsWorkersAi', readWorkerRunsWorkersAi);
     read('hasAnalysisCard', readWorkerHasAnalysisCard);
@@ -144,6 +150,8 @@ export const settingsSectionSupport = ({
     groups: { workerHosted: !onChain, groupCeilingSupported: workerOffersGroupJoinChoices(saved) },
     participation: {
       workerHosted: !onChain,
+      // Only where this site has Google sign-in at all.
+      googleSignInSupported: !onChain && worker.hasGoogleSwitch && !!googleClientId(),
       draftTextSupported: worker.keepsDraftText !== false,
       dataNoteSupported: onChain || worker.takesDataNote,
       voiceContextSupported: registryOnly ? true : worker.takesVoiceContext,

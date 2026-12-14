@@ -21,6 +21,15 @@ const pageOrigin = (): string => (typeof window === 'undefined' ? '' : window.lo
 /** This page's Google client, or ''. */
 export const googleClientId = (): string => googleClientIdFor(pageOrigin());
 
+/**
+ * Whether a session's page offers "Continue with Google": the site has a Google client, and the session has
+ * not turned the offer off (`googleSignInEnabled: false` in its settings; absent means offered). With no
+ * session in view the site alone decides. The switch hides an offer and guards nothing: an account made with
+ * Google is an account like any other, and its login file signs in wherever "Login with file" does.
+ */
+export const googleSignInOffered = (sessionConfig?: unknown): boolean =>
+  !!googleClientId() && (sessionConfig as { googleSignInEnabled?: unknown } | null)?.googleSignInEnabled !== false;
+
 /** The name of Google's window: a second press reuses it instead of opening another. */
 const GOOGLE_WINDOW_NAME = 'ce-google-signin';
 

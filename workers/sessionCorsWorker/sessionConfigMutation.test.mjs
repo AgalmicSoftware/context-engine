@@ -6,6 +6,7 @@ import { resolveRealtimeInterviewModel } from '../../shared/realtimeInterviewCon
 import { normalizeWorkerConfigRecord } from './sessionConfigNormalization.js';
 import { resolveSessionConfigSessionIdHex } from './sessionConfigMutation.js';
 import { projectPublicWorkerSessionConfig } from '../shared/workerSessionConfig.mjs';
+import { FEATURES } from './workerCapabilities.js';
 
 const baseConfig = {
   slug: 'session-a',
@@ -297,6 +298,24 @@ test('set-config takes a group member ceiling from 1 to 10,000, and it reaches t
       error: 'groupMemberCeiling must be a whole number from 1 to 10000, or 0 for none.',
     });
   }
+});
+
+test('set-config takes the Google sign-in switch, shows it to the page, and signs no one out', () => {
+  const initialized = applySessionConfigMutation({ existingConfig: {}, mutation: { kind: 'set-config', incomingConfig: baseConfig }, slug: 'session-a' });
+  // Never saved, it is absent, which the page reads as on.
+  assert.equal('googleSignInEnabled' in projectPublicWorkerSessionConfig(initialized.config), false);
+  for (const existingConfig of [initialized.config, profileBearingConfig]) {
+    for (const googleSignInEnabled of [false, true]) {
+      const saved = applySessionConfigMutation({ existingConfig, mutation: { kind: 'set-config', incomingConfig: { googleSignInEnabled } }, slug: 'session-a' });
+      assert.equal(saved.ok, true, saved.error);
+      assert.equal(projectPublicWorkerSessionConfig(saved.config).googleSignInEnabled, googleSignInEnabled);
+      assert.equal(saved.config.authzEpoch, existingConfig.authzEpoch);
+    }
+  }
+  const refused = applySessionConfigMutation({ existingConfig: initialized.config, mutation: { kind: 'set-config', incomingConfig: { googleSignInEnabled: 'off' } }, slug: 'session-a' });
+  assert.deepEqual(refused, { ok: false, status: 400, error: 'googleSignInEnabled must be true or false.' });
+  // What tells a page that this Worker takes the key.
+  assert.ok(FEATURES.includes('google_sign_in_switch_v1'));
 });
 
 test('set-config keeps atlas question summary settings within their bounds, signs no one out, and null clears them', () => {
@@ -1100,6 +1119,7 @@ test('each settings check refuses a value sent or already stored, with the same 
     pileAutoAdvanceEnabled: 'yes',
     feedbackEnabled: 'yes',
     namesPublic: 'yes',
+    googleSignInEnabled: 'yes',
     interviewModeEnabled: 'yes',
   };
   const messages = new Set();

@@ -20,6 +20,7 @@ export const PUBLIC_WORKER_CONFIG_FIELDS = Object.freeze([
   'agentParticipationEnabled',
   'agentSignInLinksEnabled',
   'manualInputEnabled',
+  'googleSignInEnabled',
   'answersPull',
   'interviewMode',
   'defaultTags',

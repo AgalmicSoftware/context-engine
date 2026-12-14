@@ -50,6 +50,8 @@ export type SessionWizardShellProps = {
   isWorkerCanonical: boolean;
   /** True when the Worker this session will run on takes manual input. */
   manualInputSupported?: boolean;
+  /** True where this site offers Google sign-in and the Worker keeps the choice to leave it out. */
+  googleSignInSupported?: boolean;
   renderField: SessionWizardRenderField;
   slugPreview: React.ReactNode;
   questionsPublisher?: React.ReactNode;
@@ -104,6 +106,7 @@ const SessionWizardShell = ({
   onRegistryChainIdChange,
   isWorkerCanonical,
   manualInputSupported = false,
+  googleSignInSupported = false,
   renderField,
   slugPreview,
   questionsPublisher = null,
@@ -177,6 +180,7 @@ const SessionWizardShell = ({
               {...section('participation')}
               workerHosted={isWorkerCanonical}
               manualInputSupported={manualInputSupported}
+              googleSignInSupported={googleSignInSupported}
             />
             <SetupResultsSection {...section('results')} {...policy} />
             <SetupAccessSection

@@ -151,6 +151,7 @@ test('a refusal never echoes the invite, and the shell keeps only what signing i
   const shell = projectPrivateSessionShell({
     slug: 's', sessionId: SESSION_ID, configRevision: 'r1', authzEpoch: 3, corsWorkerUrl: 'https://w.test', appearance: { theme: 'civic' },
     sessionModeProfile: { authority: { mode: 'worker_canonical' } }, workerAuthority: { version: 1 }, groupJoinChoices: true,
+    googleSignInEnabled: false,
     sessionName: 'Secret salon', sessionInfo: 'about', sessionContext: 'context text', agentInstructions: 'x',
     sessionHeaderImg: 'https://img.test/a.png', linkedWorkerGroups: ['salon'], sessionAgent: { enabled: true }, interviewMode: {},
     groupAgents: { answers: 'detailed' },
@@ -158,6 +159,8 @@ test('a refusal never echoes the invite, and the shell keeps only what signing i
   assert.deepEqual(shell, {
     slug: 's', sessionId: SESSION_ID, configRevision: 'r1', authzEpoch: 3, corsWorkerUrl: 'https://w.test', appearance: { theme: 'civic' },
     sessionModeProfile: { authority: { mode: 'worker_canonical' } }, workerAuthority: { version: 1 }, groupJoinChoices: true,
+    // The log-in window is what this visitor sees, so the session's choice about it comes along.
+    googleSignInEnabled: false,
   });
 });
 

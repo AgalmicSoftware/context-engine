@@ -822,6 +822,36 @@ describe('sessionWizardWriteNormalization', () => {
     ).not.toHaveProperty('contextCardsEnabled');
   });
 
+  test('buildSessionWizardWorkerConfigPayload carries the Google sign-in choice only where the draft states one', () => {
+    const build = (
+      googleSignInEnabled: unknown,
+      preset: Parameters<typeof cloneSessionModePreset>[0] = SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE,
+    ) =>
+      buildSessionWizardWorkerConfigPayload({
+        slug: 'google-sign-in',
+        draft: { googleSignInEnabled, sessionModeProfile: cloneSessionModePreset(preset) },
+        workerUrl: 'https://worker.example',
+      });
+
+    expect(build(false)).toHaveProperty('googleSignInEnabled', false);
+    // A box ticked again states on; the save sends that only to a session that already holds the switch.
+    expect(build(true)).toHaveProperty('googleSignInEnabled', true);
+    // A box never moved states nothing: a session made that way sends no key, so any Worker takes it.
+    expect(build(undefined)).not.toHaveProperty('googleSignInEnabled');
+    expect(build('false')).not.toHaveProperty('googleSignInEnabled');
+    // It is a Session Worker setting: an on-chain session's Worker config and metadata never carry it.
+    expect(build(false, SESSION_MODE_PRESET_IDS.TRUSTLESS_PUBLIC_DECENTRALIZED)).not.toHaveProperty(
+      'googleSignInEnabled',
+    );
+    expect(
+      sanitizeSessionWizardMetadataPayload({
+        slug: 'google-sign-in',
+        googleSignInEnabled: false,
+        sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.TRUSTLESS_PUBLIC_DECENTRALIZED),
+      }),
+    ).not.toHaveProperty('googleSignInEnabled');
+  });
+
   test('buildSessionWizardWorkerConfigPayload sends Manual input only when the draft turns it on', () => {
     const build = (
       manualInputEnabled: unknown,

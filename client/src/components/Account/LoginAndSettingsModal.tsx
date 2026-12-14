@@ -56,6 +56,7 @@ import { saveLoginFile, type ChosenLoginFile } from './LoginFileAccess';
 import {
   closeGoogleWindow,
   googleClientId,
+  googleSignInOffered,
   openGoogleWindow,
   readGoogleKeptAccount,
 } from '../../utilities/session/googleSignIn';
@@ -2730,7 +2731,10 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       handleLoginFilePassword: this.handleLoginFilePassword,
       handleLoginFileCreate: this.handleLoginFileCreate,
       handleLoginFileBack: this.handleLoginFileBack,
-      handleGoogleSignIn: googleClientId() ? this.handleGoogleSignIn : undefined,
+      // Left out where the selected session turned the offer off; with none selected the site alone decides.
+      handleGoogleSignIn: googleSignInOffered(this.getDisplaySessionConfig(this.getActiveSessionSlug()))
+        ? this.handleGoogleSignIn
+        : undefined,
       handleGoogleFileDownload:
         googleClientId() && readGoogleKeptAccount(this.props.account) ? this.handleGoogleFileDownload : undefined,
       loginFileSavedName: this.state.loginFileSavedName,

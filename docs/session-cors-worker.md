@@ -3314,7 +3314,7 @@ Never return secrets in responses.
   `appearance`, `sessionHeaderImg`, `contextAdditionPolicy`,
   `resultsAdminAddresses`, `analysisCardEnabled`, every interview setting (`interviewModeEnabled` and
   all of `interviewMode`, which each interview request reads afresh),
-  `sessionAgent`, `groupAgents`, `groupMemberCeiling`, `feedbackEnabled`, `namesEnabled`, `namesPublic`, `answersPull`, `manualInputEnabled` and `contextCardsEnabled`
+  `sessionAgent`, `groupAgents`, `groupMemberCeiling`, `feedbackEnabled`, `namesEnabled`, `namesPublic`, `answersPull`, `manualInputEnabled`, `googleSignInEnabled` and `contextCardsEnabled`
   (each read afresh where it applies), and the curated lists `HIGHLIGHTED_QUESTION_IDS`, `BLOCKED_QUESTION_IDS`,
   `HIGHLIGHTED_SURVEY_IDS` and `BLOCKED_SURVEY_IDS`.
   Adding unique `agentHttp.invites` also preserves authorization when all prior
@@ -4263,6 +4263,16 @@ key; changing it signs no one out).
   reaches AI prompts, AI Views, the atlas, the risk matrix, the Session Agent,
   exports or agent results. Backups carry every name; a restore adds them
   and keeps any name the person has set on the target since.
+
+### Google sign-in offer
+
+`googleSignInEnabled: false` tells the session's page to leave "Continue with
+Google" out of its log-in window; absent or true, the page offers it where
+its site has a Google client ID ([google-sign-in.md](google-sign-in.md)). The
+Worker keeps the choice, shows it in `/session-config`, and checks nothing by
+it: an account made with Google is an account like any other, which the
+Worker cannot and need not tell apart. A Worker with it lists
+`google_sign_in_switch_v1`; an older Worker refuses the key on save.
 
 ### Manual input
 

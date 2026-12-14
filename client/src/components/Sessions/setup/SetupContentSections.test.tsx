@@ -121,6 +121,42 @@ describe('setup content sections', () => {
     expect(screen.getByText('Needs a session hosted on a Session Worker.')).toBeInTheDocument();
   });
 
+  it('offers the Google sign-in choice where the site and the Worker have it, ticked until unticked', () => {
+    const Has = (props: SetupSectionProps) => (
+      <SetupParticipationSection {...props} workerHosted googleSignInSupported />
+    );
+    const { unmount } = render(<Harness Section={Has} initial={{ interviewModeEnabled: false }} />);
+    const box = screen.getByLabelText('Offer Google sign-in');
+    expect(box).toBeChecked();
+    expect(box).toHaveAccessibleDescription(
+      'Shows “Continue with Google” in this session’s log-in window. Unticked, the button is left out there; accounts already made with Google keep working. Changing it signs nobody out.',
+    );
+    expect(latest).not.toHaveProperty('googleSignInEnabled');
+    fireEvent.click(box);
+    expect(latest.googleSignInEnabled).toBe(false);
+    unmount();
+
+    // Not offered where the site has no Google sign-in or the Worker can't keep the choice. A box unticked
+    // earlier still shows, so it can be ticked again.
+    const without = render(<Harness Section={WorkerParticipation} initial={{ interviewModeEnabled: false }} />);
+    expect(screen.queryByLabelText('Offer Google sign-in')).not.toBeInTheDocument();
+    without.unmount();
+    const unticked = render(
+      <Harness Section={WorkerParticipation} initial={{ interviewModeEnabled: false, googleSignInEnabled: false }} />,
+    );
+    fireEvent.click(screen.getByLabelText('Offer Google sign-in'));
+    expect(latest.googleSignInEnabled).toBe(true);
+    unticked.unmount();
+
+    // An on-chain session has no Session Worker setting to keep it in.
+    const OnChain = (props: SetupSectionProps) => (
+      <SetupParticipationSection {...props} workerHosted={false} googleSignInSupported />
+    );
+    const chain = render(<Harness Section={OnChain} initial={{ interviewModeEnabled: false }} />);
+    expect(screen.queryByLabelText('Offer Google sign-in')).not.toBeInTheDocument();
+    chain.unmount();
+  });
+
   it('offers Manual input on /new only where the Worker takes it, off until ticked, and never twice in Settings', () => {
     const Takes = (props: SetupSectionProps) => (
       <SetupParticipationSection {...props} workerHosted manualInputSupported />

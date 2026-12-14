@@ -88,6 +88,8 @@ export const resolveSessionWizardMetadataPayloadBase = ({
   delete metadata.contextCardsEnabled;
   // And Manual input.
   delete metadata.manualInputEnabled;
+  // And the Google sign-in choice.
+  delete metadata.googleSignInEnabled;
   if (metadata.defaultFeaturedSBTs != null) {
     metadata.defaultFeaturedSBTs = normalizeSessionWizardDefaultFeaturedSbtMetadata(metadata.defaultFeaturedSBTs);
   }

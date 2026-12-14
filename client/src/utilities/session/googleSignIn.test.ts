@@ -1,6 +1,7 @@
 import {
   forgetGoogleKeptAccount,
   googleClientIdFor,
+  googleSignInOffered,
   readGoogleKeptAccount,
   rememberGoogleKeptAccount,
 } from './googleSignIn';
@@ -26,6 +27,25 @@ describe("a site's Google client", () => {
     expect(googleClientIdFor('http://localhost:3000')).toBe('');
     // A look-alike of the site's address is not the site.
     expect(googleClientIdFor('https://contextengine.sh.example.test')).toBe('');
+  });
+});
+
+describe("a session's offer of Google sign-in", () => {
+  const original = process.env.REACT_APP_CE_GOOGLE_CLIENT_ID;
+  afterEach(() => {
+    if (original === undefined) delete process.env.REACT_APP_CE_GOOGLE_CLIENT_ID;
+    else process.env.REACT_APP_CE_GOOGLE_CLIENT_ID = original;
+  });
+
+  it('stands unless the session turned it off, and only where the site has a Google client', () => {
+    process.env.REACT_APP_CE_GOOGLE_CLIENT_ID = 'own-client.apps.googleusercontent.com';
+    expect(googleSignInOffered()).toBe(true);
+    expect(googleSignInOffered(null)).toBe(true);
+    expect(googleSignInOffered({})).toBe(true);
+    expect(googleSignInOffered({ googleSignInEnabled: true })).toBe(true);
+    expect(googleSignInOffered({ googleSignInEnabled: false })).toBe(false);
+    delete process.env.REACT_APP_CE_GOOGLE_CLIENT_ID;
+    expect(googleSignInOffered({ googleSignInEnabled: true })).toBe(false);
   });
 });
 

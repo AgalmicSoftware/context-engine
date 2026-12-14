@@ -111,6 +111,8 @@ const SHELL_FIELDS = Object.freeze([
   'corsWorkerUrl',
   'allowOrigins',
   'appearance',
+  // Whether the log-in window offers "Continue with Google".
+  'googleSignInEnabled',
   'sessionModeProfile',
   'storageProfile',
   'workerAuthority',

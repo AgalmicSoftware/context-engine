@@ -25,6 +25,11 @@ All notable changes to this project will be documented in this file.
 - **A login file keeps a browser signed in for 7 days**, up from 6 hours.
 - **Continue with Google.** The log-in window offers it under the passkey buttons and "Other options", on a site that has a Google client ID (`REACT_APP_CE_GOOGLE_CLIENT_ID`; a site without one shows no button). The first time, the browser makes a login file and keeps it in a hidden folder of the person's own Google account; later sign-ins read it back. The account is an ordinary one, with the same abilities as a passkey's, and the same account on every device. The top-right account button shows the Google account's email, to that person only, and the account menu has "Download login file" for a copy that signs in without Google. Anyone with access to the Google account can sign in. [docs/google-sign-in.md](docs/google-sign-in.md) says what this trusts and how to set it up for your own site.
 
+### Session Worker — reaches a session when its admin updates the Worker
+
+- The Worker keeps a session's choice to leave out "Continue with Google" (`googleSignInEnabled`, shown in `/session-config`, feature `google_sign_in_switch_v1`). The page reads it; the Worker checks nothing by it, and changing it signs no one out.
+- **A session can leave out Continue with Google.** "Offer Google sign-in", under Participation on `/new` and in Session Settings, is ticked unless an admin unticks it; the box shows on a site that has a Google client ID, for a session whose Worker keeps the choice. It hides the button in that session's log-in window and guards nothing: accounts already made with Google keep working.
+
 ## [0.9.62] - 2026-12-14
 
 Answers, drafts and results stay consistent across tabs, caches and retries; `/new` gains set-up by voice and questions from a link; and the benchmark report gains a Wording view. The Session Worker, the site and the MCP package change; the MCP takes version 0.9.62.

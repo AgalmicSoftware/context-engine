@@ -50,6 +50,7 @@ export type DraftState = UnknownRecord &
     interviewModeEnabled?: boolean;
     contextCardsEnabled?: boolean;
     manualInputEnabled?: boolean;
+    googleSignInEnabled?: boolean;
     interviewMode?: Partial<import('../../../../shared/interviewSettings.mjs').InterviewSettings> & {
       enabled?: boolean;
       provider?: string;

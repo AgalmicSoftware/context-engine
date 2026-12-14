@@ -17,6 +17,7 @@ jest.mock('../../../domains/worker/workerRelease', () => ({
   readWorkerReadsSessionLinks: answer(false),
   readWorkerHasAgentSignIn: answer(true),
   readWorkerTakesManualInput: answer(false),
+  readWorkerHasGoogleSignInSwitch: answer(true),
   readWorkerCountsAiLimit: answer(true),
   readWorkerRunsWorkersAi: answer(false),
   readWorkerHasAnalysisCard: answer(true),
@@ -74,6 +75,7 @@ const WORKER: SessionSettingsWorker = {
   takesFeedback: true,
   hasAgentSwitch: true,
   takesManualInput: true,
+  hasGoogleSwitch: true,
   keepsCards: true,
   showsPublicNames: true,
   readsLinks: false,
@@ -92,6 +94,8 @@ describe('settingsSectionSupport', () => {
     const support = settingsSectionSupport({ saved: {}, worker: WORKER, onChain: false, workerOrigin: TOWN_HALL });
     expect(support.participation).toEqual({
       workerHosted: true,
+      // The test page is no site with Google sign-in, so the choice is not offered.
+      googleSignInSupported: false,
       draftTextSupported: false,
       dataNoteSupported: false,
       voiceContextSupported: false,
@@ -107,6 +111,7 @@ describe('settingsSectionSupport', () => {
     const support = settingsSectionSupport({ saved: {}, worker: WORKER, onChain: true, workerOrigin: '' });
     expect(support.participation).toMatchObject({
       workerHosted: false,
+      googleSignInSupported: false,
       dataNoteSupported: true,
       voiceContextSupported: true,
       questionOrderSupported: true,
