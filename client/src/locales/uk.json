@@ -3321,6 +3321,7 @@
     "other": "{count} з ваших відповідей і далі підходять, тому залишаються як є."
   },
   "One or more queued Groups have an invalid or duplicate draft ID.": "Одна або кілька груп у черзі мають недійсний або повторюваний ID чернетки.",
+  "One plan covers every session on the Cloudflare account. The free plan is enough to try the app with a few people; a real session runs out of its daily storage writes.": "Один тариф покриває всі сесії в обліковому записі Cloudflare. Безплатного тарифу досить, щоб випробувати застосунок із кількома людьми; справжня сесія вичерпує його денний ліміт записів у сховище.",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "Одна відповідь на учасника й запитання, для всіх типів запитань. Кілька вибраних варіантів рахуються як одна відповідь; зміни замінюють попередні відповіді. Бінарні включають «Погоджуюся», «Важко сказати» і «Не погоджуюся».",
   "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "Одне твердження чи запитання простими словами. «Додати запитання» поміщає його в список нижче, де його ще можна змінити; до сесії воно потрапить після «Створити».",
   "One-use URLs": "Одноразові посилання",

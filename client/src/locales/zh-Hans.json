@@ -3237,6 +3237,7 @@
     "other": "你有 {count} 个回答仍然适用，因此保持不变。"
   },
   "One or more queued Groups have an invalid or duplicate draft ID.": "一个或多个已排队群组的草稿 ID 无效或重复。",
+  "One plan covers every session on the Cloudflare account. The free plan is enough to try the app with a few people; a real session runs out of its daily storage writes.": "一个套餐涵盖 Cloudflare 账户下的所有会话。免费套餐只够几个人试用应用；真实的会话会用完它每天的存储写入额度。",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "每位参与者对每个问题计一条回答，涵盖所有问题类型。多选计为一条回答；修改会替换之前的回答。二元包括“同意”“不确定”和“不同意”。",
   "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "一个陈述或问题，用平实的语言表述。“添加问题”会将其放入下方列表，你仍可在那里编辑；它会在“创建”后加入会话。",
   "One-use URLs": "一次性 URL",

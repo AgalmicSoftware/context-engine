@@ -141,6 +141,7 @@ describe('AiCostCalculator', () => {
     render(<AiCostCalculator draft={draft} onChange={onChange} sessionAgent />);
     fireEvent.click(screen.getByTestId('ce-ai-cost-open'));
     expect(screen.getByTestId('ce-ai-cost-part-hosting')).toHaveTextContent('$5');
+    expect(screen.getByRole('button', { name: 'About Hosting' })).toBeInTheDocument();
     const one = total();
     fireEvent.click(screen.getByRole('button', { name: 'More months' }));
     expect(screen.getByTestId('ce-ai-cost-part-hosting')).toHaveTextContent('$10');

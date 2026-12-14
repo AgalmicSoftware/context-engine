@@ -3265,6 +3265,7 @@
     "other": "Yanıtlarınızdan {count} tanesi hâlâ uygun, bu yüzden olduğu gibi kalıyor."
   },
   "One or more queued Groups have an invalid or duplicate draft ID.": "Sıradaki bir veya daha fazla grubun taslak kimliği geçersiz ya da yinelenmiş.",
+  "One plan covers every session on the Cloudflare account. The free plan is enough to try the app with a few people; a real session runs out of its daily storage writes.": "Tek bir plan, Cloudflare hesabındaki tüm oturumları kapsar. Ücretsiz plan, uygulamayı birkaç kişiyle denemek için yeterlidir; gerçek bir oturum, günlük depolama yazma hakkını tüketir.",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "Tüm soru türleri dahil, katılımcı ve soru başına bir yanıt. Çoklu seçimler tek yanıt sayılır; düzenlemeler önceki yanıtların yerine geçer. İkili; Katılıyor, Emin değil ve Katılmıyor yanıtlarını içerir.",
   "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "Sade sözcüklerle tek bir ifade veya soru. Soru ekle onu aşağıdaki listeye koyar ve orada hâlâ düzenleyebilirsiniz; oturuma Oluştur'dan sonra ulaşır.",
   "One-use URLs": "Tek kullanımlık URL'ler",

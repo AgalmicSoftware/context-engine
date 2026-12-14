@@ -49,6 +49,9 @@ const USES: Record<AiCostLine['use'], { name: string; help: string }> = {
 
 /** Cloudflare's Workers Paid plan, US dollars a month: what a real session's Worker needs. */
 const HOSTING_PER_MONTH = 5;
+const HOSTING_HELP = tr(
+  'One plan covers every session on the Cloudflare account. The free plan is enough to try the app with a few people; a real session runs out of its daily storage writes.',
+);
 const CLOUDFLARE = 'cloudflare';
 const CLOUDFLARE_NAME = 'Cloudflare'; // i18n-ignore: brand name
 const OPENAI_NAME = 'OpenAI'; // i18n-ignore: brand name
@@ -406,8 +409,11 @@ export const AiCostCalculator = ({ draft, onChange, sessionAgent = false }: Prop
                 tr('Fewer months'),
                 tr('More months'),
               ])}
-              <span className={styles.hint}>
-                {tr('Cloudflare Workers Paid plan, {cost} a month', { cost: formatAiCost(HOSTING_PER_MONTH) })}
+              <span className={styles.fieldLabelRow}>
+                <span className={styles.hint}>
+                  {tr('Cloudflare Workers Paid plan, {cost} a month', { cost: formatAiCost(HOSTING_PER_MONTH) })}
+                </span>
+                <SetupHelp id="ce-ai-cost-hosting" label={tr('Hosting')} help={HOSTING_HELP} />
               </span>
             </div>
           </details>

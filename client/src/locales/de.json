@@ -3265,6 +3265,7 @@
     "other": "{count} Ihrer Antworten passen weiterhin und bleiben daher unverändert."
   },
   "One or more queued Groups have an invalid or duplicate draft ID.": "Eine oder mehrere vorgemerkte Gruppen haben eine ungültige oder doppelte Entwurfs-ID.",
+  "One plan covers every session on the Cloudflare account. The free plan is enough to try the app with a few people; a real session runs out of its daily storage writes.": "Ein Tarif deckt alle Sitzungen im Cloudflare-Konto ab. Der kostenlose Tarif reicht, um die App mit ein paar Personen auszuprobieren; eine echte Sitzung verbraucht sein tägliches Kontingent an Speicherschreibvorgängen.",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "Eine Antwort pro teilnehmender Person und Frage, über alle Fragetypen. Mehrfachauswahlen zählen als eine Antwort; Änderungen ersetzen frühere Antworten. „Binär“ umfasst „Zustimmung“, „Unsicher“ und „Ablehnung“.",
   "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "Eine Aussage oder Frage in einfachen Worten. „Frage hinzufügen“ setzt sie in die Liste unten, wo Sie sie noch bearbeiten können; in die Sitzung gelangt sie nach „Erstellen“.",
   "One-use URLs": "Einmal-URLs",
