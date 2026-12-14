@@ -143,14 +143,29 @@ export const resolveSessionWizardAiModelProviders = (
   return { fastProvider, thinkingProvider, transcriptionProvider };
 };
 
+// The OpenAI key where another provider runs the session's text tasks: Create works without it.
+const OPENAI_EXTRAS_HELP = tr(
+  'Optional: the session’s models are on another provider. Voice interviews, transcription of recorded answers, Suggest questions, Talk it through and analysis-card portraits need an OpenAI key, and don’t run without one. Create gives it to the session’s Worker, which keeps it secret. It is never saved in this browser or in templates.',
+);
+
 export const resolveSessionWizardResourceSecretFields = (
   resourceKey: string,
   ai: unknown,
 ): SessionWizardSecretField[] => {
   if (resourceKey !== 'ai') return [...(RESOURCE_SECRET_FIELDS[resourceKey] || [])];
   const providers = resolveSessionWizardAiModelProviders(ai);
-  return [...new Set([providers.fastProvider, providers.thinkingProvider, providers.transcriptionProvider])]
-    .map((provider) => AI_PROVIDER_SECRET_FIELDS[provider])
-    .filter((field): field is SessionWizardSecretField => !!field)
-    .map((field) => ({ ...field }));
+  const textProviders = [providers.fastProvider, providers.thinkingProvider];
+  return [...new Set([...textProviders, providers.transcriptionProvider])]
+    .map((provider) => {
+      const field = AI_PROVIDER_SECRET_FIELDS[provider];
+      if (!field) return null;
+      return textProviders.includes(provider) ? { ...field } : { ...field, required: false, help: OPENAI_EXTRAS_HELP };
+    })
+    .filter((field): field is SessionWizardSecretField => !!field);
 };
+
+/** The AI key fields Create needs, with an optional one only once it is typed. */
+export const resolveSessionWizardAiSecretFieldsToSend = (ai: unknown, secrets: Record<string, unknown>): string[] =>
+  resolveSessionWizardResourceSecretFields('ai', ai)
+    .filter((field) => field.required !== false || String(secrets[field.key] ?? '').trim())
+    .map((field) => field.key);

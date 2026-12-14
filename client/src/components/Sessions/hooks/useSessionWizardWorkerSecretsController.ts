@@ -196,7 +196,7 @@ const useSessionWizardWorkerSecretsController = ({
       }
       if (modeRequirements.selected) {
         resolveSessionWizardResourceSecretFields('ai', draft?.ai).forEach((field) => {
-          if (!toStr(secretsSnapshot?.[field.key]).trim()) missing.push(field.label);
+          if (field.required !== false && !toStr(secretsSnapshot?.[field.key]).trim()) missing.push(field.label);
         });
       } else if (!toStr(secretsSnapshot.openaiKey).trim()) {
         missing.push(tr('OpenAI key'));

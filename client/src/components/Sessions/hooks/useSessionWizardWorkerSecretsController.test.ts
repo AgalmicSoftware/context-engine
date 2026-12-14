@@ -213,6 +213,35 @@ describe('useSessionWizardWorkerSecretsController', () => {
     expect(result.current.getMissingWorkerSecretsForDeploy()).toEqual(['OpenAI key']);
   });
 
+  it('requires only the OpenRouter key when OpenRouter runs the session’s models', () => {
+    const draft = baseDraft({
+      networkChainId: 0,
+      rpc: { providers: {} },
+      sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+      ai: {
+        models: {
+          fast: { provider: 'openrouter', model: 'z-ai/glm-5.3' },
+          thinking: { provider: 'openrouter', model: 'z-ai/glm-5.4' },
+        },
+      },
+    });
+    const missing = createControllerHarness({
+      network: { id: 0 },
+      registryChainId: 0,
+      draft,
+      workerSecrets: baseWorkerSecrets(),
+    });
+    const given = createControllerHarness({
+      network: { id: 0 },
+      registryChainId: 0,
+      draft,
+      workerSecrets: baseWorkerSecrets({ openrouterKey: 'sk-or-1' }),
+    });
+
+    expect(missing.result.current.getMissingWorkerSecretsForDeploy()).toEqual(['OpenRouter key']);
+    expect(given.result.current.getMissingWorkerSecretsForDeploy()).toEqual([]);
+  });
+
   it('requires a bootstrap key or a complete existing runtime for selected Lit encryption', () => {
     const commonDraft = baseDraft({
       sessionModeProfile: buildWorkerCanonicalLitProfile(),

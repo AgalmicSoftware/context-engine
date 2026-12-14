@@ -5,7 +5,10 @@ import { normalizeOriginList } from '../../utilities/urlUtils.js';
 import type { WorkerSecretsLike } from '../shellTypes';
 import { normalizeAiModels, normalizeAiProvider } from './sessionWizardAiConfig';
 import { resolveSessionWizardModeRequirements } from './sessionWizardModeRequirements';
-import { resolveSessionWizardResourceSecretFields } from './sessionWizardResourceConfig';
+import {
+  resolveSessionWizardAiSecretFieldsToSend,
+  resolveSessionWizardResourceSecretFields,
+} from './sessionWizardResourceConfig';
 import { CHIPOTLE_LIT_CONFIG_FIELDS } from './sessionWizardWorkerSecretSupport';
 import { normalizeSessionWizardSlug, normalizeSessionWizardWorkerUrl } from './sessionWizardUrlSupport';
 import { canonicalizeSessionWizardJson, fingerprintSessionWizardJson } from './sessionWizardCanonicalJson';
@@ -202,7 +205,7 @@ export const resolveSessionWizardWorkerSecretSelection = ({
   const requirements = resolveSessionWizardModeRequirements(sessionModeProfile, { sessionConfig });
   const secrets = workerSecrets && typeof workerSecrets === 'object' ? (workerSecrets as UnknownRecord) : {};
   const fallbackFields = new Set(normalizeFieldList(fallbackRequiredSecretFields));
-  const selectedAiSecretFields = resolveSessionWizardResourceSecretFields('ai', sessionAi).map((field) => field.key);
+  const selectedAiSecretFields = resolveSessionWizardAiSecretFieldsToSend(sessionAi, secrets);
   const includeFaucetPrivateKey =
     describeHostedFaucetSetup(sessionConfig).enabled ||
     (requirements.requiresFunding &&
