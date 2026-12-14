@@ -267,8 +267,11 @@ const readLabelContrast = async (page, label) => {
 };
 
 // Global `.btn` rules repaint fills with !important on hover, focus and press, which only a real browser shows.
-// These buttons animate colour, so each reading waits for the theme or state to settle.
+// These buttons animate colour, so each reading waits for the theme or state to settle. They wait behind the
+// Passkey card of the log-in window's first view, which this opens, and leaves by Back when done.
 const assertPasskeyButtonsReadable = async (page, viewportName) => {
+  await page.getByTestId('ce-signin-method-passkey').click();
+  await page.getByTestId('ce-passkey-wallet-create').waitFor({ state: 'visible' });
   const setTheme = (id) =>
     page.evaluate((themeId) => {
       document.documentElement.dataset.ceTheme = themeId;
@@ -312,6 +315,8 @@ const assertPasskeyButtonsReadable = async (page, viewportName) => {
   await setTheme(initialTheme);
   await rest();
   await page.waitForTimeout(450);
+  await page.getByTestId('ce-signin-back').click();
+  await page.getByTestId('ce-signin-methods').waitFor({ state: 'visible' });
 };
 
 async function inspectRoute(page, baseUrl, routeCase, viewportName) {
@@ -464,7 +469,7 @@ async function inspectRoute(page, baseUrl, routeCase, viewportName) {
       const panelRect = panel.getBoundingClientRect();
       const sessionRect = session?.getBoundingClientRect();
       const authActionBottom = Math.max(
-        ...['ce-passkey-wallet-create', 'ce-passkey-wallet-sign-in'].map(
+        ...['ce-signin-methods', 'ce-passkey-wallet-create', 'ce-passkey-wallet-sign-in'].map(
           (testId) => document.querySelector(`[data-testid="${testId}"]`)?.getBoundingClientRect().bottom || 0,
         ),
       );
@@ -887,7 +892,7 @@ async function inspectRoute(page, baseUrl, routeCase, viewportName) {
   if (routeCase.requiresReadableLogin) {
     await page.getByRole('button', { name: 'LOG IN', exact: true }).click();
     await page.locator('.modal-login.show').waitFor({ state: 'visible' });
-    await page.getByText('Account uses a passkey:', { exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('heading', { name: 'Choose a sign-in method', exact: true }).waitFor({ state: 'visible' });
     await assertPasskeyButtonsReadable(page, viewportName);
   }
 
@@ -1473,28 +1478,33 @@ async function inspectRoute(page, baseUrl, routeCase, viewportName) {
         const card = modal?.querySelector('.card');
         const header = modal?.querySelector('.card-header');
         const title = header?.querySelector('div');
-        const paragraph = Array.from(modal?.querySelectorAll('p') || []).find(
-          (element) => element.textContent?.trim() === 'Account uses a passkey:',
+        // The first view: its heading on the dialog itself, and its ways in as cards. The passkey buttons behind
+        // the Passkey card are read in every theme and state by assertPasskeyButtonsReadable.
+        const heading = Array.from(modal?.querySelectorAll('h3') || []).find(
+          (element) => element.textContent?.trim() === 'Choose a sign-in method',
         );
-        const message = paragraph?.parentElement;
-        const listItem = message?.querySelector('li');
-        const createButton = modal?.querySelector('[data-testid="ce-passkey-wallet-create"]');
-        if (!content || !card || !header || !title || !paragraph || !message || !listItem || !createButton) {
+        const method = modal?.querySelector('[data-testid="ce-signin-method-passkey"]');
+        const methodCard = method?.parentElement;
+        if (!content || !card || !header || !title || !heading || !method || !methodCard) {
           return { missing: true };
         }
+        const backgroundFor = (element) => {
+          for (let current = element; current; current = current.parentElement) {
+            const background = window.getComputedStyle(current).backgroundColor;
+            const channels = background.match(/[\d.]+/g)?.map(Number) || [];
+            if (channels.length >= 3 && (channels.length < 4 || channels[3] > 0)) return background;
+          }
+          return window.getComputedStyle(document.documentElement).backgroundColor;
+        };
         const headerStyle = window.getComputedStyle(header);
         const titleStyle = window.getComputedStyle(title);
-        const messageStyle = window.getComputedStyle(message);
-        const paragraphStyle = window.getComputedStyle(paragraph);
-        const listItemStyle = window.getComputedStyle(listItem);
-        const createButtonStyle = window.getComputedStyle(createButton);
+        const methodCardStyle = window.getComputedStyle(methodCard);
         return {
           cardTopGap: card.getBoundingClientRect().top - content.getBoundingClientRect().top,
-          messageBackground: messageStyle.backgroundColor,
+          methodBackground: methodCardStyle.backgroundColor,
           titleRatio: ratio(titleStyle.color, headerStyle.backgroundColor),
-          paragraphRatio: ratio(paragraphStyle.color, messageStyle.backgroundColor),
-          listItemRatio: ratio(listItemStyle.color, messageStyle.backgroundColor),
-          createButtonRatio: ratio(createButtonStyle.color, createButtonStyle.backgroundColor),
+          headingRatio: ratio(window.getComputedStyle(heading).color, backgroundFor(heading)),
+          methodRatio: ratio(window.getComputedStyle(method).color, methodCardStyle.backgroundColor),
         };
       })
     : null;
@@ -3068,9 +3078,9 @@ async function inspectRoute(page, baseUrl, routeCase, viewportName) {
   if (loginContrastState) {
     assert.equal(loginContrastState.missing, undefined, 'Classic 95 login contrast surfaces should render');
     assert.equal(
-      loginContrastState.messageBackground,
+      loginContrastState.methodBackground,
       'rgb(255, 255, 255)',
-      'Classic 95 passkey copy should use a light inset panel',
+      'Classic 95 sign-in cards should use a light inset panel',
     );
     assert.ok(
       loginContrastState.cardTopGap <= 4,
@@ -3081,16 +3091,12 @@ async function inspectRoute(page, baseUrl, routeCase, viewportName) {
       `Classic 95 login title contrast should be at least 4.5:1; received ${loginContrastState.titleRatio.toFixed(2)}:1`,
     );
     assert.ok(
-      loginContrastState.paragraphRatio >= 4.5,
-      `Classic 95 passkey copy contrast should be at least 4.5:1; received ${loginContrastState.paragraphRatio.toFixed(2)}:1`,
+      loginContrastState.headingRatio >= 4.5,
+      `Classic 95 sign-in heading contrast should be at least 4.5:1; received ${loginContrastState.headingRatio.toFixed(2)}:1`,
     );
     assert.ok(
-      loginContrastState.listItemRatio >= 4.5,
-      `Classic 95 passkey list contrast should be at least 4.5:1; received ${loginContrastState.listItemRatio.toFixed(2)}:1`,
-    );
-    assert.ok(
-      loginContrastState.createButtonRatio >= 4.5,
-      `Classic 95 passkey button contrast should be at least 4.5:1; received ${loginContrastState.createButtonRatio.toFixed(2)}:1`,
+      loginContrastState.methodRatio >= 4.5,
+      `Classic 95 sign-in card contrast should be at least 4.5:1; received ${loginContrastState.methodRatio.toFixed(2)}:1`,
     );
   }
   if (classicLoginBackgroundState && currentLoginBackgroundState) {

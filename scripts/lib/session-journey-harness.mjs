@@ -177,10 +177,12 @@ export const withFilePassword = async ({ wallet, seed }, password = 'journey sal
 // Chooses the person's login file in the log-in dialog, opening it first if need be, and waits to be signed in.
 // A file with a password is first refused a wrong one, which leaves the box there to try again.
 export const signInWithLoginFile = async (page, { wallet, file, password }) => {
-  if (!(await page.getByTestId('ce-passkey-wallet-create').isVisible())) await openLoginDialog(page);
-  const open = page.getByTestId('ce-login-file-open');
-  if (await open.isVisible()) await open.click();
-  await page.getByTestId('ce-login-file-choose').waitFor();
+  const choose = page.getByTestId('ce-login-file-choose');
+  if (!(await choose.isVisible())) {
+    await showSignInMethods(page);
+    await page.getByTestId('ce-login-file-open').click();
+  }
+  await choose.waitFor();
   await page.getByTestId('ce-login-file-input').setInputFiles(file);
   if (password) {
     const box = page.getByTestId('ce-login-file-password-input');
@@ -399,16 +401,40 @@ export const assertNoHiddenFaults = (session, browserRequests, label) => {
   assert.deepEqual(failed, [], `${label}: the Worker answered with a server error`);
 };
 
+// The log-in dialog opens on its ways in, as cards: Passkey, Login file and, where the site has it, Google.
 export const openLoginDialog = async (page) => {
   await page.getByTestId('ce-account-login-button').click();
-  await page.getByTestId('ce-passkey-wallet-create').waitFor();
+  await page.getByTestId('ce-signin-methods').waitFor();
   return page.getByRole('dialog');
+};
+
+// Brings the log-in dialog to its cards: opens it, or leaves the view of the way in that is open.
+const showSignInMethods = async (page) => {
+  const methods = page.getByTestId('ce-signin-methods');
+  if (await methods.isVisible()) return;
+  // A login file's saved notice or password box has its own Back, to the view it was opened from.
+  const fileBack = page.getByTestId('ce-login-file-back');
+  if (await fileBack.isVisible()) await fileBack.click();
+  if (await methods.isVisible()) return;
+  const back = page.getByTestId('ce-signin-back');
+  if (await back.isVisible()) await back.click();
+  else await page.getByTestId('ce-account-login-button').click();
+  await methods.waitFor();
+};
+
+// Shows Create and Login, which wait behind the Passkey card.
+export const showPasskeyButtons = async (page) => {
+  const create = page.getByTestId('ce-passkey-wallet-create');
+  if (await create.isVisible()) return;
+  await showSignInMethods(page);
+  await page.getByTestId('ce-signin-method-passkey').click();
+  await create.waitFor();
 };
 
 // Presses Create in the log-in dialog, opening it first if need be, and waits to be signed in as `wallet`.
 export const createPasskey = async (page, wallet) => {
   const create = page.getByTestId('ce-passkey-wallet-create');
-  if (!(await create.isVisible())) await openLoginDialog(page);
+  await showPasskeyButtons(page);
   await create.click();
   const display = page.getByTestId('ce-wallet-display');
   await display.waitFor().catch(() => assert.fail('Create passkey did not sign the person in'));

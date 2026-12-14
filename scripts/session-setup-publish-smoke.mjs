@@ -204,6 +204,7 @@ const fixtureContext = async ({ seed }, { workerEnv = env, failResponseUploadAt 
 };
 const login = async (page, wallet) => {
   await page.getByTestId('ce-account-login-button').click();
+  await page.getByTestId('ce-signin-method-passkey').click();
   await page.getByTestId('ce-passkey-wallet-create').click();
   const display = page.getByTestId('ce-wallet-display');
   await display.waitFor();

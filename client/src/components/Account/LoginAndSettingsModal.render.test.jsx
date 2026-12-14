@@ -339,8 +339,12 @@ const buildWrongNetworkSubject = ({
   return subject;
 };
 
-const getPasskeyLoginButton = () =>
-  screen.getAllByRole('button').find((button) => button.textContent.trim() === 'Login');
+// The passkey buttons are behind the Passkey card, which this presses where the cards are in view.
+const getPasskeyLoginButton = () => {
+  const card = screen.queryByTestId('ce-signin-method-passkey');
+  if (card) fireEvent.click(card);
+  return screen.getAllByRole('button').find((button) => button.textContent.trim() === 'Login');
+};
 
 const clickAndSettle = async (element) => {
   await act(async () => {
@@ -437,7 +441,8 @@ describe('LoginAndSettingsModal rendered auth flow', () => {
     render(tree);
 
     expect(getSessionConfigBySlugOrDefault).toHaveBeenCalledWith('demo-sh');
-    expect(screen.getByText('Account uses a passkey:')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Choose a sign-in method' })).toBeInTheDocument();
+    expect(screen.queryByText('Account uses a passkey:')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Ethereum wallet' })).not.toBeInTheDocument();
     expect(screen.queryByText('test network only')).not.toBeInTheDocument();
     expect(treeHasElementType(tree, MetaMaskLoginButton)).toBe(false);
@@ -549,7 +554,7 @@ describe('LoginAndSettingsModal rendered auth flow', () => {
     const tree = subject.getModalDisplay();
     render(tree);
 
-    expect(screen.getByText('Account uses a passkey:')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Choose a sign-in method' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Ethereum wallet' })).not.toBeInTheDocument();
     expect(screen.getByTestId('ce-advanced-wallet-access')).toHaveTextContent('Advanced on-chain access');
     expect(screen.getByTestId('ce-advanced-wallet-access')).toHaveTextContent(
@@ -562,6 +567,7 @@ describe('LoginAndSettingsModal rendered auth flow', () => {
   it('renders passkey auth without a MetaMask login control by default', () => {
     const props = buildProps();
     const subject = new LoginAndSettingsModal(props);
+    subject.state = { ...subject.state, signInMethod: 'passkey' };
 
     render(subject.getModalDisplay());
 
@@ -1357,6 +1363,8 @@ describe('LoginAndSettingsModal rendered auth flow', () => {
     const subject = new LoginAndSettingsModal(props);
     subject._isMounted = true;
 
+    // Not mounted, so pressing the card would not open its view: it is chosen here.
+    subject.state = { ...subject.state, signInMethod: 'passkey' };
     render(subject.getModalDisplay());
     fireEvent.click(getPasskeyLoginButton());
 
@@ -1411,6 +1419,8 @@ describe('LoginAndSettingsModal rendered auth flow', () => {
     const subject = new LoginAndSettingsModal(props);
     subject._isMounted = true;
 
+    // Not mounted, so pressing the card would not open its view: it is chosen here.
+    subject.state = { ...subject.state, signInMethod: 'passkey' };
     render(subject.getModalDisplay());
     fireEvent.click(getPasskeyLoginButton());
 

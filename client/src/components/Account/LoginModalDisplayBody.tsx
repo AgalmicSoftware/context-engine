@@ -5,6 +5,7 @@ import {
   faBookmark,
   faCheck,
   faDownload,
+  faFile,
   faFingerprint,
   faQuestionCircle,
   faSignOutAlt,
@@ -18,7 +19,14 @@ import styles from './Account.module.scss';
 import { AccountMenu, AccountMenuRow } from './AccountMenu';
 import { countUnsentAnswers } from 'components/UserPage/userPageAnalyzeLink';
 const AgentAccountAccessPanel = React.lazy(() => import('./AgentAccountAccessPanel'));
-import LoginFileAccess, { Help, LoginFilePairLine, OrLine, type ChosenLoginFile } from './LoginFileAccess';
+import LoginFileAccess, {
+  BackRow,
+  Help,
+  LOGIN_FILE_HELP,
+  LoginFilePairLine,
+  OrLine,
+  type ChosenLoginFile,
+} from './LoginFileAccess';
 import GoogleMark from './GoogleMark';
 import {
   LOGIN_FILE_NOT_MADE_TEXT,
@@ -33,6 +41,48 @@ import { trRich } from '../../utilities/i18n/translateRich';
 
 const GOOGLE_SIGN_IN_HELP = tr(
   'Your login file is kept in your Google account. Anyone with access to that Google account can sign in.',
+);
+
+const PASSKEY_HELP = tr(
+  'A passkey is kept by your device or password manager, and opens with your fingerprint, face or screen lock. Create makes a new account. Login uses a passkey you already have.',
+);
+
+// One way in, on the log-in window's first view: a card to press, with what it means behind the (?) in its corner.
+// The (?) is beside the card's button, not inside it: a button cannot hold another.
+const MethodCard = ({
+  testId,
+  name,
+  icon,
+  label,
+  help,
+  onClick,
+  focused = false,
+}: {
+  testId: string;
+  /** The button's name where it says more than the words in view. */
+  name?: string;
+  icon: React.ReactNode;
+  label: string;
+  help: React.ReactNode;
+  onClick: () => void;
+  /** Takes the focus as the cards show: the card whose view Back just left. */
+  focused?: boolean;
+}) => (
+  <div className={`${styles.passkeyWalletStatus} ${styles.signInMethod}`}>
+    <button
+      type="button"
+      className={styles.signInMethodButton}
+      data-ce-control-appearance="frameless"
+      data-testid={testId}
+      aria-label={name}
+      autoFocus={focused}
+      onClick={onClick}
+    >
+      {icon}
+      <span>{label}</span>
+    </button>
+    <span className={styles.signInMethodHelp}>{help}</span>
+  </div>
 );
 
 // For a browser without passkeys: the same page, to paste into one that has them. The link is the one the person
@@ -197,6 +247,9 @@ type AccountUserPageProps = {
   onAnalyzeLinkOpened?: () => void;
 };
 
+/** A way in that has a view of its own, behind its card. Google has none: its card opens Google's window. */
+export type SignInMethod = 'passkey' | 'file';
+
 type LoginModalDisplayBodyProps = {
   account: string;
   activeSessionConfig: unknown;
@@ -210,7 +263,7 @@ type LoginModalDisplayBodyProps = {
   handleLoginFilePassword: (password: string) => void;
   handleLoginFileCreate: (password?: string) => void | Promise<void>;
   handleLoginFileBack: () => void;
-  /** "Continue with Google"; absent where this site has no Google client, and the button is then not shown. */
+  /** The Google card; absent where this site has no Google client, and the card is then not shown. */
   handleGoogleSignIn?: () => void;
   /** "Download login file"; present for an account whose login file is kept in the person's Google account. */
   handleGoogleFileDownload?: () => void;
@@ -233,6 +286,12 @@ type LoginModalDisplayBodyProps = {
   showAdvancedWalletAccess: boolean;
   showTestnetOnly: boolean;
   showWalletIdentity: boolean;
+  /** The way in chosen from the first view's cards; '' shows the cards. Kept by the caller, so that it lasts through
+   * a sign-in's spinner: a passkey that failed shows what failed beside the passkey buttons. */
+  signInMethod: SignInMethod | '';
+  onSignInMethod: (method: SignInMethod | '') => void;
+  /** The way in whose view Back just left: its card takes the focus, which went with the Back button. */
+  signInMethodLeft: SignInMethod | '';
 };
 
 const AccountUserPage = React.lazy(() => import('components/UserPage/UserPage')) as React.LazyExoticComponent<
@@ -284,17 +343,23 @@ const LoginModalDisplayBody = ({
   showAdvancedWalletAccess,
   showTestnetOnly,
   showWalletIdentity,
+  signInMethod,
+  onSignInMethod,
+  signInMethodLeft,
 }: LoginModalDisplayBodyProps) => {
   const passkeysUnavailable = passkeyWalletStatusMessage === PASSKEYS_UNAVAILABLE_MESSAGE;
-  // After any sign-in that failed, the status is also the list of other ways in: it offers a login file, so
-  // "Other options" is not shown beside it. A message about a login file itself stays in view on its own.
+  // After a passkey sign-in that failed, the status is also the list of other ways in: it offers a login file.
+  // A message about a login file itself stays in view on its own.
   const loginIssue = passkeyWalletStatusTone === 'error' && isLoginIssue(passkeyWalletStatusMessage);
   const aboutLoginFile = isLoginFileStatus(passkeyWalletStatusMessage);
   // Once a login file was saved from there, or one with a password was chosen, the box about it stands in place
   // of that status and its other ways out; Back brings them back.
   const loginFileBox = !!loginFileSavedName || !!loginFileProtectedName;
   const noticeReplacesStatus = loginIssue && !aboutLoginFile && loginFileBox;
-  const offersLoginFile = loginIssue && !loginFileBox;
+  // A box about a login file is the login file's view, wherever the file came from.
+  const view = loginFileBox ? 'file' : signInMethod;
+  // Beside the passkey buttons only: the cards and the login file's own view already offer the file.
+  const offersLoginFile = loginIssue && view === 'passkey';
   const copiesAnswers =
     passkeyWalletStatusTone === 'error' && isPasskeyProblem(passkeyWalletStatusMessage) && countUnsavedAnswers() > 0;
   const loginFileLine = (withOr: boolean, last: boolean) => (
@@ -304,53 +369,99 @@ const LoginModalDisplayBody = ({
     return (
       <CardBody>
         <div className={styles.accountWarningContainer}>
-          <div className={styles.accountWarningMessage}>
-            {sessionIdentityUnavailable ? (
-              <p data-testid="ce-session-identity-unavailable">
-                {tr("This session's settings didn't load. Reload the page, then sign in.")}
-              </p>
-            ) : null}
-            {showWalletIdentity ? (
-              <p>
-                {trRich('Account is an <link>Ethereum wallet</link>:', {
-                  link: (words) => (
-                    <a href="https://ethereum.org/en/wallets/" target="_blank" rel="noopener noreferrer">
-                      {words}
-                    </a>
-                  ),
-                })}
-              </p>
-            ) : (
-              <p>{tr('Account uses a passkey:')}</p>
-            )}
-            <ul>
-              <li>{tr('controlled by you')}</li>
-              <li>{tr('no password')}</li>
-              {showTestnetOnly && <li>{tr('test network only')}</li>}
-            </ul>
-          </div>
+          {sessionIdentityUnavailable || showWalletIdentity || showTestnetOnly ? (
+            <div className={styles.accountWarningMessage}>
+              {sessionIdentityUnavailable ? (
+                <p data-testid="ce-session-identity-unavailable">
+                  {tr("This session's settings didn't load. Reload the page, then sign in.")}
+                </p>
+              ) : null}
+              {showWalletIdentity ? (
+                <p>
+                  {trRich('Account is an <link>Ethereum wallet</link>:', {
+                    link: (words) => (
+                      <a href="https://ethereum.org/en/wallets/" target="_blank" rel="noopener noreferrer">
+                        {words}
+                      </a>
+                    ),
+                  })}
+                </p>
+              ) : null}
+              {showWalletIdentity || showTestnetOnly ? (
+                <ul>
+                  {showWalletIdentity ? <li>{tr('controlled by you')}</li> : null}
+                  {showWalletIdentity ? <li>{tr('no password')}</li> : null}
+                  {showTestnetOnly ? <li>{tr('test network only')}</li> : null}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
 
-          <div className={styles.passkeyButtonContainer}>
-            <Button
-              onClick={handlePasskeyWalletCreate}
-              color="primary"
-              className={`${styles.passkeyButton} ${styles.passkeyButtonPrimary}`}
-              data-testid="ce-passkey-wallet-create"
-            >
-              <FontAwesomeIcon icon={faFingerprint} size="2x" />
-              <span>{tr('Create')} </span>
-            </Button>
-            <Button
-              onClick={handlePasskeyWalletSignIn}
-              color="secondary"
-              outline
-              className={`${styles.passkeyButton} ${styles.passkeyButtonOutline}`}
-              data-testid="ce-passkey-wallet-sign-in"
-            >
-              <FontAwesomeIcon icon={faFingerprint} size="2x" />
-              <span> {tr('Login')}</span>
-            </Button>
-          </div>
+          {view === '' ? (
+            <>
+              <h3 className={styles.signInHeading}>{tr('Choose a sign-in method')}</h3>
+              <div className={styles.signInMethods} data-testid="ce-signin-methods">
+                {handleGoogleSignIn ? (
+                  <MethodCard
+                    testId="ce-google-signin-button"
+                    name={tr('Continue with Google')}
+                    icon={<GoogleMark />}
+                    // i18n-ignore: Google's own name
+                    label="Google"
+                    help={
+                      <Help id="ce-google-signin-help" label={tr('About Google sign-in')} text={GOOGLE_SIGN_IN_HELP} />
+                    }
+                    onClick={handleGoogleSignIn}
+                  />
+                ) : null}
+                <MethodCard
+                  testId="ce-signin-method-passkey"
+                  icon={<FontAwesomeIcon icon={faFingerprint} />}
+                  label={tr('Passkey')}
+                  help={<Help id="ce-signin-passkey-help" label={tr('About passkeys')} text={PASSKEY_HELP} />}
+                  onClick={() => onSignInMethod('passkey')}
+                  focused={signInMethodLeft === 'passkey'}
+                />
+                <MethodCard
+                  testId="ce-login-file-open"
+                  icon={<FontAwesomeIcon icon={faFile} />}
+                  label={tr('Login file')}
+                  help={<Help id="ce-signin-file-help" label={tr('About login files')} text={LOGIN_FILE_HELP} />}
+                  onClick={() => onSignInMethod('file')}
+                  focused={signInMethodLeft === 'file'}
+                />
+              </div>
+            </>
+          ) : null}
+
+          {view === 'passkey' ? (
+            <>
+              <div className={styles.signInViewHead}>
+                <BackRow onBack={() => onSignInMethod('')} toMethods />
+              </div>
+              <div className={styles.passkeyButtonContainer}>
+                <Button
+                  onClick={handlePasskeyWalletCreate}
+                  color="primary"
+                  className={`${styles.passkeyButton} ${styles.passkeyButtonPrimary}`}
+                  data-testid="ce-passkey-wallet-create"
+                >
+                  <FontAwesomeIcon icon={faFingerprint} size="2x" />
+                  <span>{tr('Create')} </span>
+                </Button>
+                <Button
+                  onClick={handlePasskeyWalletSignIn}
+                  color="secondary"
+                  outline
+                  className={`${styles.passkeyButton} ${styles.passkeyButtonOutline}`}
+                  data-testid="ce-passkey-wallet-sign-in"
+                >
+                  <FontAwesomeIcon icon={faFingerprint} size="2x" />
+                  <span> {tr('Login')}</span>
+                </Button>
+              </div>
+            </>
+          ) : null}
           {passkeyWalletStatusMessage && !noticeReplacesStatus && (
             <div
               className={`${styles.passkeyWalletStatus} ${
@@ -406,8 +517,7 @@ const LoginModalDisplayBody = ({
             </div>
           )}
 
-          {/* A failed sign-in's box is the other options, so "Other options" is not shown beside it. */}
-          {offersLoginFile ? null : (
+          {view === 'file' ? (
             <LoginFileAccess
               onCreate={handleLoginFileCreate}
               onChoose={handleLoginFileChosen}
@@ -420,26 +530,8 @@ const LoginModalDisplayBody = ({
                   : ''
               }
               onBack={handleLoginFileBack}
+              onLeave={() => onSignInMethod('')}
             />
-          )}
-
-          {handleGoogleSignIn ? (
-            <div className={styles.passkeyWalletStatus} data-testid="ce-google-signin">
-              <span className={styles.passkeyCopyAnswersUnbroken}>
-                <Button
-                  type="button"
-                  size="sm"
-                  color="primary"
-                  className={`${styles.passkeyCopyAnswersButton} ${styles.googleSignInButton}`}
-                  data-testid="ce-google-signin-button"
-                  onClick={handleGoogleSignIn}
-                >
-                  <GoogleMark />
-                  {tr('Continue with Google')}
-                </Button>{' '}
-                <Help id="ce-google-signin-help" label={tr('About Google sign-in')} text={GOOGLE_SIGN_IN_HELP} />
-              </span>
-            </div>
           ) : null}
 
           {renderAgentTokenLoginPanel()}

@@ -14,18 +14,20 @@ const renderAccess = ({ savedName = '', protectedName = '', passwordRefusedBy = 
   const onChoose = jest.fn();
   const onPassword = jest.fn();
   const onBack = jest.fn();
+  const onLeave = jest.fn();
   render(
     <LoginFileAccess
       onCreate={onCreate}
       onChoose={onChoose}
       onPassword={onPassword}
       onBack={onBack}
+      onLeave={onLeave}
       savedName={savedName}
       protectedName={protectedName}
       passwordRefusedBy={passwordRefusedBy}
     />,
   );
-  return { onCreate, onChoose, onPassword, onBack };
+  return { onCreate, onChoose, onPassword, onBack, onLeave };
 };
 
 const choose = async (chosen: File) => {
@@ -56,10 +58,14 @@ describe('LoginFileAccess', () => {
     delete urls.revokeObjectURL;
   });
 
-  it('is one button, "Other options", until asked for; then two choices with an "or" between', () => {
-    const { onCreate } = renderAccess();
-    expect(screen.queryByTestId('ce-login-file')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Other options' }));
+  it('is two choices with an "or" between, under a Back that leaves for the other ways in', () => {
+    const { onCreate, onBack, onLeave } = renderAccess();
+    // Back takes the focus: the card that opened this view is gone.
+    const back = screen.getByRole('button', { name: 'Back' });
+    expect(back).toHaveFocus();
+    fireEvent.click(back);
+    expect(onLeave).toHaveBeenCalledTimes(1);
+    expect(onBack).not.toHaveBeenCalled();
     expect(screen.getByTestId('ce-login-file-create')).toHaveTextContent(
       /^Create login file to login without a passkey/,
     );
@@ -68,7 +74,7 @@ describe('LoginFileAccess', () => {
       within(screen.getByTestId('ce-login-file'))
         .getAllByRole('button')
         .map((button) => button.textContent?.trim() || button.getAttribute('aria-label')),
-    ).toEqual(['Create login file', 'Login file options', 'About login files', 'Login with file']);
+    ).toEqual(['Back', 'Create login file', 'Login file options', 'About login files', 'Login with file']);
     expect(screen.getByTestId('ce-login-file')).toHaveTextContent(/orLogin with file if you have one\.$/);
     // No password unless asked for, behind the caret: the file is made as before.
     expect(screen.queryByRole('checkbox', { name: 'Add a password' })).not.toBeInTheDocument();
@@ -83,7 +89,6 @@ describe('LoginFileAccess', () => {
   // a file at once. Ticked, the choice cannot be closed and Create carries a lock, so the state is always in view.
   it('opens "Add a password" from Create\u2019s caret, and keeps it open and marked while a password is wanted', () => {
     const { onCreate } = renderAccess();
-    fireEvent.click(screen.getByRole('button', { name: 'Other options' }));
     const caret = screen.getByRole('button', { name: 'Login file options' });
     caret.focus();
     expect(caret).toHaveFocus();
@@ -117,7 +122,6 @@ describe('LoginFileAccess', () => {
 
   it('takes a password for a new file once "Add a password" is ticked, and waits for one', async () => {
     const { onCreate } = renderAccess();
-    fireEvent.click(screen.getByRole('button', { name: 'Other options' }));
     fireEvent.click(screen.getByRole('button', { name: 'Login file options' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Add a password' }));
     const password = screen.getByLabelText('Password');
@@ -168,12 +172,12 @@ describe('LoginFileAccess', () => {
         onChoose={jest.fn()}
         onPassword={jest.fn()}
         onBack={jest.fn()}
+        onLeave={jest.fn()}
         savedName=""
         protectedName=""
         passwordRefusedBy=""
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Other options' }));
     const create = screen.getByRole('button', { name: 'Create login file' });
     await act(async () => {
       fireEvent.click(create);
@@ -190,12 +194,12 @@ describe('LoginFileAccess', () => {
         onChoose={jest.fn()}
         onPassword={jest.fn()}
         onBack={jest.fn()}
+        onLeave={jest.fn()}
         savedName=""
         protectedName=""
         passwordRefusedBy=""
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Other options' }));
     const create = screen.getByRole('button', { name: 'Create login file' });
     fireEvent.click(create);
     expect(create).toBeDisabled();
@@ -333,13 +337,13 @@ describe('a login file made with a password', () => {
         onChoose={(file) => chosen.push(file)}
         onPassword={(password) => tries.push(password)}
         onBack={jest.fn()}
+        onLeave={jest.fn()}
         savedName=""
         protectedName={protectedName}
         passwordRefusedBy=""
       />
     );
     const view = render(box());
-    fireEvent.click(screen.getByRole('button', { name: 'Other options' }));
     fireEvent.click(screen.getByRole('button', { name: 'Login file options' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Add a password' }));
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: PASSWORD } });

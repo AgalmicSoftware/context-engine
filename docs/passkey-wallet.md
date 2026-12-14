@@ -280,17 +280,19 @@ the passkey on a phone instead; the login file is the other way in.
 
 ### Login file: sign-in without a passkey
 
-For someone whose device cannot use a passkey here at all. Under the log-in
-window's passkey buttons, **Other options** opens two buttons: **Create login
-file** and **Login with file**.
+For someone whose device cannot use a passkey here at all, or who would rather
+not use one. The log-in window opens on its ways in, as cards: **Passkey** opens
+**Create** and **Login**, and **Login file** opens two buttons, **Create login
+file** and **Login with file**. Each view has a **Back** to the cards, and each
+card a (?) that says what it is.
 
-After any sign-in that failed there (a passkey without PRF, a prompt that was
-closed or timed out, a browser without passkeys, a file that is not a login
-file), the status box is itself the list of other ways in, so "Other options" is
-not shown beside it. The box adds "**Create login file** or **Login with file**
-to login without a passkey", then, where answers wait unsaved, an "or" and the
-copy line. In a browser without passkeys, the link to another browser stays
-first.
+After a passkey sign-in that failed (a passkey without PRF, a prompt that was
+closed or timed out, a browser without passkeys), the status box beside the
+passkey buttons is itself the list of other ways in. The box adds "**Create
+login file** or **Login with file** to login without a passkey", then, where
+answers wait unsaved, an "or" and the copy line. In a browser without passkeys,
+the link to another browser stays first. A file that is not a login file is
+named in the view it was chosen from.
 
 - The file is named as a passkey is, with the device's date and time, for
   example `ContextEngine-Login-November23-2026-1003PM.json` (letters, digits and

@@ -38,10 +38,12 @@ The email in the top right shows which Google account they are in.
 
 ### What the site shows
 
-- The log-in window shows, in order: the passkey buttons, **Other options**
-  (login files), and **Continue with Google**. A (?) beside it says: "Your login
-  file is kept in your Google account. Anyone with access to that Google account
-  can sign in."
+- The log-in window opens on "Choose a sign-in method", with one card for each
+  way in: **Google**, **Passkey** and **Login file**. The Google card opens
+  Google's window. A (?) in its top corner says: "Your login file is kept in
+  your Google account. Anyone with access to that Google account can sign in."
+  A site with no Google client, and a session that left Google out, show the
+  other two cards.
 - Signed in, the account button in the top right shows the Google account's
   email in place of the short address. Only that person's browser shows it: the
   email is kept in the browser and sent nowhere.

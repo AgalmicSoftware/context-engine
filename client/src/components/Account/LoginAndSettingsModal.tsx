@@ -38,7 +38,7 @@ import { LoginSettingsInlineNetworkSummary, LoginSettingsPanelNetworkSummary } f
 import { LoginSettingsConfigToggleControl, LoginSettingsControlRow } from './LoginSettingsControlRow';
 import { getLoginSettingsSponsoredConfigKey } from './loginSettingsConfigIdentity';
 import LoginSettingsSectionCard from './LoginSettingsSectionCard';
-import LoginModalDisplayBody from './LoginModalDisplayBody';
+import LoginModalDisplayBody, { type SignInMethod } from './LoginModalDisplayBody';
 import LoginTooltipsToggleControl from './LoginTooltipsToggleControl';
 import LoginPreLoginConfigPanel from './LoginPreLoginConfigPanel';
 import LoginPreLoginSettingsDisplay from './LoginPreLoginSettingsDisplay';
@@ -197,6 +197,10 @@ interface LoginAndSettingsModalState {
   passkeyWalletStatusHelp: string;
   // The name of the login file this window last saved to the person's downloads.
   loginFileSavedName: string;
+  /** The way in chosen from the log-in window's cards; '' shows the cards. */
+  signInMethod: SignInMethod | '';
+  /** The way in whose view Back just left, for the focus. */
+  signInMethodLeft: SignInMethod | '';
   // A chosen login file that has a password, kept while its password is asked for. Never stored anywhere else.
   loginFileProtected: ChosenLoginFile | null;
   passkeyMode: PasskeyWalletActionMode;
@@ -369,6 +373,8 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       passkeyWalletStatusHelp: '',
       loginFileSavedName: '',
       loginFileProtected: null,
+      signInMethod: '',
+      signInMethodLeft: '',
       passkeyMode: '',
       autoRequestTestnetFundsEnabled: DEFAULT_AUTO_REQUEST_TESTNET_FUNDS,
       autoSendTriggered: false,
@@ -440,9 +446,16 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     },
     startAction: () => this.startPurposefulPasskeyWalletAction(),
     updateLoginInfo: (payload) => {
-      // Signed in, by a file or a passkey: a file that was waiting for its password, and the notice of a saved
-      // one, are let go, so neither is shown to whoever signs out here later.
-      if (payload.loginComplete) this.setStateIfMounted({ loginFileProtected: null, loginFileSavedName: '' });
+      // Signed in, by a file or a passkey: a file that was waiting for its password, the notice of a saved one,
+      // and the way in that was chosen are let go, so whoever signs out here later starts from the cards.
+      if (payload.loginComplete) {
+        this.setStateIfMounted({
+          loginFileProtected: null,
+          loginFileSavedName: '',
+          signInMethod: '',
+          signInMethodLeft: '',
+        });
+      }
       this.props.updateLoginInfo(payload);
     },
   });
@@ -998,6 +1011,8 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       loginFileProtected: null,
       loginFileSavedName: '',
       passkeyMode: '',
+      signInMethod: '',
+      signInMethodLeft: '',
     });
     this.props.updateLoginInfo({ loginInProgress: false, loginComplete: false, provider: null });
     this.props.changeAccount({});
@@ -2761,6 +2776,11 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       showAdvancedWalletAccess,
       showTestnetOnly,
       showWalletIdentity,
+      signInMethod: this.state.signInMethod,
+      // Back to the cards remembers the view it left, whose card then takes the focus.
+      onSignInMethod: (signInMethod) =>
+        this.setStateIfMounted({ signInMethod, signInMethodLeft: signInMethod ? '' : this.state.signInMethod }),
+      signInMethodLeft: this.state.signInMethodLeft,
     });
   };
 
