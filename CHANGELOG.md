@@ -16,6 +16,9 @@ All notable changes to this project will be documented in this file.
 - **OpenRouter requests** give every model a reasoning model's room (16,000 tokens, no temperature, sent as `max_tokens`) since OpenRouter counts hidden thinking against it, and allow interview mapping 32,000 tokens on GLM 5, DeepSeek V4, Kimi K3 and gpt-oss.
 - **Transcription without an OpenAI key** answers 409 with "This session has no OpenAI key, which transcription needs." instead of a 401 that asked people to sign in.
 - **OpenRouter requests** ask for zero-data-retention providers that take every parameter sent (`zdr`, `data_collection: "deny"`, `require_parameters`), give every model a reasoning model's room (16,000 tokens, no temperature, sent as `max_tokens`) since OpenRouter counts hidden thinking against it, and allow interview mapping 32,000 tokens on GLM 5, DeepSeek V4, Kimi K3 and gpt-oss.
+- **What each AI use runs on.** The AI section of `/new` lists Everyday, Thinking, Session Agent, Transcription and Voice interview before the key fields. Everyday and Thinking each take their own provider; the Session Agent's provider is the everyday one or Cloudflare.
+- **Estimate cost** opens a calculator that prices the chosen models for a number of participants, answers each and voice-interview minutes, from list prices read on a stated date. `/session/new#ai-cost` opens it directly.
+- **Key fields** have an eye button that shows what was typed, and take a row each where two do not fit side by side.
 
 ## [0.9.62] - 2026-12-14
 
