@@ -147,8 +147,10 @@ export const requestGoogleAccess = ({
         return;
       }
       // Google lets the person untick the folder and still sign in; without it there is nowhere to keep the file.
-      const granted = typeof answer.scope === 'string' ? answer.scope.split(/\s+/) : [];
-      if (!granted.includes(FOLDER_SCOPE)) {
+      // Where the answer names what was granted, that is checked here; where it names nothing, Google's refusal
+      // of the folder says the same a moment later.
+      const granted = typeof answer.scope === 'string' ? answer.scope.split(/\s+/).filter(Boolean) : [];
+      if (granted.length && !granted.includes(FOLDER_SCOPE)) {
         fail('folder_not_allowed');
         return;
       }
@@ -230,7 +232,8 @@ const readLoginFile = async (token: string, id: string, fetchImpl: Fetch): Promi
   return text;
 };
 
-const saveLoginFile = async (token: string, text: string, fetchImpl: Fetch): Promise<void> => {
+/** Saves a new login file to the folder. Resolves to its id there. */
+const saveLoginFile = async (token: string, text: string, fetchImpl: Fetch): Promise<string> => {
   const boundary = `ce-${randomState()}`;
   const metadata = JSON.stringify({ name: GOOGLE_LOGIN_FILE_NAME, parents: ['appDataFolder'] });
   const body = [
@@ -245,11 +248,14 @@ const saveLoginFile = async (token: string, text: string, fetchImpl: Fetch): Pro
     `--${boundary}--`,
     '',
   ].join('\r\n');
-  await askGoogle(fetchImpl, `${DRIVE_UPLOAD_URL}?uploadType=multipart&fields=id`, token, {
+  const response = await askGoogle(fetchImpl, `${DRIVE_UPLOAD_URL}?uploadType=multipart&fields=id`, token, {
     method: 'POST',
     headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
     body,
   });
+  const reply = (await response.json().catch(() => null)) as { id?: unknown } | null;
+  if (typeof reply?.id !== 'string' || !reply.id) throw new GoogleSignInError('file_not_saved');
+  return reply.id;
 };
 
 /**
@@ -267,16 +273,14 @@ export const fetchOrCreateGoogleLoginFile = async ({
   createFileText?: () => string;
   fetchImpl?: Fetch;
 }): Promise<{ text: string; created: boolean }> => {
-  let files = await listLoginFiles(token, fetchImpl);
-  let created = false;
-  if (!files.length) {
-    if (!createFileText) throw new GoogleSignInError('no_file');
-    await saveLoginFile(token, createFileText(), fetchImpl);
-    created = true;
-    files = await listLoginFiles(token, fetchImpl);
-    if (!files.length) throw new GoogleSignInError('file_not_saved');
-  }
-  return { text: await readLoginFile(token, files[0].id, fetchImpl), created };
+  const files = await listLoginFiles(token, fetchImpl);
+  if (files.length) return { text: await readLoginFile(token, files[0].id, fetchImpl), created: false };
+  if (!createFileText) throw new GoogleSignInError('no_file');
+  const madeId = await saveLoginFile(token, createFileText(), fetchImpl);
+  // Listed again, in case another device saved its file in the same moment: the older one is then the account
+  // on both. Google's list can be a moment behind a new file; the file is then read by the id Google gave it.
+  const now = await listLoginFiles(token, fetchImpl).catch(() => []);
+  return { text: await readLoginFile(token, now[0]?.id || madeId, fetchImpl), created: true };
 };
 
 type GoogleFileRequest = {

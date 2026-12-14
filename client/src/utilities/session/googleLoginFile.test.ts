@@ -54,7 +54,13 @@ const stateOf = (googleWindow: ReturnType<typeof makeWindow>) =>
  * Google's folder for one site in one Google account: what the Drive calls this code makes would meet. Files
  * are kept in the order they were made.
  */
-const makeDrive = (files: { id: string; createdTime: string; text: string }[] = []) => {
+const makeDrive = (
+  files: { id: string; createdTime: string; text: string }[] = [],
+  // How many times Google's list leaves out the files made in this run: its list can be behind a new file.
+  { listsBehind = 0 }: { listsBehind?: number } = {},
+) => {
+  const there = files.length;
+  let behind = listsBehind;
   const calls: { method: string; url: string; authorization: string }[] = [];
   const fetchImpl = jest.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = new URL(String(input));
@@ -64,7 +70,9 @@ const makeDrive = (files: { id: string; createdTime: string; text: string }[] = 
     if (url.pathname === '/oauth2/v3/userinfo') return json({ email: '[redacted-email]' });
     if (url.pathname === '/drive/v3/files' && method === 'GET') {
       expect(url.searchParams.get('spaces')).toBe('appDataFolder');
-      return json({ files: files.map(({ id, createdTime }) => ({ id, createdTime })) });
+      const listed = behind > 0 ? files.slice(0, there) : files;
+      if (files.length > there) behind -= 1;
+      return json({ files: listed.map(({ id, createdTime }) => ({ id, createdTime })) });
     }
     if (url.pathname === '/upload/drive/v3/files' && method === 'POST') {
       const body = String(init.body);
@@ -129,6 +137,13 @@ describe("waiting for Google's answer", () => {
     answerFromGoogle({ state: stateOf(googleWindow), accessToken: 'token-1', scope: `openid email ${FOLDER_SCOPE}` });
     await expect(access).resolves.toBe('token-1');
     expect(FakeChannel.ends.get(GOOGLE_CHANNEL)?.size).toBe(0);
+  });
+
+  it('takes an answer that does not say what was granted: Google refuses the folder itself if it was not', async () => {
+    const googleWindow = makeWindow();
+    const access = requestGoogleAccess({ clientId: 'client-1', googleWindow: asWindow(googleWindow), origin: ORIGIN });
+    answerFromGoogle({ state: stateOf(googleWindow), accessToken: 'token-1', scope: '' });
+    await expect(access).resolves.toBe('token-1');
   });
 
   it('makes a state that cannot be guessed, new for each request', () => {
@@ -202,6 +217,38 @@ describe("the login file in the person's Google account", () => {
     expect(createFileText).toHaveBeenCalledTimes(1);
     expect(drive.files).toHaveLength(1);
     expect(drive.calls.every(({ authorization }) => authorization === 'Bearer t')).toBe(true);
+  });
+
+  it('reads the new file by the id Google gave it where the list is a moment behind', async () => {
+    const drive = makeDrive([], { listsBehind: 1 });
+    const file = await fetchOrCreateGoogleLoginFile({
+      token: 't',
+      createFileText: () => createLoginFile().text,
+      fetchImpl: drive.fetchImpl,
+    });
+    expect(file).toEqual({ text: drive.files[0].text, created: true });
+    expect(drive.files).toHaveLength(1);
+    // The next sign-in, with the list caught up, is the same account.
+    await expect(fetchOrCreateGoogleLoginFile({ token: 't', fetchImpl: drive.fetchImpl })).resolves.toEqual({
+      text: file.text,
+      created: false,
+    });
+  });
+
+  it('takes another device\u2019s older file over the one just made', async () => {
+    const drive = makeDrive();
+    const older = createLoginFile().text;
+    const file = await fetchOrCreateGoogleLoginFile({
+      token: 't',
+      createFileText: () => {
+        // Saved by another device between this one's look and its own save.
+        drive.files.push({ id: 'other-device', createdTime: '2026-12-14T09:59:59Z', text: older });
+        return createLoginFile().text;
+      },
+      fetchImpl: drive.fetchImpl,
+    });
+    expect(drive.files).toHaveLength(2);
+    expect(file).toEqual({ text: older, created: true });
   });
 
   it('takes the older file where two devices each made one', async () => {

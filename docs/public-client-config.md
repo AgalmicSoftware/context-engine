@@ -109,8 +109,9 @@ For a custom-domain self-host, the values to check first are:
   address. It is public, and no client secret is used. Without it a site other
   than Context Engine's own shows no Google button.
   [google-sign-in.md](google-sign-in.md) has the steps. Do not change it on a
-  site people already use: each client ID has its own storage at Google, so
-  returning people would get new, empty accounts.
+  site people already use: the storage at Google belongs to the registration
+  behind it, so under another project's ID returning people would get new,
+  empty accounts.
 - `REACT_APP_CE_CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT` selects the Worker
   release. The Netlify build sets it to its own `COMMIT_REF`; builds without it
   use the release pinned in `client/src/variables/workerReleasePin.json`. The

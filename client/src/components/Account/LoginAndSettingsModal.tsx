@@ -453,9 +453,14 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
   handleGoogleSignIn = () => void this._passkeyActions.handleGoogleSignIn();
   // A copy of the account's login file, read from the person's Google account and saved to their downloads:
   // with it the account signs in by "Login with file", with no Google account. Google's window opens in the press.
+  _googleDownload: AbortController | null = null;
   handleGoogleFileDownload = async () => {
     const googleWindow = openGoogleWindow();
     const account = String(this.props.account || '');
+    // A second press takes over Google's window: the first stops waiting, and says nothing.
+    this._googleDownload?.abort();
+    const request = new AbortController();
+    this._googleDownload = request;
     try {
       const { readGoogleLoginFile } = await import('../../utilities/session/googleLoginFile');
       const file = await readGoogleLoginFile({
@@ -463,13 +468,17 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
         googleWindow,
         loginHint: readGoogleKeptAccount(account)?.email,
         expectedAddress: account,
+        signal: request.signal,
       });
       saveLoginFile(file);
       notify.info(tr('Check your downloads for {fileName}.', { fileName: file.name }));
     } catch (error) {
+      if (request.signal.aborted) return;
       closeGoogleWindow(googleWindow);
       accountLog.error('Login file download error:', error);
       notify.error(getErrorMessage(error) || tr('The login file could not be downloaded.'));
+    } finally {
+      if (this._googleDownload === request) this._googleDownload = null;
     }
   };
   handlePasskeyWalletCancel = () => {
@@ -710,6 +719,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
   componentWillUnmount() {
     window.removeEventListener(CLIENT_AUTH_LOGOUT_EVENT, this.resetClientAuthState);
     this._isMounted = false;
+    this._googleDownload?.abort();
     // Closed on its spinner: the passkey action stops as on Cancel, so neither the next opening nor the navbar's LOG IN
     // is left on the spinner. The dialog's own mode says a passkey step is under way: the store keeps no provider
     // until someone is signed in.

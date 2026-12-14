@@ -31,7 +31,10 @@ chosen from the device. No Worker, contract or other participant can tell how
 the person signed in, and nothing from Google reaches a Session Worker.
 
 The same Google account gives the same Context Engine account on every device
-and in every session of the same site.
+and in every session of the same site. A Google account that has not signed in
+there before gets a new, empty account, with nothing said: a person with two
+Google accounts who picks the other one by mistake will not see their answers.
+The email in the top right shows which Google account they are in.
 
 ### What the site shows
 
@@ -69,10 +72,14 @@ Read this before you offer it to participants.
 - **A signed-in browser holds the key for 7 days**, as with any login file. A
   script running in the site's own origin in that time could take it. See
   [passkey-wallet.md](passkey-wallet.md#login-file-sign-in-without-a-passkey).
-- **The access token** passes through the page once. It is never stored, and is
-  sent to Google's addresses only (`www.googleapis.com`). It opens that one
-  folder and tells the site the person's email; it cannot read the rest of
-  their Drive, their mail or anything else.
+- **The access token** passes through the page once. The site never stores it
+  and sends it to Google's addresses only (`www.googleapis.com`). It opens that
+  one folder and tells the site the person's email; it cannot read the rest of
+  their Drive, their mail or anything else. Google hands it over in the address
+  of its window, so the browser's own history may keep that address for the
+  hour the token works: on a shared computer, someone who opens the history in
+  that hour could use it to read the login file. Another reason to offer this
+  for people's own devices.
 - **Who may block it.** A Google Workspace administrator can stop their people
   from using the app. Google refuses to sign in inside other apps' built-in
   browsers (a link opened inside a chat or mail app): the person opens the link
@@ -110,11 +117,13 @@ You need a Google account that will own the registration, and about half an
 hour. Google renames the pages of its console from time to time; the steps
 below name what to do on each.
 
-**Never change the client ID of a site people already use.** The hidden folder
-belongs to the client ID. Under a new ID Google shows an empty folder, so every
-returning person would be given a new, empty account. For the same reason, use
-one Google Cloud project for testing and another for the real site, and expect
-accounts made while testing not to carry over.
+**Never move a site people already use to another Google Cloud project.** The
+hidden folder belongs to the app's registration at Google (the project the
+client ID was made in). Under another project's client ID Google shows an
+empty folder, so every returning person would be given a new, empty account.
+Treat the client ID itself as permanent too. For the same reason, use one
+project for testing and another for the real site, and expect accounts made
+while testing not to carry over.
 
 ### 1. Make a project and turn on Google Drive
 
@@ -221,7 +230,9 @@ Points that are easy to get wrong:
   choosing is ignored.
 - **What signs in is what Google holds.** A new file is saved and then read
   back, and the read copy is the one used. If two devices each make a file at
-  the same first moment, both then take the older one.
+  the same first moment, both then take the older one. Google's list of the
+  folder can be a moment behind a new file; the file is then read by the ID
+  Google gave it when it was saved.
 - **A file is made only at a fresh sign-in.** When the page already shows an
   account (the file is needed again, or is being downloaded) and the chosen
   Google account holds no file for it, nothing is made there and the person is

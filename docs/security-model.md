@@ -86,7 +86,8 @@ the details.
 "Continue with Google" keeps that same login file in the person's Google
 account. The Google account then is the account: whoever can sign in to it,
 Google included, can reach the key. The site loads no script of Google's, and
-the Google access token is used once and never stored.
+it uses the Google access token once and never stores it (the browser's
+history may keep the address that carried it, for the hour it works).
 [google-sign-in.md](google-sign-in.md) has the full list.
 
 ## Soft Session Boundary
