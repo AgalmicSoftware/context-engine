@@ -142,7 +142,7 @@ created and changeable later from the Admin page's groups panel:
 A Session Worker before 0.9.1 ignores the setting and keeps the old rule, which
 is `both`. The Worker's side is in [Worker-Native
 Groups](session-cors-worker.md#worker-native-groups). **Voice interviews
-and AI prefill** defaults on. **Interview settings** show only while it is on;
+and AI prefill** defaults on. **Interview settings** show only while it is on, behind their own toggle;
 turning it off hides them and keeps their values. Within them, each on/off
 setting is a checkbox, and one that matters only while another is on sits
 indented under it and shows only then, again keeping its value while hidden.
@@ -157,7 +157,8 @@ Interview settings for the call:
   and Arweave-backed sessions.
 
 - The opening: owners can supply an opening question, add an optional
-  `interviewMode.steeringPrompt`, or use the default generated opening.
+  `interviewMode.steeringPrompt`, or use the default generated opening. The
+  steering prompt sits under **AI**, with the other prompts an admin writes.
   Generation waits for public questions and uses the session's fast model with
   the Worker-held key for its provider.
 
@@ -272,8 +273,8 @@ creation, and Group join work. Existing public or authorized Groups, stored
 payloads, and results remain readable, and signed admin recovery/configuration
 routes remain available.
 
-The optional **Instructions for AI agents**, also for Worker-canonical
-sessions, add to the site's guide for agents at `/skill.md`: what to know
+The optional **Instructions for AI agents**, under **AI** and also for
+Worker-canonical sessions, add to the site's guide for agents at `/skill.md`: what to know
 before taking part, such as which group to join or what to focus on. They are
 Markdown of up to 8,000 characters, typed or loaded from a .md or .txt file,
 and can ask more of agents but not lift the guide's rules. The Session Worker

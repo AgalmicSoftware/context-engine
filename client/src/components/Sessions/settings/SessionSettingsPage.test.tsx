@@ -894,6 +894,9 @@ describe('SessionSettingsPage', () => {
     fireEvent.click(screen.getByTestId('ce-setup-more-participation'));
     expect(screen.queryByLabelText('Keep AI draft text for admins')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Regenerate opening when the question bank grows')).not.toBeInTheDocument();
+    // The steering prompt sits with the other prompts, under AI.
+    expect(screen.queryByLabelText('Interview steering prompt')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('ce-setup-more-ai'));
     fireEvent.change(screen.getByLabelText('Interview steering prompt'), { target: { value: 'Listen first.' } });
     await act(async () => {
       fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE));

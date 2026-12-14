@@ -13,6 +13,7 @@ import {
 } from '../sessionWizardAiConfig';
 import { DEFAULT_WORKERS_AI_MODEL } from '../../../../../shared/workersAiModels.mjs';
 import { SetupCheck, SetupField, SetupSection, setupHelpId } from './SetupPrimitives';
+import SetupAiPrompts from './SetupAiPrompts';
 import { asRecord, text, type SetupSectionProps } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
 import { tr } from '../../../utilities/i18n/translate';
@@ -205,20 +206,7 @@ export const SetupAiSection = ({
           ))}
         </Input>
       </SetupField>
-      <SetupField
-        id="ce-setup-questions-prompt"
-        label={tr('Question-generation prompt')}
-        help={tr('Extra instructions for the AI when it writes questions for this session.')}
-      >
-        <Input
-          id="ce-setup-questions-prompt"
-          type="textarea"
-          className={styles.textarea}
-          value={text(draft.questionsGenPrompt)}
-          aria-describedby={setupHelpId('ce-setup-questions-prompt')}
-          onChange={(event) => onChange(['questionsGenPrompt'], event.target.value)}
-        />
-      </SetupField>
+      <SetupAiPrompts draft={draft} onChange={onChange} workerHosted={workerHosted} />
       <SetupField
         inline
         id="ce-setup-default-tags"

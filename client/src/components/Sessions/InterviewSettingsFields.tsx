@@ -108,7 +108,7 @@ const OPENING_HELP = tr(
   'How each voice interview starts. Generate: the AI writes an opening from the session’s information and questions once there are questions it can use, and reuses it until it is regenerated. Owner-written: every interview opens with your question.',
 );
 const OWNER_OPENING_HELP = tr('The question every voice interview opens with, up to 1,200 characters.');
-const STEERING_HELP = tr(
+export const STEERING_HELP = tr(
   'Extra instructions for the AI interviewer, such as what to explore or how to speak, up to 3,000 characters. They are saved in the session’s public settings, so anyone can read them.',
 );
 const RECORDING_QUESTIONS_HELP = tr(
@@ -226,6 +226,31 @@ type Props = {
   voiceContextSupported?: boolean | null;
   // The same for the question order setting: shown where it is true, or while it isn't the default.
   questionOrderSupported?: boolean | null;
+  // True where the page shows the steering prompt elsewhere, as /new and Settings do under AI.
+  steeringElsewhere?: boolean;
+};
+
+// Interview settings with a new steering prompt and nothing else changed.
+export const withSteeringPrompt = (value: unknown, steeringPrompt: string): Record<string, unknown> => ({
+  ...(value && typeof value === 'object' ? value : {}),
+  ...normalizeInterviewSettings(value),
+  steeringPrompt,
+});
+
+const InterviewSteeringField = ({ value, onChange }: Pick<Props, 'value' | 'onChange'>) => {
+  const id = useId();
+  return (
+    <HelpField stacked htmlFor={`${id}-steering`} label={tr('Interview steering prompt')} help={STEERING_HELP}>
+      <Input
+        id={`${id}-steering`}
+        type="textarea"
+        maxLength={3000}
+        value={normalizeInterviewSettings(value).steeringPrompt}
+        aria-describedby={setupHelpId(`${id}-steering`)}
+        onChange={(e) => onChange(withSteeringPrompt(value, e.target.value))}
+      />
+    </HelpField>
+  );
 };
 export const DRAFT_TEXT_NEEDS_WORKER = tr('Needs a session hosted on a Session Worker.');
 export const DRAFT_TEXT_NEEDS_NEWER_WORKER = tr('Needs a newer Session Worker (0.9.6 or later).');
@@ -239,6 +264,7 @@ export default function InterviewSettingsFields({
   gptLive11Supported = true,
   voiceContextSupported = null,
   questionOrderSupported = null,
+  steeringElsewhere = false,
 }: Props) {
   const id = useId();
   const tooltipsEnabled = useSessionWizardTooltipPreference(useContext(ReactReduxContext)?.store ?? null);
@@ -513,16 +539,7 @@ export default function InterviewSettingsFields({
             />
           </HelpField>
         ) : null}
-        <HelpField stacked htmlFor={`${id}-steering`} label={tr('Interview steering prompt')} help={STEERING_HELP}>
-          <Input
-            id={`${id}-steering`}
-            type="textarea"
-            maxLength={3000}
-            value={settings.steeringPrompt}
-            aria-describedby={setupHelpId(`${id}-steering`)}
-            onChange={(e) => change('steeringPrompt', e.target.value)}
-          />
-        </HelpField>
+        {steeringElsewhere ? null : <InterviewSteeringField value={value} onChange={onChange} />}
         <HelpField
           htmlFor={`${id}-recording-count`}
           label={tr('Group recording questions')}

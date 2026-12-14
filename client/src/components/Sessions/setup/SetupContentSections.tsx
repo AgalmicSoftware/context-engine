@@ -21,7 +21,6 @@ import {
 } from '../../../utilities/session/groupCreationPolicy';
 import { SetupCheck, SetupField, SetupHelp, SetupSection, setupFieldClass, setupHelpId } from './SetupPrimitives';
 import SetupContextHtmlField from './SetupContextHtmlField';
-import SetupAgentInstructionsField from './SetupAgentInstructionsField';
 import SetupQuestionTypes from './SetupQuestionTypes';
 import {
   asList,
@@ -941,6 +940,7 @@ export const SetupParticipationSection = ({
         value={draft.interviewMode}
         onChange={(value) => onChange(['interviewMode'], value)}
         onTurnOnInterviews={() => onChange(['interviewModeEnabled'], true)}
+        steeringElsewhere
         draftTextUnavailable={
           !workerHosted ? DRAFT_TEXT_NEEDS_WORKER : draftTextSupported === false ? DRAFT_TEXT_NEEDS_NEWER_WORKER : ''
         }
@@ -967,10 +967,6 @@ export const SetupParticipationSection = ({
             onChange={(event) => onChange(['sessionEndsAt'], event.target.value)}
           />
         </SetupField>
-        <SetupAgentInstructionsField
-          value={text(draft.agentInstructions)}
-          onChange={(value) => onChange(['agentInstructions'], value)}
-        />
         {/* /new only: Settings has its own switch. A box ticked before the Worker changed stays, so it can be unticked. */}
         {mode === 'create' && (manualInputSupported || draft.manualInputEnabled === true) ? (
           <ManualInputChoice id="ce-setup-manual-input" draft={draft} onChange={onChange} />

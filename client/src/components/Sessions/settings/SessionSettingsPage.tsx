@@ -861,6 +861,7 @@ const SessionSettingsPage = ({
             onToggle={() => setOpenSections((prev) => ({ ...prev, ai: !prev.ai }))}
             lockedReason={onChain || workerMergesAi(saved) ? '' : AI_LOCKED_REASON}
             dailyLimit={!onChain && workerCountsAiLimit}
+            workerHosted={!onChain}
             workersAi={!onChain && workerRunsWorkersAi}
             analysisCard={
               !onChain && workerHasAnalysisCard ? (

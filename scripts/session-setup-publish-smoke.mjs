@@ -273,7 +273,8 @@ try {
   const encryption = page.getByTestId('ce-setup-encryption');
   assert.equal(await encryption.inputValue(), 'none', 'A new session starts unencrypted');
   await encryption.selectOption('worker_envelope');
-  await page.getByTestId('ce-setup-more-participation').click();
+  // The prompts an admin writes sit together under AI.
+  await page.getByTestId('ce-setup-more-ai').click();
   await page.getByTestId('ce-setup-agent-instructions').fill(agentInstructions);
   await page.getByTestId('ce-setup-more-hosting').click();
   await page.getByRole('checkbox', { name: 'Agents (HTTP API)', exact: true }).check();

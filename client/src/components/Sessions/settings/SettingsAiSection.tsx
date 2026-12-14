@@ -11,6 +11,7 @@ import {
 } from '../sessionWizardAiConfig';
 import { AI_DAILY_LIMIT_HELP, AI_DAILY_LIMIT_LABEL, AI_DAILY_LIMIT_MAX } from '../aiDailyLimit';
 import { SetupField, SetupSection, setupHelpId } from '../setup/SetupPrimitives';
+import SetupAiPrompts from '../setup/SetupAiPrompts';
 import { SessionAgentModelChoice } from '../setup/SetupAiSection';
 import { asRecord, text, type SetupSectionProps } from '../setup/setupSectionTypes';
 import styles from '../setup/SessionSetup.module.scss';
@@ -80,6 +81,8 @@ type Props = Omit<SetupSectionProps, 'mode' | 'conflicts'> & {
   analysisCard?: React.ReactNode;
   /** True for a session on a Session Worker, which bounds each person's AI requests a day. */
   dailyLimit?: boolean;
+  /** A session on a Session Worker, which keeps the instructions for AI agents. */
+  workerHosted?: boolean;
   /** True when the Session Worker can answer the Session Agent on Cloudflare's models. */
   workersAi?: boolean;
 };
@@ -97,6 +100,7 @@ export const SettingsAiSection = ({
   sessionAgent = null,
   analysisCard = null,
   dailyLimit = false,
+  workerHosted = false,
   workersAi = false,
 }: Props) => {
   const { models, provider, fast, thinking, transcription, effort, taskEffort } = readAi(draft);
@@ -293,20 +297,7 @@ export const SettingsAiSection = ({
           />
         </SetupField>
       ) : null}
-      <SetupField
-        id="ce-setup-questions-prompt"
-        label={tr('Question-generation prompt')}
-        help={tr('Extra instructions for the AI when it writes questions for this session.')}
-      >
-        <Input
-          id="ce-setup-questions-prompt"
-          type="textarea"
-          className={styles.textarea}
-          value={text(draft.questionsGenPrompt)}
-          aria-describedby={setupHelpId('ce-setup-questions-prompt')}
-          onChange={(event) => onChange(['questionsGenPrompt'], event.target.value)}
-        />
-      </SetupField>
+      <SetupAiPrompts draft={draft} onChange={onChange} workerHosted={workerHosted} />
       <SetupField
         inline
         id="ce-setup-default-tags"
