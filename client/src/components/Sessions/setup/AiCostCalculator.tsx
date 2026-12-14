@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faShareAlt } from '@fortawesome/free-solid-svg-icons';
 import { Input, Modal, ModalBody } from 'reactstrap';
 
 import { DEFAULT_REALTIME_INTERVIEW_MODEL } from '../../../../../shared/realtimeInterviewConfig.mjs';
@@ -11,6 +13,7 @@ import {
   getAiModelOptions,
   normalizeAiProvider,
   sessionAgentOnCloudflare,
+  withSessionAgentOnCloudflare,
 } from '../sessionWizardAiConfig';
 import { SetupCheck, SetupHelp, setupHelpId } from './SetupPrimitives';
 import { asRecord, text, type SetupSectionProps } from './setupSectionTypes';
@@ -27,7 +30,7 @@ const PRICES_DATE = new Date(PRICES_READ_ON).toLocaleDateString(undefined, {
 });
 
 const ABOUT = tr(
-  'A rough estimate from list prices on {date} and typical use. Transcription, pictures and hosting are not counted.',
+  'A rough estimate from list prices on {date} and typical use. Transcription and pictures are not counted.',
   { date: PRICES_DATE },
 );
 
@@ -44,10 +47,20 @@ const USES: Record<AiCostLine['use'], { name: string; help: string }> = {
   voice: { name: tr('Voice interview'), help: tr('Speaks with people in voice interviews, billed by the minute.') },
 };
 
+/** Cloudflare's Workers Paid plan, US dollars a month: what a real session's Worker needs. */
+const HOSTING_PER_MONTH = 5;
+const CLOUDFLARE = 'cloudflare';
+const CLOUDFLARE_NAME = 'Cloudflare'; // i18n-ignore: brand name
+const OPENAI_NAME = 'OpenAI'; // i18n-ignore: brand name
+const providerName = (value: string) =>
+  value === WORKERS_AI_PROVIDER
+    ? CLOUDFLARE_NAME
+    : AI_PROVIDER_OPTIONS.find((option) => option.value === value)?.label || value;
+
 const wholeNumber = (value: string) => Math.max(0, Math.floor(Number(value)) || 0);
 const anyNumber = (value: string) => Math.max(0, Number(value) || 0);
 
-type Shared = { p?: number; a?: number; v?: number; q?: number; fast?: string; thinking?: string };
+type Shared = { p?: number; a?: number; v?: number; q?: number; m?: number; fast?: string; thinking?: string };
 
 // The page rewrites its fragment as name=value pairs, so the calculator's address is read as them:
 // #ai-cost opens it, and a shared estimate adds its inputs, #ai-cost&p=50&a=40&v=10&q=3&fast=provider:model.
@@ -63,6 +76,7 @@ const readShared = (hash: string): Shared | null => {
     a: number('a'),
     v: number('v'),
     q: given.has('q') ? anyNumber(given.get('q') || '') : undefined,
+    m: number('m'),
     fast: given.get('fast') || undefined,
     thinking: given.get('thinking') || undefined,
   };
@@ -116,6 +130,7 @@ export const AiCostCalculator = ({ draft, onChange, sessionAgent = false }: Prop
   const [minutesEach, setMinutesEach] = useState(shared?.v ?? 5);
   const [agent, setAgent] = useState(shared ? shared.q !== undefined : true);
   const [questionsEach, setQuestionsEach] = useState(shared?.q ?? 0.5);
+  const [months, setMonths] = useState(shared?.m ?? 1);
   const [copied, setCopied] = useState(false);
   const chosen = readDraft(draft, sessionAgent);
   // Priced only where the session offers them.
@@ -153,6 +168,8 @@ export const AiCostCalculator = ({ draft, onChange, sessionAgent = false }: Prop
     agentQuestionsEach: questionsEach,
     voice: withVoice ? { model: chosen.voiceModel, minutesEach } : null,
   });
+  const hosting = months * HOSTING_PER_MONTH;
+  const total = estimate.total + hosting;
   const close = () => {
     setOpen(false);
     setCopied(false);
@@ -164,6 +181,7 @@ export const AiCostCalculator = ({ draft, onChange, sessionAgent = false }: Prop
     const inputs = new URLSearchParams({ p: String(participants), a: String(answersEach) });
     if (withVoice) inputs.set('v', String(minutesEach));
     if (withAgent) inputs.set('q', String(questionsEach));
+    inputs.set('m', String(months));
     inputs.set('fast', `${chosen.fast.provider}:${chosen.fast.model}`);
     inputs.set('thinking', `${chosen.thinking.provider}:${chosen.thinking.model}`);
     setCopied(await copyText(`${window.location.origin}${window.location.pathname}${AI_COST_HASH}&${inputs}`));
@@ -233,11 +251,44 @@ export const AiCostCalculator = ({ draft, onChange, sessionAgent = false }: Prop
     );
   };
 
+  const pill = (provider: string) => <span className={styles.costPill}>{provider}</span>;
+  const providerOf: Record<AiCostLine['use'], string> = {
+    fast: providerName(chosen.fast.provider),
+    thinking: providerName(chosen.thinking.provider),
+    sessionAgent: providerName(chosen.sessionAgent?.provider || ''),
+    voice: OPENAI_NAME,
+  };
+  // Where the Session Agent answers: on the everyday model, or on Cloudflare's open model.
+  const agentSelect = (
+    <Input
+      type="select"
+      value={chosen.sessionAgent?.provider === WORKERS_AI_PROVIDER ? CLOUDFLARE : 'everyday'}
+      aria-label={tr('{use} model', { use: USES.sessionAgent.name })}
+      aria-describedby={setupHelpId('ce-ai-cost-sessionAgent')}
+      data-testid="ce-ai-cost-model-sessionAgent"
+      onChange={(event) =>
+        onChange(
+          ['ai', 'models'],
+          withSessionAgentOnCloudflare(asRecord(asRecord(draft.ai).models), event.target.value === CLOUDFLARE),
+        )
+      }
+    >
+      <option value="everyday">{chosen.fast.model}</option>
+      <option value={CLOUDFLARE}>{DEFAULT_WORKERS_AI_MODEL.split('/').pop()}</option>
+    </Input>
+  );
+  const modelCell = (line: AiCostLine) =>
+    line.use === 'fast' || line.use === 'thinking'
+      ? modelSelect(line.use)
+      : line.use === 'sessionAgent'
+        ? agentSelect
+        : line.model;
+
   return (
-    <div className={styles.buttonRow}>
+    <>
       <button
         type="button"
-        className={styles.button}
+        className={styles.moreButton}
         aria-haspopup="dialog"
         data-testid="ce-ai-cost-open"
         onClick={() => setOpen(true)}
@@ -249,9 +300,9 @@ export const AiCostCalculator = ({ draft, onChange, sessionAgent = false }: Prop
           <div className={styles.aiDialogHeader}>
             <div className={styles.fieldLabelRow}>
               <h2 id="ce-ai-cost-title" className={styles.aiDialogTitle}>
-                {tr('Estimate AI cost')}
+                {tr('Estimate cost')}
               </h2>
-              <SetupHelp id="ce-ai-cost" label={tr('Estimate AI cost')} help={ABOUT} />
+              <SetupHelp id="ce-ai-cost" label={tr('Estimate cost')} help={ABOUT} />
             </div>
             <button
               type="button"
@@ -263,84 +314,118 @@ export const AiCostCalculator = ({ draft, onChange, sessionAgent = false }: Prop
               <span aria-hidden="true">×</span>
             </button>
           </div>
-          <div className={styles.costInputs}>
-            {numberField('ce-ai-cost-participants', tr('Participants'), participants, setParticipants)}
-            {numberField('ce-ai-cost-answers', tr('Answers each'), answersEach, setAnswersEach)}
-          </div>
-          {chosen.interviews ? (
+          <details className={styles.costPart} open data-testid="ce-ai-cost-part-participation">
+            <summary>{tr('Participation')}</summary>
             <div className={styles.costInputs}>
-              <SetupCheck
-                id="ce-ai-cost-voice"
-                label={tr('Voice interviews')}
-                testId="ce-ai-cost-voice"
-                checked={voice}
-                onChange={setVoice}
-              />
-              {voice
-                ? numberField('ce-ai-cost-minutes', tr('Minutes each'), minutesEach, setMinutesEach, 5, [
-                    tr('Fewer minutes'),
-                    tr('More minutes'),
-                  ])
-                : null}
+              {numberField('ce-ai-cost-participants', tr('Participants'), participants, setParticipants)}
+              {numberField('ce-ai-cost-answers', tr('Answers each'), answersEach, setAnswersEach)}
             </div>
-          ) : null}
-          {chosen.sessionAgent ? (
-            <div className={styles.costInputs}>
-              <SetupCheck
-                id="ce-ai-cost-agent"
-                label={tr('Session Agent')}
-                testId="ce-ai-cost-agent"
-                checked={agent}
-                onChange={setAgent}
-              />
-              {agent
-                ? numberField('ce-ai-cost-questions', tr('Questions each'), questionsEach, setQuestionsEach, 0.5, [
-                    tr('Fewer questions'),
-                    tr('More questions'),
-                  ])
-                : null}
-            </div>
-          ) : null}
-          <table className={styles.costTable}>
-            <thead>
-              <tr>
-                <th scope="col">{tr('Use')}</th>
-                <th scope="col">{tr('Model')}</th>
-                <th scope="col">{tr('Cost')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {estimate.lines.map((line) => (
-                <tr key={line.use} data-testid={`ce-ai-cost-line-${line.use}`}>
-                  <th scope="row">
-                    <span className={styles.fieldLabelRow}>
-                      {USES[line.use].name}
-                      <SetupHelp id={`ce-ai-cost-${line.use}`} label={USES[line.use].name} help={USES[line.use].help} />
-                    </span>
-                  </th>
-                  <td>{line.use === 'fast' || line.use === 'thinking' ? modelSelect(line.use) : line.model}</td>
-                  <td>{line.cost === null ? tr('no list price') : formatAiCost(line.cost)}</td>
+            {chosen.interviews ? (
+              <div className={styles.costInputs}>
+                <SetupCheck
+                  id="ce-ai-cost-voice"
+                  label={tr('Voice interviews')}
+                  testId="ce-ai-cost-voice"
+                  checked={voice}
+                  onChange={setVoice}
+                />
+                {voice
+                  ? numberField('ce-ai-cost-minutes', tr('Minutes each'), minutesEach, setMinutesEach, 5, [
+                      tr('Fewer minutes'),
+                      tr('More minutes'),
+                    ])
+                  : null}
+              </div>
+            ) : null}
+            {chosen.sessionAgent ? (
+              <div className={styles.costInputs}>
+                <SetupCheck
+                  id="ce-ai-cost-agent"
+                  label={tr('Session Agent')}
+                  testId="ce-ai-cost-agent"
+                  checked={agent}
+                  onChange={setAgent}
+                />
+                {agent
+                  ? numberField('ce-ai-cost-questions', tr('Questions each'), questionsEach, setQuestionsEach, 0.5, [
+                      tr('Fewer questions'),
+                      tr('More questions'),
+                    ])
+                  : null}
+              </div>
+            ) : null}
+          </details>
+          <details className={styles.costPart} open data-testid="ce-ai-cost-part-ai">
+            <summary>
+              {tr('AI details')}
+              <span className={styles.costPartSum}>{formatAiCost(estimate.total)}</span>
+            </summary>
+            <table className={styles.costTable}>
+              <thead>
+                <tr>
+                  <th scope="col">{tr('Use')}</th>
+                  <th scope="col">{tr('Model')}</th>
+                  <th scope="col">{tr('Cost')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {estimate.lines.map((line) => (
+                  <tr key={line.use} data-testid={`ce-ai-cost-line-${line.use}`}>
+                    <th scope="row">
+                      <span className={styles.fieldLabelRow}>
+                        {USES[line.use].name}
+                        <SetupHelp
+                          id={`ce-ai-cost-${line.use}`}
+                          label={USES[line.use].name}
+                          help={USES[line.use].help}
+                        />
+                      </span>
+                    </th>
+                    <td>
+                      <span className={styles.costModel}>
+                        {pill(providerOf[line.use])}
+                        {modelCell(line)}
+                      </span>
+                    </td>
+                    <td>{line.cost === null ? tr('no list price') : formatAiCost(line.cost)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {estimate.unpriced ? (
+              <p className={styles.hint}>{tr('A model with no list price here is left out of the total.')}</p>
+            ) : null}
+          </details>
+          <details className={styles.costPart} open data-testid="ce-ai-cost-part-hosting">
+            <summary>
+              {tr('Hosting')}
+              <span className={styles.costPartSum}>{formatAiCost(hosting)}</span>
+            </summary>
+            <div className={styles.costInputs}>
+              {numberField('ce-ai-cost-months', tr('Months'), months, setMonths, 1, [
+                tr('Fewer months'),
+                tr('More months'),
+              ])}
+              <span className={styles.hint}>
+                {tr('Cloudflare Workers Paid plan, {cost} a month', { cost: formatAiCost(HOSTING_PER_MONTH) })}
+              </span>
+            </div>
+          </details>
           <p className={styles.costTotal} data-testid="ce-ai-cost-total">
-            {tr('About {cost} for this session', { cost: formatAiCost(estimate.total) })}
+            {tr('About {cost} for this session', { cost: formatAiCost(total) })}
             <span className={styles.hint}>
-              {tr('≈ {cost} per participant', { cost: formatAiCost(estimate.perParticipant) })}
+              {tr('≈ {cost} per participant', { cost: formatAiCost(participants ? total / participants : 0) })}
             </span>
           </p>
-          {estimate.unpriced ? (
-            <p className={styles.hint}>{tr('A model with no list price here is left out of the total.')}</p>
-          ) : null}
           <div className={`${styles.buttonRow} ${styles.costActions}`}>
             <button type="button" className={styles.button} data-testid="ce-ai-cost-share" onClick={shareEstimate}>
+              <FontAwesomeIcon icon={faShareAlt} aria-hidden="true" />{' '}
               {copied ? tr('Link copied') : tr('Share estimate')}
             </button>
           </div>
         </ModalBody>
       </Modal>
-    </div>
+    </>
   );
 };
 

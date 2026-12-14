@@ -109,9 +109,9 @@ describe('AiCostCalculator', () => {
     fireEvent.click(screen.getByTestId('ce-ai-cost-open'));
     fireEvent.change(screen.getByTestId('ce-ai-cost-participants'), { target: { value: '120' } });
     fireEvent.click(screen.getByTestId('ce-ai-cost-share'));
-    expect(await screen.findByText('Link copied')).toBeInTheDocument();
+    expect(await screen.findByText(/Link copied/)).toBeInTheDocument();
     expect(copyText).toHaveBeenCalledWith(
-      `${window.location.origin}${window.location.pathname}#ai-cost&p=120&a=40&q=0.5&fast=openrouter%3Az-ai%2Fglm-5.3&thinking=openrouter%3Az-ai%2Fglm-5.4`,
+      `${window.location.origin}${window.location.pathname}#ai-cost&p=120&a=40&q=0.5&m=1&fast=openrouter%3Az-ai%2Fglm-5.3&thinking=openrouter%3Az-ai%2Fglm-5.4`,
     );
   });
 
@@ -135,5 +135,26 @@ describe('AiCostCalculator', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(window.location.hash).toBe('');
+  });
+
+  it('adds Cloudflare hosting by the month and names each model’s provider', () => {
+    render(<AiCostCalculator draft={draft} onChange={onChange} sessionAgent />);
+    fireEvent.click(screen.getByTestId('ce-ai-cost-open'));
+    expect(screen.getByTestId('ce-ai-cost-part-hosting')).toHaveTextContent('$5');
+    const one = total();
+    fireEvent.click(screen.getByRole('button', { name: 'More months' }));
+    expect(screen.getByTestId('ce-ai-cost-part-hosting')).toHaveTextContent('$10');
+    expect(total()).not.toBe(one);
+    expect(screen.getByTestId('ce-ai-cost-line-fast')).toHaveTextContent('OpenRouter');
+    expect(screen.getByTestId('ce-ai-cost-line-sessionAgent')).toHaveTextContent('OpenRouter');
+  });
+
+  it('moves the Session Agent to Cloudflare’s model from its row', () => {
+    render(<AiCostCalculator draft={draft} onChange={onChange} sessionAgent />);
+    fireEvent.click(screen.getByTestId('ce-ai-cost-open'));
+    fireEvent.change(screen.getByTestId('ce-ai-cost-model-sessionAgent'), { target: { value: 'cloudflare' } });
+    const next = onChange.mock.calls[0][1];
+    expect(onChange.mock.calls[0][0]).toEqual(['ai', 'models']);
+    expect(next['session-agent']).toEqual({ provider: 'workers-ai', model: '@cf/zai-org/glm-5.3' });
   });
 });

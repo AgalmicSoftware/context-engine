@@ -31,6 +31,8 @@ type SetupSectionProps = {
   open?: boolean;
   onToggle?: () => void;
   conflictCount?: number;
+  /** A button of the section's own in its header, before More. */
+  action?: React.ReactNode;
   /** Inputs that stay visible while the section is closed (the quick path's). */
   quick?: React.ReactNode;
   children?: React.ReactNode;
@@ -44,6 +46,7 @@ export const SetupSection = ({
   open = false,
   onToggle,
   conflictCount = 0,
+  action = null,
   quick = null,
   children = null,
 }: SetupSectionProps): React.ReactElement => {
@@ -55,6 +58,20 @@ export const SetupSection = ({
   const readOnly = useContext(SetupReadOnly);
   const Fields = readOnly ? 'fieldset' : 'div';
   const fieldsProps = readOnly ? { disabled: true } : {};
+  const more =
+    !alwaysOpen && children ? (
+      <button
+        type="button"
+        className={styles.moreButton}
+        aria-expanded={expanded}
+        aria-controls={`${domId}-more`}
+        onClick={onToggle}
+        data-testid={`${E2E_TESTIDS.SETUP_MORE_PREFIX}${sectionKey}`}
+      >
+        <FontAwesomeIcon icon={expanded ? faCaretUp : faCaretDown} aria-hidden="true" />
+        {expanded ? tr('Less') : tr('More')}
+      </button>
+    ) : null;
   return (
     <section
       id={domId}
@@ -68,19 +85,14 @@ export const SetupSection = ({
           {title}
         </h2>
         {justChanged ? <span data-ce-just-changed-tag="">{tr('Just changed')}</span> : null}
-        {!alwaysOpen && children ? (
-          <button
-            type="button"
-            className={styles.moreButton}
-            aria-expanded={expanded}
-            aria-controls={`${domId}-more`}
-            onClick={onToggle}
-            data-testid={`${E2E_TESTIDS.SETUP_MORE_PREFIX}${sectionKey}`}
-          >
-            <FontAwesomeIcon icon={expanded ? faCaretUp : faCaretDown} aria-hidden="true" />
-            {expanded ? tr('Less') : tr('More')}
-          </button>
-        ) : null}
+        {action ? (
+          <span className={styles.sectionActions}>
+            {action}
+            {more}
+          </span>
+        ) : (
+          more
+        )}
       </div>
       {!alwaysOpen && summary ? (
         <p className={styles.sectionSummary} data-testid={`${E2E_TESTIDS.SETUP_SUMMARY_PREFIX}${sectionKey}`}>

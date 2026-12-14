@@ -114,11 +114,13 @@ export const SetupAiSection = ({
         .join(' · ')}
       open={open}
       onToggle={onToggle}
+      action={
+        <AiCostCalculator draft={draft} onChange={onChange} sessionAgent={!!sessionAgent && !!draft.sessionAgent} />
+      }
       quick={
         <>
           <AiUseTable draft={draft} onChange={onChange} sessionAgent={!!sessionAgent && !!draft.sessionAgent} />
           {keys}
-          <AiCostCalculator draft={draft} onChange={onChange} sessionAgent={!!sessionAgent && !!draft.sessionAgent} />
         </>
       }
     >

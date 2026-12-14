@@ -72,6 +72,14 @@
   gap: 12px;
 }
 
+.sectionActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .sectionTitle {
   color: inherit;
   font-size: 1.1rem;
@@ -944,12 +952,66 @@ a.button {
   }
 }
 
+// A part of the estimate that folds away: its name and its sum on the summary line.
+.costPart {
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--ce-card-border);
+  border-radius: 8px;
+
+  summary {
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  &[open] summary {
+    margin-bottom: 10px;
+  }
+
+  .costInputs:last-child,
+  .costTable {
+    margin-bottom: 0;
+  }
+}
+
+.costPartSum {
+  float: right;
+  color: var(--ce-panel-text-muted);
+  font-weight: 400;
+}
+
+// A model with its provider's name on a pill before it.
+.costModel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  select {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.costPill {
+  flex: 0 0 auto;
+  padding: 1px 8px;
+  border: 1px solid var(--ce-card-border);
+  border-radius: 999px;
+  background: var(--ce-control-face);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
 .costTotal {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 12px;
   margin: 0 0 6px;
+  padding: 10px 12px;
+  border: 2px solid var(--ce-card-border);
+  border-radius: 8px;
+  background: var(--ce-control-face);
   font-size: 1.1rem;
   font-weight: 700;
 
