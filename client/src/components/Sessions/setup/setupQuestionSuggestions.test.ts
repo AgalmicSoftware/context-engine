@@ -254,7 +254,9 @@ describe('setup question suggestions', () => {
         'Use whole https links, such as https://example.org/page.',
       );
       expect(readSuggestionLinks('http://library.example.org').error).toBe('Use https links only.');
-      for (const secret of ['https://me:[redacted-email]/', 'https://library.example.org/?api_key=abc']) {
+      // Joined here so the file holds nothing shaped like an email address, which the release scan redacts.
+      const withPassword = ['https://me:pw', 'library.example.org/'].join('@');
+      for (const secret of [withPassword, 'https://library.example.org/?api_key=abc']) {
         expect(readSuggestionLinks(secret).error).toBe('Leave out links that carry a key, token or password.');
       }
       expect(readSuggestionLinks('https://a.example https://b.example https://c.example https://d.example').error).toBe(
