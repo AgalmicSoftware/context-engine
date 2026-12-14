@@ -382,11 +382,29 @@ Hosting and storage → More also separates daily request budgets for signed-in 
 
 ### 2. AI provider keys
 
-Provide a key for every provider used by the selected fast, thinking, and
-transcription models. The default model choices use only OpenAI and therefore
-require one OpenAI key. Mixed assignments require every distinct provider key;
-for example, Anthropic text models with OpenAI transcription require both
-Anthropic and OpenAI keys. Each key is AES-GCM encrypted in the per-session
+Provide a key for every provider used by the selected fast and thinking
+models. The default model choices use only OpenAI and therefore require one
+OpenAI key. Mixed assignments require every distinct provider key. Where
+another provider runs both text models, the OpenAI key is optional: it is
+still asked for, without the required mark, because transcription, voice
+interviews, Suggest questions, **Talk it through** and analysis-card portraits
+use OpenAI only. Without it, Create works and those features don't run; a
+recorded answer says the session has no OpenAI key for transcription.
+
+**Provider** offers OpenAI, Anthropic and OpenRouter. OpenRouter runs every
+text task (question writing, AI views, the risk matrix and debate atlas,
+interview mapping and opening, context cards and the Session Agent) on one
+OpenRouter key, with these models:
+
+| Role      | Models, the default first                                                                                                                  |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Everyday  | `z-ai/glm-5.3`, `deepseek/deepseek-v4.1-flash`, `openai/gpt-oss-120b`, `openai/gpt-6.1-terra`, `anthropic/claude-sonnet-5.5`               |
+| Thinking  | `z-ai/glm-5.4`, `deepseek/deepseek-v4-pro`, `moonshotai/kimi-k3.1-pro`, `openai/gpt-6.1-sol`, `anthropic/claude-opus-5.5`                  |
+
+Each takes tool calls and JSON-schema replies on OpenRouter. Reading context
+PDFs and images still needs Claude or OpenAI.
+
+Each key is AES-GCM encrypted in the per-session
 Worker KV secrets envelope under a Worker-only KEK; it is never stored in the
 public session config returned to browsers. This protects KV contents at rest,
 but the session Worker and Cloudflare runtime can decrypt it.
@@ -1273,7 +1291,8 @@ limit. It never asks to sign in or uses a person's own AI key, and shows only
 to people the session gives transcription: participants, and signed-out
 visitors only where the session lets them. Writing speech down needs the
 session's OpenAI key: with only an Anthropic or OpenRouter key the microphone
-still shows, as on an answer, and says it couldn't write the speech down.
+still shows, as on an answer, and says the session has no OpenAI key for
+transcription.
 
 Each message is up to 2,000 characters of plain text. With it go the part of the
 page that was open (never the page's address, which can carry invites), the

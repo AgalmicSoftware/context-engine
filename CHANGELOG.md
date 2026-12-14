@@ -12,6 +12,9 @@ All notable changes to this project will be documented in this file.
 ### Site — available when the site deploys
 - **Admin can update the session's Worker.** The Worker version card shows the release and, to an admin, offers the release this site installs with a list of what changes. The dialog checks the token first, downloads a backup and checks it, asks for the saved file back, updates, then reads the session again and compares its counts and settings with the backup. Going back a release is offered only where the release notes allow it.
 - **Create a Cloudflare key for someone else.** The same card links to Cloudflare's form for a key that may edit Workers, with a warning to limit it to the session's Worker.
+- **OpenRouter as a session's AI provider.** `/new` and Settings offer OpenRouter with five everyday and five thinking models (open GLM, DeepSeek, Kimi and gpt-oss models first, then GPT-6.1 and Claude 5.5); every text task runs on the one OpenRouter key, and drafts get JSON schemas as on OpenAI and Claude. Where another provider runs the text models, the OpenAI key is optional; its "?" names what still needs it: transcription, voice interviews, Suggest questions, Talk it through and analysis-card portraits.
+- **OpenRouter requests** give every model a reasoning model's room (16,000 tokens, no temperature, sent as `max_tokens`) since OpenRouter counts hidden thinking against it, and allow interview mapping 32,000 tokens on GLM 5, DeepSeek V4, Kimi K3 and gpt-oss.
+- **Transcription without an OpenAI key** answers 409 with "This session has no OpenAI key, which transcription needs." instead of a 401 that asked people to sign in.
 
 ## [0.9.62] - 2026-12-14
 
