@@ -887,19 +887,21 @@ export const readCache = async <TValue = CacheLegacyNode>(
   const key = toStorageKey(ns, sl);
   if (!pendingMirrorReads.has(key)) {
     const admittedKey = currentCacheStorageKey(key);
-    const read = readPersistentKey(key).then((value) => {
-      if (pendingMirrorReads.get(key) !== read || admittedKey !== currentCacheStorageKey(key)) return;
-      if (value === READ_FAILED || optimisticWriteSeqByKey.has(key)) return;
-      if (value == null) removeMirrorValue(ns, sl);
-      else setMirrorValue(ns, sl, value);
-    }).finally(() => {
-      if (pendingMirrorReads.get(key) === read) pendingMirrorReads.delete(key);
-    });
+    const read = readPersistentKey(key)
+      .then((value) => {
+        if (pendingMirrorReads.get(key) !== read || admittedKey !== currentCacheStorageKey(key)) return;
+        if (value === READ_FAILED || optimisticWriteSeqByKey.has(key)) return;
+        if (value == null) removeMirrorValue(ns, sl);
+        else setMirrorValue(ns, sl, value);
+      })
+      .finally(() => {
+        if (pendingMirrorReads.get(key) === read) pendingMirrorReads.delete(key);
+      });
     pendingMirrorReads.set(key, read);
   }
   await pendingMirrorReads.get(key);
   syncMirrorGeneration(ns);
-  return mirrorByKey.has(key) ? cloneValue(mirrorView(ns, mirrorByKey.get(key))) as TValue : null;
+  return mirrorByKey.has(key) ? (cloneValue(mirrorView(ns, mirrorByKey.get(key))) as TValue) : null;
 };
 
 // admittedKey is the storage key when the write was called (see persistKey).
@@ -1128,7 +1130,9 @@ export const removeCache = async (namespace: unknown, slug: unknown = ''): Promi
   if (!isManagedNamespace(ns)) return false;
   const key = toStorageKey(ns, sl);
   const admittedKey = currentCacheStorageKey(key);
-  return enqueueWriteTaskForStorageKey(key, async () => removeCacheDirect({ namespace: ns, slug: sl, key, admittedKey }));
+  return enqueueWriteTaskForStorageKey(key, async () =>
+    removeCacheDirect({ namespace: ns, slug: sl, key, admittedKey }),
+  );
 };
 
 export const clearCacheNamespace = async (namespace: string): Promise<boolean> => {

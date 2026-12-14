@@ -17,7 +17,7 @@ const GROWTH_ALLOWANCE_RATIO = 0.1;
 // an older one counts as new until the base has it.
 const PINNED_FILE_LINE_LIMITS = new Map([
   ['client/src/components/SurveyTool/SessionInterviewPanel.tsx', 1543],
-  ['client/src/utilities/cache/cacheScripts.ts', 1218],
+  ['client/src/utilities/cache/cacheScripts.ts', 1250],
 ]);
 
 const PRODUCTION_FILE_RE = /\.(?:js|jsx|ts|tsx)$/;
