@@ -8,17 +8,16 @@ import {
   type WorkerCapabilities,
 } from '../../utilities/worker/workerCapabilities';
 import styles from './AdminSessionBackupPanel.module.scss';
+import {
+  backupMustRestart,
+  fetchBackupPages,
+  isBackupPage as isPage,
+  saveBackupFile as saveFile,
+  type BackupPage,
+} from '../../utilities/worker/sessionBackupArchive';
 import { tr, trPlural } from '../../utilities/i18n/translate';
 import { trRich } from '../../utilities/i18n/translateRich';
 
-type BackupPage = {
-  ok: boolean;
-  archiveId: string;
-  pageNumber: number;
-  nextCursor: string;
-  manifest: { type: string; version: number; sessionSlug: string; sessionId: string; complete: boolean };
-  [key: string]: unknown;
-};
 type RequestArgs = { action: string; path: string; body: Record<string, unknown> };
 type Props = {
   workerUrl: string;
@@ -30,37 +29,6 @@ type Props = {
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 const message = (error: unknown) => (error instanceof Error ? error.message : tr('The backup operation failed.'));
-const isPage = (value: unknown, slug: string): value is BackupPage => {
-  const page = record(value);
-  const manifest = record(page.manifest);
-  return (
-    page.ok === true &&
-    typeof page.archiveId === 'string' &&
-    Number.isSafeInteger(page.pageNumber) &&
-    typeof page.nextCursor === 'string' &&
-    manifest.type === 'ce_session_backup' &&
-    // Version 2: a session that keeps its answers in its coordinator.
-    (manifest.version === 1 || manifest.version === 2) &&
-    manifest.sessionSlug === (slug || 'general') &&
-    /^0x[0-9a-f]{32}$/.test(String(manifest.sessionId)) &&
-    typeof manifest.complete === 'boolean' &&
-    Array.isArray(page.entries)
-  );
-};
-const saveFile = (pages: BackupPage[], slug: string, partial = false) => {
-  const url = URL.createObjectURL(
-    new Blob(
-      pages.map((page) => `${JSON.stringify(page)}\n`),
-      { type: 'application/x-ndjson' },
-    ),
-  );
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = `${slug || 'general'}-backup${partial ? '.partial' : ''}.jsonl`;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-};
-
 // The archive can exceed the JS string limit; only one bounded page is decoded
 // at a time. Reopening the immutable File lets an interrupted import resume.
 async function* readBackupPages(file: File): AsyncGenerator<unknown> {
@@ -203,34 +171,16 @@ const AdminSessionBackupPanel = ({ workerUrl, sessionSlug, account, canAdminWork
       setDownloadComplete(false);
       setDownloadRestartRequired(false);
       try {
-        for (;;) {
-          setStatus(tr('Downloading page {page}…', { page: downloaded.current.length + 1 }));
-          const last = downloaded.current.at(-1);
-          let cursor = last?.nextCursor || '';
-          let value: unknown;
-          for (;;) {
-            value = await request('export-session-backup', { cursor });
-            const preparation = record(value);
-            if (preparation.preparing !== true) break;
-            if (typeof preparation.nextCursor !== 'string' || preparation.nextCursor === cursor)
-              throw new Error(tr('The group snapshot did not advance. Restart the download.'));
-            cursor = preparation.nextCursor;
-            setStatus(tr('Preparing the group snapshot…'));
-          }
-          if (['backup_session_changed', 'backup_cursor_invalid'].includes(String(record(value).reason)))
-            throw Object.assign(new Error(String(record(value).error)), { reason: record(value).reason });
-          if (
-            !isPage(value, sessionSlug) ||
-            value.pageNumber !== downloaded.current.length ||
-            (last && value.archiveId !== last.archiveId) ||
-            (!value.manifest.complete && !value.nextCursor) ||
-            (last && value.nextCursor && value.nextCursor === last.nextCursor)
-          )
-            throw new Error(tr('The Worker returned an invalid backup page. Restart the download.'));
-          downloaded.current.push(value);
-          setDownloadCount(downloaded.current.length);
-          if (value.manifest.complete) break;
-        }
+        await fetchBackupPages({
+          request,
+          slug: sessionSlug,
+          pages: downloaded.current,
+          onStatus: (next) => {
+            setStatus(next);
+            setDownloadCount(downloaded.current.length);
+          },
+        });
+        setDownloadCount(downloaded.current.length);
         saveFile(downloaded.current, sessionSlug);
         setDownloadComplete(true);
         setStatus(
@@ -242,7 +192,7 @@ const AdminSessionBackupPanel = ({ workerUrl, sessionSlug, account, canAdminWork
           ),
         );
       } catch (failure) {
-        if (['backup_session_changed', 'backup_cursor_invalid'].includes(String(record(failure).reason))) {
+        if (backupMustRestart(failure)) {
           downloaded.current = [];
           setDownloadCount(0);
           setDownloadRestartRequired(true);
