@@ -2,8 +2,10 @@ import { isOpenAiReasoningModel } from '../../shared/aiModelFamily.mjs';
 
 export { usesOpenAiResponsesApi } from '../../shared/aiModelFamily.mjs';
 
-export const isChatReasoningModel = ({ model = '', thinking = false } = {}) => (
-  thinking === true || isOpenAiReasoningModel(model)
+// Every model listed for OpenRouter thinks before it answers, and OpenRouter counts that thinking
+// against the reply's token limit, so an OpenRouter request always gets a reasoning model's room.
+export const isChatReasoningModel = ({ model = '', thinking = false, provider = '' } = {}) => (
+  thinking === true || provider === 'openrouter' || isOpenAiReasoningModel(model)
 );
 
 export const applyChatCompletionBudget = ({

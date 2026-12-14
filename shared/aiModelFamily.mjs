@@ -36,14 +36,16 @@ export const usesOpenAiResponsesApi = ({ provider = '', model = '', endpoint = '
 
 // Models whose provider documents room for a 32,000-token reply: GPT-5 and
 // GPT-6 (128,000), the o-series (100,000), GPT-4.1 (32,768) and Claude from 4.5
-// on (64,000 or more). GPT-4o and the GPT-5 chat models stop at 16,384, and a
-// model this doesn't name is assumed to stop sooner too. OpenRouter spells
-// Claude versions with a dot (claude-sonnet-4.5).
+// on (64,000 or more), and the open models listed for OpenRouter: GLM 5,
+// DeepSeek V4, Kimi K3 and gpt-oss (over 100,000 on OpenRouter). GPT-4o and the
+// GPT-5 chat models stop at 16,384, and a model this doesn't name is assumed to
+// stop sooner too. OpenRouter spells Claude versions with a dot (claude-sonnet-4.5).
 const takesLongReply = (model) => {
   const leaf = toModelLeaf(model);
   if (/-chat(?:$|-)/.test(leaf)) return false;
   return isGpt5Or6(leaf) || isOSeries(leaf) || /^gpt-4\.1(?:$|-)/.test(leaf) ||
-    /^claude-(?:opus|sonnet|haiku|fable|mythos)-(?:[5-9]|4[.-][5-9])(?:$|[.-])/.test(leaf);
+    /^claude-(?:opus|sonnet|haiku|fable|mythos)-(?:[5-9]|4[.-][5-9])(?:$|[.-])/.test(leaf) ||
+    /^(?:glm-5|deepseek-v4|kimi-k3|gpt-oss-)/.test(leaf);
 };
 
 // The reply room interview mapping asks for. The reply drafts an answer to

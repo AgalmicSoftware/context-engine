@@ -502,7 +502,7 @@ test('proxyOpenRouter preserves request apiKey precedence, header shaping, and s
     response_format: { type: 'json_schema' },
     tools: [{ type: 'function', function: { name: 'lookup' } }],
     reasoning_effort: 'high',
-    max_completion_tokens: 88,
+    max_tokens: 88,
   });
   assert.deepEqual(result, {
     body: {
@@ -514,6 +514,23 @@ test('proxyOpenRouter preserves request apiKey precedence, header shaping, and s
     status: 200,
     headers: { 'Access-Control-Allow-Origin': 'https://allowed.example.test' },
   });
+});
+
+test('proxyOpenRouter gives an open thinking model room to think and sends no temperature', async () => {
+  let sent = null;
+  await proxyOpenRouter({
+    payload: { apiKey: 'sk-request', model: 'z-ai/glm-5.4', prompt: 'hello', temperature: 0.2 },
+    deps: {
+      json: createJsonStub(),
+      fetch: async (_url, init) => {
+        sent = JSON.parse(init.body);
+        return Response.json({ choices: [{ message: { content: '{}' } }] });
+      },
+    },
+  });
+  assert.equal(sent.max_tokens, 16000);
+  assert.equal(sent.max_completion_tokens, undefined);
+  assert.equal(sent.temperature, undefined);
 });
 
 test('proxyOpenRouter preserves upstream error fallback to OpenRouter error', async () => {

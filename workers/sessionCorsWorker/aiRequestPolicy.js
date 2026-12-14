@@ -89,7 +89,7 @@ export const boundSessionAiRequest = ({ payload = {}, provider, config, requestK
   const model = trim(payload.model) || (models.feature?.provider === provider ? models.feature.model : allowed[0]?.model);
   if (!model || !allowed.some((entry) => entry.model === model)) return { ok: false, ...AI_MODEL_NOT_ALLOWED };
 
-  const reasoning = isChatReasoningModel({ model }) ||
+  const reasoning = isChatReasoningModel({ model, provider }) ||
     (models.thinking.provider === provider && models.thinking.model === model);
   const responses = usesOpenAiResponsesApi({ provider, model, endpoint: payload.endpoint });
   const ceiling = task === 'interview-map'

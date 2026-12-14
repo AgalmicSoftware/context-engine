@@ -333,7 +333,7 @@ export const proxyOpenRouter = async ({
     max_completion_tokens,
     reasoning_effort,
   } = payload || {};
-  const isReasoning = isChatReasoningModel({ model, thinking: payload?.thinking === true });
+  const isReasoning = isChatReasoningModel({ model, thinking: payload?.thinking === true, provider: 'openrouter' });
 
   const body = {
     model: model || 'openrouter/auto',
@@ -352,6 +352,9 @@ export const proxyOpenRouter = async ({
     max_completion_tokens,
     temperature,
   });
+  // OpenRouter's own name for the same limit, which every model there takes.
+  body.max_tokens = body.max_completion_tokens;
+  delete body.max_completion_tokens;
 
   const headers = {
     'content-type': 'application/json',
