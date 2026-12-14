@@ -89,3 +89,20 @@ export const buildCloudflareTokenTemplateUrl = ({
   params.set('name', buildTokenName(slug));
   return `${CLOUDFLARE_API_TOKENS_URL}?${params.toString()}`;
 };
+
+const CLOUDFLARE_ACCOUNT_API_TOKENS_URL = 'https://dash.cloudflare.com/?to=/:account/api-tokens';
+const CLOUDFLARE_WORKER_KEY_NAME_PREFIX = 'contextEngine-updateWorker-';
+
+/**
+ * Cloudflare's form for an account-owned token that may edit Workers, for an organiser to hand to whoever updates
+ * the session's Worker. Only an account-owned token can be limited to chosen Workers, and Cloudflare's link cannot
+ * choose them: the organiser picks the Worker on the form.
+ */
+export const buildCloudflareWorkerKeyTemplateUrl = ({ workerName }: { workerName?: unknown } = {}): string => {
+  const timestamp = formatTokenTimestamp();
+  const room = CLOUDFLARE_TOKEN_NAME_MAX_LENGTH - CLOUDFLARE_WORKER_KEY_NAME_PREFIX.length - timestamp.length - 1;
+  const name = `${CLOUDFLARE_WORKER_KEY_NAME_PREFIX}${compactTokenNameSlug(toStr(workerName).trim() || 'session', room)}-${timestamp}`;
+  const permissions = JSON.stringify([{ key: 'workers_scripts', type: 'edit' }]);
+  // `:account` is Cloudflare's own placeholder: the dashboard asks which account, so it stays unencoded.
+  return `${CLOUDFLARE_ACCOUNT_API_TOKENS_URL}&permissionGroupKeys=${encodeURIComponent(permissions)}&name=${encodeURIComponent(name)}`;
+};

@@ -101,3 +101,16 @@ test('a Worker without the update route, or a visitor who is not an admin, gets 
   expect(await screen.findByText('Release 1.3.0 is available.')).toBeInTheDocument();
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
 });
+
+test('an admin gets a link to make a Cloudflare key for one Worker, with a warning', async () => {
+  worker(['worker_self_update_v1']);
+  render(
+    <AdminWorkerCapabilities workerUrl="https://ce-town-hall.example.workers.dev" sessionSlug="sample" {...admin} />,
+  );
+  const link = await screen.findByRole('link', { name: 'Create a Cloudflare key for someone else' });
+  const href = link.getAttribute('href') || '';
+  expect(href.startsWith('https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=')).toBe(true);
+  expect(new URL(href).searchParams.get('permissionGroupKeys')).toBe('[{"key":"workers_scripts","type":"edit"}]');
+  expect(new URL(href).searchParams.get('name')).toMatch(/^contextEngine-updateWorker-ce-town-hall-/);
+  expect(screen.getByLabelText('Warning')).toBeInTheDocument();
+});

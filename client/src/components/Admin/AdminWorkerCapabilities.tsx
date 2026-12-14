@@ -1,5 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Button } from 'reactstrap';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons';
+import CETooltip from '../Shared/CETooltip';
+import { buildCloudflareWorkerKeyTemplateUrl } from '../Sessions/cloudflareTokenTemplate';
 import {
   KNOWN_WORKER_FEATURES,
   readWorkerCapabilities,
@@ -14,6 +18,15 @@ import styles from './AdminPage.module.scss';
 import { tr } from '../../utilities/i18n/translate';
 
 const AdminWorkerUpgradeDialog = lazy(() => import('./AdminWorkerUpgradeDialog'));
+// The script name of a workers.dev address; empty for a Worker on another host.
+const workerNameOf = (workerUrl: string): string => {
+  try {
+    const labels = new URL(workerUrl).hostname.split('.');
+    return labels.length === 4 && labels.slice(2).join('.') === 'workers.dev' ? labels[0] : '';
+  } catch {
+    return '';
+  }
+};
 const appRelease = (): string => (typeof __CE_APP_RELEASE__ === 'string' ? __CE_APP_RELEASE__ : '');
 
 type Props = {
@@ -53,6 +66,7 @@ const AdminWorkerCapabilities = ({ workerUrl, sessionSlug, canAdminWorker = fals
       : null;
   const updatesItself = !!capabilities?.features.includes(WORKER_SELF_UPDATE_FEATURE);
   const mayUpdate = canAdminWorker && !!postSignedRequest && updatesItself;
+  const workerName = workerNameOf(workerUrl);
   return (
     <div className={styles.inlineResourceCard} data-testid="ce-admin-worker-capabilities">
       <div className={styles.inlineResourceBalance}>{tr('Worker version')}</div>
@@ -110,6 +124,35 @@ const AdminWorkerCapabilities = ({ workerUrl, sessionSlug, canAdminWorker = fals
             </p>
           )}
         </>
+      )}
+      {canAdminWorker && updatesItself && (
+        <p className={styles.inlineResourceStatus}>
+          <a href={buildCloudflareWorkerKeyTemplateUrl({ workerName })} target="_blank" rel="noreferrer">
+            {tr('Create a Cloudflare key for someone else')}
+          </a>{' '}
+          <FontAwesomeIcon
+            icon={faExclamationTriangle}
+            id="ce-admin-worker-key-warning"
+            tabIndex={0}
+            style={{ color: 'var(--ce-status-danger)' }}
+            aria-label={tr('Warning')}
+          />
+          <CETooltip
+            placement="right"
+            trigger="hover focus click"
+            target="ce-admin-worker-key-warning"
+            className={styles.tooltipBubble}
+          >
+            {workerName
+              ? tr(
+                  'This gives someone else access to your Cloudflare account. On Cloudflare’s form, limit the key to this session’s Worker: under Resources choose Specified Workers and pick {worker}. Send the key privately, and delete it in Cloudflare when it is no longer needed.',
+                  { worker: workerName },
+                )
+              : tr(
+                  'This gives someone else access to your Cloudflare account. On Cloudflare’s form, limit the key to this session’s Worker: under Resources choose Specified Workers and pick it. Send the key privately, and delete it in Cloudflare when it is no longer needed.',
+                )}
+          </CETooltip>
+        </p>
       )}
       {dialog && plan && postSignedRequest && (
         <Suspense fallback={null}>
