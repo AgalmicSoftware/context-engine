@@ -576,7 +576,7 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
   const listedVersions = latestOnly ? new WeakSet() : null;
   const rows = latestOnly
     ? await listLatestResponseRows({ env, index, slug, sessionId: buildSessionIdOf(config), budget })
-    : await listCloudflareMetadataRows({ index, slug, resource: 'responses', budget, strict: true });
+    : await listCloudflareMetadataRows({ env, index, slug, resource: 'responses', budget, strict: true });
   const responseRows = [];
   const committed = Array.isArray(committedResponses) ? committedResponses : [];
   const awaitingIndex = new Set(committed.filter(entry => entry?.awaitingIndex).map(entry => entry.metadata.id));

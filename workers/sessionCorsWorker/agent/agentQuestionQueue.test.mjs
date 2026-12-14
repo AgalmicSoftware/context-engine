@@ -64,3 +64,23 @@ test('served IDs are pruned to the eligible catalog, including when the catalog 
   assert.deepEqual(f.state().servedQuestionIds, []);
   assert.equal(f.state().history.length, 4, 'pruning does not add history entries');
 });
+
+test('Unicode tags match queued questions and empty-after-normalization tag filters do not match all questions', async () => {
+  const f = fixture();
+  const questions = [
+    { ...question('q-en'), tags: ['governance'] },
+    { ...question('q-ja'), tags: ['日本語'] },
+    { ...question('q-accent'), prompt: 'Should café seating expand?', tags: [] },
+  ];
+  const ja = await f.next(questions, { input: { tags: ['日本語'] } });
+  assert.equal(ja.ok, true);
+  assert.equal(ja.question.questionId, 'q-ja');
+
+  const accent = await f.next(questions, { input: { tags: ['cafe\u0301'] } });
+  assert.equal(accent.ok, true);
+  assert.equal(accent.question.questionId, 'q-accent');
+
+  const punctuationOnly = await f.next(questions, { input: { tags: ['???'] } });
+  assert.equal(punctuationOnly.ok, false);
+  assert.equal(punctuationOnly.reason, 'no_matching_question');
+});

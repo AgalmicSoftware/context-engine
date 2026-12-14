@@ -1067,3 +1067,39 @@ test('an abandoned registry broadcast lease expires after 60s so a changed answe
   releaseStuck();
   await stuck;
 });
+
+test('a queued broadcast that finishes after its 60s lease expired still advances highestSettledRevision', async () => {
+  const { f, state, submit, coordinated, qid } = await submissionFixture({ registry: true, queued: true });
+  let time = Date.now();
+  coordinated.coordinator.now = () => time;
+
+  // Revision 1 queued (held back)
+  assert.equal((await submit({ preferences: [{ questionId: qid, value: 'agree' }] })).status, 200);
+  // Revision 2 queued and enters broadcast
+  assert.equal((await submit({ preferences: [{ questionId: qid, value: 'disagree' }] })).status, 200);
+  let releaseRev2;
+  let signalEntered;
+  const broadcastStarted = new Promise((resolve) => { signalEntered = resolve; });
+  state.holdBroadcast = {
+    entered: signalEntered,
+    released: new Promise((resolve) => { releaseRev2 = resolve; }),
+  };
+  const rev2Delivery = consumeDelivery(f, state.messages[1]);
+  await broadcastStarted;
+
+  // Lease expires (>60s) and Revision 3 is claimed (not yet delivered), clearing the expired broadcastAttempt on head
+  time += 60_001;
+  assert.equal((await submit({ preferences: [{ questionId: qid, value: 'unsure' }] })).status, 200);
+  state.holdBroadcast = null;
+  releaseRev2();
+  assert.equal((await rev2Delivery).result.status, 'direct_submitted');
+
+  // Even if KV canonical projection for Revision 2 is missing, Revision 1 must see highestSettledRevision >= 2 and skip broadcast
+  const get = f.records.get.bind(f.records);
+  f.records.get = (key) => (
+    key.endsWith(':telegram:canonical-answer:v1:' + state.messages[1].requestId) ? undefined : get(key)
+  );
+  const lateRev1 = await consumeDelivery(f, state.messages[0]);
+  assert.equal(lateRev1.result.reason, 'superseded_by_newer_answer');
+  assert.equal(state.broadcasts, 1);
+});

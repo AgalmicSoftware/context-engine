@@ -253,7 +253,13 @@ export async function withAgentProposedQuestions(env = {}, sessionSlug = '', res
   const proposedSummary = await listAgentProposedQuestionsForSessionWithSummary(env, sessionSlug, requestedIds);
   // A canonical read failure outranks the proposal cap; keep its reason.
   if (proposedSummary.complete === false) {
-    result = { ...result, complete: false, reason: result.complete === false && result.reason ? result.reason : proposedSummary.reason };
+    result = {
+      ...result,
+      complete: false,
+      proposalsIncomplete: true,
+      proposalsIncompleteReason: proposedSummary.reason || 'agent_proposals_capped',
+      reason: result.complete === false && result.reason ? result.reason : proposedSummary.reason,
+    };
   }
   const proposed = Array.isArray(proposedSummary.questions) ? proposedSummary.questions : [];
   const baseSummary = orderQuestionsForPresentationWithSummary(result.questions || []);

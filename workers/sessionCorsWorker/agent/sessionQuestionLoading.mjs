@@ -134,7 +134,13 @@ export async function loadWorkerCloudflareQuestions({
     };
   }
   const result = await read(selectedItems);
-  return { ...result, complete: result.complete && selectedItems.length >= currentItems.length, discoveredCount: currentItems.length };
+  const truncated = selectedItems.length < currentItems.length;
+  return {
+    ...result,
+    ...(truncated ? { truncated: true } : {}),
+    complete: result.complete && !truncated,
+    discoveredCount: currentItems.length,
+  };
 }
 
 async function readCloudflareQuestions({ env, sessionSlug, auth, fetchImpl, versionOf, selectedItems }) {
@@ -169,7 +175,16 @@ async function readCloudflareQuestions({ env, sessionSlug, auth, fetchImpl, vers
       fetchImpl,
     });
     if (!read.ok) {
-      return { error: { id, reason: read.reason, status: read.status || 0, error: read.error || '' } };
+      const resourceId = versionOf(item).resourceId;
+      return {
+        error: {
+          id,
+          ...(resourceId ? { resourceId } : {}),
+          reason: read.reason,
+          status: read.status || 0,
+          error: read.error || '',
+        },
+      };
     }
     const normalized = normalizePreloadedQuestionRecord(
       {
@@ -252,16 +267,79 @@ export async function loadWorkerQuestionsForSession(env, sessionSlug, options = 
   return { ...result, questions: orderQuestionsForPresentation(result.questions || []) };
 }
 
+function hasNonPayloadIncompleteness(loaded = {}) {
+  if (loaded.ok === false || loaded.truncated === true || loaded.scanTruncated === true || loaded.proposalsIncomplete === true) {
+    return true;
+  }
+  if (loaded.reason === 'agent_proposals_capped') return true;
+  if (loaded.nextScanToBlock != null) return true;
+  if (Array.isArray(loaded.unresolvedRanges) && loaded.unresolvedRanges.length > 0) return true;
+  const fromTarget = loaded.scanWindow?.fromBlock ?? loaded.targetFromBlock;
+  const toTarget = loaded.scanWindow?.toBlock ?? loaded.targetToBlock;
+  if (fromTarget != null && (loaded.indexedFromBlock == null || loaded.indexedFromBlock > fromTarget)) return true;
+  if (toTarget != null && (loaded.indexedToBlock == null || loaded.indexedToBlock < toTarget)) return true;
+  return false;
+}
+
 // A question on the session's hidden list is gone for every Agent reader, answers included.
 export function withoutBlockedQuestions(env = {}, loaded = {}) {
   const blocked = new Set(blockedQuestionIds(env.AGENT_CONTEXT?.config));
   if (!blocked.size) return loaded;
-  const questions = (loaded.questions || []).filter((question) => !blocked.has(safeString(question.questionId || question.id).toLowerCase()));
-  const next = { ...loaded, questions, ...(loaded.questionCount === undefined ? {} : { questionCount: questions.length }) };
+  const isBlockedId = (value) => {
+    const normalized = safeString(value).toLowerCase();
+    return Boolean(normalized) && blocked.has(normalized);
+  };
+  const questionFailedPayload = (question) => questionIsPayloadUnavailable(question) || question?.payloadOk === false;
+  let removedQuestionFailures = 0;
+  const questions = (loaded.questions || []).filter((question) => {
+    if (!isBlockedId(question?.questionId || question?.id)) return true;
+    if (questionFailedPayload(question)) removedQuestionFailures += 1;
+    return false;
+  });
+  let remainingReadErrors = null;
+  let removedReadErrors = 0;
+  if (Array.isArray(loaded.readErrors)) {
+    remainingReadErrors = loaded.readErrors.filter((entry) => {
+      if (!isBlockedId(entry?.resourceId)) return true;
+      removedReadErrors += 1;
+      return false;
+    });
+  }
+  const removedFailures = removedQuestionFailures + removedReadErrors;
+  const next = {
+    ...loaded,
+    questions,
+    ...(loaded.questionCount === undefined ? {} : { questionCount: questions.length }),
+    ...(remainingReadErrors ? { readErrors: remainingReadErrors } : {}),
+  };
   if (loaded.payloadFailureCount !== undefined || loaded.complete !== undefined) {
-    const payloadFailureCount = questions.filter((question) => question.payloadOk === false).length;
+    const remainingQuestionFailures = questions.filter(questionFailedPayload).length;
+    const baseFailures = loaded.payloadFailureCount !== undefined
+      ? Math.max(0, Number(loaded.payloadFailureCount) || 0)
+      : remainingQuestionFailures + removedQuestionFailures + (Array.isArray(loaded.readErrors) ? loaded.readErrors.length : 0);
+    const payloadFailureCount = Math.max(
+      remainingQuestionFailures + (remainingReadErrors ? remainingReadErrors.length : 0),
+      baseFailures - removedFailures,
+    );
     if (loaded.payloadFailureCount !== undefined) next.payloadFailureCount = payloadFailureCount;
-    if (loaded.complete !== undefined) next.complete = !loaded.scanTruncated && payloadFailureCount === 0;
+    if (loaded.complete !== undefined) {
+      if (loaded.complete === true) {
+        next.complete = true;
+      } else {
+        next.complete = removedFailures > 0 && payloadFailureCount === 0 && !hasNonPayloadIncompleteness(loaded);
+        if (next.complete) {
+          if (loaded.reason === 'live_questions_index_partial' || loaded.reason === 'question_payload_load_failed') {
+            next.reason = questions.length ? 'live_questions_indexed' : 'live_questions_empty';
+          } else if (loaded.reason === 'hosted_cloudflare_questions_read_failed') {
+            next.ok = true;
+            next.reason = questions.length ? 'hosted_cloudflare_questions_loaded' : 'hosted_cloudflare_questions_empty';
+          }
+        } else if (loaded.proposalsIncomplete && payloadFailureCount === 0 &&
+            (loaded.reason === 'live_questions_index_partial' || loaded.reason === 'question_payload_load_failed')) {
+          next.reason = loaded.proposalsIncompleteReason || 'agent_proposals_capped';
+        }
+      }
+    }
   }
   return next;
 }

@@ -61,13 +61,23 @@ async function claimBroadcast(coordinator, record, existing) {
 }
 
 function releaseBroadcast(key, head, record) {
+  if (!head) return;
   const attempt = record.onChain?.submissionAttemptId;
-  if (!attempt || head?.broadcastAttempt !== attempt) return;
+  const releaseLease = Boolean(attempt && head.broadcastAttempt === attempt);
+  const settled = record.onChain?.reason !== 'submission_in_progress' &&
+    (record.status === 'direct_submitted' || record.onChain?.reconciliationRequired === true);
+  const settledRevision = settled && Number.isSafeInteger(record.answerRevision)
+    ? Math.max(head.highestSettledRevision || 0, record.answerRevision)
+    : (head.highestSettledRevision || 0);
+  const advanceSettled = settledRevision > (head.highestSettledRevision || 0);
+  if (!releaseLease && !advanceSettled) return;
   const next = { ...head };
-  delete next.broadcastAttempt;
-  delete next.broadcastExpiresAt;
-  if (record.status === 'direct_submitted' || record.onChain.reconciliationRequired) {
-    next.highestSettledRevision = Math.max(head.highestSettledRevision || 0, record.answerRevision);
+  if (releaseLease) {
+    delete next.broadcastAttempt;
+    delete next.broadcastExpiresAt;
+  }
+  if (advanceSettled) {
+    next.highestSettledRevision = settledRevision;
   }
   return { key, value: next };
 }
@@ -241,7 +251,7 @@ export const dispatchAgentSubmissionJournal = (coordinator, operation, payload) 
   } else if (operation === 'finish' || stored?.kvProjection?.pending) {
     // A changed gate or revision after effects cannot erase an admitted outcome.
     let updateHead;
-    if (operation === 'finish' && !replayed && existing.status === 'direct_submit_reconciliation_required') {
+    if (operation === 'finish' && !replayed && ['direct_submit_reconciliation_required', 'direct_submit_in_progress'].includes(existing.status)) {
       const headKey = await answerHeadKey(existing);
       updateHead = releaseBroadcast(headKey, await coordinator.state.storage.get(headKey), next);
     }

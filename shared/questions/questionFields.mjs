@@ -1,6 +1,11 @@
 import { ratingScaleFor, selectionLimit } from './answerValue.mjs';
 
-const safeString = value => String(value || '').trim();
+const safeString = value => {
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return value ? String(value) : '';
+  if (value === true) return 'true';
+  return '';
+};
 
 function typeAlias(question) {
   return safeString(question.questionType || question.type || question.kind || question.responseType)

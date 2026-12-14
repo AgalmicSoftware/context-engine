@@ -2677,7 +2677,7 @@ export const listLatestResponseRows = async ({ env, index, slug, sessionId, budg
 
 // `skipKey` passes over a listed key, from its list metadata, without reading it.
 // A budgeted scan reads each listed page in one bulk get.
-export const listCloudflareMetadataRows = async ({ index, slug, resource = '', budget, strict = false, skipKey }) => {
+export const listCloudflareMetadataRows = async ({ env, index, slug, resource = '', budget, strict = false, skipKey }) => {
   const rows = [];
   const prefix = trim(resource)
     ? buildIndexPrefix({ slug, resource })
@@ -2692,9 +2692,12 @@ export const listCloudflareMetadataRows = async ({ index, slug, resource = '', b
       ...(budget ? { limit: KV_BULK_GET_KEYS } : {}),
     });
     if (strict && !Array.isArray(listed?.keys)) throw new Error('Cloudflare storage listing is unavailable.');
-    const keys = (Array.isArray(listed?.keys) ? listed.keys : [])
-      .filter((keyEntry) => trim(keyEntry?.name || keyEntry) && typeof index.get === 'function' && !skipKey?.(keyEntry))
-      .map((keyEntry) => trim(keyEntry?.name || keyEntry));
+    const entries = (Array.isArray(listed?.keys) ? listed.keys : [])
+      .filter((keyEntry) => trim(keyEntry?.name || keyEntry) && typeof index.get === 'function' && !skipKey?.(keyEntry));
+    const keys = entries.map((keyEntry) => trim(keyEntry?.name || keyEntry));
+    const listedResponderByName = strict && trim(resource) === 'responses' && env
+      ? new Map(entries.map((entry) => [trim(entry?.name || entry), trim(entry?.metadata?.responder)]))
+      : null;
     let bulk = null;
     if (budget && keys.length) {
       budget.rows(keys.length);
@@ -2705,6 +2708,15 @@ export const listCloudflareMetadataRows = async ({ index, slug, resource = '', b
     for (const key of keys) {
       try {
         const raw = bulk ? (await bulk).get(key) : await index.get(key);
+        if (raw == null && listedResponderByName && key.startsWith(prefix)) {
+          const responder = listedResponderByName.get(key);
+          if (responder) {
+            const check = await coordinateResponseUploadReceipt({
+              env, slug, responder, operation: 'withdrawn', payload: { storageId: key.slice(prefix.length) },
+            });
+            if (check?.withdrawn === true) continue;
+          }
+        }
         if (raw != null) budget?.metadata(raw);
         const metadata = typeof raw === 'string' ? JSON.parse(raw) : raw;
         if (strict && !belongsToStorageIndex(metadata, key, slug, resource)) continue;

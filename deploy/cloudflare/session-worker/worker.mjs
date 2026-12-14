@@ -64531,7 +64531,12 @@ var safeString3, singleChoiceAliases;
 var init_questionFields = __esm({
   "shared/questions/questionFields.mjs"() {
     init_answerValue();
-    safeString3 = (value) => String(value || "").trim();
+    safeString3 = (value) => {
+      if (typeof value === "string") return value.trim();
+      if (typeof value === "number" && Number.isFinite(value)) return value ? String(value) : "";
+      if (value === true) return "true";
+      return "";
+    };
     singleChoiceAliases = /* @__PURE__ */ new Set(["single_select", "single_choice"]);
   }
 });
@@ -68567,7 +68572,13 @@ function orderQuestionsForPresentation(questions = []) {
 async function withAgentProposedQuestions(env = {}, sessionSlug = "", result = {}, requestedIds) {
   const proposedSummary = await listAgentProposedQuestionsForSessionWithSummary(env, sessionSlug, requestedIds);
   if (proposedSummary.complete === false) {
-    result = { ...result, complete: false, reason: result.complete === false && result.reason ? result.reason : proposedSummary.reason };
+    result = {
+      ...result,
+      complete: false,
+      proposalsIncomplete: true,
+      proposalsIncompleteReason: proposedSummary.reason || "agent_proposals_capped",
+      reason: result.complete === false && result.reason ? result.reason : proposedSummary.reason
+    };
   }
   const proposed = Array.isArray(proposedSummary.questions) ? proposedSummary.questions : [];
   const baseSummary = orderQuestionsForPresentationWithSummary(result.questions || []);
@@ -68721,7 +68732,13 @@ async function loadWorkerCloudflareQuestions({
     };
   }
   const result = await read(selectedItems);
-  return { ...result, complete: result.complete && selectedItems.length >= currentItems.length, discoveredCount: currentItems.length };
+  const truncated = selectedItems.length < currentItems.length;
+  return {
+    ...result,
+    ...truncated ? { truncated: true } : {},
+    complete: result.complete && !truncated,
+    discoveredCount: currentItems.length
+  };
 }
 async function readCloudflareQuestions({ env, sessionSlug, auth, fetchImpl, versionOf, selectedItems }) {
   const questions = [];
@@ -68753,7 +68770,16 @@ async function readCloudflareQuestions({ env, sessionSlug, auth, fetchImpl, vers
       fetchImpl
     });
     if (!read.ok) {
-      return { error: { id: id2, reason: read.reason, status: read.status || 0, error: read.error || "" } };
+      const resourceId = versionOf(item).resourceId;
+      return {
+        error: {
+          id: id2,
+          ...resourceId ? { resourceId } : {},
+          reason: read.reason,
+          status: read.status || 0,
+          error: read.error || ""
+        }
+      };
     }
     const normalized = normalizePreloadedQuestionRecord(
       {
@@ -68821,15 +68847,74 @@ async function loadWorkerQuestionsForSession(env, sessionSlug, options = {}) {
   const result = await loadWorkerCloudflareQuestions({ env, session, ...options });
   return { ...result, questions: orderQuestionsForPresentation(result.questions || []) };
 }
+function hasNonPayloadIncompleteness(loaded = {}) {
+  if (loaded.ok === false || loaded.truncated === true || loaded.scanTruncated === true || loaded.proposalsIncomplete === true) {
+    return true;
+  }
+  if (loaded.reason === "agent_proposals_capped") return true;
+  if (loaded.nextScanToBlock != null) return true;
+  if (Array.isArray(loaded.unresolvedRanges) && loaded.unresolvedRanges.length > 0) return true;
+  const fromTarget = loaded.scanWindow?.fromBlock ?? loaded.targetFromBlock;
+  const toTarget = loaded.scanWindow?.toBlock ?? loaded.targetToBlock;
+  if (fromTarget != null && (loaded.indexedFromBlock == null || loaded.indexedFromBlock > fromTarget)) return true;
+  if (toTarget != null && (loaded.indexedToBlock == null || loaded.indexedToBlock < toTarget)) return true;
+  return false;
+}
 function withoutBlockedQuestions(env = {}, loaded = {}) {
   const blocked = new Set(blockedQuestionIds(env.AGENT_CONTEXT?.config));
   if (!blocked.size) return loaded;
-  const questions = (loaded.questions || []).filter((question) => !blocked.has(safeString(question.questionId || question.id).toLowerCase()));
-  const next = { ...loaded, questions, ...loaded.questionCount === void 0 ? {} : { questionCount: questions.length } };
+  const isBlockedId = (value) => {
+    const normalized = safeString(value).toLowerCase();
+    return Boolean(normalized) && blocked.has(normalized);
+  };
+  const questionFailedPayload = (question) => questionIsPayloadUnavailable(question) || question?.payloadOk === false;
+  let removedQuestionFailures = 0;
+  const questions = (loaded.questions || []).filter((question) => {
+    if (!isBlockedId(question?.questionId || question?.id)) return true;
+    if (questionFailedPayload(question)) removedQuestionFailures += 1;
+    return false;
+  });
+  let remainingReadErrors = null;
+  let removedReadErrors = 0;
+  if (Array.isArray(loaded.readErrors)) {
+    remainingReadErrors = loaded.readErrors.filter((entry2) => {
+      if (!isBlockedId(entry2?.resourceId)) return true;
+      removedReadErrors += 1;
+      return false;
+    });
+  }
+  const removedFailures = removedQuestionFailures + removedReadErrors;
+  const next = {
+    ...loaded,
+    questions,
+    ...loaded.questionCount === void 0 ? {} : { questionCount: questions.length },
+    ...remainingReadErrors ? { readErrors: remainingReadErrors } : {}
+  };
   if (loaded.payloadFailureCount !== void 0 || loaded.complete !== void 0) {
-    const payloadFailureCount = questions.filter((question) => question.payloadOk === false).length;
+    const remainingQuestionFailures = questions.filter(questionFailedPayload).length;
+    const baseFailures = loaded.payloadFailureCount !== void 0 ? Math.max(0, Number(loaded.payloadFailureCount) || 0) : remainingQuestionFailures + removedQuestionFailures + (Array.isArray(loaded.readErrors) ? loaded.readErrors.length : 0);
+    const payloadFailureCount = Math.max(
+      remainingQuestionFailures + (remainingReadErrors ? remainingReadErrors.length : 0),
+      baseFailures - removedFailures
+    );
     if (loaded.payloadFailureCount !== void 0) next.payloadFailureCount = payloadFailureCount;
-    if (loaded.complete !== void 0) next.complete = !loaded.scanTruncated && payloadFailureCount === 0;
+    if (loaded.complete !== void 0) {
+      if (loaded.complete === true) {
+        next.complete = true;
+      } else {
+        next.complete = removedFailures > 0 && payloadFailureCount === 0 && !hasNonPayloadIncompleteness(loaded);
+        if (next.complete) {
+          if (loaded.reason === "live_questions_index_partial" || loaded.reason === "question_payload_load_failed") {
+            next.reason = questions.length ? "live_questions_indexed" : "live_questions_empty";
+          } else if (loaded.reason === "hosted_cloudflare_questions_read_failed") {
+            next.ok = true;
+            next.reason = questions.length ? "hosted_cloudflare_questions_loaded" : "hosted_cloudflare_questions_empty";
+          }
+        } else if (loaded.proposalsIncomplete && payloadFailureCount === 0 && (loaded.reason === "live_questions_index_partial" || loaded.reason === "question_payload_load_failed")) {
+          next.reason = loaded.proposalsIncompleteReason || "agent_proposals_capped";
+        }
+      }
+    }
   }
   return next;
 }
@@ -70072,13 +70157,20 @@ async function claimBroadcast(coordinator, record7, existing) {
   return reply({ ok: true });
 }
 function releaseBroadcast(key, head, record7) {
+  if (!head) return;
   const attempt = record7.onChain?.submissionAttemptId;
-  if (!attempt || head?.broadcastAttempt !== attempt) return;
+  const releaseLease = Boolean(attempt && head.broadcastAttempt === attempt);
+  const settled2 = record7.onChain?.reason !== "submission_in_progress" && (record7.status === "direct_submitted" || record7.onChain?.reconciliationRequired === true);
+  const settledRevision = settled2 && Number.isSafeInteger(record7.answerRevision) ? Math.max(head.highestSettledRevision || 0, record7.answerRevision) : head.highestSettledRevision || 0;
+  const advanceSettled = settledRevision > (head.highestSettledRevision || 0);
+  if (!releaseLease && !advanceSettled) return;
   const next = { ...head };
-  delete next.broadcastAttempt;
-  delete next.broadcastExpiresAt;
-  if (record7.status === "direct_submitted" || record7.onChain.reconciliationRequired) {
-    next.highestSettledRevision = Math.max(head.highestSettledRevision || 0, record7.answerRevision);
+  if (releaseLease) {
+    delete next.broadcastAttempt;
+    delete next.broadcastExpiresAt;
+  }
+  if (advanceSettled) {
+    next.highestSettledRevision = settledRevision;
   }
   return { key, value: next };
 }
@@ -70272,7 +70364,7 @@ var init_submissionJournal = __esm({
         });
       } else if (operation === "finish" || stored?.kvProjection?.pending) {
         let updateHead;
-        if (operation === "finish" && !replayed && existing.status === "direct_submit_reconciliation_required") {
+        if (operation === "finish" && !replayed && ["direct_submit_reconciliation_required", "direct_submit_in_progress"].includes(existing.status)) {
           const headKey = await answerHeadKey(existing);
           updateHead = releaseBroadcast(headKey, await coordinator.state.storage.get(headKey), next);
         }
@@ -70361,8 +70453,11 @@ function normalizeTokenList(value = []) {
 function normalizeQuestionIds(value = []) {
   return normalizeTokenList(value).slice(0, MAX_SPONSORED_QUESTIONS);
 }
+function normalizeTag(value = "") {
+  return lower2(value).replace(/&/g, " and ").normalize("NFC").replace(/[^\p{L}\p{M}\p{N}_:-]+/gu, "-").replace(/^-+|-+$/g, "");
+}
 function normalizeTags(value = []) {
-  return normalizeTokenList(value).flatMap((entry2) => entry2.split(/\s+/)).map((entry2) => lower2(entry2).replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "")).filter(Boolean).filter((entry2, index, values) => values.indexOf(entry2) === index);
+  return normalizeTokenList(value).flatMap((entry2) => entry2.split(/\s+/)).map(normalizeTag).filter(Boolean).filter((entry2, index, values) => values.indexOf(entry2) === index);
 }
 function canonicalQuestionType(value = "") {
   const type = lower2(value).replace(/[^a-z0-9_ -]+/g, "").replace(/\s+/g, "_");
@@ -70447,9 +70542,10 @@ async function saveAgentQuestionQueueConfig({
 function normalizeQuestionQueueCriteria(input = {}) {
   const criteria = input.criteria && typeof input.criteria === "object" && !Array.isArray(input.criteria) ? input.criteria : {};
   const preferences = input.preferences && typeof input.preferences === "object" && !Array.isArray(input.preferences) ? input.preferences : {};
-  const tags = normalizeTags(
-    input.tags || criteria.tags || criteria.tagIds || preferences.tags || preferences.tagIds || preferences.interests || input.interests
-  );
+  const rawTags = input.tags || criteria.tags || criteria.tagIds || preferences.tags || preferences.tagIds || preferences.interests || input.interests;
+  const rawTagTokens = normalizeTokenList(rawTags);
+  const tags = normalizeTags(rawTags);
+  const unmatchedTagFilter = rawTagTokens.length > 0 && tags.length === 0;
   const questionTypes = normalizeQuestionTypes(
     input.questionTypes || input.questionType || criteria.questionTypes || criteria.questionType || preferences.questionTypes
   );
@@ -70461,12 +70557,14 @@ function normalizeQuestionQueueCriteria(input = {}) {
   const skipServed = normalizeBoolean2(input.skipServed ?? criteria.skipServed, true);
   const queueKey = safeString(input.queueKey || criteria.queueKey) || stableFingerprint({
     tags,
+    ...unmatchedTagFilter ? { unmatchedTagFilter: true } : {},
     questionTypes,
     includeSponsored,
     sponsoredFirst
   });
   return {
     tags,
+    ...unmatchedTagFilter ? { unmatchedTagFilter: true } : {},
     questionTypes,
     excludeQuestionIds,
     includeSponsored,
@@ -70481,13 +70579,14 @@ function questionMatchesCriteria(question = {}, criteria = {}) {
     const type = canonicalQuestionType(question.questionType || question.type);
     if (!criteria.questionTypes.includes(type)) return false;
   }
+  if (criteria.unmatchedTagFilter) return false;
   if (criteria.tags.length) {
     const questionTags = new Set(normalizeTags(question.tags));
     const promptText = [
       question.prompt,
       question.questionType,
       Array.isArray(question.options) ? question.options.join(" ") : ""
-    ].map((value) => lower2(value)).join(" ");
+    ].map((value) => lower2(value).normalize("NFC")).join(" ");
     const matched = criteria.tags.some((tag2) => questionTags.has(tag2) || promptText.includes(tag2.replace(/-/g, " ")));
     if (!matched) return false;
   }
@@ -77068,7 +77167,7 @@ ${version2.responder}`;
       }
       return entries.map((entry2, i) => older(versions[i]) ? { key: versions[i].key, listed: versions[i] } : { key: trim16(entry2.name), metadata: read.get(trim16(entry2.name)) }).filter((row) => row.listed || row.metadata);
     };
-    listCloudflareMetadataRows = async ({ index, slug, resource = "", budget, strict = false, skipKey }) => {
+    listCloudflareMetadataRows = async ({ env, index, slug, resource = "", budget, strict = false, skipKey }) => {
       const rows = [];
       const prefix = trim16(resource) ? buildIndexPrefix({ slug, resource }) : buildSessionIndexPrefix({ slug });
       let cursor = "";
@@ -77081,7 +77180,9 @@ ${version2.responder}`;
           ...budget ? { limit: KV_BULK_GET_KEYS2 } : {}
         });
         if (strict && !Array.isArray(listed?.keys)) throw new Error("Cloudflare storage listing is unavailable.");
-        const keys = (Array.isArray(listed?.keys) ? listed.keys : []).filter((keyEntry) => trim16(keyEntry?.name || keyEntry) && typeof index.get === "function" && !skipKey?.(keyEntry)).map((keyEntry) => trim16(keyEntry?.name || keyEntry));
+        const entries = (Array.isArray(listed?.keys) ? listed.keys : []).filter((keyEntry) => trim16(keyEntry?.name || keyEntry) && typeof index.get === "function" && !skipKey?.(keyEntry));
+        const keys = entries.map((keyEntry) => trim16(keyEntry?.name || keyEntry));
+        const listedResponderByName = strict && trim16(resource) === "responses" && env ? new Map(entries.map((entry2) => [trim16(entry2?.name || entry2), trim16(entry2?.metadata?.responder)])) : null;
         let bulk = null;
         if (budget && keys.length) {
           budget.rows(keys.length);
@@ -77091,6 +77192,19 @@ ${version2.responder}`;
         for (const key of keys) {
           try {
             const raw = bulk ? (await bulk).get(key) : await index.get(key);
+            if (raw == null && listedResponderByName && key.startsWith(prefix)) {
+              const responder = listedResponderByName.get(key);
+              if (responder) {
+                const check = await coordinateResponseUploadReceipt({
+                  env,
+                  slug,
+                  responder,
+                  operation: "withdrawn",
+                  payload: { storageId: key.slice(prefix.length) }
+                });
+                if (check?.withdrawn === true) continue;
+              }
+            }
             if (raw != null) budget?.metadata(raw);
             const metadata = typeof raw === "string" ? JSON.parse(raw) : raw;
             if (strict && !belongsToStorageIndex(metadata, key, slug, resource)) continue;
@@ -82043,7 +82157,7 @@ var init_resultsAnalysisGeneration = __esm({
       }
       const questions = selectCanonicalStorageVersions(candidates).filter((candidate) => !candidate.withheld).map((candidate) => candidate.question);
       const listedVersions = latestOnly ? /* @__PURE__ */ new WeakSet() : null;
-      const rows = latestOnly ? await listLatestResponseRows({ env, index, slug, sessionId: buildSessionIdOf(config), budget }) : await listCloudflareMetadataRows({ index, slug, resource: "responses", budget, strict: true });
+      const rows = latestOnly ? await listLatestResponseRows({ env, index, slug, sessionId: buildSessionIdOf(config), budget }) : await listCloudflareMetadataRows({ env, index, slug, resource: "responses", budget, strict: true });
       const responseRows = [];
       const committed = Array.isArray(committedResponses) ? committedResponses : [];
       const awaitingIndex = new Set(committed.filter((entry2) => entry2?.awaitingIndex).map((entry2) => entry2.metadata.id));

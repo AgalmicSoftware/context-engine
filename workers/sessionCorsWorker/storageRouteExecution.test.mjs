@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
 	exportCloudflareEncryptedPayloadEnvelopes,
+	listCloudflareMetadataRows,
 	listLatestResponseRows,
 	readStorageUploadRequestPayload,
 	setCloudflareStorageResourceHidden,
@@ -5798,4 +5799,8 @@ test('docsContext listings and withdrawn response uploads tolerate stale KV list
     env: staleEnv, index: staleIndex, slug, sessionId: '', budget: createResultsAnalysisScanBudget(),
   });
   assert.deepEqual(latestRows.map((row) => row.metadata?.id), [saved.id]);
+  const fullStrictRows = await listCloudflareMetadataRows({
+    env: staleEnv, index: staleIndex, slug, resource: 'responses', budget: createResultsAnalysisScanBudget(), strict: true,
+  });
+  assert.deepEqual(fullStrictRows.map((row) => row.metadata?.id), [saved.id]);
 });
