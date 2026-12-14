@@ -118,7 +118,7 @@ export const SetupAiSection = ({
         <>
           <AiUseTable draft={draft} onChange={onChange} sessionAgent={!!sessionAgent && !!draft.sessionAgent} />
           {keys}
-          <AiCostCalculator draft={draft} sessionAgent={!!sessionAgent && !!draft.sessionAgent} />
+          <AiCostCalculator draft={draft} onChange={onChange} sessionAgent={!!sessionAgent && !!draft.sessionAgent} />
         </>
       }
     >

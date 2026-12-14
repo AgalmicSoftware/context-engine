@@ -6,8 +6,13 @@ import { DEFAULT_WORKERS_AI_MODEL, WORKERS_AI_PROVIDER } from '../../../../../sh
 import { estimateAiCost, formatAiCost, PRICES_READ_ON, type AiCostLine } from '../../../utilities/ai/aiCostEstimate';
 import { copyText } from '../../../utilities/ui/copyText';
 import { tr } from '../../../utilities/i18n/translate';
-import { normalizeAiProvider, sessionAgentOnCloudflare } from '../sessionWizardAiConfig';
-import { SetupCheck, SetupHelp } from './SetupPrimitives';
+import {
+  AI_PROVIDER_OPTIONS,
+  getAiModelOptions,
+  normalizeAiProvider,
+  sessionAgentOnCloudflare,
+} from '../sessionWizardAiConfig';
+import { SetupCheck, SetupHelp, setupHelpId } from './SetupPrimitives';
 import { asRecord, text, type SetupSectionProps } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
 
@@ -15,14 +20,20 @@ import styles from './SessionSetup.module.scss';
 export const AI_COST_HASH = '#ai-cost';
 
 const ABOUT = tr(
-  'A rough figure for the session’s AI, from the providers’ list prices and typical use: context cards and fitting voice interviews to answers on the everyday model, question generation, each person’s analysis and three results builds on the thinking model, three Session Agent questions a person, and voice interviews by the minute. Transcription of recordings, pictures and Cloudflare’s hosting are not counted. Your provider bills the real amount.',
+  'A rough figure for the session’s AI, from the providers’ list prices and typical use: context cards and fitting voice interviews to answers on the everyday model, question generation, each person’s analysis and three results builds on the thinking model, Session Agent questions, and voice interviews by the minute. Transcription of recordings, pictures and Cloudflare’s hosting are not counted. Your provider bills the real amount.',
 );
 
-const USE_NAMES: Record<AiCostLine['use'], string> = {
-  fast: tr('Everyday'),
-  thinking: tr('Thinking'),
-  sessionAgent: tr('Session Agent'),
-  voice: tr('Voice interview'),
+const USES: Record<AiCostLine['use'], { name: string; help: string }> = {
+  fast: {
+    name: tr('Everyday'),
+    help: tr('Writes the context cards and fits what people say in voice interviews to their answers.'),
+  },
+  thinking: {
+    name: tr('Thinking'),
+    help: tr('Suggests questions, writes each person’s analysis and builds the results.'),
+  },
+  sessionAgent: { name: tr('Session Agent'), help: tr('Answers people’s questions about the session.') },
+  voice: { name: tr('Voice interview'), help: tr('Speaks with people in voice interviews, billed by the minute.') },
 };
 
 const PRICES_DATE = new Date(PRICES_READ_ON).toLocaleDateString(undefined, {
@@ -33,6 +44,36 @@ const PRICES_DATE = new Date(PRICES_READ_ON).toLocaleDateString(undefined, {
 });
 
 const wholeNumber = (value: string) => Math.max(0, Math.floor(Number(value)) || 0);
+
+type Shared = { p?: number; a?: number; v?: number; q?: number; fast?: string; thinking?: string };
+
+// The page rewrites its fragment as name=value pairs, so the calculator's address is read as them:
+// #ai-cost opens it, and a shared estimate adds its inputs, #ai-cost&p=50&a=40&v=10&q=3&fast=provider:model.
+const hashPairs = (hash: string) => new URLSearchParams(hash.replace(/^#/, ''));
+const opensCalculator = (hash: string) => hashPairs(hash).has(AI_COST_HASH.slice(1));
+
+const readShared = (hash: string): Shared | null => {
+  const given = hashPairs(hash);
+  if (!opensCalculator(hash) || !given.has('p')) return null;
+  const number = (key: string) => (given.has(key) ? wholeNumber(given.get(key) || '') : undefined);
+  return {
+    p: number('p'),
+    a: number('a'),
+    v: number('v'),
+    q: number('q'),
+    fast: given.get('fast') || undefined,
+    thinking: given.get('thinking') || undefined,
+  };
+};
+
+// "provider:model" from a shared estimate, kept only when that provider lists the model.
+const listedModel = (role: 'fast' | 'thinking', value = '') => {
+  const at = value.indexOf(':');
+  const provider = value.slice(0, at);
+  const model = value.slice(at + 1);
+  const known = at > 0 && AI_PROVIDER_OPTIONS.some((option) => option.value === provider && !option.disabled);
+  return known && getAiModelOptions(role, provider).includes(model) ? { provider, model } : null;
+};
 
 /** The models the draft would run, in the shape the estimate takes. */
 const readDraft = (draft: SetupSectionProps['draft'], sessionAgent: boolean) => {
@@ -57,28 +98,47 @@ const readDraft = (draft: SetupSectionProps['draft'], sessionAgent: boolean) => 
   };
 };
 
-type Props = Pick<SetupSectionProps, 'draft'> & {
+type Props = Pick<SetupSectionProps, 'draft' | 'onChange'> & {
   /** The Session Agent is on, so it is priced. */
   sessionAgent?: boolean;
 };
 
 // "Estimate cost" in the AI section: a dialog that prices the models chosen on
 // the page for a number of people and answers. Its own address opens it.
-export const AiCostCalculator = ({ draft, sessionAgent = false }: Props) => {
-  const [open, setOpen] = useState(() => typeof window !== 'undefined' && window.location.hash === AI_COST_HASH);
-  const [participants, setParticipants] = useState(50);
-  const [answersEach, setAnswersEach] = useState(40);
-  const [voice, setVoice] = useState(false);
-  const [minutesEach, setMinutesEach] = useState(10);
+export const AiCostCalculator = ({ draft, onChange, sessionAgent = false }: Props) => {
+  const [shared] = useState(() => (typeof window === 'undefined' ? null : readShared(window.location.hash)));
+  const [open, setOpen] = useState(() => typeof window !== 'undefined' && opensCalculator(window.location.hash));
+  const [participants, setParticipants] = useState(shared?.p ?? 50);
+  const [answersEach, setAnswersEach] = useState(shared?.a ?? 40);
+  const [voice, setVoice] = useState(shared?.v !== undefined);
+  const [minutesEach, setMinutesEach] = useState(shared?.v ?? 10);
+  const [agent, setAgent] = useState(shared ? shared.q !== undefined : true);
+  const [questionsEach, setQuestionsEach] = useState(shared?.q ?? 3);
   const [copied, setCopied] = useState(false);
   const chosen = readDraft(draft, sessionAgent);
-  // Priced only where the session offers voice interviews.
+  // Priced only where the session offers them.
   const withVoice = voice && chosen.interviews;
+  const withAgent = agent && !!chosen.sessionAgent;
 
   useEffect(() => {
-    const onHash = () => window.location.hash === AI_COST_HASH && setOpen(true);
+    const onHash = () => opensCalculator(window.location.hash) && setOpen(true);
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  // A shared estimate brings its models: the page takes them, so the figure matches the sender's.
+  useEffect(() => {
+    const models = asRecord(asRecord(draft.ai).models);
+    const fast = listedModel('fast', shared?.fast);
+    const thinking = listedModel('thinking', shared?.thinking);
+    if (!fast && !thinking) return;
+    onChange(['ai', 'models'], {
+      ...models,
+      ...(fast ? { fast: { ...asRecord(models.fast), ...fast } } : {}),
+      ...(thinking ? { thinking: { ...asRecord(models.thinking), ...thinking } } : {}),
+    });
+    // Once, for the address the page opened with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const estimate = estimateAiCost({
@@ -87,21 +147,34 @@ export const AiCostCalculator = ({ draft, sessionAgent = false }: Props) => {
     fast: chosen.fast,
     thinking: chosen.thinking,
     effort: chosen.effort,
-    sessionAgent: chosen.sessionAgent,
+    sessionAgent: withAgent ? chosen.sessionAgent : null,
+    agentQuestionsEach: questionsEach,
     voice: withVoice ? { model: chosen.voiceModel, minutesEach } : null,
   });
   const close = () => {
     setOpen(false);
     setCopied(false);
-    if (window.location.hash === AI_COST_HASH) {
+    if (opensCalculator(window.location.hash)) {
       window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
     }
   };
-  const copyLink = async () => {
-    setCopied(await copyText(`${window.location.origin}${window.location.pathname}${AI_COST_HASH}`));
+  const shareEstimate = async () => {
+    const inputs = new URLSearchParams({ p: String(participants), a: String(answersEach) });
+    if (withVoice) inputs.set('v', String(minutesEach));
+    if (withAgent) inputs.set('q', String(questionsEach));
+    inputs.set('fast', `${chosen.fast.provider}:${chosen.fast.model}`);
+    inputs.set('thinking', `${chosen.thinking.provider}:${chosen.thinking.model}`);
+    setCopied(await copyText(`${window.location.origin}${window.location.pathname}${AI_COST_HASH}&${inputs}`));
   };
-  // `step` adds a minus and a plus button around the number.
-  const numberField = (id: string, label: string, value: number, set: (next: number) => void, step = 0) => {
+  // `step` adds a minus and a plus button around the number, named by `stepNames`.
+  const numberField = (
+    id: string,
+    label: string,
+    value: number,
+    set: (next: number) => void,
+    step = 0,
+    stepNames = ['', ''],
+  ) => {
     const stepButton = (by: number, name: string, sign: string) => (
       <button
         type="button"
@@ -118,7 +191,7 @@ export const AiCostCalculator = ({ draft, sessionAgent = false }: Props) => {
         <label htmlFor={id} className={styles.fieldLabel}>
           {label}
         </label>
-        {step ? stepButton(-step, tr('Fewer minutes'), '−') : null}
+        {step ? stepButton(-step, stepNames[0], '−') : null}
         <Input
           id={id}
           type="number"
@@ -129,8 +202,30 @@ export const AiCostCalculator = ({ draft, sessionAgent = false }: Props) => {
           data-testid={id}
           onChange={(event) => set(wholeNumber(event.target.value))}
         />
-        {step ? stepButton(step, tr('More minutes'), '+') : null}
+        {step ? stepButton(step, stepNames[1], '+') : null}
       </div>
+    );
+  };
+
+  // The page's own model choice, changed here as it is in the AI section.
+  const modelSelect = (role: 'fast' | 'thinking') => {
+    const { provider, model } = chosen[role];
+    const listed = getAiModelOptions(role, provider);
+    return (
+      <Input
+        type="select"
+        value={model}
+        aria-label={tr('{use} model', { use: USES[role].name })}
+        aria-describedby={setupHelpId(`ce-ai-cost-${role}`)}
+        data-testid={`ce-ai-cost-model-${role}`}
+        onChange={(event) => onChange(['ai', 'models', role, 'model'], event.target.value)}
+      >
+        {(listed.includes(model) || !model ? listed : [model, ...listed]).map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </Input>
     );
   };
 
@@ -177,7 +272,29 @@ export const AiCostCalculator = ({ draft, sessionAgent = false }: Props) => {
                 checked={voice}
                 onChange={setVoice}
               />
-              {voice ? numberField('ce-ai-cost-minutes', tr('Minutes each'), minutesEach, setMinutesEach, 5) : null}
+              {voice
+                ? numberField('ce-ai-cost-minutes', tr('Minutes each'), minutesEach, setMinutesEach, 5, [
+                    tr('Fewer minutes'),
+                    tr('More minutes'),
+                  ])
+                : null}
+            </div>
+          ) : null}
+          {chosen.sessionAgent ? (
+            <div className={styles.costInputs}>
+              <SetupCheck
+                id="ce-ai-cost-agent"
+                label={tr('Session Agent')}
+                testId="ce-ai-cost-agent"
+                checked={agent}
+                onChange={setAgent}
+              />
+              {agent
+                ? numberField('ce-ai-cost-questions', tr('Questions each'), questionsEach, setQuestionsEach, 1, [
+                    tr('Fewer questions'),
+                    tr('More questions'),
+                  ])
+                : null}
             </div>
           ) : null}
           <table className={styles.costTable}>
@@ -191,8 +308,13 @@ export const AiCostCalculator = ({ draft, sessionAgent = false }: Props) => {
             <tbody>
               {estimate.lines.map((line) => (
                 <tr key={line.use} data-testid={`ce-ai-cost-line-${line.use}`}>
-                  <th scope="row">{USE_NAMES[line.use]}</th>
-                  <td>{line.model}</td>
+                  <th scope="row">
+                    <span className={styles.fieldLabelRow}>
+                      {USES[line.use].name}
+                      <SetupHelp id={`ce-ai-cost-${line.use}`} label={USES[line.use].name} help={USES[line.use].help} />
+                    </span>
+                  </th>
+                  <td>{line.use === 'fast' || line.use === 'thinking' ? modelSelect(line.use) : line.model}</td>
                   <td>{line.cost === null ? tr('no list price') : formatAiCost(line.cost)}</td>
                 </tr>
               ))}
@@ -211,8 +333,8 @@ export const AiCostCalculator = ({ draft, sessionAgent = false }: Props) => {
             })}
           </p>
           <div className={`${styles.buttonRow} ${styles.costActions}`}>
-            <button type="button" className={styles.button} data-testid="ce-ai-cost-copy-link" onClick={copyLink}>
-              {copied ? tr('Link copied') : tr('Copy link')}
+            <button type="button" className={styles.button} data-testid="ce-ai-cost-share" onClick={shareEstimate}>
+              {copied ? tr('Link copied') : tr('Share estimate')}
             </button>
           </div>
         </ModalBody>

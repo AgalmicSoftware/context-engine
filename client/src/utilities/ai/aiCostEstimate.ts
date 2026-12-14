@@ -62,6 +62,8 @@ export type AiCostInput = {
   effort?: string;
   /** Left out when the Session Agent is off. */
   sessionAgent?: AiCostModel | null;
+  /** Questions a person asks the Session Agent; three when left out. */
+  agentQuestionsEach?: number;
   /** Left out when voice interviews are off. */
   voice?: { model: string; minutesEach: number } | null;
 };
@@ -110,7 +112,7 @@ export const estimateAiCost = (input: AiCostInput): AiCostEstimate => {
     { use: 'thinking', model: input.thinking.model, cost: thinking },
   ];
   if (input.sessionAgent) {
-    const asks = people * u.sessionAgent.questionsPerPerson;
+    const asks = people * count(input.agentQuestionsEach ?? u.sessionAgent.questionsPerPerson);
     lines.push({
       use: 'sessionAgent',
       model: input.sessionAgent.model,

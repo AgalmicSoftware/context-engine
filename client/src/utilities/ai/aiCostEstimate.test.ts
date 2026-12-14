@@ -46,6 +46,8 @@ describe('estimateAiCost', () => {
     expect(estimate.lines.map((line) => line.use)).toEqual(['fast', 'thinking', 'sessionAgent', 'voice']);
     expect(estimate.lines[2].cost).toBeCloseTo((150 * 8000 * 1.4 + 150 * 500 * 4.4) / 1e6, 6);
     expect(estimate.lines[3].cost).toBeCloseTo(50 * 10 * 0.05, 9);
+    const five = estimateAiCost({ ...openrouter, sessionAgent: openrouter.fast, agentQuestionsEach: 5 });
+    expect(five.lines[2].cost).toBeCloseTo((250 * 8000 * 0.07 + 250 * 500 * 1.4) / 1e6, 6);
     // With voice interviews the everyday model also fits what was said to the 2,000 answers.
     expect(estimate.lines[0].cost).toBeCloseTo((6_020_000 * 0.07 + 501_500 * 1.4) / 1e6, 6);
   });

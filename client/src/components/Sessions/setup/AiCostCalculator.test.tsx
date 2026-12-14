@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 
+import { copyText } from '../../../utilities/ui/copyText';
 import { AI_COST_HASH, AiCostCalculator } from './AiCostCalculator';
 import type { SetupDraft } from './setupSectionTypes';
 
@@ -14,13 +15,19 @@ const draft: SetupDraft = {
   sessionAgent: true,
 };
 
+const onChange = jest.fn();
+jest.mock('../../../utilities/ui/copyText', () => ({ copyText: jest.fn(async () => true) }));
+
 const total = () => screen.getByTestId('ce-ai-cost-total').textContent;
 
 describe('AiCostCalculator', () => {
-  afterEach(() => window.history.replaceState(null, '', window.location.pathname));
+  afterEach(() => {
+    window.history.replaceState(null, '', window.location.pathname);
+    jest.clearAllMocks();
+  });
 
   it('opens from its button and prices the models chosen on the page', () => {
-    render(<AiCostCalculator draft={draft} sessionAgent />);
+    render(<AiCostCalculator draft={draft} onChange={onChange} sessionAgent />);
     expect(screen.queryByTestId('ce-ai-cost-dialog')).toBeNull();
     fireEvent.click(screen.getByTestId('ce-ai-cost-open'));
     expect(screen.getByTestId('ce-ai-cost-line-fast')).toHaveTextContent('z-ai/glm-5.3');
@@ -32,7 +39,7 @@ describe('AiCostCalculator', () => {
   });
 
   it('follows the number of people and the voice interview minutes', () => {
-    render(<AiCostCalculator draft={draft} sessionAgent />);
+    render(<AiCostCalculator draft={draft} onChange={onChange} sessionAgent />);
     fireEvent.click(screen.getByTestId('ce-ai-cost-open'));
     const before = total();
     fireEvent.change(screen.getByTestId('ce-ai-cost-participants'), { target: { value: '500' } });
@@ -51,7 +58,7 @@ describe('AiCostCalculator', () => {
 
   it('says when a chosen model has no list price', () => {
     const custom = { ai: { models: { fast: { provider: 'openrouter', model: 'someone/else' }, thinking: {} } } };
-    render(<AiCostCalculator draft={custom} sessionAgent />);
+    render(<AiCostCalculator draft={custom} onChange={onChange} sessionAgent />);
     fireEvent.click(screen.getByTestId('ce-ai-cost-open'));
     expect(screen.getByTestId('ce-ai-cost-line-fast')).toHaveTextContent('no list price');
     expect(screen.getByTestId('ce-ai-cost-dialog')).toHaveTextContent('left out of the total');
@@ -59,8 +66,72 @@ describe('AiCostCalculator', () => {
 
   it('opens from its own address and clears it on close', () => {
     window.history.replaceState(null, '', `${window.location.pathname}${AI_COST_HASH}`);
-    render(<AiCostCalculator draft={draft} sessionAgent />);
+    render(<AiCostCalculator draft={draft} onChange={onChange} sessionAgent />);
     expect(screen.getByTestId('ce-ai-cost-dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(window.location.hash).toBe('');
+  });
+
+  it('changes the page’s model from a row, and says what each model is for', () => {
+    render(<AiCostCalculator draft={draft} onChange={onChange} sessionAgent />);
+    fireEvent.click(screen.getByTestId('ce-ai-cost-open'));
+    expect(screen.getByLabelText('Thinking model')).toHaveAccessibleDescription(/builds the results/);
+    expect(screen.getByRole('button', { name: 'About Everyday' })).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('ce-ai-cost-model-thinking'), {
+      target: { value: 'deepseek/deepseek-v4-pro' },
+    });
+    expect(onChange).toHaveBeenCalledWith(['ai', 'models', 'thinking', 'model'], 'deepseek/deepseek-v4-pro');
+  });
+
+  it('prices the Session Agent by questions each, or leaves it out', () => {
+    render(<AiCostCalculator draft={draft} onChange={onChange} sessionAgent />);
+    fireEvent.click(screen.getByTestId('ce-ai-cost-open'));
+    const line = () => screen.getByTestId('ce-ai-cost-line-sessionAgent').textContent;
+    const three = line();
+    fireEvent.click(screen.getByRole('button', { name: 'More questions' }));
+    expect(screen.getByTestId('ce-ai-cost-questions')).toHaveValue(4);
+    expect(line()).not.toBe(three);
+    fireEvent.click(screen.getByTestId('ce-ai-cost-agent'));
+    expect(screen.queryByTestId('ce-ai-cost-line-sessionAgent')).toBeNull();
+    expect(screen.queryByTestId('ce-ai-cost-questions')).toBeNull();
+  });
+
+  it('offers no Session Agent line where the session has none', () => {
+    render(<AiCostCalculator draft={draft} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId('ce-ai-cost-open'));
+    expect(screen.queryByTestId('ce-ai-cost-agent')).toBeNull();
+    expect(screen.queryByTestId('ce-ai-cost-line-sessionAgent')).toBeNull();
+  });
+
+  it('shares an estimate as a link that carries its inputs', async () => {
+    render(<AiCostCalculator draft={draft} onChange={onChange} sessionAgent />);
+    fireEvent.click(screen.getByTestId('ce-ai-cost-open'));
+    fireEvent.change(screen.getByTestId('ce-ai-cost-participants'), { target: { value: '120' } });
+    fireEvent.click(screen.getByTestId('ce-ai-cost-share'));
+    expect(await screen.findByText('Link copied')).toBeInTheDocument();
+    expect(copyText).toHaveBeenCalledWith(
+      `${window.location.origin}${window.location.pathname}#ai-cost&p=120&a=40&q=3&fast=openrouter%3Az-ai%2Fglm-5.3&thinking=openrouter%3Az-ai%2Fglm-5.4`,
+    );
+  });
+
+  it('opens a shared estimate with its numbers and gives the page its models', () => {
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}#ai-cost&p=120&a=25&v=15&fast=openai%3Agpt-6.1-terra&thinking=nobody%3Amade-up`,
+    );
+    render(<AiCostCalculator draft={draft} onChange={onChange} sessionAgent />);
+    expect(screen.getByTestId('ce-ai-cost-participants')).toHaveValue(120);
+    expect(screen.getByTestId('ce-ai-cost-answers')).toHaveValue(25);
+    expect(screen.getByTestId('ce-ai-cost-minutes')).toHaveValue(15);
+    // No q in the link: the sender left the Session Agent out.
+    expect(screen.getByTestId('ce-ai-cost-agent')).not.toBeChecked();
+    // A model no provider lists is ignored; the listed one reaches the page.
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(['ai', 'models'], {
+      fast: { provider: 'openai', model: 'gpt-6.1-terra' },
+      thinking: { provider: 'openrouter', model: 'z-ai/glm-5.4' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(window.location.hash).toBe('');
   });
