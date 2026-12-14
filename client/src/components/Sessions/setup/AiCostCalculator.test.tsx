@@ -20,7 +20,7 @@ describe('AiCostCalculator', () => {
   afterEach(() => window.history.replaceState(null, '', window.location.pathname));
 
   it('opens from its button and prices the models chosen on the page', () => {
-    render(<AiCostCalculator draft={draft} />);
+    render(<AiCostCalculator draft={draft} sessionAgent />);
     expect(screen.queryByTestId('ce-ai-cost-dialog')).toBeNull();
     fireEvent.click(screen.getByTestId('ce-ai-cost-open'));
     expect(screen.getByTestId('ce-ai-cost-line-fast')).toHaveTextContent('z-ai/glm-5.3');
@@ -32,7 +32,7 @@ describe('AiCostCalculator', () => {
   });
 
   it('follows the number of people and the voice interview minutes', () => {
-    render(<AiCostCalculator draft={draft} />);
+    render(<AiCostCalculator draft={draft} sessionAgent />);
     fireEvent.click(screen.getByTestId('ce-ai-cost-open'));
     const before = total();
     fireEvent.change(screen.getByTestId('ce-ai-cost-participants'), { target: { value: '500' } });
@@ -51,7 +51,7 @@ describe('AiCostCalculator', () => {
 
   it('says when a chosen model has no list price', () => {
     const custom = { ai: { models: { fast: { provider: 'openrouter', model: 'someone/else' }, thinking: {} } } };
-    render(<AiCostCalculator draft={custom} />);
+    render(<AiCostCalculator draft={custom} sessionAgent />);
     fireEvent.click(screen.getByTestId('ce-ai-cost-open'));
     expect(screen.getByTestId('ce-ai-cost-line-fast')).toHaveTextContent('no list price');
     expect(screen.getByTestId('ce-ai-cost-dialog')).toHaveTextContent('left out of the total');
@@ -59,7 +59,7 @@ describe('AiCostCalculator', () => {
 
   it('opens from its own address and clears it on close', () => {
     window.history.replaceState(null, '', `${window.location.pathname}${AI_COST_HASH}`);
-    render(<AiCostCalculator draft={draft} />);
+    render(<AiCostCalculator draft={draft} sessionAgent />);
     expect(screen.getByTestId('ce-ai-cost-dialog')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(window.location.hash).toBe('');

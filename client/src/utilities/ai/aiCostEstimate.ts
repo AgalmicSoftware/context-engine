@@ -42,7 +42,8 @@ const VOICE_PRICES: Record<string, number> = { 'gpt-live-1.1': 0.05, 'gpt-live-1
 const USAGE = {
   questionGeneration: { input: 6000, output: 3000 },
   contextCard: { input: 4000, output: 300, sources: 5 },
-  prefillPerAnswer: { input: 3000, output: 250 },
+  // Fitting what a person said in a voice interview to one answer.
+  interviewMapPerAnswer: { input: 3000, output: 250 },
   personalAnalysis: { input: 2000, inputPerAnswer: 150, output: 1200 },
   resultsBuild: { input: 3000, inputPerAnswer: 60, output: 6000, builds: 3 },
   sessionAgent: { input: 8000, output: 500, questionsPerPerson: 3 },
@@ -61,8 +62,6 @@ export type AiCostInput = {
   effort?: string;
   /** Left out when the Session Agent is off. */
   sessionAgent?: AiCostModel | null;
-  /** AI prefill of answers in text interviews. */
-  prefill?: boolean;
   /** Left out when voice interviews are off. */
   voice?: { model: string; minutesEach: number } | null;
 };
@@ -89,10 +88,12 @@ export const estimateAiCost = (input: AiCostInput): AiCostEstimate => {
   const answers = people * count(input.answersEach);
   const u = USAGE;
 
+  // People who prefill with their own AI pay for it themselves; the session pays only for voice interviews' answers.
+  const mapped = input.voice ? answers : 0;
   const fast = textCost(
     input.fast,
-    u.contextCard.input * u.contextCard.sources + (input.prefill === false ? 0 : answers * u.prefillPerAnswer.input),
-    u.contextCard.output * u.contextCard.sources + (input.prefill === false ? 0 : answers * u.prefillPerAnswer.output),
+    u.contextCard.input * u.contextCard.sources + mapped * u.interviewMapPerAnswer.input,
+    u.contextCard.output * u.contextCard.sources + mapped * u.interviewMapPerAnswer.output,
     input.effort,
   );
   const thinking = textCost(

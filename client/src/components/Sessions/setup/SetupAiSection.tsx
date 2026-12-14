@@ -1,20 +1,11 @@
 import React from 'react';
-import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import { Input } from 'reactstrap';
 
-import { DEFAULT_TRANSCRIPTION_MODEL } from '../../../../../shared/aiDefaults.mjs';
-import {
-  AI_PROVIDER_OPTIONS,
-  getAiModelOptions,
-  normalizeAiModelForProvider,
-  normalizeAiProvider,
-  sessionAgentOnCloudflare,
-  withSessionAgentOnCloudflare,
-} from '../sessionWizardAiConfig';
+import { AI_PROVIDER_OPTIONS, sessionAgentOnCloudflare, withSessionAgentOnCloudflare } from '../sessionWizardAiConfig';
 import { DEFAULT_WORKERS_AI_MODEL } from '../../../../../shared/workersAiModels.mjs';
 import { SetupCheck, SetupField, SetupSection, setupHelpId } from './SetupPrimitives';
 import AiCostCalculator from './AiCostCalculator';
-import AiUseTable from './AiUseTable';
+import AiUseTable, { readAiTextModels } from './AiUseTable';
 import SetupAiPrompts from './SetupAiPrompts';
 import { asRecord, text, type SetupSectionProps } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
@@ -61,22 +52,19 @@ export const AnalysisCardChoice = ({
 
 const providerLabel = (value: string) => AI_PROVIDER_OPTIONS.find((option) => option.value === value)?.label || value;
 
-const readModels = (draft: SetupSectionProps['draft']) => {
-  const models = asRecord(asRecord(draft.ai).models);
-  const fast = asRecord(models.fast);
-  const thinking = asRecord(models.thinking);
-  return {
-    provider: normalizeAiProvider(fast.provider || thinking.provider || 'openai'),
-    fast: text(fast.model),
-    thinking: text(thinking.model),
-  };
-};
-
+// "OpenAI a and b", or each model with its own provider when the two differ.
 const describeModels = (draft: SetupSectionProps['draft']): string => {
-  const { provider, fast, thinking } = readModels(draft);
+  const { fast, thinking } = readAiTextModels(draft);
+  const named = (entry: { provider: string; model: string }) =>
+    `${providerLabel(entry.provider)} ${entry.model}`.trim();
+  if (fast.provider !== thinking.provider && fast.model && thinking.model) {
+    return tr('{fast} and {thinking}', { fast: named(fast), thinking: named(thinking) });
+  }
   const models =
-    fast && thinking && fast !== thinking ? tr('{fast} and {thinking}', { fast, thinking }) : fast || thinking;
-  return `${providerLabel(provider)} ${models}`.trim();
+    fast.model && thinking.model && fast.model !== thinking.model
+      ? tr('{fast} and {thinking}', { fast: fast.model, thinking: thinking.model })
+      : fast.model || thinking.model;
+  return `${providerLabel(fast.provider)} ${models}`.trim();
 };
 
 // The efforts' names in the list and in the section's summary; the saved value stays the English word.
@@ -130,7 +118,7 @@ export const SetupAiSection = ({
         <>
           <AiUseTable draft={draft} onChange={onChange} sessionAgent={!!sessionAgent && !!draft.sessionAgent} />
           {keys}
-          <AiCostCalculator draft={draft} />
+          <AiCostCalculator draft={draft} sessionAgent={!!sessionAgent && !!draft.sessionAgent} />
         </>
       }
     >

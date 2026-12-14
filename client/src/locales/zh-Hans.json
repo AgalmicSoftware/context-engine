@@ -98,7 +98,7 @@
   "A pure Worker session has no contracts, gas, or on-chain authority.": "纯 Worker 会话没有合约、Gas 或链上权限。",
   "A question": "某个问题",
   "A results filter names a surface that isn’t on.": "某个结果筛选指定的界面未开启。",
-  "A rough figure for the session’s AI, from the providers’ list prices and typical use: drafting and prefill on the everyday model, question generation, each person’s analysis and three results builds on the thinking model, three Session Agent questions a person, and voice interviews by the minute. Transcription of recordings, pictures and Cloudflare’s hosting are not counted. Your provider bills the real amount.": "本会话 AI 费用的粗略估算，依据各服务商的标价和典型用法：日常模型用于起草和预填；思考模型用于生成问题、分析每个人的回答以及三次结果构建；每人三个向 Session Agent 提出的问题；语音访谈按分钟计。录音转写、图片和 Cloudflare 托管不在其中。实际金额以服务商账单为准。",
+  "A rough figure for the session’s AI, from the providers’ list prices and typical use: context cards and fitting voice interviews to answers on the everyday model, question generation, each person’s analysis and three results builds on the thinking model, three Session Agent questions a person, and voice interviews by the minute. Transcription of recordings, pictures and Cloudflare’s hosting are not counted. Your provider bills the real amount.": "本会话 AI 费用的粗略估算，依据各服务商的标价和典型用法：日常模型用于背景资料卡片以及将语音访谈与回答对应；思考模型用于生成问题、分析每个人的回答以及三次结果构建；每人三个向 Session Agent 提出的问题；语音访谈按分钟计。录音转写、图片和 Cloudflare 托管不在其中。实际金额以服务商账单为准。",
   "A saved answer could not be read.": "无法读取一个已保存的回答。",
   "A saved answer has no question identity.": "某条已保存的回答没有问题标识。",
   "A saved answer has no valid timestamp.": "某条已保存的回答没有有效的时间戳。",

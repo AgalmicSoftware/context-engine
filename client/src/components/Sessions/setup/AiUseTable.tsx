@@ -147,8 +147,10 @@ export const AiUseTable = ({ draft, onChange, sessionAgent = false }: Props) => 
     );
   };
 
-  const transcriptionOptions = getAiModelOptions('transcription', 'openai');
-  const transcription = text(asRecord(models.transcription).model) || transcriptionOptions[0];
+  const listed = getAiModelOptions('transcription', 'openai');
+  const transcription = text(asRecord(models.transcription).model) || listed[0];
+  // A model already set stays listed, so the field shows the truth.
+  const transcriptionOptions = listed.includes(transcription) ? listed : [transcription, ...listed];
   const agentLabel = tr('Session Agent');
   const transcriptionLabel = tr('Transcription');
   return (

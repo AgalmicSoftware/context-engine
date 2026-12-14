@@ -15,7 +15,7 @@ import styles from './SessionSetup.module.scss';
 export const AI_COST_HASH = '#ai-cost';
 
 const ABOUT = tr(
-  'A rough figure for the session’s AI, from the providers’ list prices and typical use: drafting and prefill on the everyday model, question generation, each person’s analysis and three results builds on the thinking model, three Session Agent questions a person, and voice interviews by the minute. Transcription of recordings, pictures and Cloudflare’s hosting are not counted. Your provider bills the real amount.',
+  'A rough figure for the session’s AI, from the providers’ list prices and typical use: context cards and fitting voice interviews to answers on the everyday model, question generation, each person’s analysis and three results builds on the thinking model, three Session Agent questions a person, and voice interviews by the minute. Transcription of recordings, pictures and Cloudflare’s hosting are not counted. Your provider bills the real amount.',
 );
 
 const USE_NAMES: Record<AiCostLine['use'], string> = {
@@ -35,7 +35,7 @@ const PRICES_DATE = new Date(PRICES_READ_ON).toLocaleDateString(undefined, {
 const wholeNumber = (value: string) => Math.max(0, Math.floor(Number(value)) || 0);
 
 /** The models the draft would run, in the shape the estimate takes. */
-const readDraft = (draft: SetupSectionProps['draft']) => {
+const readDraft = (draft: SetupSectionProps['draft'], sessionAgent: boolean) => {
   const ai = asRecord(draft.ai);
   const models = asRecord(ai.models);
   const entry = (role: 'fast' | 'thinking') => {
@@ -47,7 +47,7 @@ const readDraft = (draft: SetupSectionProps['draft']) => {
     fast,
     thinking: entry('thinking'),
     effort: text(ai.reasoningEffort) || 'low',
-    sessionAgent: !draft.sessionAgent
+    sessionAgent: !sessionAgent
       ? null
       : sessionAgentOnCloudflare(ai)
         ? { provider: WORKERS_AI_PROVIDER, model: DEFAULT_WORKERS_AI_MODEL }
@@ -57,18 +57,23 @@ const readDraft = (draft: SetupSectionProps['draft']) => {
   };
 };
 
-type Props = Pick<SetupSectionProps, 'draft'>;
+type Props = Pick<SetupSectionProps, 'draft'> & {
+  /** The Session Agent is on, so it is priced. */
+  sessionAgent?: boolean;
+};
 
 // "Estimate cost" in the AI section: a dialog that prices the models chosen on
 // the page for a number of people and answers. Its own address opens it.
-export const AiCostCalculator = ({ draft }: Props) => {
+export const AiCostCalculator = ({ draft, sessionAgent = false }: Props) => {
   const [open, setOpen] = useState(() => typeof window !== 'undefined' && window.location.hash === AI_COST_HASH);
   const [participants, setParticipants] = useState(50);
   const [answersEach, setAnswersEach] = useState(40);
   const [voice, setVoice] = useState(false);
   const [minutesEach, setMinutesEach] = useState(10);
   const [copied, setCopied] = useState(false);
-  const chosen = readDraft(draft);
+  const chosen = readDraft(draft, sessionAgent);
+  // Priced only where the session offers voice interviews.
+  const withVoice = voice && chosen.interviews;
 
   useEffect(() => {
     const onHash = () => window.location.hash === AI_COST_HASH && setOpen(true);
@@ -83,14 +88,13 @@ export const AiCostCalculator = ({ draft }: Props) => {
     thinking: chosen.thinking,
     effort: chosen.effort,
     sessionAgent: chosen.sessionAgent,
-    prefill: chosen.interviews,
-    voice: voice ? { model: chosen.voiceModel, minutesEach } : null,
+    voice: withVoice ? { model: chosen.voiceModel, minutesEach } : null,
   });
   const close = () => {
     setOpen(false);
     setCopied(false);
     if (window.location.hash === AI_COST_HASH) {
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
     }
   };
   const copyLink = async () => {
@@ -164,16 +168,18 @@ export const AiCostCalculator = ({ draft }: Props) => {
             {numberField('ce-ai-cost-participants', tr('Participants'), participants, setParticipants)}
             {numberField('ce-ai-cost-answers', tr('Answers each'), answersEach, setAnswersEach)}
           </div>
-          <div className={styles.costInputs}>
-            <SetupCheck
-              id="ce-ai-cost-voice"
-              label={tr('Voice interviews')}
-              testId="ce-ai-cost-voice"
-              checked={voice}
-              onChange={setVoice}
-            />
-            {voice ? numberField('ce-ai-cost-minutes', tr('Minutes each'), minutesEach, setMinutesEach, 5) : null}
-          </div>
+          {chosen.interviews ? (
+            <div className={styles.costInputs}>
+              <SetupCheck
+                id="ce-ai-cost-voice"
+                label={tr('Voice interviews')}
+                testId="ce-ai-cost-voice"
+                checked={voice}
+                onChange={setVoice}
+              />
+              {voice ? numberField('ce-ai-cost-minutes', tr('Minutes each'), minutesEach, setMinutesEach, 5) : null}
+            </div>
+          ) : null}
           <table className={styles.costTable}>
             <thead>
               <tr>

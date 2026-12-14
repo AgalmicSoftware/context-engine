@@ -22,8 +22,8 @@ describe('estimateAiCost', () => {
 
   it('adds up the lines and divides by the participants', () => {
     const estimate = estimateAiCost(openrouter);
-    // Everyday: 5 cards and 2,000 prefills; 6.02M tokens in and 0.5015M out.
-    expect(estimate.lines[0].cost).toBeCloseTo((6_020_000 * 0.07 + 501_500 * 1.4) / 1e6, 6);
+    // Everyday: 5 context cards; 20,000 tokens in and 1,500 out.
+    expect(estimate.lines[0].cost).toBeCloseTo((20_000 * 0.07 + 1_500 * 1.4) / 1e6, 6);
     // Thinking: question generation, 50 analyses and 3 results builds.
     expect(estimate.lines[1].cost).toBeCloseTo((775_000 * 1.4 + 81_000 * 4.4) / 1e6, 6);
     expect(estimate.total).toBeCloseTo(estimate.lines[0].cost! + estimate.lines[1].cost!, 9);
@@ -35,7 +35,6 @@ describe('estimateAiCost', () => {
     expect(estimateAiCost({ ...openrouter, participants: 100 }).total).toBeGreaterThan(base);
     expect(estimateAiCost({ ...openrouter, answersEach: 80 }).total).toBeGreaterThan(base);
     expect(estimateAiCost({ ...openrouter, effort: 'high' }).total).toBeGreaterThan(base);
-    expect(estimateAiCost({ ...openrouter, prefill: false }).total).toBeLessThan(base);
   });
 
   it('adds the Session Agent and voice interviews only when they are on', () => {
@@ -47,6 +46,8 @@ describe('estimateAiCost', () => {
     expect(estimate.lines.map((line) => line.use)).toEqual(['fast', 'thinking', 'sessionAgent', 'voice']);
     expect(estimate.lines[2].cost).toBeCloseTo((150 * 8000 * 1.4 + 150 * 500 * 4.4) / 1e6, 6);
     expect(estimate.lines[3].cost).toBeCloseTo(50 * 10 * 0.05, 9);
+    // With voice interviews the everyday model also fits what was said to the 2,000 answers.
+    expect(estimate.lines[0].cost).toBeCloseTo((6_020_000 * 0.07 + 501_500 * 1.4) / 1e6, 6);
   });
 
   it('says so when a model has no list price, and leaves it out of the total', () => {

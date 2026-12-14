@@ -98,7 +98,7 @@
   "A pure Worker session has no contracts, gas, or on-chain authority.": "Worker だけのセッションには、コントラクト、ガス、オンチェーンの権限がありません。",
   "A question": "ある質問",
   "A results filter names a surface that isn’t on.": "結果のフィルターに、オンになっていない表示先が指定されています。",
-  "A rough figure for the session’s AI, from the providers’ list prices and typical use: drafting and prefill on the everyday model, question generation, each person’s analysis and three results builds on the thinking model, three Session Agent questions a person, and voice interviews by the minute. Transcription of recordings, pictures and Cloudflare’s hosting are not counted. Your provider bills the real amount.": "セッションのAIにかかる費用のおおよその目安です。各社の定価と一般的な使い方をもとに、日常用モデルでの下書きと事前入力、思考モデルでの質問の生成・各参加者の分析・結果の3回の作成、1人あたり3件のSession Agentへの質問、音声インタビュー（分単位）を計算しています。録音の文字起こし、画像、Cloudflareのホスティング費用は含まれません。実際の金額はご利用のプロバイダーから請求されます。",
+  "A rough figure for the session’s AI, from the providers’ list prices and typical use: context cards and fitting voice interviews to answers on the everyday model, question generation, each person’s analysis and three results builds on the thinking model, three Session Agent questions a person, and voice interviews by the minute. Transcription of recordings, pictures and Cloudflare’s hosting are not counted. Your provider bills the real amount.": "セッションのAIにかかる費用のおおよその目安です。各社の定価と一般的な使い方をもとに、日常用モデルでのコンテキストカードと音声インタビューの回答への紐づけ、思考モデルでの質問の生成・各参加者の分析・結果の3回の作成、1人あたり3件のSession Agentへの質問、音声インタビュー（分単位）を計算しています。録音の文字起こし、画像、Cloudflareのホスティング費用は含まれません。実際の金額はご利用のプロバイダーから請求されます。",
   "A saved answer could not be read.": "保存済みの回答を読み取れませんでした。",
   "A saved answer has no question identity.": "保存された回答に、対応する質問の情報がありません。",
   "A saved answer has no valid timestamp.": "保存された回答に、有効なタイムスタンプがありません。",
