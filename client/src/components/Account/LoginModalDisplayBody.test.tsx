@@ -413,3 +413,69 @@ describe('Disconnect with unsent answers', () => {
     expect(handleLogout).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Continue with Google', () => {
+  it('stands with the passkey buttons and "Other options", with what it means behind its (?)', () => {
+    const handleGoogleSignIn = jest.fn();
+    renderBody({ handleGoogleSignIn });
+    const google = screen.getByRole('button', { name: 'Continue with Google' });
+    // In view without opening "Other options".
+    expect(screen.getByTestId('ce-login-file-open')).toHaveAttribute('aria-expanded', 'false');
+    const order = [screen.getByTestId('ce-passkey-wallet-sign-in'), screen.getByTestId('ce-login-file-open'), google];
+    for (let index = 1; index < order.length; index += 1) {
+      expect(order[index - 1].compareDocumentPosition(order[index])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+    expect(screen.getByRole('button', { name: 'About Google sign-in' })).toHaveAccessibleDescription(
+      'Your login file is kept in your Google account. Anyone with access to that Google account can sign in.',
+    );
+    // The words in view are the button's alone: what it means is kept for the (?).
+    expect(screen.getByText(/Your login file is kept in your Google account/)).not.toBeVisible();
+    fireEvent.click(google);
+    expect(handleGoogleSignIn).toHaveBeenCalledTimes(1);
+  });
+
+  it('says where to look while Google\u2019s window is open, with a way out', () => {
+    const handlePasskeyWalletCancel = jest.fn();
+    renderBody({ loginInProgress: true, passkeyMode: 'google', handlePasskeyWalletCancel } as Partial<Props>);
+    expect(screen.getByText('Finish in the Google window, or press Cancel to try again.')).toBeInTheDocument();
+    expect(screen.queryByText(/no passkey window/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(handlePasskeyWalletCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not offered on a site with no Google client', () => {
+    renderBody({});
+    expect(screen.queryByRole('button', { name: 'Continue with Google' })).toBeNull();
+    expect(screen.queryByTestId('ce-google-signin')).toBeNull();
+  });
+
+  it('stays in view beside a sign-in that failed', () => {
+    renderBody({
+      handleGoogleSignIn: jest.fn(),
+      passkeyWalletStatusMessage: 'Login failed: Passkey prompt closed or timed out.',
+      passkeyWalletStatusTone: 'error',
+    });
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeInTheDocument();
+  });
+
+  it('offers a copy of the login file to an account kept with Google', () => {
+    const handleGoogleFileDownload = jest.fn();
+    renderBody({ loginComplete: true, handleGoogleFileDownload });
+    // Before Disconnect, the last row.
+    const menu = screen.getByTestId('ce-account-menu');
+    expect(Array.from(menu.children).map((row) => row.textContent)).toEqual([
+      'Bookmarks',
+      '',
+      'Download login file',
+      'Disconnect',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Download login file' }));
+    expect(handleGoogleFileDownload).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers no copy to an account that was not signed in with Google', () => {
+    renderBody({ loginComplete: true });
+    expect(screen.getByTestId('ce-account-disconnect')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download login file' })).toBeNull();
+  });
+});

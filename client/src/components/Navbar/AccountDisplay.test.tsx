@@ -24,6 +24,30 @@ describe('AccountDisplayTorus', () => {
     expect(launchAccountSettings).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the Google account’s email in place of the address, for the account kept with Google only', () => {
+    const account = '0x3333333333333333333333333333333333333333';
+    window.localStorage.setItem(
+      'ce:googleLoginFile:v1',
+      JSON.stringify({ address: account, email: '[redacted-email]' }),
+    );
+    try {
+      const { unmount } = render(<AccountDisplayTorus account={account} launchAccountSettings={() => {}} />);
+      const button = screen.getByTestId(E2E_TESTIDS.WALLET_DISPLAY);
+      expect(button).toHaveTextContent('[redacted-email]');
+      expect(button).not.toHaveTextContent('0x33...3333');
+      // The whole email on hover, where a long one is cut short.
+      expect(screen.getByTestId('ce-account-google-email')).toHaveAttribute('title', '[redacted-email]');
+      unmount();
+
+      render(
+        <AccountDisplayTorus account="0x4444444444444444444444444444444444444444" launchAccountSettings={() => {}} />,
+      );
+      expect(screen.getByTestId(E2E_TESTIDS.WALLET_DISPLAY)).toHaveTextContent('0x44...4444');
+    } finally {
+      window.localStorage.removeItem('ce:googleLoginFile:v1');
+    }
+  });
+
   it('prefers the user profile image while keeping the blockie fallback visible', () => {
     const { container } = render(
       <AccountDisplayTorus

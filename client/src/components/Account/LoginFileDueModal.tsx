@@ -5,7 +5,15 @@ import { faWindowClose } from '@fortawesome/free-solid-svg-icons';
 import * as passkeyWallet from '../../wallet/passkeyWallet.js';
 import { createLogger } from '../../utilities/logging.js';
 import styles from './Account.module.scss';
-import { Help, LoginWithFileButton, PasswordField, type ChosenLoginFile } from './LoginFileAccess';
+import { Help, LoginWithFileButton, OrLine, PasswordField, type ChosenLoginFile } from './LoginFileAccess';
+import GoogleMark from './GoogleMark';
+import {
+  closeGoogleWindow,
+  googleClientId,
+  openGoogleWindow,
+  readGoogleKeptAccount,
+  rememberGoogleKeptAccount,
+} from '../../utilities/session/googleSignIn';
 import { tr } from '../../utilities/i18n/translate';
 import { trRich } from '../../utilities/i18n/translateRich';
 
@@ -51,6 +59,36 @@ const LoginFileDueModal = ({ account, onSignedIn, onClose }: LoginFileDueModalPr
       // Only a wrong password keeps the same file: for anything else the file itself is the trouble, and the
       // button to choose another comes back.
       if (message !== passkeyWallet.LOGIN_FILE_PASSWORD_WRONG_TEXT) setProtectedFile(null);
+      setBusy(false);
+    }
+  };
+  // An account whose login file is kept in the person's Google account: Google hands the same file back. Its
+  // window opens in the press. A copy of the file saved to the device works here too, by the button beside it.
+  const googleAccount = googleClientId() ? readGoogleKeptAccount(account) : null;
+  const signInWithGoogle = async () => {
+    const googleWindow = openGoogleWindow();
+    setBusy(true);
+    setError('');
+    try {
+      const google = await import('../../utilities/session/googleLoginFile');
+      const { address, email } = await google.signInWithGoogle({
+        clientId: googleClientId(),
+        googleWindow,
+        loginHint: googleAccount?.email,
+        expectedAddress: account,
+        signInWithLoginFile: passkeyWallet.signInWithLoginFile,
+      });
+      rememberGoogleKeptAccount({ address, email });
+      onSignedIn();
+    } catch (failure) {
+      closeGoogleWindow(googleWindow);
+      accountLog.error('Google sign-in error:', failure);
+      const message = String((failure as { message?: unknown } | null)?.message || '');
+      setError(
+        KNOWN.includes(message) || (failure as { name?: unknown } | null)?.name === 'GoogleSignInError'
+          ? message
+          : tr('Google did not sign you in. Try again.'),
+      );
       setBusy(false);
     }
   };
@@ -134,6 +172,23 @@ const LoginFileDueModal = ({ account, onSignedIn, onClose }: LoginFileDueModalPr
               </>
             ) : (
               <div className={styles.passkeyCopyAnswers}>
+                {googleAccount ? (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      color="primary"
+                      className={`${styles.passkeyCopyAnswersButton} ${styles.googleSignInButton}`}
+                      data-testid="ce-login-file-due-google"
+                      disabled={busy}
+                      onClick={() => void signInWithGoogle()}
+                    >
+                      <GoogleMark />
+                      {tr('Continue with Google')}
+                    </Button>
+                    <OrLine />
+                  </>
+                ) : null}
                 <LoginWithFileButton
                   onChoose={choose}
                   testId="ce-login-file-due-choose"

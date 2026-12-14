@@ -4,6 +4,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faBookmark,
   faCheck,
+  faDownload,
   faFingerprint,
   faQuestionCircle,
   faSignOutAlt,
@@ -17,7 +18,8 @@ import styles from './Account.module.scss';
 import { AccountMenu, AccountMenuRow } from './AccountMenu';
 import { countUnsentAnswers } from 'components/UserPage/userPageAnalyzeLink';
 const AgentAccountAccessPanel = React.lazy(() => import('./AgentAccountAccessPanel'));
-import LoginFileAccess, { LoginFilePairLine, OrLine, type ChosenLoginFile } from './LoginFileAccess';
+import LoginFileAccess, { Help, LoginFilePairLine, OrLine, type ChosenLoginFile } from './LoginFileAccess';
+import GoogleMark from './GoogleMark';
 import {
   LOGIN_FILE_NOT_MADE_TEXT,
   LOGIN_FILE_PASSWORD_NEEDED_TEXT,
@@ -28,6 +30,10 @@ import {
 } from './loginAndSettingsPasskeyActions';
 import { tr, trPlural } from '../../utilities/i18n/translate';
 import { trRich } from '../../utilities/i18n/translateRich';
+
+const GOOGLE_SIGN_IN_HELP = tr(
+  'Your login file is kept in your Google account. Anyone with access to that Google account can sign in.',
+);
 
 // For a browser without passkeys: the same page, to paste into one that has them. The link is the one the person
 // arrived with: the app has by now taken a group's invite and any drafted answers out of the address.
@@ -204,6 +210,10 @@ type LoginModalDisplayBodyProps = {
   handleLoginFilePassword: (password: string) => void;
   handleLoginFileCreate: (password?: string) => void | Promise<void>;
   handleLoginFileBack: () => void;
+  /** "Continue with Google"; absent where this site has no Google client, and the button is then not shown. */
+  handleGoogleSignIn?: () => void;
+  /** "Download login file"; present for an account whose login file is kept in the person's Google account. */
+  handleGoogleFileDownload?: () => void;
   loginFileSavedName: string;
   loginFileProtectedName: string;
   loginComplete: boolean;
@@ -253,6 +263,8 @@ const LoginModalDisplayBody = ({
   handleLoginFilePassword,
   handleLoginFileCreate,
   handleLoginFileBack,
+  handleGoogleSignIn,
+  handleGoogleFileDownload,
   loginFileSavedName,
   loginFileProtectedName,
   loginComplete,
@@ -411,6 +423,25 @@ const LoginModalDisplayBody = ({
             />
           )}
 
+          {handleGoogleSignIn ? (
+            <div className={styles.passkeyWalletStatus} data-testid="ce-google-signin">
+              <span className={styles.passkeyCopyAnswersUnbroken}>
+                <Button
+                  type="button"
+                  size="sm"
+                  color="primary"
+                  className={`${styles.passkeyCopyAnswersButton} ${styles.googleSignInButton}`}
+                  data-testid="ce-google-signin-button"
+                  onClick={handleGoogleSignIn}
+                >
+                  <GoogleMark />
+                  {tr('Continue with Google')}
+                </Button>{' '}
+                <Help id="ce-google-signin-help" label={tr('About Google sign-in')} text={GOOGLE_SIGN_IN_HELP} />
+              </span>
+            </div>
+          ) : null}
+
           {renderAgentTokenLoginPanel()}
 
           {showAdvancedWalletAccess ? (
@@ -443,7 +474,10 @@ const LoginModalDisplayBody = ({
             file opens no passkey window, so its step has only Cancel. */}
         {passkeyMode ? (
           <div className={styles.passkeyProgressHint}>
-            {passkeyMode === 'file' ? null : (
+            {passkeyMode === 'file' ? null : passkeyMode === 'google' ? (
+              // Google's window may be behind this one, or closed: the page cannot tell which.
+              <p>{tr('Finish in the Google window, or press Cancel to try again.')}</p>
+            ) : (
               <p>{tr('If no passkey window opens, look behind this window, or press Cancel to try again.')}</p>
             )}
             {/* The Login button's colours, which hold in every theme; a plain outline button was white on white. */}
@@ -484,6 +518,11 @@ const LoginModalDisplayBody = ({
           {tr('Bookmarks')}
         </AccountMenuRow>
         {agentRow ? <li className={`${styles.accountMenuItem} ${styles.accountMenuAgentRow}`}>{agentRow}</li> : null}
+        {handleGoogleFileDownload ? (
+          <AccountMenuRow icon={faDownload} onClick={handleGoogleFileDownload} testId="ce-account-download-login-file">
+            {tr('Download login file')}
+          </AccountMenuRow>
+        ) : null}
         <AccountMenuRow icon={faSignOutAlt} onClick={disconnect} danger testId="ce-account-disconnect">
           {tr('Disconnect')}
         </AccountMenuRow>

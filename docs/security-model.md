@@ -74,6 +74,21 @@ Wallet material is locked on:
 - worker lock
 - tab close by normal browser memory cleanup
 
+### Login files, and Google
+
+A login-file account is the exception to "locked means the key is gone": for 7
+days after the file is chosen, the key rests sealed in the browser's IndexedDB
+beside the key that seals it, so the wallet unlocks again with no prompt, and a
+script running in the site's origin in that time could take the key for good.
+[passkey-wallet.md](passkey-wallet.md#login-file-sign-in-without-a-passkey) has
+the details.
+
+"Continue with Google" keeps that same login file in the person's Google
+account. The Google account then is the account: whoever can sign in to it,
+Google included, can reach the key. The site loads no script of Google's, and
+the Google access token is used once and never stored.
+[google-sign-in.md](google-sign-in.md) has the full list.
+
 ## Soft Session Boundary
 
 Soft sessions are not a hard security boundary. They are a convenience and

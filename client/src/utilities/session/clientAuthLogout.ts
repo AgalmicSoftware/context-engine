@@ -9,6 +9,7 @@ import { clearAllWorkerSessionTokens } from '../worker/workerAuth';
 import { forgetRememberedGroups } from '../worker/rememberedGroups';
 import { logoutPasskeyWallet } from '../../wallet/passkeyWallet';
 import { clearAllAgentClientLoginEnvelopes } from './agentClientLogin';
+import { forgetGoogleKeptAccount } from './googleSignIn';
 
 export const CLIENT_AUTH_LOGOUT_EVENT = 'ce-client-auth-logout';
 
@@ -57,6 +58,9 @@ export const logoutClientAuth = async ({
   // Signed in to an agent's account from its link: signing out forgets which account that was.
   forgetAgentLinkAccount();
   forgetAgentLinkHints();
+  // Signed in with Google: signing out forgets which Google account that was, so the next person here is
+  // asked which one is theirs.
+  forgetGoogleKeptAccount();
   // The wallet's disconnect invalidates pending signer operations synchronously,
   // while its queued storage write finishes after mounted consumers are reset.
   let disconnected: Promise<void>;

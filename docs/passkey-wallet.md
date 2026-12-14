@@ -383,6 +383,15 @@ first.
   - A password protects the file at rest. It does not protect a signed-in
     browser, and a short or guessable password can be tried offline by anyone who
     has the file, at the cost of the stretching per guess.
+- **Kept in a Google account, where the site offers it.** "Continue with
+  Google" keeps the login file in a hidden folder of the person's own Google
+  account and reads it back at each sign-in, so there is no file to save or
+  choose. It is this same login file and the same kind of account; only where
+  the file rests differs. The account menu's **Download login file** saves a
+  copy to the device, and the "LOGIN FILE" window offers **Continue with
+  Google** beside **Login with file** for such an account. What that trusts
+  Google with, and how a site turns it on, is in
+  [google-sign-in.md](google-sign-in.md).
 - The page cannot tell whether a browser saved the file. The notice says where
   to look ("Check your downloads for …"), and its (?) says what to do if no file
   was saved: built-in browsers of other apps often drop downloads.

@@ -1,0 +1,238 @@
+# Sign in with Google
+
+"Continue with Google" signs a person in with a login file that is kept in
+their own Google account. This page says what that means, what it costs in
+trust, and how to turn it on for a site of your own.
+
+It needs no service run by Context Engine and no change to a Session Worker.
+
+## What happens
+
+A [login file](passkey-wallet.md#login-file-sign-in-without-a-passkey) holds the
+12 words an account's key comes from. Normally the person saves it to their
+device and chooses it again to sign in. With Google, the site keeps it for them:
+
+1. The person presses **Continue with Google**. Google's own window opens and
+   asks which Google account to use and, the first time, for permission to
+   "see, create, and delete its own configuration data in your Google Drive".
+2. Google sends the window back to the site with an access token: a pass, good
+   for about an hour, that opens one hidden folder in that person's Google
+   Drive. Google keeps one such folder per app and per Google account; no other
+   app can open it, and it holds nothing else of the person's Drive.
+3. The site looks in that folder for the login file.
+   - **None there (first time):** the browser makes a new login file at random,
+     saves it to the folder, and reads it back.
+   - **One there:** the browser reads it.
+4. The browser signs in with that file, exactly as "Login with file" does.
+
+From step 4 on the account is an ordinary Context Engine account: the same key,
+the same signatures, the same abilities as a passkey account or a login file
+chosen from the device. No Worker, contract or other participant can tell how
+the person signed in, and nothing from Google reaches a Session Worker.
+
+The same Google account gives the same Context Engine account on every device
+and in every session of the same site.
+
+### What the site shows
+
+- The log-in window shows, in order: the passkey buttons, **Other options**
+  (login files), and **Continue with Google**. A (?) beside it says: "Your login
+  file is kept in your Google account. Anyone with access to that Google account
+  can sign in."
+- Signed in, the account button in the top right shows the Google account's
+  email in place of the short address. Only that person's browser shows it: the
+  email is kept in the browser and sent nowhere.
+- The account menu has **Download login file**. It reads the file from Google
+  again and saves a copy to the device. With that copy the account signs in by
+  "Login with file", with no Google account. See "Keep a copy" below.
+- The browser stays signed in for 7 days, as with any login file, then asks
+  again. For an account kept with Google, the "LOGIN FILE" window that opens at
+  a Submit offers **Continue with Google** beside **Login with file**.
+- **Disconnect** signs out and forgets which Google account was used, so the
+  next person at that browser is asked which Google account is theirs.
+
+## What you are trusting
+
+Read this before you offer it to participants.
+
+- **The Google account is the account.** Anyone who can sign in to the person's
+  Google account can sign in as them here: someone who knows its password, has
+  its unlocked phone, or administers it. A school or company that runs the
+  Google account can reach it.
+- **Google can read the file.** It is stored as it is, not encrypted under
+  anything only the person knows. A passkey account has no such copy anywhere.
+- **The words are not made from Google's data.** They are random and made in the
+  browser. What Google tells an app about a person (an ID, an email) is known to
+  Google and to every app the person uses with Google, so a key worked out from
+  it would be no secret. The file is stored with Google, not derived from
+  Google.
+- **A signed-in browser holds the key for 7 days**, as with any login file. A
+  script running in the site's own origin in that time could take it. See
+  [passkey-wallet.md](passkey-wallet.md#login-file-sign-in-without-a-passkey).
+- **The access token** passes through the page once. It is never stored, and is
+  sent to Google's addresses only (`www.googleapis.com`). It opens that one
+  folder and tells the site the person's email; it cannot read the rest of
+  their Drive, their mail or anything else.
+- **Who may block it.** A Google Workspace administrator can stop their people
+  from using the app. Google refuses to sign in inside other apps' built-in
+  browsers (a link opened inside a chat or mail app): the person opens the link
+  in Safari or Chrome instead, as for passkeys.
+
+### Keep a copy
+
+The folder belongs to the app's connection to the person's Google account. If
+the person removes that connection (Google Account → Security → third-party
+connections), or deletes the app's hidden data in Google Drive's settings,
+Google deletes the file, and the account can then not be signed in to again
+from Google. **Download login file** is the way to keep the account whatever
+happens to the Google account. A downloaded copy is a login file like any
+other: whoever holds it holds the account.
+
+## Where it shows
+
+The button shows where the site has a Google client ID, and nowhere else:
+
+| Site | Client ID |
+| --- | --- |
+| Context Engine's own site (`contextengine.sh`) | Built in (`CONTEXT_ENGINE_GOOGLE_CLIENT_ID` in `client/src/utilities/session/googleSignIn.ts`). |
+| Any other site | `REACT_APP_CE_GOOGLE_CLIENT_ID` in the site's build. Without it there is no button. |
+
+A client ID is not a secret. Google ties each one to the site addresses its
+owner registered, so Context Engine's ID works on Context Engine's site only,
+and yours on yours. There is no client secret anywhere in this flow.
+
+A setting per session ("Offer Google sign-in", on by default) is planned and
+needs a Session Worker release; until then the button follows the site alone.
+
+## Set it up for your own site
+
+You need a Google account that will own the registration, and about half an
+hour. Google renames the pages of its console from time to time; the steps
+below name what to do on each.
+
+**Never change the client ID of a site people already use.** The hidden folder
+belongs to the client ID. Under a new ID Google shows an empty folder, so every
+returning person would be given a new, empty account. For the same reason, use
+one Google Cloud project for testing and another for the real site, and expect
+accounts made while testing not to carry over.
+
+### 1. Make a project and turn on Google Drive
+
+1. Open the [Google Cloud console](https://console.cloud.google.com/) and make
+   a new project.
+2. Under **APIs & Services → Library**, find **Google Drive API** and enable
+   it. Without it, sign-in fails at the folder with "Google sign-in needs its
+   own folder in your Google account."
+
+### 2. Describe the app (the consent screen)
+
+Under **Google Auth Platform** (older consoles: **APIs & Services → OAuth
+consent screen**):
+
+1. **Branding:** the app's name as people should see it, a support email, and
+   later your site's home page and privacy policy.
+2. **Audience:** choose **External**. It starts in **Testing**: only the Google
+   accounts you list as test users (up to 100) can sign in, and they are asked
+   for permission again every 7 days. That is enough to try it.
+3. **Data Access:** add these scopes. Google lists all three as non-sensitive.
+   - `openid`
+   - `.../auth/userinfo.email` (shown as `email`)
+   - `.../auth/drive.appdata`
+
+### 3. Make the client
+
+Under **Clients** (older consoles: **Credentials → Create credentials → OAuth
+client ID**), make a client of type **Web application**:
+
+- **Authorized JavaScript origins:** your site's address, for example
+  `https://sessions.example.org`.
+- **Authorized redirect URIs:** the same address followed by
+  `/oauth/google-callback.html`, for example
+  `https://sessions.example.org/oauth/google-callback.html`. Google matches it
+  exactly: no wildcards, and `www.` or a trailing slash makes it a different
+  address. List every address the site is served at.
+
+For work on your own computer, add `http://localhost:3000` and
+`http://localhost:3000/oauth/google-callback.html` (your dev server's port) to
+the **test** project's client.
+
+Copy the **Client ID** (it ends in `.apps.googleusercontent.com`). Ignore the
+client secret: this flow does not use one.
+
+### 4. Give the client ID to the site's build
+
+Set it where the client is built (your host's build settings, or `client/.env`
+locally), then build and deploy the site:
+
+```
+REACT_APP_CE_GOOGLE_CLIENT_ID=1234567890-abc.apps.googleusercontent.com
+```
+
+The button now shows in the log-in window. Sign in with one of your test
+accounts, sign out, and sign in again: the address in the account menu must be
+the same both times.
+
+### 5. Open it to everyone
+
+In **Audience**, choose **Publish app** (status: In production). Because the
+three scopes are non-sensitive, Google does not require its verification
+review, and any Google account can then sign in.
+
+Until Google has verified your **branding**, its window shows your site's
+address instead of the app's name and logo. To have the name shown, Google asks
+for a home page and a privacy policy on a domain you have proved you own (in
+Google Search Console), with the privacy policy on the same domain as the home
+page. Google says this usually takes two to three business days.
+
+The privacy policy should say what this page says: that the site asks for the
+person's email and for one hidden folder in their Google Drive, that the folder
+holds the login file for their account on your site, that the email is shown to
+them and stored only in their browser, and that neither is sent to you.
+
+## How it is built
+
+- `client/src/utilities/session/googleSignIn.ts`: the client ID for this site,
+  opening Google's window in the press, and the browser's note of which account
+  is kept with Google (`localStorage` key `ce:googleLoginFile:v1`: an address
+  and an email, nothing else).
+- `client/src/utilities/session/googleLoginFile.ts`, loaded on the press:
+  Google's sign-in address, waiting for its answer, and the folder's three calls
+  (list, create, read).
+- `client/public/oauth/google-callback.html` and `google-callback.js`: the page
+  Google sends its window back to.
+
+Points that are easy to get wrong:
+
+- **No script of Google's runs on the site.** The site's Content-Security-Policy
+  allows its own scripts only, so the flow is a plain window to
+  `accounts.google.com` (`response_type=token`) and plain `fetch` calls to
+  `www.googleapis.com`. Google describes this token-in-the-address flow as kept
+  for older apps; it has announced no end date. If it is withdrawn, the
+  replacement is Google's own sign-in script served from a separate subdomain
+  that holds no account data.
+- **The window is opened before anything is awaited.** Browsers open a window
+  only in answer to a press, so the empty window opens first and is sent to
+  Google once the code has loaded.
+- **The answer is matched by a random `state`.** The callback page passes
+  Google's answer to the waiting tab over a `BroadcastChannel`, which only pages
+  of the same site share, then removes it from its own address and closes. The
+  waiting tab takes only an answer that carries the `state` it made (256 random
+  bits), so a page that opens the callback address with a token of its own
+  choosing is ignored.
+- **What signs in is what Google holds.** A new file is saved and then read
+  back, and the read copy is the one used. If two devices each make a file at
+  the same first moment, both then take the older one.
+- **A file is made only at a fresh sign-in.** When the page already shows an
+  account (the file is needed again, or is being downloaded) and the chosen
+  Google account holds no file for it, nothing is made there and the person is
+  told to choose the Google account they signed in with.
+
+## Not in this version
+
+- A Google account does not prove anything to a Session Worker: a session
+  cannot yet require "one answer per Google account". That would need the
+  Worker to check a statement signed by Google; the
+  [OpenPubkey](https://github.com/openpubkey/openpubkey) pattern is the
+  candidate.
+- Moving an account kept with Google (or any login-file account) under a
+  passkey, keeping its history.

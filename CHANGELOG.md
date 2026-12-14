@@ -23,6 +23,7 @@ All notable changes to this project will be documented in this file.
 - **What each AI use runs on.** The AI section of `/new` lists Everyday, Thinking, Session Agent, Transcription and Voice interview before the key fields. Everyday and Thinking each take their own provider; the Session Agent starts on the everyday model and can take a provider and model of its own, or Cloudflare's open model; a provider only it uses has its key asked for too.
 ### Site
 - **A login file keeps a browser signed in for 7 days**, up from 6 hours.
+- **Continue with Google.** The log-in window offers it under the passkey buttons and "Other options", on a site that has a Google client ID (`REACT_APP_CE_GOOGLE_CLIENT_ID`; a site without one shows no button). The first time, the browser makes a login file and keeps it in a hidden folder of the person's own Google account; later sign-ins read it back. The account is an ordinary one, with the same abilities as a passkey's, and the same account on every device. The top-right account button shows the Google account's email, to that person only, and the account menu has "Download login file" for a copy that signs in without Google. Anyone with access to the Google account can sign in. [docs/google-sign-in.md](docs/google-sign-in.md) says what this trusts and how to set it up for your own site.
 
 ## [0.9.62] - 2026-12-14
 

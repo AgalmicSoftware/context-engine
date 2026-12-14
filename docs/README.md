@@ -104,6 +104,7 @@ Design and public presentation:
 Wallets:
 - `docs/passkey-wallet.md`: passkey-unlocked EOA wallet wiring and deterministic test wallet workflow.
 - `docs/forking-wallet.md`: RP ID and wallet setup checklist for forks.
+- `docs/google-sign-in.md`: "Continue with Google" (a login file kept in the person's Google account): what it trusts, and how to set it up for your own site.
 - `docs/security-model.md`: embedded wallet and soft-session security model.
 
 Public discovery:

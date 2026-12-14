@@ -54,6 +54,12 @@ import { cryptoUtils } from '../../utilities/crypto/cryptography.js';
 import * as passkeyWallet from '../../wallet/passkeyWallet.js';
 import { saveLoginFile, type ChosenLoginFile } from './LoginFileAccess';
 import {
+  closeGoogleWindow,
+  googleClientId,
+  openGoogleWindow,
+  readGoogleKeptAccount,
+} from '../../utilities/session/googleSignIn';
+import {
   getSessionAiSettings,
   getLocalAiSettings,
   saveLocalAiSettings,
@@ -444,6 +450,28 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
   handlePasskeyWalletCreate = this._passkeyActions.handlePasskeyWalletCreate;
   handlePasskeyWalletSignIn = this._passkeyActions.handlePasskeyWalletSignIn;
   handleLoginFileSignIn = this._passkeyActions.handleLoginFileSignIn;
+  handleGoogleSignIn = () => void this._passkeyActions.handleGoogleSignIn();
+  // A copy of the account's login file, read from the person's Google account and saved to their downloads:
+  // with it the account signs in by "Login with file", with no Google account. Google's window opens in the press.
+  handleGoogleFileDownload = async () => {
+    const googleWindow = openGoogleWindow();
+    const account = String(this.props.account || '');
+    try {
+      const { readGoogleLoginFile } = await import('../../utilities/session/googleLoginFile');
+      const file = await readGoogleLoginFile({
+        clientId: googleClientId(),
+        googleWindow,
+        loginHint: readGoogleKeptAccount(account)?.email,
+        expectedAddress: account,
+      });
+      saveLoginFile(file);
+      notify.info(tr('Check your downloads for {fileName}.', { fileName: file.name }));
+    } catch (error) {
+      closeGoogleWindow(googleWindow);
+      accountLog.error('Login file download error:', error);
+      notify.error(getErrorMessage(error) || tr('The login file could not be downloaded.'));
+    }
+  };
   handlePasskeyWalletCancel = () => {
     this._passkeyActions.cancelPasskeyWalletAction();
     this._purposefulPasskeyActionId = null;
@@ -2692,6 +2720,9 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       handleLoginFilePassword: this.handleLoginFilePassword,
       handleLoginFileCreate: this.handleLoginFileCreate,
       handleLoginFileBack: this.handleLoginFileBack,
+      handleGoogleSignIn: googleClientId() ? this.handleGoogleSignIn : undefined,
+      handleGoogleFileDownload:
+        googleClientId() && readGoogleKeptAccount(this.props.account) ? this.handleGoogleFileDownload : undefined,
       loginFileSavedName: this.state.loginFileSavedName,
       loginFileProtectedName: this.state.loginFileProtected?.name || '',
       loginComplete: this.props.loginComplete,
