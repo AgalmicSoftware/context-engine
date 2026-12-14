@@ -423,7 +423,7 @@ const DEFINITELY_PREWRITE_WORKER_GROUP_CREATE_FAILURES = new Set([
 // there and must not inflate the durable intent past its storage limit.
 const WORKER_GROUP_INPUT_FIELDS = Object.freeze([
   'groupId', 'label', 'description', 'imageUrl', 'tags', 'documentURLs',
-  'memberLimit', 'joinEndsAt', 'joinMode', 'memberVisibility', 'listed', 'removalAuth', 'adminAddresses', 'adminAddress',
+  'memberLimit', 'joinEndsAt', 'joinMode', 'memberVisibility', 'listed', 'removalAuth', 'adminAddresses', 'adminAddress', 'agent',
 ]);
 const WORKER_GROUP_INTENT_MAX_BYTES = 32 * 1024;
 
@@ -433,10 +433,8 @@ const pickWorkerGroupInput = (input) => Object.fromEntries(WORKER_GROUP_INPUT_FI
   .filter((key) => isObjectRecord(input) && Object.prototype.hasOwnProperty.call(input, key))
   .map((key) => [key, input[key]]));
 
-const sameWorkerGroupInput = (left, right) => {
-  const canonical = (value) => JSON.stringify(value, Object.keys(isObjectRecord(value) ? value : {}).sort());
-  return canonical(left) === canonical(right);
-};
+// Compared whole: a group's `agent` is an object, and its fields count too.
+const sameWorkerGroupInput = (left, right) => stableCanonicalSerialize(left) === stableCanonicalSerialize(right);
 
 const withoutPendingMutation = (state) => {
   const next = { ...state };

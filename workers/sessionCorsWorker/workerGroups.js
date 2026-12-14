@@ -14,6 +14,7 @@ import {
 	WORKER_GROUP_MEMBER_CEILING_MAX,
 } from '../../shared/workerGroupJoin.mjs';
 import { WORKER_GROUP_ADMINS_MAX, isWorkerGroupAdmin, readWorkerGroupAdminAddresses } from '../../shared/workerGroupAdmins.mjs';
+import { validateSessionAgent } from '../../shared/sessionAgent.mjs';
 
 const trim = (value) => toStr(value).trim();
 const isObj = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -466,6 +467,14 @@ const normalizeGroupPatch = ({ input = {}, actorPrincipal, existing = null, deps
 		deps,
 	);
 	if (!adminsResult.ok) return { ok: false, status: 400, reason: adminsResult.reason };
+	// The group's own agent: the Session Agent's setting, kept with the group so
+	// its admins change it as they change the group. Null takes it away.
+	const agentResult = Object.prototype.hasOwnProperty.call(input, 'agent')
+		? validateSessionAgent(input.agent)
+		: { ok: true, value: existing?.agent };
+	if (!agentResult.ok) return { ok: false, status: 400, reason: 'invalid_group_agent' };
+	// Kept for what a group may one day hold; no Worker stores a value it can't read.
+	if (input.treasury != null) return { ok: false, status: 400, reason: 'group_treasury_unavailable' };
 	const updatedAt = nowIso(deps);
 	return {
 		ok: true,
@@ -478,6 +487,7 @@ const normalizeGroupPatch = ({ input = {}, actorPrincipal, existing = null, deps
 			memberLimit: memberLimitResult.value || undefined,
 			joinEndsAt: joinEndsAtResult.value || undefined,
 			adminAddresses: adminsResult.value.length ? adminsResult.value : undefined,
+			agent: agentResult.value || undefined,
 			// Saved as the list from now on.
 			adminAddress: undefined,
 			joinMode,
@@ -1010,6 +1020,7 @@ const redactGroupForMember = (group) => {
 		...(Number.isSafeInteger(group.memberLimit) && group.memberLimit > 0 ? { memberLimit: group.memberLimit } : {}),
 		...(group.joinEndsAt ? { joinEndsAt: group.joinEndsAt } : {}),
 		...(adminAddresses.length ? { adminAddresses } : {}),
+		...(group.agent ? { agent: group.agent } : {}),
 		joinMode: group.joinMode,
 		memberVisibility: group.memberVisibility,
 		listed: resolveWorkerGroupListed(group),
@@ -1098,6 +1109,14 @@ export const readWorkerGroupRecordAdmins = async ({ env, slug, sessionId, groupI
 	if (!store) return [];
 	const group = await readGroupRecord({ store, slug, sessionId, groupId });
 	return group && !group.deletedAt ? readWorkerGroupAdminAddresses(group).map((address) => address.toLowerCase()) : [];
+};
+
+/** A group's agent setting as its record holds it: null for a group with none, and for one that is gone. */
+export const readWorkerGroupAgent = async ({ env, slug, sessionId, groupId } = {}) => {
+	const store = resolveWorkerGroupStore(env);
+	if (!store) return null;
+	const group = await readGroupRecord({ store, slug, sessionId, groupId });
+	return group && !group.deletedAt ? group.agent || null : null;
 };
 
 export const updateWorkerGroup = async ({ env, slug, sessionId, groupId, input, actorPrincipal, deps = {} } = {}) => {
