@@ -60,7 +60,12 @@ export const dispatchResultsAnalysisArtifactRequest = async ({
     deps,
   });
   if (!result?.ok) {
-    return deps?.json?.({ ok: false, error: result?.error || 'No generated results analysis artifact is available yet.', jobState: result?.jobState }, result?.status || 404, responseHeaders);
+    return deps?.json?.({
+      ok: false,
+      error: result?.error || 'Results analysis status is unavailable; retry.',
+      jobState: result?.jobState,
+      ...(result?.retryAfterMs ? { retryAfterMs: result.retryAfterMs } : {}),
+    }, result?.status || 503, responseHeaders);
   }
   return deps?.json?.(result, 200, responseHeaders);
 };

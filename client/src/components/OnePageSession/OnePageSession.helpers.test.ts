@@ -83,9 +83,8 @@ describe('OnePageSession helpers', () => {
         },
       };
 
-      const { map, dirty } = buildAggregatorFromLocalCache(networkObj);
+      const { map } = buildAggregatorFromLocalCache(networkObj);
 
-      expect(dirty).toBe(false);
       expect(map.q1).toHaveLength(2);
       expect(map.q1[0]).toMatchObject({
         responder: '0xA',
@@ -289,7 +288,6 @@ describe('OnePageSession helpers', () => {
           readQuestionsCache,
           resolveQuestionPool: () => [],
           workerCacheIdentity: null,
-          writeQuestionsCache: jest.fn(),
         });
         expect(result).toEqual({ map: {}, signature: '0:0:0', sourceSignature: 'demo||84532||demo-fixtures-loading' });
         expect(readQuestionsCache).not.toHaveBeenCalled();
@@ -374,7 +372,6 @@ describe('OnePageSession helpers', () => {
           parseMemo: new Map(),
           resolveQuestionPool: () => [],
           workerCacheIdentity: null,
-          writeQuestionsCache: jest.fn(),
         };
 
         const fixtureOnly = buildOnePageSessionAggregatorCacheResult({
@@ -397,7 +394,7 @@ describe('OnePageSession helpers', () => {
         );
         expect(responderRows).toHaveLength(1);
         expect(JSON.parse(responderRows[0].response).answer.value).toBe('Disagree');
-        expect(baseParams.writeQuestionsCache).not.toHaveBeenCalled();
+        expect(withLiveResponse.signature).not.toBe(fixtureOnly.signature);
       });
     });
   });

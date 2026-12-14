@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildPublicRoute } from '../MainSite/urlUtils.js';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import {
-  decodeBenchmarkReport,
-  MAX_ARTIFACT_BYTES,
-  MAX_REPORT_CONTENT_BYTES,
-  type BenchmarkReportEntry,
-} from './benchmarkArtifact';
+  isSafeArtifactName,
+  isValidReportEntry,
+  hasDefaultReport,
+} from '../../../../shared/benchmarkArtifactLimits.mjs';
+import { decodeBenchmarkReport, type BenchmarkReportEntry } from './benchmarkArtifact';
 import styles from './BenchmarksPage.module.scss';
 import { tr } from '../../utilities/i18n/translate';
 
@@ -14,44 +14,35 @@ type BenchmarkManifest = {
   defaultReportId: string;
   reports: BenchmarkReportEntry[];
   schemaVersion: number;
+  skippedReports: boolean;
 };
 
 const MANIFEST_URL = buildPublicRoute('/benchmark-artifacts/manifest.json');
-const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
-const BENCHMARK_HASH_PATTERN = /^#[a-z0-9][a-z0-9._~!$&'()*+,;=:@%/-]{0,255}$/i;
+const BENCHMARK_HASH_PATTERN = /^#[a-z0-9][a-z0-9._~!$&'()*+,;=:@%/?-]{0,2047}$/i;
+
+const reportLink = (id: string) => {
+  const url = new URL(buildPublicRoute('/benchmarks'), window.location.origin);
+  url.searchParams.set('report', id);
+  return url.href;
+};
+
+// Archived reports link to Google Fonts. Use their CSS fallbacks when embedded
+// and keep the verified download untouched. Only scan the small document head.
+const embeddedReportHtml = (html: string): string => {
+  const end = html.indexOf('</head>');
+  if (end < 0) return html;
+  const head = html
+    .slice(0, end)
+    .replace(/<link\b[^>]*\bhref=["']https:\/\/fonts\.(?:googleapis|gstatic)\.com(?:\/[^"']*)?["'][^>]*>/gi, '');
+  return head + html.slice(end);
+};
 
 const normalizeBenchmarkHash = (value: unknown): string => {
   const candidate = String(value || '');
   const hash = candidate.startsWith('#') ? candidate : `#${candidate}`;
-  return BENCHMARK_HASH_PATTERN.test(hash) ? hash : '';
+  // The site router can encode the fragment separator on a fresh navigation.
+  return BENCHMARK_HASH_PATTERN.test(hash) ? hash.replace(/^#wording%3f/i, '#wording?') : '';
 };
-
-const isSafeArtifactName = (value: string): boolean => /^[a-z0-9][a-z0-9._-]*$/i.test(value) && !value.includes('..');
-
-const isValidReportEntry = (entry: BenchmarkReportEntry): boolean =>
-  !!entry &&
-  typeof entry.id === 'string' &&
-  typeof entry.title === 'string' &&
-  typeof entry.topic === 'string' &&
-  ['development-preview', 'released'].includes(entry.publicationStatus) &&
-  !Number.isNaN(Date.parse(entry.generatedAt)) &&
-  Number.isInteger(entry.questionCount) &&
-  entry.questionCount > 0 &&
-  Number.isInteger(entry.participantCount) &&
-  entry.participantCount > 0 &&
-  isSafeArtifactName(entry.artifact) &&
-  ['gzip', 'none'].includes(entry.compression) &&
-  Number.isInteger(entry.bytes) &&
-  entry.bytes > 0 &&
-  entry.bytes <= MAX_ARTIFACT_BYTES &&
-  Number.isInteger(entry.contentBytes) &&
-  entry.contentBytes > 0 &&
-  entry.contentBytes <= MAX_REPORT_CONTENT_BYTES &&
-  SHA256_PATTERN.test(entry.sha256) &&
-  SHA256_PATTERN.test(entry.contentSha256) &&
-  (entry.publicationStatus === 'released'
-    ? SHA256_PATTERN.test(String(entry.releaseReportContentHash || ''))
-    : entry.releaseReportContentHash == null);
 
 const loadManifest = async (signal: AbortSignal): Promise<BenchmarkManifest> => {
   const response = await fetch(MANIFEST_URL, { cache: 'no-store', signal });
@@ -63,17 +54,19 @@ const loadManifest = async (signal: AbortSignal): Promise<BenchmarkManifest> => 
   if (manifest.reports.length === 0) {
     throw new Error(tr('The benchmark manifest does not contain any reports.'));
   }
-  if (!manifest.reports.every(isValidReportEntry)) {
+  const reports = manifest.reports.filter(isValidReportEntry);
+  if (!reports.length) {
     throw new Error(tr('The benchmark manifest contains an invalid report entry.'));
   }
-  const reportIds = new Set(manifest.reports.map((report) => report.id.toLowerCase()));
-  if (reportIds.size !== manifest.reports.length) {
+  // Keep rejecting ambiguous edition IDs, even when only one copy is readable.
+  const ids = manifest.reports.filter((entry) => typeof entry?.id === 'string').map((entry) => entry.id.toLowerCase());
+  if (new Set(ids).size !== ids.length) {
     throw new Error(tr('The benchmark manifest contains duplicate report ids.'));
   }
-  if (!manifest.reports.some((report) => report.id === manifest.defaultReportId)) {
+  if (!hasDefaultReport(reports, manifest.defaultReportId)) {
     throw new Error(tr('The benchmark manifest default report is invalid.'));
   }
-  return manifest;
+  return { ...manifest, reports, skippedReports: reports.length !== manifest.reports.length };
 };
 
 const reportArtifactUrl = (report: BenchmarkReportEntry): string => {
@@ -130,6 +123,7 @@ const BenchmarksPage = () => {
     reportFrameRef.current?.contentWindow?.postMessage(
       {
         type: 'ce-benchmark-config',
+        reportUrl: reportLink(selectedReport.id),
         downloadUrl: selectedArtifact.url,
         downloadFilename: selectedReport.artifact,
       },
@@ -142,11 +136,13 @@ const BenchmarksPage = () => {
     setLoading(true);
     loadManifest(controller.signal)
       .then((nextManifest) => {
-        const defaultReportId = nextManifest.reports.some((report) => report.id === nextManifest.defaultReportId)
-          ? nextManifest.defaultReportId
-          : nextManifest.reports[0].id;
+        if (controller.signal.aborted) return;
+        const id = new URLSearchParams(window.location.search).get('report') ?? nextManifest.defaultReportId;
+        if (!nextManifest.reports.some((report) => report.id === id)) {
+          throw new Error(tr('The requested benchmark version is unavailable.'));
+        }
         setManifest(nextManifest);
-        setSelectedId(defaultReportId);
+        setSelectedId(id);
         setError('');
       })
       .catch((caught) => {
@@ -182,7 +178,7 @@ const BenchmarksPage = () => {
       })
       .then((html) => {
         if (controller.signal.aborted) return;
-        setReportHtml(html);
+        setReportHtml(embeddedReportHtml(html));
         setLoading(false);
       })
       .catch((caught) => {
@@ -202,29 +198,37 @@ const BenchmarksPage = () => {
       }
       if (event.data?.type !== 'ce-benchmark-hash-change') return;
       const hash = normalizeBenchmarkHash(event.data.hash);
-      if (!hash || window.location.hash === hash) return;
-      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${hash}`);
+      if (!hash || !selectedReport) return;
+      const url = new URL(window.location.href);
+      url.searchParams.set('report', selectedReport.id);
+      url.hash = hash;
+      if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url.href);
     };
     window.addEventListener('message', handleReportMessage);
     return () => window.removeEventListener('message', handleReportMessage);
-  }, [downloadSelectedArtifact]);
+  }, [downloadSelectedArtifact, selectedReport]);
 
   const showReportChooser = (manifest?.reports.length || 0) > 1;
 
   return (
     <main className={styles.page} data-testid={E2E_TESTIDS.PAGE_BENCHMARKS_ROOT}>
+      {manifest?.skippedReports ? <div role="status">{tr('Some benchmark reports are unavailable.')}</div> : null}
       {showReportChooser ? (
         <div className={styles.reportChooser}>
           <label className={styles.selector}>
             <span>{tr('Benchmark report')}</span>
             <select
               value={selectedId}
-              onChange={(event) => setSelectedId(event.target.value)}
+              onChange={(event) => {
+                const id = event.target.value;
+                window.history.replaceState(window.history.state, '', reportLink(id));
+                setSelectedId(id);
+              }}
               aria-label={tr('Benchmark report')}
             >
               {(manifest?.reports || []).map((report) => (
                 <option key={report.id} value={report.id}>
-                  {report.title}
+                  {report.title} ({report.generatedAt.slice(0, 10)}, {report.id})
                 </option>
               ))}
             </select>
@@ -241,6 +245,7 @@ const BenchmarksPage = () => {
           <div className={styles.error} role="alert">
             <strong>{tr('Report unavailable')}</strong>
             <span>{error}</span>
+            <a href={buildPublicRoute('/benchmarks')}>{tr('Open default report')}</a>
           </div>
         ) : null}
         {reportHtml ? (

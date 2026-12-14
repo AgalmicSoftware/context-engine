@@ -326,6 +326,26 @@ describe('useSessionContextSources', () => {
     expect(result.current.sources.map(({ id }) => id)).toEqual(['public']);
   });
 
+  it('checks the replacement Worker’s upload capabilities and sign-in state with the same slug', async () => {
+    mockTokenHeld = true;
+    jest.mocked(workerAcceptsParticipantLinks).mockResolvedValueOnce(true);
+    const { result, rerender } = mount(READER);
+    await resolveLatest([]);
+    await waitFor(() => expect(result.current.participantsCanAddLinks).toBe(true));
+    expect(result.current.postLinksSupported).toBe(true);
+    mockTokenHeld = false;
+    jest.mocked(workerAcceptsParticipantContext).mockResolvedValueOnce(false);
+    jest.mocked(workerReadsPostLinks).mockResolvedValueOnce(false);
+    rerender({ sessionSlug: 'salon', sessionConfig: config('https://worker-two.example'), account: READER });
+    await resolveLatest([]);
+    expect(result.current).toMatchObject({
+      participantsCanAdd: false,
+      participantsCanAddLinks: false,
+      postLinksSupported: false,
+      groupFilesHidden: true,
+    });
+  });
+
   it('reads the list again from a replaced session Worker', async () => {
     const { result, rerender } = mount(ADMIN);
     await resolveLatest([source('old-worker')]);

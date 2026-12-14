@@ -1,6 +1,8 @@
 import { resolveSessionAiModel } from './aiRequestPolicy.js';
 import { toStr } from './stringCoercion.js';
 import { normalizeResultsAnalysisSettings } from '../../shared/resultsAnalysisSettings.mjs';
+import { RESULTS_ANALYSIS_INPUT_LIMITS as AI_LIMITS, RESULTS_ANALYSIS_INPUT_VERSION, sampleResultsAnalysis } from '../../shared/resultsAnalysisSample.mjs';
+import { RESULTS_ANALYSIS_MAX_DRAFT_CHARS, draftTooLargeError } from './resultsAnalysisDraftLimits.js';
 import { buildResultsAnalysisPrompt } from '../../shared/resultsAnalysisPrompt.mjs';
 import { applyResultsAnalysisExposurePolicy, normalizeResultsAnalysisArtifact } from './resultsAnalysisArtifactValidation.js';
 import {
@@ -40,7 +42,8 @@ import { createOutboundUrlSafetyHelpersWithWorkerDeps } from './outboundUrlSafet
 import { metadataAccessMatchesPublishedAudience } from './storageAudience.js';
 import { buildParticipantContextPrompt } from './contextSourceLoader.js';
 import { formatValidAnalysisAnswer, readStoredRating } from './resultsAnalysisAnswerValidation.js';
-import { DEFAULT_RATING_SCALE, normalizeRatingScale, ratingStepFor } from '../../shared/questions/ratingScale.mjs';
+import { agentQuestionFields, normalizeQuestionType } from '../../shared/questions/questionFields.mjs';
+import { hasRatingScaleMetadata } from '../../shared/questions/ratingScale.mjs';
 import { RESULTS_ANALYSIS_SCAN_LIMITS, RESULTS_BUILD_PAYLOAD_BYTES, createResultsAnalysisScanBudget, isStorageReadLimitError, jsonByteLength } from './storageScanBudget.js';
 
 
@@ -55,21 +58,8 @@ const finalizeCoordinatedResultsAnalysisDefault = async (args = {}) => (
 );
 
 const decoder = new TextDecoder();
-const AI_RESPONSE_CAP = 420;
-const AI_QUESTION_CAP = 80;
-const AI_LIMITS = Object.freeze({
-  maxOptionsPerQuestion: 12,
-  maxQuestionPromptChars: 900,
-  maxQuestions: AI_QUESTION_CAP,
-  maxResponseAdditionalChars: 900,
-  maxResponseAnswerChars: 1400,
-  maxResponses: AI_RESPONSE_CAP,
-  maxSegmentDimensions: 12,
-  maxSegmentValuesPerDimension: 60,
-  maxTagsPerQuestion: 16,
-});
 const ANALYSIS_ARTIFACT_VERSION = 1;
-const SOURCE_VERSION = '1';
+const SOURCE_VERSION = String(RESULTS_ANALYSIS_INPUT_VERSION);
 const RESULT_SECTION_ORDER = ['argumentMap', 'atlas', 'breakdown', 'riskMatrix'];
 const DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS = 8 * 60 * 1000;
 const RESULTS_CONTEXT_CHARS = 12_000;
@@ -102,12 +92,14 @@ const applyCurrentArtifactPolicy = (artifact, config) => applyResultsAnalysisExp
   sections: normalizeRequestedSections([], getResultsAnalysisSettings(config)),
 });
 
-const parseJsonBytes = (bytes) => {
-  try {
-    return JSON.parse(decoder.decode(bytes || new Uint8Array()));
-  } catch {
-    return null;
-  }
+// An absent or unreadable payload cannot tell us whether it withdrew an
+// earlier answer. Only rows selected for reading reach this point: encrypted
+// rows and superseded versions can still be withheld without loading bytes.
+const parseRequiredPayload = (bytes) => {
+  if (!bytes?.length) throw new Error('Missing results analysis payload.');
+  const payload = JSON.parse(decoder.decode(bytes));
+  if (!isObj(payload)) throw new Error('Invalid results analysis payload.');
+  return payload;
 };
 
 const ENCRYPTED_ENVELOPE_KEYS = new Set([
@@ -177,13 +169,7 @@ const rowLooksLocked = (row) => {
 
 const VALIDATED_QUESTION_TYPES = new Set(['binary', 'rating', 'multichoice', 'quadratic', 'freeform']);
 const normalizeQuestionPrompt = (value) => trim(value).replace(/\s+/g, ' ').slice(0, 1200);
-const normalizeQuestionType = (value) => trim(value).slice(0, 64) || 'text';
-// The shared rating scale and step, with labels clipped for the prompt.
-const normalizeAnalysisRatingScale = (question = {}) => {
-  const scale = normalizeRatingScale(question) || DEFAULT_RATING_SCALE;
-  const clipLabel = (label) => normalizeQuestionPrompt(label).slice(0, 120);
-  return { ...scale, minLabel: clipLabel(scale.minLabel), maxLabel: clipLabel(scale.maxLabel), step: ratingStepFor(question) };
-};
+const clipRatingLabel = (label) => normalizeQuestionPrompt(label).slice(0, 120);
 
 const normalizeSubmittedAt = (value) => {
   const text = trim(value);
@@ -253,46 +239,27 @@ const normalizeQuestionRecord = (question) => {
   if (!isObj(question)) return null;
   const questionId = normalizeQuestionId(question.questionId || question.questionID || question.id);
   if (!questionId) return null;
-  const type = normalizeQuestionType(question.type || question.questionType);
-  const scale = type === 'rating' ? normalizeAnalysisRatingScale(question) : null;
+  // Preserve the legacy text and unknown types accepted by admin snapshots.
+  const declared = trim(question.questionType || question.type).slice(0, 64);
+  const fields = agentQuestionFields(question, declared || 'text');
+  // Legacy snapshots also used an unscaled "number" for arbitrary text.
+  const legacyNumber = declared === 'number' && !question.rating_scale && !hasRatingScaleMetadata(question)
+    && (question.scale ?? question.ratingScale ?? question).step == null;
+  const type = declared === 'text' || legacyNumber ? declared : fields.type;
+  const { scale, options, singleSelect, maxSelections } = fields;
   return {
     questionId,
     id: questionId,
     prompt: normalizeQuestionPrompt(question.prompt || question.questionPrompt || question.questionText || question.text || question.title),
     type,
-    options: Array.isArray(question.options)
-      ? question.options.filter((option) => typeof option === 'string').map((option) => option.trim()).filter(Boolean)
-      : [],
+    options,
     tags: Array.isArray(question.tags)
       ? question.tags.slice(0, AI_LIMITS.maxTagsPerQuestion).map((tag) => normalizeQuestionPrompt(tag).slice(0, 120)).filter(Boolean)
       : [],
-    ...(scale ? { scale } : {}),
-    ...(type === 'multichoice' ? { singleSelect: Boolean(question.singleSelect || question.oneSelectionOnly || question.singleChoice), ...(Number.isSafeInteger(question.maxSelections) && question.maxSelections > 0 ? { maxSelections: question.maxSelections } : {}) } : {}),
-    ...(type === 'quadratic' ? { voiceCredits: question.voiceCredits === undefined ? 99 : question.voiceCredits } : {}),
+    ...(type === 'rating' ? { scale: { ...scale, minLabel: clipRatingLabel(scale.minLabel), maxLabel: clipRatingLabel(scale.maxLabel) } } : {}),
+    ...(type === 'multichoice' ? { singleSelect, ...(maxSelections ? { maxSelections } : {}) } : {}),
+    ...(type === 'quadratic' ? { voiceCredits: fields.voiceCredits } : {}),
   };
-};
-
-const selectRoundRobinResponses = ({ responseRows, questionIds, limit }) => {
-  const buckets = new Map(questionIds.map((questionId) => [questionId, []]));
-  responseRows.forEach((row) => {
-    const bucket = buckets.get(row.questionId);
-    if (bucket) bucket.push(row);
-  });
-  const out = [];
-  for (let offset = 0; out.length < limit; offset += 1) {
-    let added = false;
-    for (let questionIndex = 0; questionIndex < questionIds.length; questionIndex += 1) {
-      const questionId = questionIds[questionIndex];
-      const bucket = buckets.get(questionId) || [];
-      const row = offset < bucket.length ? bucket[(offset + questionIndex) % bucket.length] : null;
-      if (!row) continue;
-      out.push(row);
-      added = true;
-      if (out.length >= limit) break;
-    }
-    if (!added) break;
-  }
-  return out;
 };
 
 // Worker time orders a participant's answers. Equal times have no order, so
@@ -375,15 +342,23 @@ const normalizeSanitizedRows = async ({ rows, questions, slug, config, strictLoc
     }
     if (!questionMap.has(questionId)) {
       const inferred = normalizeQuestionRecord({
+        ...row,
         questionId,
         prompt: row.prompt || row.questionPrompt || row.questionText || row.question || row.text,
-        type: row.type || row.questionType,
       });
       if (inferred) questionMap.set(questionId, inferred);
     }
     const answerValue = withoutFieldMask(hasOwn(row, 'answer') ? row.answer : (hasOwn(row, 'value') ? row.value : row.response));
     const additionalValue = hasOwn(row, 'additional') ? row.additional : (hasOwn(row, 'additionalComments') ? row.additionalComments : (hasOwn(row, 'comments') ? row.comments : row.comment));
     const knownQuestion = questionMap.get(questionId) || {};
+    // A host correction must not turn prose such as "yes" into a vote.
+    // Check after selecting the latest revision, so older votes stay superseded.
+    const originalType = normalizeQuestionType({ type: row.type, questionType: row.questionType }, '');
+    const currentType = normalizeQuestionType(knownQuestion, '');
+    if (originalType && currentType && originalType !== currentType) {
+      excludedCount += 1;
+      continue;
+    }
     // Answers to the current question types are validated against the question
     // in both sources: invalid answers are not evidence, and quadratic
     // allocations reach the AI with option labels. Admin snapshots keep the
@@ -412,7 +387,6 @@ const normalizeSanitizedRows = async ({ rows, questions, slug, config, strictLoc
       importance: encryptedEnvelopeValueHasContent(row.importanceEncrypted) ? null : readStoredRating(row.importance),
       conviction: encryptedEnvelopeValueHasContent(row.convictionEncrypted) ? null : readStoredRating(row.conviction),
       submittedAt: normalizeSubmittedAt(row.submittedAt || row.createdAt || row.timestamp),
-      questionPrompt: knownQuestion.prompt || '',
       questionType: knownQuestion.type || 'text',
     });
   }
@@ -444,24 +418,16 @@ const normalizeSanitizedRows = async ({ rows, questions, slug, config, strictLoc
       const bAnswered = answeredQuestionIds.has(b.questionId) ? 0 : 1;
       return aAnswered - bAnswered || a.questionId.localeCompare(b.questionId);
     });
-  const cappedQuestions = sanitizedQuestions.slice(0, AI_QUESTION_CAP);
-  const cappedQuestionIds = new Set(cappedQuestions.map((question) => question.questionId));
-  const aiResponseRows = selectRoundRobinResponses({
-    responseRows: responseRows.filter((row) => cappedQuestionIds.has(row.questionId)),
-    questionIds: cappedQuestions.map((question) => question.questionId),
-    limit: AI_RESPONSE_CAP,
-  });
-  const aiResponses = aiResponseRows
+  const sample = sampleResultsAnalysis(sanitizedQuestions.map((question) => question.questionId), responseRows);
+  const aiResponses = sample.responses
     .map((row) => ({
       ...(row.additionalComments ? { additional: row.additionalComments.slice(0, AI_LIMITS.maxResponseAdditionalChars) } : {}),
       answer: (Array.isArray(row.answer) ? row.answer.join('; ') : row.answer).slice(0, AI_LIMITS.maxResponseAnswerChars),
       participantId: participantLabels.get(row.participantKey) || 'participant_000',
       questionId: row.questionId,
-      questionPrompt: row.questionPrompt,
       questionType: row.questionType,
     }));
-  const aiParticipantIds = new Set(aiResponses.map((row) => row.participantId).filter(Boolean));
-  const aiQuestions = cappedQuestions.map((question) => ({
+  const aiQuestions = sample.questionIds.map((id) => questionMap.get(id)).map((question) => ({
     id: question.questionId,
     prompt: question.prompt.slice(0, AI_LIMITS.maxQuestionPromptChars),
     type: question.type,
@@ -472,11 +438,7 @@ const normalizeSanitizedRows = async ({ rows, questions, slug, config, strictLoc
     ...(question.type === 'quadratic' ? { voiceCredits: question.voiceCredits ?? 99 } : {}),
   }));
   const aiSnapshot = {
-    counts: {
-      participants: aiParticipantIds.size,
-      questions: aiQuestions.length,
-      responses: aiResponses.length,
-    },
+    counts: sample.counts,
     inputLimits: AI_LIMITS,
     questions: aiQuestions,
     responses: aiResponses,
@@ -495,7 +457,8 @@ const normalizeSanitizedRows = async ({ rows, questions, slug, config, strictLoc
     counts: {
       responseCount: sanitizedResponses.length,
       participantCount: participants.length,
-      aiInputParticipantCount: aiParticipantIds.size,
+      aiInputParticipantCount: sample.counts.participants,
+      aiInputQuestionsWithEvidence: sample.counts.questionsWithEvidence,
       excludedCount,
       lockedCount,
       aiInputResponseCount: aiResponses.length,
@@ -567,13 +530,16 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
   };
   const questionRows = await listCloudflareMetadataRows({ index, slug, resource: 'questions', budget, strict: true });
   const hiddenQuestionIds = await listHiddenStorageResourceIds({ index, slug, resource: 'questions', budget });
-  const readableQuestion = (metadata) => isObj(metadata) && metadata.hidden !== true && !isEncrypted(metadata) &&
+  for (const id of blockedQuestionIds(config)) hiddenQuestionIds.add(lower(id));
+  const isHiddenQuestionMetadata = (metadata) => metadata.hidden === true ||
+    (trim(metadata.resourceId) && hiddenQuestionIds.has(lower(metadata.resourceId)));
+  const readableQuestion = (metadata) => isObj(metadata) && !isHiddenQuestionMetadata(metadata) && !isEncrypted(metadata) &&
     metadataAccessMatchesPublishedAudience(metadata, config);
   const readQuestionPayload = await readPayloads(questionRows.map((row) => row?.metadata).filter(readableQuestion));
   const candidates = [];
   for (const row of questionRows) {
     const metadata = row?.metadata;
-    if (!isObj(metadata) || metadata.hidden === true) continue;
+    if (!isObj(metadata) || isHiddenQuestionMetadata(metadata)) continue;
     const version = {
       createdAtMs: Date.parse(trim(metadata.createdAt)) || 0,
       storageRefId: trim(metadata.id),
@@ -587,8 +553,7 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
       if (trustedId) candidates.push({ ...version, resourceId: trustedId, withheld: true });
       continue;
     }
-    const payload = parseJsonBytes(await readQuestionPayload(metadata));
-    if (!isObj(payload)) continue;
+    const payload = parseRequiredPayload(await readQuestionPayload(metadata));
     if (!compareIdentity({ slug, config, suppliedSlug: payload.sessionSlug, suppliedSessionId: payload.sessionId || payload.sessionIdHex })) continue;
     // Key on the id the upload route checked for ownership (stored lower case).
     // Legacy rows without it read the payload id in the same order, id first,
@@ -610,18 +575,31 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
   // show a newer one; they still take part, unread, in choosing the latest.
   const listedVersions = latestOnly ? new WeakSet() : null;
   const rows = latestOnly
-    ? await listLatestResponseRows({ index, slug, sessionId: buildSessionIdOf(config), budget })
-    : await listCloudflareMetadataRows({ index, slug, resource: 'responses', budget, strict: true });
+    ? await listLatestResponseRows({ env, index, slug, sessionId: buildSessionIdOf(config), budget })
+    : await listCloudflareMetadataRows({ env, index, slug, resource: 'responses', budget, strict: true });
   const responseRows = [];
+  const committed = Array.isArray(committedResponses) ? committedResponses : [];
+  const awaitingIndex = new Set(committed.filter(entry => entry?.awaitingIndex).map(entry => entry.metadata.id));
+  if (awaitingIndex.size) {
+    for (const row of rows) awaitingIndex.delete(row.listed?.id || row.metadata?.id);
+    if (awaitingIndex.size) return SNAPSHOT_CHANGED;
+  }
+  const queued = committed.filter(entry => !entry?.awaitingIndex);
+  // Track only queued IDs. The stored payload supersedes its shortened queue
+  // copy once successfully read, even when the answer is later withdrawn.
+  const pendingIds = new Set(queued.map((entry) => trim(entry?.metadata?.id)).filter(Boolean));
   let excludedCount = 0;
   let lockedCount = 0;
   // A slice's stored bytes are dropped once its answers are kept.
   for (const slice of answerSlices(rows)) {
+    const isBlockedResponseMetadata = (metadata) => trim(metadata?.questionId) && hiddenQuestionIds.has(lower(metadata.questionId));
     const readResponsePayload = await readPayloads(slice.map((row) => row?.metadata)
-      .filter((metadata) => isObj(metadata) && trim(metadata.responder) && !isEncrypted(metadata)));
+      .filter((metadata) => isObj(metadata) && trim(metadata.responder) && !isEncrypted(metadata) && !isBlockedResponseMetadata(metadata)));
     for (const row of slice) {
       if (row?.listed) {
         const { questionId, responder, id, createdAt } = row.listed;
+        // The listing already established that this exact revision is superseded.
+        pendingIds.delete(id);
         const version = { questionId, __trustedParticipantId: responder, __storageRefId: id, responder,
           createdAt, submittedAt: createdAt, timestamp: createdAt };
         listedVersions.add(version);
@@ -629,8 +607,9 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
         continue;
       }
       const metadata = row?.metadata;
-      if (!isObj(metadata) || !trim(metadata.responder)) {
+      if (!isObj(metadata) || !trim(metadata.responder) || isBlockedResponseMetadata(metadata)) {
         excludedCount += 1;
+        if (pendingIds.size && isObj(metadata)) pendingIds.delete(trim(metadata.id));
         continue;
       }
       // Encrypted bytes do not say which question they answer, so these rows
@@ -640,17 +619,16 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
         if (metadataAccessMatchesPublishedAudience(metadata, config)) lockedCount += 1;
         continue;
       }
-      const payload = parseJsonBytes(await readResponsePayload(metadata));
-      if (!isObj(payload)) {
-        excludedCount += 1;
-        continue;
-      }
+      const payload = parseRequiredPayload(await readResponsePayload(metadata));
       responseRows.push(toResponseRow(metadata, keptAnswer(payload, budget), config));
+      if (pendingIds.size) pendingIds.delete(trim(metadata.id));
     }
   }
-  // After the stored rows: the queue holds a shortened copy, and on an exact tie
-  // the first row stays. A queued row matters only until the listing shows it.
-  for (const committed of Array.isArray(committedResponses) ? committedResponses : []) {
+  // Suppress an exact storage revision before charging any of the budgets.
+  // A newer answer to the same question still counts until the index catches up.
+  for (const committed of queued) {
+    const id = trim(committed?.metadata?.id);
+    if (id && !pendingIds.has(id)) continue;
     budget.rows();
     budget.payload(jsonByteLength(committed));
     const metadata = committed?.metadata;
@@ -660,6 +638,7 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
       continue;
     }
     responseRows.push(toResponseRow(metadata, keptAnswer(payload, budget), config));
+    pendingIds.delete(id);
   }
   const normalized = await normalizeSanitizedRows({ rows: responseRows, questions, slug, config, strictLocked: false, requireKnownQuestion: true, listedVersions });
   if (!normalized.ok) return normalized;
@@ -799,21 +778,6 @@ export const resolveAnalysisAiPayload = ({ config, prompt }) => {
   };
 };
 
-const withTimeout = async (promise, timeoutMs, message) => {
-  const ms = Math.max(1_000, Number(timeoutMs || 0) || DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS);
-  let timer;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error(message)), ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-};
-
 export const callResultsAnalysisProvider = async ({ env, slug, config, prompt, headers, deps } = {}) => {
   const payload = resolveAnalysisAiPayload({ config, prompt });
   const aiRequest = (deps?.normalizeAiRequestPayload || normalizeAiRequestPayload)({ payload });
@@ -823,8 +787,8 @@ export const callResultsAnalysisProvider = async ({ env, slug, config, prompt, h
     return { ok: false, status: 400, error: 'Model not allowed for provider' };
   }
   const secrets = await (deps?.getSessionSecrets ? deps.getSessionSecrets(env, slug) : getStoredSessionSecrets(env, slug)) || {};
-  const proxyArgs = { payload, secrets, config, baseHeaders: headers };
-  let response;
+  const controller = new AbortController();
+  const proxyArgs = { payload, secrets, config, baseHeaders: headers, signal: controller.signal };
   const fetchImpl = deps?.fetch || globalThis.fetch?.bind(globalThis);
   const { safeFetch } = createOutboundUrlSafetyHelpersWithWorkerDeps({ deps: { fetch: fetchImpl } });
   const proxyDeps = { fetch: fetchImpl, safeFetch, json: deps?.json || jsonResponse };
@@ -834,8 +798,22 @@ export const callResultsAnalysisProvider = async ({ env, slug, config, prompt, h
     if (provider === 'custom') return (deps?.proxyCustomRPC || ((args) => proxyCustomRPCBoundary({ ...args, deps: proxyDeps })))({ ...proxyArgs, auth: { scopes: { ai: true, custom_rpc: true } } });
     return (deps?.proxyOpenAI || ((args) => proxyOpenAIBoundary({ ...args, deps: proxyDeps })))(proxyArgs);
   };
-  response = await withTimeout(runProvider(), deps?.resultsAnalysisProviderTimeoutMs, 'AI results analysis generation timed out.');
-  return normalizeProviderResponse(response, Number(deps?.now?.() ?? Date.now()));
+  // Keep the scheduler slot until fetch (including body consumption) has
+  // settled. Some adapters translate aborted JSON reads into empty responses,
+  // so the deadline takes precedence even if the adapter resolves.
+  const timeout = Math.max(1_000, Number(deps?.resultsAnalysisProviderTimeoutMs) || DEFAULT_RESULTS_ANALYSIS_PROVIDER_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeout);
+  let result;
+  try {
+    const response = await runProvider();
+    result = await normalizeProviderResponse(response, Number(deps?.now?.() ?? Date.now()));
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (controller.signal.aborted) throw new Error('AI results analysis generation timed out.');
+  return result;
 };
 
 export const normalizeGeneratedArtifact = ({ value, source, sections, generatedAt, model = '' }) => {
@@ -889,7 +867,7 @@ export const analysisEligibility = (source) => {
   const counts = source?.counts || {};
   const reasons = [];
   if (Number(counts.aiInputParticipantCount || 0) < 2) reasons.push('Needs at least 2 participants in the AI input window.');
-  if (Number(counts.aiInputQuestionCount || 0) < 1) reasons.push('Needs at least 1 answered question in the AI input window.');
+  if (Number(counts.aiInputQuestionsWithEvidence ?? counts.aiInputQuestionCount ?? 0) < 1) reasons.push('Needs at least 1 answered question in the AI input window.');
   if (Number(counts.aiInputResponseCount || 0) < 3) reasons.push('Needs at least 3 submitted responses in the AI input window.');
   return { eligible: reasons.length === 0, reasons };
 };
@@ -937,9 +915,28 @@ export const buildResultsAnalysisStatusBody = ({ slug, config, coordinatorState,
   };
 };
 
-export const readResultsAnalysisAdminStatus = async ({ env, slug, config, includeDraft = true, deps } = {}) => {
+// A successful empty state is authoritative. An unavailable coordinator
+// says nothing about whether a draft or a running job exists.
+const readAnalysisStatus = async ({ env, slug, shared = false, deps }) => {
   const readStatus = deps?.readCoordinatedResultsAnalysisStatus || readCoordinatedResultsAnalysisStatusDefault;
-  const coordinatorState = await readStatus({ env, slug });
+  let result;
+  try {
+    result = await readStatus({ env, slug, ...(shared ? { shared } : {}) });
+  } catch {
+    // No response. Report the same retryable failure as an invalid reply.
+  }
+  if (result?.ok === true && isObj(result.state)) return result;
+  return {
+    ok: false,
+    status: result?.status >= 400 && result.status <= 599 ? result.status : 503,
+    error: trim(result?.error) || 'Results analysis status is unavailable; retry.',
+    ...(Number.isFinite(result?.retryAfterMs) && result.retryAfterMs > 0 ? { retryAfterMs: result.retryAfterMs } : {}),
+  };
+};
+
+export const readResultsAnalysisAdminStatus = async ({ env, slug, config, includeDraft = true, deps } = {}) => {
+  const coordinatorState = await readAnalysisStatus({ env, slug, deps });
+  if (!coordinatorState.ok) return coordinatorState;
   return buildResultsAnalysisStatusBody({ slug, config, coordinatorState, includeDraft });
 };
 
@@ -967,8 +964,8 @@ export const generateResultsAnalysisDraft = async ({ env, slug, config, body = {
   let coordinatorStateForRetry = null;
   if (trigger === 'manual' && !['manual', 'both'].includes(settings.generationMode)) {
     if (settings.generationMode === 'automatic') {
-      const readStatusForRetry = deps?.readCoordinatedResultsAnalysisStatus || readCoordinatedResultsAnalysisStatusDefault;
-      coordinatorStateForRetry = await readStatusForRetry({ env, slug });
+      coordinatorStateForRetry = await readAnalysisStatus({ env, slug, deps });
+      if (!coordinatorStateForRetry.ok) return { ...coordinatorStateForRetry, jobState: 'failed', capability };
     }
     const hasPriorFailure = !!coordinatorStateForRetry?.state?.lastFailure;
     if (!hasPriorFailure) {
@@ -1021,6 +1018,35 @@ export const generateResultsAnalysisDraft = async ({ env, slug, config, body = {
   }
 
   const generatedAt = new Date(Number(deps?.now?.() || Date.now())).toISOString();
+  const fail = async (error) => {
+    const failure = { ok: false, ...error, failedAt: generatedAt };
+    await finalize({ env, slug, finalization: { requestId, reservationKey, attemptId: reservation.attemptId, success: false, receipt: failure } });
+    return { ...failure, jobState: 'failed', reservation: summarizeReservation(reservation, requestId), capability };
+  };
+  const draftFields = {
+    generatedAt,
+    requestId,
+    trigger,
+    source: {
+      kind: sourceKind,
+      version: Number(SOURCE_VERSION),
+      signature: sourceDescriptor.signature,
+      ...source.counts,
+    },
+    sourceSignature: sourceDescriptor.signature,
+    sourceVersion: SOURCE_VERSION,
+    viewSignature,
+    sections,
+    snapshot: source.snapshot,
+    participantWatermark: sourceDescriptor.participantDigests,
+  };
+  // A draft ID has the same SHA-256 format as the view signature. Include it
+  // and an empty artifact here. The coordinator checks the real output.
+  const minimumChars = JSON.stringify({ draftId: viewSignature, ...draftFields, artifact: {} }).length;
+  if (minimumChars > RESULTS_ANALYSIS_MAX_DRAFT_CHARS) {
+    const error = draftTooLargeError(minimumChars, { beforeGeneration: true });
+    return fail({ error: error.message, status: error.status, retryable: false });
+  }
   const aiProvenance = resolveAnalysisAiPayload({ config, prompt: '' });
   let providerResult;
   try {
@@ -1045,26 +1071,12 @@ export const generateResultsAnalysisDraft = async ({ env, slug, config, body = {
     providerResult = { ok: false, status: 502, error: error?.message || 'AI results analysis generation failed.' };
   }
   if (!providerResult?.ok) {
-    const failure = {
-      ok: false,
+    return fail({
       error: providerResult?.error || 'AI results analysis generation failed.',
       status: providerResult?.status || 502,
       ...(providerResult?.retryable === false ? { retryable: false } : {}),
       ...(Number.isFinite(providerResult?.retryAfterMs) && providerResult.retryAfterMs > 0 ? { retryAfterMs: providerResult.retryAfterMs } : {}),
-      failedAt: generatedAt,
-    };
-    await finalize({
-      env,
-      slug,
-      finalization: {
-        requestId,
-        reservationKey,
-        attemptId: reservation.attemptId,
-        success: false,
-        receipt: failure,
-      },
     });
-    return { ...failure, jobState: 'failed', reservation: summarizeReservation(reservation, requestId), capability };
   }
   let artifact;
   try {
@@ -1077,30 +1089,10 @@ export const generateResultsAnalysisDraft = async ({ env, slug, config, body = {
     });
     artifact = applyCurrentArtifactPolicy(artifact, config);
   } catch (error) {
-    const failure = { ok: false, error: error?.message || 'AI results analysis output failed validation.', status: 502, retryable: false, failedAt: generatedAt };
-    await finalize({ env, slug, finalization: { requestId, reservationKey, attemptId: reservation.attemptId, success: false, receipt: failure } });
-    return { ...failure, jobState: 'failed', reservation: summarizeReservation(reservation, requestId), capability };
+    return fail({ error: error?.message || 'AI results analysis output failed validation.', status: 502, retryable: false });
   }
   const draftId = `sha256:${await sha256Hex(stableCanonicalSerialize({ artifact, source: sourceDescriptor.snapshot, sections }))}`;
-  const draft = {
-    draftId,
-    generatedAt,
-    requestId,
-    trigger,
-    source: {
-      kind: sourceKind,
-      version: Number(SOURCE_VERSION),
-      signature: sourceDescriptor.signature,
-      ...source.counts,
-    },
-    sourceSignature: sourceDescriptor.signature,
-    sourceVersion: SOURCE_VERSION,
-    viewSignature,
-    sections,
-    artifact,
-    snapshot: source.snapshot,
-    participantWatermark: sourceDescriptor.participantDigests,
-  };
+  const draft = { draftId, ...draftFields, artifact };
   const finalization = await finalize({
     env,
     slug,
@@ -1123,9 +1115,8 @@ export const maybeTriggerAutomaticResultsAnalysis = async ({ env, slug, config, 
   if (!['automatic', 'both'].includes(settings.generationMode)) return { ok: true, skipped: true, reason: 'automatic_disabled' };
   const capability = resolveResultsAnalysisCapability({ config });
   if (!capability.automatic.supported) return { ok: true, skipped: true, reason: capability.automatic.reason };
-  const readStatus = deps?.readCoordinatedResultsAnalysisStatus || readCoordinatedResultsAnalysisStatusDefault;
-  const status = await readStatus({ env, slug });
-  if (!status?.ok) return { ok: false, status: status?.status || 503, jobState: 'failed', error: status?.error || 'Results analysis status is unavailable; retry.' };
+  const status = await readAnalysisStatus({ env, slug, deps });
+  if (!status.ok) return { ...status, jobState: 'failed' };
   // A failed automatic run pauses these runs, except for the retry the queue scheduled.
   const failure = status?.state?.lastFailure;
   if (failure?.trigger === 'automatic' && !(Number(failure.nextAttemptAtMs) <= Number(deps?.now?.() ?? Date.now()))) {
@@ -1207,9 +1198,9 @@ export const evaluateResultsAnalysisViewerEligibility = ({ config } = {}) => {
 };
 
 export const readPublishedResultsAnalysisArtifact = async ({ env, slug, config, includeSnapshot = true, deps } = {}) => {
-  const readStatus = deps?.readCoordinatedResultsAnalysisStatus || readCoordinatedResultsAnalysisStatusDefault;
   // Many people may open AI Views at once; they share one read of the draft.
-  const coordinatorState = await readStatus({ env, slug, shared: true });
+  const coordinatorState = await readAnalysisStatus({ env, slug, shared: true, deps });
+  if (!coordinatorState.ok) return coordinatorState;
   // Stored artifacts outlive their creation policy. Reapply current privacy and
   // visibility settings on every read, including artifacts created by older Workers.
   const lastGood = publicDraft(coordinatorState?.state?.lastGood, config);

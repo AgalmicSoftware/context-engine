@@ -7,7 +7,7 @@ import type { SurveyQuestionsSubmitPendingStats } from './surveyQuestionsSubmitC
 import { readSessionRecruitmentSource } from './sessionRecruitmentSource';
 import { collectSubmitQuestionIds, readOwnAnswersBeforeUpload } from './surveySavedAnswerGate';
 import { resolveEditableQuestionList } from './surveyToolResponsePayloadController';
-import { isWorkerCanonicalSessionConfig } from '../../utilities/survey/workerResponseHydration';
+import { isWorkerCanonicalSessionConfig } from '../../utilities/session/sessionCapabilityProjection';
 import { copyText } from '../../utilities/ui/copyText';
 import { tr } from '../../utilities/i18n/translate';
 

@@ -88,5 +88,4 @@ export const createSurveyResultsInstanceFields = (): Record<string, unknown> => 
   _lastNotifiedFilterStateSignature: null,
   _pendingFilterLoadingValue: null,
   _stableFallbackQuestions: null,
-  csvFileName: '',
 });

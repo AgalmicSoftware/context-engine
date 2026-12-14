@@ -36,10 +36,18 @@ function normalizeQuestionIds(value = []) {
   return normalizeTokenList(value).slice(0, MAX_SPONSORED_QUESTIONS);
 }
 
+function normalizeTag(value = '') {
+  return lower(value)
+    .replace(/&/g, ' and ')
+    .normalize('NFC')
+    .replace(/[^\p{L}\p{M}\p{N}_:-]+/gu, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 function normalizeTags(value = []) {
   return normalizeTokenList(value)
     .flatMap((entry) => entry.split(/\s+/))
-    .map((entry) => lower(entry).replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, ''))
+    .map(normalizeTag)
     .filter(Boolean)
     .filter((entry, index, values) => values.indexOf(entry) === index);
 }
@@ -141,15 +149,17 @@ export function normalizeQuestionQueueCriteria(input = {}) {
   const preferences = input.preferences && typeof input.preferences === 'object' && !Array.isArray(input.preferences)
     ? input.preferences
     : {};
-  const tags = normalizeTags(
+  const rawTags =
     input.tags ||
     criteria.tags ||
     criteria.tagIds ||
     preferences.tags ||
     preferences.tagIds ||
     preferences.interests ||
-      input.interests,
-  );
+    input.interests;
+  const rawTagTokens = normalizeTokenList(rawTags);
+  const tags = normalizeTags(rawTags);
+  const unmatchedTagFilter = rawTagTokens.length > 0 && tags.length === 0;
   const questionTypes = normalizeQuestionTypes(
     input.questionTypes ||
     input.questionType ||
@@ -165,12 +175,14 @@ export function normalizeQuestionQueueCriteria(input = {}) {
   const skipServed = normalizeBoolean(input.skipServed ?? criteria.skipServed, true);
   const queueKey = safeString(input.queueKey || criteria.queueKey) || stableFingerprint({
     tags,
+    ...(unmatchedTagFilter ? { unmatchedTagFilter: true } : {}),
     questionTypes,
     includeSponsored,
     sponsoredFirst,
   });
   return {
     tags,
+    ...(unmatchedTagFilter ? { unmatchedTagFilter: true } : {}),
     questionTypes,
     excludeQuestionIds,
     includeSponsored,
@@ -186,13 +198,14 @@ function questionMatchesCriteria(question = {}, criteria = {}) {
     const type = canonicalQuestionType(question.questionType || question.type);
     if (!criteria.questionTypes.includes(type)) return false;
   }
+  if (criteria.unmatchedTagFilter) return false;
   if (criteria.tags.length) {
     const questionTags = new Set(normalizeTags(question.tags));
     const promptText = [
       question.prompt,
       question.questionType,
       Array.isArray(question.options) ? question.options.join(' ') : '',
-    ].map((value) => lower(value)).join(' ');
+    ].map((value) => lower(value).normalize('NFC')).join(' ');
     const matched = criteria.tags.some((tag) => (
       questionTags.has(tag) ||
       promptText.includes(tag.replace(/-/g, ' '))

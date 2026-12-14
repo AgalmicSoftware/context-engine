@@ -323,13 +323,13 @@ describe('onePageSessionGeneratedResultsRuntime', () => {
       ports: { readQuestionsCache: () => ({}), readArtifact },
     });
 
-    // The shown job state differs from the Worker's, so the light read leads to the full one.
-    expect(snapshotFlags(readArtifact)).toEqual([false, true]);
+    // This Worker already included the complete snapshot with the light read.
+    expect(snapshotFlags(readArtifact)).toEqual([false]);
     expect(host.state.generatedResultsAnalysis?.viewerAuthorized).toBe(true);
     expect(host.state.generatedResultsAnalysis?.artifact).not.toBeNull();
   });
 
-  describe('the 15-second AI Views refresh', () => {
+  describe('the AI Views refresh', () => {
     const shownStatus = () => buildStatusBody({ state: { ...buildStatusBody().state, jobState: 'succeeded' } });
     const published = (generatedAt: string, views: UnknownRecord = artifact) => ({
       ok: true,
@@ -343,6 +343,34 @@ describe('onePageSessionGeneratedResultsRuntime', () => {
         ...published(generatedAt, views),
         ...(options?.includeSnapshot ? { snapshot: { questions: [], responses: [] } } : {}),
       }));
+
+    it('uses light reads after the first empty response and loads a snapshot as soon as a build appears', async () => {
+      const host = buildHost({ ok: false });
+      const readArtifact = reader('2026-09-17T13:00:00.000Z');
+      const missing = { ok: false, status: 404, jobState: 'idle' };
+      readArtifact.mockResolvedValueOnce(missing).mockResolvedValueOnce(missing);
+      const load = () => loadGeneratedResultsArtifactForHost(host, { ports: { readArtifact } });
+      await load();
+      const idle = host.state.generatedResultsStatusBody;
+      await load();
+      expect(host.state.generatedResultsStatusBody).toBe(idle);
+      await load();
+      expect(snapshotFlags(readArtifact)).toEqual([true, false, false, true]);
+      expect(host.state.generatedResultsStatusBody).toMatchObject({
+        state: { lastGood: { generatedAt: '2026-09-17T13:00:00.000Z', snapshot: { responses: [] } } },
+      });
+    });
+
+    it('refreshes the snapshot when the source changes at the same timestamp', async () => {
+      const shown = shownStatus();
+      const host = buildHost(shown);
+      const readArtifact = reader(artifact.generatedAt, { ...artifact, inputSignature: 'new-input' });
+      await loadGeneratedResultsArtifactForHost(host, { ports: { readArtifact } });
+      expect(snapshotFlags(readArtifact)).toEqual([false, true]);
+      expect(host.state.generatedResultsStatusBody).toMatchObject({
+        state: { lastGood: { artifact: { inputSignature: 'new-input' } } },
+      });
+    });
 
     it('asks without the answers snapshot and stops when nothing changed', async () => {
       const shown = shownStatus();
@@ -363,21 +391,21 @@ describe('onePageSessionGeneratedResultsRuntime', () => {
       });
     });
 
-    it('reads a running build in full, so the poll that shows it finish starts', async () => {
+    it('polls running jobs promptly, fetching the full snapshot only on completion', async () => {
       const host = buildHost(buildStatusBody({ state: { ...buildStatusBody().state, jobState: 'running' } }));
-      let finished = false;
+      let ticks = 0;
       const readArtifact = jest.fn(async (options?: ArtifactRead): Promise<UnknownRecord> => ({
-        ...published(finished ? '2026-09-17T13:00:00.000Z' : '2026-09-17T12:00:00.000Z'),
-        jobState: finished ? 'succeeded' : 'running',
+        ...published(ticks >= 2 ? '2026-09-17T13:00:00.000Z' : '2026-09-17T12:00:00.000Z'),
+        jobState: ticks >= 2 ? 'succeeded' : 'running',
         ...(options?.includeSnapshot ? { snapshot: { questions: [], responses: [] } } : {}),
       }));
       const sleep = async () => {
-        finished = true;
+        ticks += 1;
       };
       await loadGeneratedResultsArtifactForHost(host, {
         ports: { readQuestionsCache: () => ({}), readArtifact, sleep },
       });
-      expect(snapshotFlags(readArtifact).slice(0, 2)).toEqual([false, true]);
+      expect(snapshotFlags(readArtifact)).toEqual([false, false, false, true]);
       expect(host.state.generatedResultsStatusBody).toMatchObject({
         state: { lastGood: { generatedAt: '2026-09-17T13:00:00.000Z' } },
       });

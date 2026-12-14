@@ -1,6 +1,7 @@
 /** @file QuestionFilter.tsx */
 
 import React from 'react';
+import { buildSbtFilterStateSignature, hasActiveSbtFilterState } from '../SBTs/sbtFilterSelectionHelpers';
 import { connect } from 'react-redux';
 import { Button, Modal, ModalHeader, ModalBody, ModalFooter } from 'reactstrap';
 import styles from './QuestionFilter.module.scss';
@@ -8,7 +9,7 @@ import GateTooltip from '../Gates/GateTooltip';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faSpinner, faLock } from '@fortawesome/free-solid-svg-icons';
 import { serializeFilterState, deserializeFilterStateStrict } from '../../utilities/survey/filterStateUtils.js';
-import { isFreeformBlankAnswer } from '../../utilities/survey/freeformAnswerUtils.js';
+import { isCountableResultAnswer } from './surveyResultsAnswerActivity';
 import { readStoredRating } from '../../utilities/survey/storedRating';
 import { toStr } from '../../utilities/shared/primitives.js';
 import { rankQuestionsAI } from '../../utilities/ai/aiClient.js';
@@ -323,6 +324,8 @@ class QuestionFilter extends React.Component<any, any> {
       pendingSelectedTypes: selectedTypes,
       pendingSortByImportance: sortByImportance,
       pendingSbtFilteredQuestions: null,
+      sbtResponsesByQuestion: null,
+      resolvedSbtSelection: '',
       pendingShowTopQuestions: showTopByImportance,
       pendingTopQuestionsCount: topCount,
       pendingShowTopQuestionsByResponses: showTopByResponses,
@@ -558,7 +561,11 @@ class QuestionFilter extends React.Component<any, any> {
           const hasResponded =
             respondersObj &&
             typeof respondersObj === 'object' &&
-            Object.keys(respondersObj).some((addressKey) => String(addressKey).toLowerCase() === userAddress);
+            Object.keys(respondersObj).some(
+              (addressKey) =>
+                addressKey.toLowerCase() === userAddress &&
+                isCountableResultAnswer(q, this.parseResponse(respondersObj[addressKey])),
+            );
           return filterByResponded ? hasResponded : !hasResponded;
         });
       }
@@ -1174,6 +1181,8 @@ class QuestionFilter extends React.Component<any, any> {
     pendingSelectedTypes: [],
     pendingSortByImportance: false,
     pendingSbtFilteredQuestions: null,
+    sbtResponsesByQuestion: null,
+    resolvedSbtSelection: '',
     pendingShowTopQuestions: false,
     pendingTopQuestionsCount: DEFAULT_TOP_QUESTIONS_COUNT,
     pendingShowTopQuestionsByResponses: false,
@@ -1440,6 +1449,15 @@ class QuestionFilter extends React.Component<any, any> {
         aiApplying: false,
         workerGroupFilter: filterState.workerGroupFilter || null,
         sbtFilterLocalState,
+        ...(buildSbtFilterStateSignature(sbtFilterLocalState) !==
+        buildSbtFilterStateSignature(this.state.sbtFilterLocalState)
+          ? {
+              resolvedSbtSelection: '',
+              sbtResponsesByQuestion: null,
+              pendingSbtFilteredQuestions: null,
+              sbtFilteredQuestions: null,
+            }
+          : {}),
         filterByResponded: responseStatusState.filterByResponded,
         filterByNotResponded: responseStatusState.filterByNotResponded,
         showTopQuestions,
@@ -1571,11 +1589,11 @@ class QuestionFilter extends React.Component<any, any> {
       return memo.result;
     }
 
-    const questionTypeById: Record<string, string> = {};
+    const questionById: Record<string, QuestionFilterQuestionRecord> = {};
     (Array.isArray(mergedQuestions) ? (mergedQuestions as QuestionFilterQuestionRecord[]) : []).forEach((question) => {
       const qLower = toLowerId(question?.id);
       if (!qLower) return;
-      questionTypeById[qLower] = String(question?.type || '').toLowerCase();
+      questionById[qLower] = question;
     });
 
     const statsByQuestion = new Map<string, QuestionFilterResponseStats>();
@@ -1589,14 +1607,13 @@ class QuestionFilter extends React.Component<any, any> {
       const responderKeys = Object.keys(respondersMap);
       let totalImportance = 0;
       let responseCount = 0;
-      const questionType = questionTypeById[qLower];
+      const question = questionById[qLower];
       responderKeys.forEach((resp) => {
         const parsed = this.parseResponse(respondersMap[resp]);
         const parsedRecord = toUnknownRecord(parsed);
+        // A participant can rate importance independently of answering the question.
         totalImportance += readStoredRating(parsedRecord.importance) ?? readStoredRating(parsedRecord.conviction) ?? 0;
-        if (!isFreeformBlankAnswer(questionType, parsed)) {
-          responseCount += 1;
-        }
+        if (isCountableResultAnswer(question, parsed)) responseCount += 1;
       });
       statsByQuestion.set(qLower, {
         responseCount,
@@ -1883,7 +1900,7 @@ class QuestionFilter extends React.Component<any, any> {
 
     // "filtered" can be an array or an object { filteredQuestions, filteredResponsesByQuestion }
     let realFilteredQuestions: QuestionFilterQuestionRecord[] = [];
-    let filteredResponsesByQuestion: QuestionFilterResponsesByQuestion = {};
+    let filteredResponsesByQuestion: QuestionFilterResponsesByQuestion | null = null;
 
     if (Array.isArray(filtered)) {
       realFilteredQuestions = filtered;
@@ -1895,29 +1912,41 @@ class QuestionFilter extends React.Component<any, any> {
       if (Array.isArray(filteredRecord.filteredQuestions)) {
         realFilteredQuestions = filteredRecord.filteredQuestions as QuestionFilterQuestionRecord[];
         filteredResponsesByQuestion =
-          filteredRecord.filteredResponsesByQuestion && typeof filteredRecord.filteredResponsesByQuestion === 'object'
+          filteredRecord.filteredResponsesByQuestion &&
+          typeof filteredRecord.filteredResponsesByQuestion === 'object' &&
+          !Array.isArray(filteredRecord.filteredResponsesByQuestion)
             ? (filteredRecord.filteredResponsesByQuestion as QuestionFilterResponsesByQuestion)
-            : {};
+            : null;
       }
     }
 
     // Infinite loop prevention
     // Strict deep-equality check. If the incoming filtered lists and SBT state are
     // structurally identical to what we already have, return immediately.
+    const resolvedSbtSelection = filteredResponsesByQuestion
+      ? buildSbtFilterStateSignature(newSbtFilterLocalState)
+      : '';
     const sbtStateChanged =
+      resolvedSbtSelection !== this.state.resolvedSbtSelection ||
       stableSerializeSmallObject(newSbtFilterLocalState) !== stableSerializeSmallObject(this.state.sbtFilterLocalState);
     const questionsChanged = !areQuestionListsEquivalentById(
       realFilteredQuestions,
       this.state.pendingSbtFilteredQuestions,
     );
 
-    if (!sbtStateChanged && !questionsChanged) {
+    if (
+      !sbtStateChanged &&
+      !questionsChanged &&
+      buildFilteredResponsesByQuestionSignature(filteredResponsesByQuestion) ===
+        buildFilteredResponsesByQuestionSignature(this.state.sbtResponsesByQuestion)
+    )
       return;
-    }
 
     this.setState(
       {
         pendingSbtFilteredQuestions: realFilteredQuestions,
+        sbtResponsesByQuestion: filteredResponsesByQuestion,
+        resolvedSbtSelection,
         sbtFilterLocalState: newSbtFilterLocalState,
       },
       () => {
@@ -1925,21 +1954,6 @@ class QuestionFilter extends React.Component<any, any> {
         this.queueCombinedAiRefreshIfNeeded('sbt-filter-change');
       },
     );
-
-    const filterStateForCallback = this.buildFilterState();
-    filterStateForCallback.sbtFilter = newSbtFilterLocalState;
-
-    if (Object.keys(filteredResponsesByQuestion).length > 0) {
-      this.emitFilterCallbacks(
-        {
-          filteredQuestions: realFilteredQuestions,
-          filteredResponsesByQuestion,
-        },
-        filterStateForCallback,
-      );
-    } else {
-      this.emitFilterCallbacks(realFilteredQuestions, filterStateForCallback);
-    }
   };
 
   getCurrentFilterState() {
@@ -2186,6 +2200,10 @@ class QuestionFilter extends React.Component<any, any> {
     const newFilterByResponded = this.state.filterByResponded;
     const newFilterByNotResponded = this.state.filterByNotResponded;
 
+    const isAiOverrideModeActive =
+      !!newAiFilterApplied && String(newAiSearchQuery || '').trim() !== '' && !newAiCombineWithOtherFilters;
+    const sbtSelectionSignature = buildSbtFilterStateSignature(this.state.sbtFilterLocalState);
+
     const potentialFilterStateObj = {
       newSelectedTypes: [...newSelectedTypes].sort(),
       newSortByImportance,
@@ -2197,6 +2215,8 @@ class QuestionFilter extends React.Component<any, any> {
       newAiCombineWithOtherFilters,
       newAiRankedSignature: stableSerializeSmallObject(newAiRankedQuestionIds, 8192),
       newPendingSbtFilteredQuestionsLength: newPendingSbtFilteredQuestions ? newPendingSbtFilteredQuestions.length : -1,
+      sbtSelectionSignature,
+      resolvedSbtSelection: this.state.resolvedSbtSelection,
       newShowTopQuestionsByResponses,
       newSelectedTags: [...newSelectedTags].sort(),
       newFilterByResponded,
@@ -2210,7 +2230,16 @@ class QuestionFilter extends React.Component<any, any> {
     ) {
       if (!immediate) return;
     }
-    const pipelineResult = this.buildFilterPipelineResult(true);
+    // Never publish the full source map, or another selection's rows, while a saved exclusion resolves.
+    const selection = this.state.sbtFilterLocalState;
+    const waitingForHolders =
+      !isAiOverrideModeActive &&
+      this.props.resultsMode &&
+      this.props.creatorAndResponderMode &&
+      this.canUseSbtFilter() &&
+      hasActiveSbtFilterState(selection) &&
+      this.state.resolvedSbtSelection !== sbtSelectionSignature;
+    const pipelineResult = waitingForHolders ? { finalQuestions: [], count: 0 } : this.buildFilterPipelineResult(true);
 
     // Commit pending → live state and publish one shared pipeline result.
     this.setState(
@@ -2233,7 +2262,23 @@ class QuestionFilter extends React.Component<any, any> {
       },
       () => {
         const filterStateForCallback = this.buildFilterState();
-        this.emitFilterCallbacks(pipelineResult.finalQuestions, filterStateForCallback);
+        // Publish one selection after the question pipeline finishes. A later
+        // question-only callback would otherwise restore all filtered-out people.
+        const filteredQuestions = pipelineResult.finalQuestions;
+        const byQuestion =
+          !isAiOverrideModeActive && !waitingForHolders && newPendingSbtFilteredQuestions !== null
+            ? this.state.sbtResponsesByQuestion
+            : null;
+        if (byQuestion) {
+          const filteredResponsesByQuestion: QuestionFilterResponsesByQuestion = {};
+          for (const question of filteredQuestions) {
+            const id = toLowerId(question.id);
+            filteredResponsesByQuestion[id] = byQuestion[id] || [];
+          }
+          this.emitFilterCallbacks({ filteredQuestions, filteredResponsesByQuestion }, filterStateForCallback);
+        } else {
+          this.emitFilterCallbacks(filteredQuestions, filterStateForCallback);
+        }
         const encCount = getEncryptedQuestionCount(pipelineResult.finalQuestions);
         this.emitCountUpdate(pipelineResult.count, encCount);
         this.checkIfCurrentFilterIsBookmarked();
@@ -2458,6 +2503,7 @@ class QuestionFilter extends React.Component<any, any> {
   };
 
   handleClearFilters = (): void => {
+    this.props.setHolderLookupPending?.(false);
     this.invalidatePendingAiApply();
     const defaultState = this.getDefaultFilterStatePatch();
     this.setState(defaultState, () => {
@@ -2511,11 +2557,22 @@ class QuestionFilter extends React.Component<any, any> {
       const sbtFilterLocalState = this.canUseSbtFilter()
         ? normalizeSbtFilterLocalState(deserializedState.sbtFilter)
         : null;
+      const sbtSelectionChanged =
+        buildSbtFilterStateSignature(sbtFilterLocalState) !==
+        buildSbtFilterStateSignature(this.state.sbtFilterLocalState);
       const newState: QuestionFilterMutableStatePatch = {
         selectedTypes,
         pendingSelectedTypes: selectedTypes,
         selectedTags,
         sbtFilterLocalState,
+        ...(sbtSelectionChanged || !hasActiveSbtFilterState(sbtFilterLocalState)
+          ? {
+              resolvedSbtSelection: '',
+              sbtResponsesByQuestion: null,
+              pendingSbtFilteredQuestions: null,
+              sbtFilteredQuestions: null,
+            }
+          : {}),
         workerGroupFilter: deserializedState.workerGroupFilter || null,
       };
       // Map deserialized state to component's state structure
@@ -2663,7 +2720,28 @@ class QuestionFilter extends React.Component<any, any> {
 
   removeSBTFilterItem = (item: { role?: unknown; sbtAddress?: unknown }): void => {
     const updatedState = buildQuestionFilterSbtItemRemovalState(this.state.sbtFilterLocalState || {}, item);
-    this.setState(buildQuestionFilterSbtLocalStatePatch(updatedState));
+    const hasRemainingSbtSelection = hasActiveSbtFilterState(updatedState);
+    const selectionChanged =
+      buildSbtFilterStateSignature(updatedState) !== buildSbtFilterStateSignature(this.state.sbtFilterLocalState);
+    this.setState(
+      {
+        ...buildQuestionFilterSbtLocalStatePatch(updatedState),
+        ...(selectionChanged || !hasRemainingSbtSelection
+          ? {
+              resolvedSbtSelection: '',
+              sbtResponsesByQuestion: null,
+              pendingSbtFilteredQuestions: null,
+              sbtFilteredQuestions: null,
+            }
+          : {}),
+      },
+      () => {
+        this.handleApplyFilters(true);
+        if (!hasRemainingSbtSelection) {
+          this.queueCombinedAiRefreshIfNeeded('sbt-filter-remove');
+        }
+      },
+    );
   };
 
   getFilterSummaryItems(): QuestionFilterSummaryItem[] {

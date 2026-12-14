@@ -1446,7 +1446,7 @@ test('report renders models as participants in a OnePageSession-style results sh
   assert.match(html, /class="aidb-json-details htmlReportJsonDetails rawResultsJsonDetails"/);
   assert.doesNotMatch(html, /class="aidb-json-details rawResultsJsonDetails"/);
   assert.match(html, /\.rawResultsJsonDetails > summary \{ cursor: pointer; color: #111827; font-weight: 800; \}/);
-  assert.match(html, /class="jsonContainer"><pre class="jsonDisplay">/);
+  assert.equal(html.match(/class="jsonContainer"><pre class="jsonDisplay"><\/pre>/g)?.length, 4);
   assert.match(html, /\.jsonDisplay \{ max-height: 460px; margin-top: 12px; background-color: #037df8;/);
   assert.match(html, /class="table-responsive htmlReportSectionTableResponsive"/);
   assert.match(html, /class="table table-sm htmlReportSectionTable"/);
@@ -1474,10 +1474,7 @@ test('report renders models as participants in a OnePageSession-style results sh
   assert.match(html, /document\.documentElement\.style\.scrollBehavior = htmlScrollBehavior;/);
   assert.match(html, /document\.body\.style\.scrollBehavior = bodyScrollBehavior;/);
   assert.match(html, /window\.scrollTo\(xOffset, nextTop\);/);
-  assert.match(html, /if \(window\.requestAnimationFrame\) window\.requestAnimationFrame\(scroll\);/);
-  assert.match(html, /window\.setTimeout\(scroll, 80\);/);
-  assert.match(html, /window\.setTimeout\(scroll, 240\);/);
-  assert.match(html, /window\.setTimeout\(scroll, 600\);/);
+  assert.doesNotMatch(html, /window\.setTimeout\(scroll,/);
   assert.match(html, /setStaticSectionOpen\(containingSection, true\)/);
   assert.match(html, /var target = getScrollTargetForMode\(nextMode\);/);
   assert.match(html, /window\.addEventListener\('hashchange', function \(\) \{\s*notifyParentHash\(\);\s*if \(syncTagModalWithHash\(\)\) return;\s*setReportViewMode\(modeFromHash\(\), \{ scroll: true \}\);/);
@@ -2363,7 +2360,8 @@ test('report renders models as participants in a OnePageSession-style results sh
   assert.match(html, />Y \/ X</);
   assert.equal((html.match(/data-testid="ce-risk-matrix-header-x-/g) || []).length, 10);
   assert.equal((html.match(/data-testid="ce-risk-matrix-header-y-/g) || []).length, 10);
-  assert.equal((html.match(/class="riskMatrixCell cell riskMatrixDiagonalCell diagonalCell"/g) || []).length, 10);
+  assert.equal((html.match(/data-ce-ai-analysis-target="risk-matrix-cell"/g) || []).length >= 100, true);
+  assert.match(html, /data-testid="ce-risk-matrix-cell-safety-vs-safety"/);
   assert.match(html, /data-testid="ce-risk-matrix-header-x-safety"/);
   assert.match(html, /data-testid="ce-risk-matrix-header-x-capabilities"/);
   assert.match(html, /data-testid="ce-risk-matrix-header-x-governance"/);
@@ -2392,13 +2390,13 @@ test('report renders models as participants in a OnePageSession-style results sh
   assert.match(html, /document\.body\.removeAttribute\('data-ce-risk-matrix-modal-open'\)/);
   assert.match(html, /function openRiskMatrixModal\(point\)/);
   assert.match(html, /renderRiskCommentGroup\('Opportunities', opportunities, 'opportunity'/);
-  assert.match(html, /document\.querySelectorAll\('\[data-ce-risk-matrix-cell\]'\)\.forEach/);
+  assert.match(html, /selectRiskAreas\(point.dataset.riskCategoryX, point.dataset.riskCategoryY\)/);
   assert.match(html, /class="riskMatrixCell cell riskMatrixHeaderCell headerCell axisTop activeHeaderCell"/);
   assert.match(html, /riskMatrixHeaderCell headerCell riskMatrixRowHeader axisLeft activeHeaderCell/);
   assert.match(html, /class="riskMatrixCell cell riskMatrixGridCell gridCell/);
   assert.doesNotMatch(html, /opportunity balance \+/);
   assert.doesNotMatch(html, /risk balance -/);
-  assert.doesNotMatch(html, /riskMatrixGridCellLinked gridCellLinked/);
+  assert.doesNotMatch(html, /class="riskMatrixCell cell [^"]*riskMatrixGridCellLinked/);
   assert.match(html, /data-testid="ce-risk-matrix-subheader-x-/);
   assert.match(html, /data-testid="ce-risk-matrix-subheader-y-/);
   assert.match(html, /data-testid="ce-risk-matrix-subgrid"/);
@@ -2642,4 +2640,17 @@ test('Section headers keep the live readable title and subtitle colours', async 
     [...source.matchAll(new RegExp(`${selector} \\{[^}]*?[^-]color: ([^;]+);`, 'g'))].map(([, colour]) => colour);
   assert.deepEqual(colours('\\.sectionHeaderTitle'), ['#f4f7ff']);
   assert.deepEqual(new Set(colours('\\.sectionHeaderSubtitle')), new Set(['rgba(244, 247, 255, 0.65)']));
+});
+
+test('combining rosters rejects order-dependent settings and accepts equivalent definitions', () => {
+  const model = { id: 'm', model: 'fixture', provider: 'openrouter', label: 'Fixture', traits: {} };
+  const merge = (...models) => mergeModelRosters(models.map(entry => ({ models: [entry] })));
+  const a = { ...model, temperature: 0.1, providerRouting: { only: ['A'], allow_fallbacks: false } };
+  const equal = { ...a, providerRouting: { allow_fallbacks: false, only: ['A'] } };
+  assert.deepEqual(merge(a, equal).models, [a]);
+  for (const change of [{ temperature: 0.9 }, { providerRouting: { only: ['B'] } }, { maxTokens: 500 },
+    { pricing: { inputPerMillion: 2 } }, { provenance: { revision: 'another' } }]) {
+    const b = { ...a, ...change };
+    for (const pair of [[a, b], [b, a]]) assert.throws(() => merge(...pair), /reuses id m.*different/);
+  }
 });

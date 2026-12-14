@@ -4,6 +4,11 @@ import {
   getVoiceCredits,
   validateQuadraticAllocation,
 } from '../../../../shared/questions/quadraticAllocation.mjs';
+import {
+  RESULTS_ANALYSIS_INPUT_LIMITS,
+  RESULTS_ANALYSIS_INPUT_VERSION,
+  sampleResultsAnalysis,
+} from '../../../../shared/resultsAnalysisSample.mjs';
 import { buildResultsAnalysisPrompt } from '../../../../shared/resultsAnalysisPrompt.mjs';
 import { isBlankQuadraticAllocation } from '../survey/quadraticAnswer';
 import { normalizeRatingScale, type RatingScale } from '../survey/ratingValue';
@@ -24,17 +29,7 @@ export const SESSION_RESULTS_ANALYSIS_SECTION_KEYS = Object.freeze([
   'atlas',
 ] as const);
 
-export const SESSION_RESULTS_ANALYSIS_INPUT_LIMITS = Object.freeze({
-  maxOptionsPerQuestion: 12,
-  maxQuestionPromptChars: 900,
-  maxQuestions: 80,
-  maxResponseAdditionalChars: 900,
-  maxResponseAnswerChars: 1400,
-  maxResponses: 420,
-  maxSegmentDimensions: 12,
-  maxSegmentValuesPerDimension: 60,
-  maxTagsPerQuestion: 16,
-});
+export const SESSION_RESULTS_ANALYSIS_INPUT_LIMITS = RESULTS_ANALYSIS_INPUT_LIMITS;
 
 const ETH_ADDRESS_TEXT_PATTERN = /\b0x[a-fA-F0-9]{40}\b/g;
 const REDACTED_ADDRESS_PLACEHOLDER = '[redacted-address]';
@@ -88,6 +83,10 @@ export type SessionResultsAnalysisAiPayload = {
     participants: number;
     questions: number;
     responses: number;
+    questionsWithEvidence?: number;
+    totalParticipants?: number;
+    totalQuestions?: number;
+    totalResponses?: number;
   };
   inputLimits: typeof SESSION_RESULTS_ANALYSIS_INPUT_LIMITS;
   questions: SessionResultsAnalysisQuestionInput[];
@@ -301,9 +300,11 @@ export const buildSessionResultsAnalysisInputSignature = (payload: SessionResult
     hashA = Math.imul(hashA ^ code, 16777619) >>> 0;
     hashB = Math.imul(hashB ^ code, 1597334677) >>> 0;
   }
-  return ['session-results-analysis-v1', hashA.toString(16).padStart(8, '0'), hashB.toString(16).padStart(8, '0')].join(
-    '-',
-  );
+  return [
+    `session-results-analysis-v${RESULTS_ANALYSIS_INPUT_VERSION}`,
+    hashA.toString(16).padStart(8, '0'),
+    hashB.toString(16).padStart(8, '0'),
+  ].join('-');
 };
 
 const normalizeAnalysisRatingScale = (question: SessionResultsAnalysisQuestionInput): RatingScale => {
@@ -337,87 +338,88 @@ export const buildSessionResultsAnalysisAiPayload = ({
   };
 
   const questionKey = (id: unknown): string => normalizeAiText(id).toLowerCase();
+  const questionsById = new Map(questions.map((question) => [questionKey(question?.id), question]));
+  questionsById.delete('');
   const fallbackPrompts = new Map<string, string>();
-  responses.slice(0, SESSION_RESULTS_ANALYSIS_INPUT_LIMITS.maxResponses).forEach((response) => {
-    const key = questionKey(response.questionId);
-    const prompt = truncateAiText(
-      response.questionPrompt,
-      SESSION_RESULTS_ANALYSIS_INPUT_LIMITS.maxQuestionPromptChars,
+  const eligible = responses.flatMap((response) => {
+    const questionId = questionKey(response?.questionId);
+    const question = questionsById.get(questionId);
+    if (!question) return [];
+    const questionType = question.type || toSafeString(response?.questionType);
+    const allocation = Array.isArray(response?.answer) ? response.answer : toPlainRecord(response?.answer).value;
+    // Label votes against every option before truncating the context.
+    const answerText =
+      questionType === 'quadratic'
+        ? !validateQuadraticAllocation(allocation, question) && !isBlankQuadraticAllocation(allocation)
+          ? formatQuadraticAllocation(allocation, question.options)
+          : ''
+        : getResponseText(response?.answer);
+    const answer = truncateAiText(answerText, SESSION_RESULTS_ANALYSIS_INPUT_LIMITS.maxResponseAnswerChars);
+    const additional = truncateAiText(
+      getResponseText(response?.additional),
+      SESSION_RESULTS_ANALYSIS_INPUT_LIMITS.maxResponseAdditionalChars,
     );
-    if (key && prompt && !fallbackPrompts.has(key)) fallbackPrompts.set(key, prompt);
+    if (!answer && !additional) return [];
+    if (!normalizeAiText(question.prompt)) {
+      const prompt = truncateAiText(
+        response.questionPrompt,
+        SESSION_RESULTS_ANALYSIS_INPUT_LIMITS.maxQuestionPromptChars,
+      );
+      const current = fallbackPrompts.get(questionId);
+      if (prompt && (!current || prompt < current)) fallbackPrompts.set(questionId, prompt);
+    }
+    const participantAddress = toSafeString(response.participantAddress).trim();
+    return [
+      {
+        participantAddress,
+        participantKey: participantAddress.toLowerCase(),
+        questionId,
+        questionType: normalizeAiText(questionType),
+        answer,
+        additional,
+      },
+    ];
   });
-  const normalizedQuestions = questions
-    .slice(0, SESSION_RESULTS_ANALYSIS_INPUT_LIMITS.maxQuestions)
-    .map((question) => ({
-      id: normalizeAiText(question?.id),
-      options: Array.isArray(question?.options)
+  // Both survey layouts now assign IDs in sample order, independent of the
+  // order in which the view walked participants or questions.
+  const sample = sampleResultsAnalysis([...questionsById.keys()], eligible);
+  const normalizedResponses = sample.responses.map((row) => ({
+    ...(row.additional ? { additional: row.additional } : {}),
+    answer: row.answer,
+    participantId: getParticipant(row.participantAddress).syntheticId,
+    questionId: normalizeAiText(questionsById.get(row.questionId)?.id),
+    questionType: row.questionType,
+  }));
+  const normalizedQuestions = sample.questionIds.map((id) => {
+    const question = questionsById.get(id)!;
+    return {
+      id: normalizeAiText(question.id),
+      options: Array.isArray(question.options)
         ? question.options
             .slice(0, SESSION_RESULTS_ANALYSIS_INPUT_LIMITS.maxOptionsPerQuestion)
             .map((option) => truncateAiText(option, 140))
             .filter(Boolean)
         : [],
       prompt: truncateAiText(
-        normalizeAiText(question?.prompt) || fallbackPrompts.get(questionKey(question?.id)),
+        normalizeAiText(question.prompt) || fallbackPrompts.get(id),
         SESSION_RESULTS_ANALYSIS_INPUT_LIMITS.maxQuestionPromptChars,
       ),
-      tags: Array.isArray(question?.tags)
+      tags: Array.isArray(question.tags)
         ? question.tags
             .slice(0, SESSION_RESULTS_ANALYSIS_INPUT_LIMITS.maxTagsPerQuestion)
             .map((tag) => truncateAiText(tag, 120))
             .filter(Boolean)
         : [],
-      type: normalizeAiText(question?.type),
-      ...(question?.type === 'quadratic' ? { voiceCredits: getVoiceCredits(question) } : {}),
-      // A rating's number means nothing without its ends, so the AI sees them as the Worker's analysis does.
-      ...(question?.type === 'rating' ? { scale: normalizeAnalysisRatingScale(question) } : {}),
-    }))
-    .filter((question) => question.id);
-  const includedQuestionsById = new Map(normalizedQuestions.map((question) => [questionKey(question.id), question]));
-
-  const questionsById = new Map(questions.map((question) => [questionKey(question?.id), question]));
-  const normalizedResponses = responses
-    .slice(0, SESSION_RESULTS_ANALYSIS_INPUT_LIMITS.maxResponses)
-    .map((response) => {
-      const key = questionKey(response?.questionId);
-      const includedQuestion = includedQuestionsById.get(key);
-      if (!includedQuestion) return null;
-      const question = questionsById.get(key);
-      const questionType = question?.type || toSafeString(response?.questionType);
-      const allocation = Array.isArray(response?.answer) ? response.answer : toPlainRecord(response?.answer).value;
-      // Label against the full option list before applying context limits; slicing
-      // options first would detach later votes from their option names. An allocation
-      // with no votes is a cleared answer, so it stays out like any blank one.
-      const answerText =
-        questionType === 'quadratic'
-          ? question && !validateQuadraticAllocation(allocation, question) && !isBlankQuadraticAllocation(allocation)
-            ? formatQuadraticAllocation(allocation, question.options)
-            : ''
-          : getResponseText(response?.answer);
-      const answer = truncateAiText(answerText, SESSION_RESULTS_ANALYSIS_INPUT_LIMITS.maxResponseAnswerChars);
-      const additional = truncateAiText(
-        getResponseText(response?.additional),
-        SESSION_RESULTS_ANALYSIS_INPUT_LIMITS.maxResponseAdditionalChars,
-      );
-      if (!answer && !additional) return null;
-      const participant = getParticipant(response?.participantAddress);
-      return {
-        ...(additional ? { additional } : {}),
-        answer,
-        participantId: participant.syntheticId,
-        questionId: includedQuestion.id,
-        questionType: normalizeAiText(questionType),
-      };
-    })
-    .filter(Boolean) as SessionResultsAnalysisAiResponse[];
+      type: normalizeAiText(question.type),
+      ...(question.type === 'quadratic' ? { voiceCredits: getVoiceCredits(question) } : {}),
+      ...(question.type === 'rating' ? { scale: normalizeAnalysisRatingScale(question) } : {}),
+    };
+  });
   const normalizedSegmentDimensions = normalizeAnalysisSegmentDimensions(segmentDimensions);
 
   return {
     aiPayload: {
-      counts: {
-        participants: participantIds.size,
-        questions: normalizedQuestions.length,
-        responses: normalizedResponses.length,
-      },
+      counts: sample.counts,
       inputLimits: SESSION_RESULTS_ANALYSIS_INPUT_LIMITS,
       questions: normalizedQuestions,
       responses: normalizedResponses,
@@ -456,20 +458,21 @@ export const evaluateSessionResultsAnalysisEligibility = (
       ),
     );
   }
-  if (counts.questions < SESSION_RESULTS_ANALYSIS_MINIMUMS.questions) {
+  const questionsWithEvidence = counts.questionsWithEvidence ?? counts.questions;
+  if (questionsWithEvidence < SESSION_RESULTS_ANALYSIS_MINIMUMS.questions) {
     reasons.push(
       trPlural(
         SESSION_RESULTS_ANALYSIS_MINIMUMS.questions,
         'Needs at least {minimum} hydrated question; {count} available.',
         'Needs at least {minimum} hydrated questions; {count} available.',
-        { minimum: SESSION_RESULTS_ANALYSIS_MINIMUMS.questions, count: counts.questions },
+        { minimum: SESSION_RESULTS_ANALYSIS_MINIMUMS.questions, count: questionsWithEvidence },
       ),
     );
   }
   return {
     counts: {
       participants: Number(counts.participants || 0),
-      questions: Number(counts.questions || 0),
+      questions: Number(questionsWithEvidence || 0),
       responses: Number(counts.responses || 0),
     },
     eligible: reasons.length === 0,

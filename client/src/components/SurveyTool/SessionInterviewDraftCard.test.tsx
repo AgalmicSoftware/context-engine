@@ -619,6 +619,32 @@ describe('SessionInterviewDraftCard styles', () => {
 });
 
 describe('interview multiple-choice review', () => {
+  it('allows removing but not adding a third selection at a limit of two', () => {
+    const draft = { questionId: 'choice', answer: ['Parks', 'Transit'], confidence: 0.8 };
+    const onEdit = jest.fn();
+    render(
+      <SessionInterviewDraftCard
+        draft={draft}
+        edited={draft}
+        question={{
+          id: 'choice',
+          type: 'multichoice',
+          prompt: 'Pick topics',
+          options: ['Parks', 'Transit', 'Homes'],
+          maxSelections: 2,
+        }}
+        selected
+        existing={false}
+        disabled={false}
+        onSelect={jest.fn()}
+        onEdit={onEdit}
+      />,
+    );
+    expect(screen.getByRole('checkbox', { name: 'Homes' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Transit' }));
+    expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ answer: ['Parks'] }));
+  });
+
   it.each([false, true])('uses the question selection setting (singleSelect: %s)', (singleSelect) => {
     const question = {
       id: 'choice',

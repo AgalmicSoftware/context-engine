@@ -6,6 +6,7 @@ import type { SurveyQuestionsRuntimeEngine } from './surveyQuestionsTypes';
 // pile and interview modal to check that drafts only reach the pile for an upload.
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { surveyQuestionReadsPort } from '../../domains/surveys/surveyQuestionReadsPort';
+import * as sessionCapabilities from '../../utilities/session/sessionCapabilityProjection';
 import * as workerHydration from '../../utilities/survey/workerResponseHydration';
 import * as cacheScripts from '../../utilities/cache/cacheScripts.js';
 import * as contractScriptsModule from '../../utilities/web3/chainGateway.js';
@@ -133,7 +134,7 @@ const mockSession = (saved: (Record<string, unknown> & { questionID: string })[]
   });
   jest.spyOn(cacheScripts, 'readCache').mockImplementation(async (ns) => (ns === 'questionsCache' ? cache() : {}));
   jest.spyOn(cacheScripts, 'peekCacheSync').mockImplementation((ns) => (ns === 'questionsCache' ? cache() : null));
-  jest.spyOn(workerHydration, 'isWorkerCanonicalSessionConfig').mockReturnValue(true);
+  jest.spyOn(sessionCapabilities, 'isWorkerCanonicalSessionConfig').mockReturnValue(true);
   jest.spyOn(workerHydration, 'loadWorkerResponses').mockImplementation(async () => {
     await ownRead;
     return saved.map((row) => ({

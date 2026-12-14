@@ -250,9 +250,8 @@ describe('SurveyTool submit cache writes', () => {
       );
       expect(surveysCache?.['84532']?.surveys?.[surveyId]).toEqual(
         expect.objectContaining({
-          title: 'Updated Survey',
-          sessionName: 'Edge Session',
-          questionIDs: expect.arrayContaining(['q0', 'q1']),
+          title: 'Existing Survey',
+          questionIDs: ['q0'],
         }),
       );
       expect(surveysCache?.['84532']?.surveyResponsesLatestBlock).toEqual({});
@@ -588,6 +587,55 @@ describe('SurveyTool submit cache writes', () => {
     } finally {
       await cacheScripts.removeCache('questionsCache', slug).catch(() => null);
       await cacheScripts.removeCache('surveysCache', slug).catch(() => null);
+    }
+  });
+
+  it('retains a cold-cache submit through a delayed older listing, indexing the receipt once', async () => {
+    const slug = 'edge-worker-submit';
+    const config = makeWorkerConfig('https://ordering.example.test', '0x00112233445566778899aabbccddeeff');
+    const identity = resolveWorkerCanonicalCacheIdentity({ sessionConfig: config, sessionSlug: slug });
+    const questionResponses = Array.from({ length: 160 }, (_, index) => ({
+      questionID: 'q' + index,
+      answer: { value: 'Current' },
+    }));
+    let visits = 0;
+    const questionResponseRefs = questionResponses.map(({ questionID }) => ({
+      get questionId() {
+        visits++;
+        return questionID.toUpperCase();
+      },
+      storageRef: { id: 'new-' + questionID, createdAt: '2026-11-01T00:00:00Z' },
+    }));
+    await cacheScripts.removeCache('questionsCache', slug);
+    try {
+      await writeSubmittedResponsesToLocalCaches(
+        { receipt: { workerCanonicalSubmission: true, questionResponseRefs }, questionResponses },
+        makeCacheDeps({ account: '0xabc', effectiveDraftSlug: slug, network: null, resolveBySlug: () => config }),
+      );
+      const cache = await cacheScripts.readCache('questionsCache', slug);
+      const refreshed = mergeWorkerQuestionResponses(
+        cache,
+        [
+          {
+            questionId: 'q1',
+            responder: '0xabc',
+            response: { answer: { value: 'Previous' } },
+            storageRefId: 'older',
+            timestamp: 100,
+          },
+        ],
+        slug,
+        identity,
+      );
+      expect(visits).toBeLessThanOrEqual(questionResponses.length * 2);
+      expect(readCacheFixture(refreshed, ['worker', 'questionResponses', 'q1', '0xabc', 'answer', 'value'])).toBe(
+        'Current',
+      );
+      expect(readCacheFixture(refreshed, ['worker', 'questionResponsesMeta', 'q159', '0xabc', 'storageRefId'])).toBe(
+        'new-q159',
+      );
+    } finally {
+      await cacheScripts.removeCache('questionsCache', slug);
     }
   });
 

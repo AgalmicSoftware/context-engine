@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { dispatchResultsAnalysisArtifactRequest } from './resultsAnalysisArtifactDispatch.js';
 import assert from 'node:assert/strict';
 
 import { dispatchAdminResultsAnalysisStatusRequest as boundary } from './adminResultsAnalysisDispatch.js';
@@ -46,6 +47,49 @@ test('admin results-analysis status uses existing admin auth, accepts sessionSlu
   assert.equal(validateAdminCalled, true);
   assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
   assert.deepEqual(await readJson(response), { ok: true, includeDraft: false });
+});
+
+test('status and published artifact reads keep a transient failure distinct from idle, absence and recovery', async () => {
+  const slug = 'session-a';
+  const config = { slug, resultsAnalysis: { generationMode: 'automatic' } };
+  let status;
+  const deps = {
+    json,
+    requireAuth: async () => ({ ok: true, slug, payload: { sub: '0xabc' } }),
+    getSessionConfig: async () => config,
+    getCorsContext: async () => ({ ok: true, headers: {} }),
+    validateAdmin: async () => true,
+    evaluateResultsAnalysisViewerEligibility: () => ({ ok: true }),
+    authorizeCloudflareStorageResourceRead: async () => ({ ok: true }),
+    readCoordinatedResultsAnalysisStatus: async () => status,
+  };
+  const admin = () => dispatchAdminResultsAnalysisStatusRequest({
+    request: new Request('https://worker.example/admin/results-analysis/status'), slug, env: {}, deps,
+  });
+  const viewer = () => dispatchResultsAnalysisArtifactRequest({
+    request: new Request('https://worker.example/results-analysis/artifact'), slug, env: {}, config, deps,
+  });
+  for (const lastGood of [null, { draftId: 'saved', artifact: { kind: 'ce_session_results_analysis_artifact' } }]) {
+    status = { ok: false, status: 503, error: 'Coordinator busy. Retry.', retryAfterMs: 2000 };
+    for (const read of [admin, viewer]) {
+      const response = await read();
+      const body = await readJson(response);
+      assert.equal(response.status, 503);
+      assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
+      assert.equal(body.ok, false);
+      assert.equal(body.error, status.error);
+      assert.equal(body.retryAfterMs, 2000);
+      assert.equal(body.state, undefined);
+      assert.equal(body.jobState, undefined);
+    }
+    status = { ok: true, state: lastGood ? { jobState: 'succeeded', lastGood } : {} };
+    const recovered = await admin();
+    assert.equal(recovered.status, 200);
+    assert.equal((await readJson(recovered)).state.jobState, lastGood ? 'succeeded' : 'idle');
+    const artifact = await viewer();
+    assert.equal(artifact.status, lastGood ? 200 : 404);
+    if (lastGood) assert.equal((await readJson(artifact)).artifact.kind, lastGood.artifact.kind);
+  }
 });
 
 test('admin status preserves the reason and exhaustion flag after automatic retries stop', async () => {

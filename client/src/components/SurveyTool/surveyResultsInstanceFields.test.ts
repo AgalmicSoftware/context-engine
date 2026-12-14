@@ -18,7 +18,6 @@ describe('surveyResultsInstanceFields', () => {
         _nonceTickInFlight: false,
         _pollLatestBlockFetchInFlight: false,
         _surveysCacheChangeNonce: 0,
-        csvFileName: '',
       }),
     );
     expect(first._questionFilterQuestionsMemo).toEqual({

@@ -26,10 +26,6 @@ export const buildSurveyResultsAlertMessagePatch = (alertMessage: unknown) => ({
   alertMessage: String(alertMessage ?? ''),
 });
 
-export const buildSurveyResultsCsvFileNamePatch = (csvFileName: unknown) => ({
-  csvFileName,
-});
-
 export const buildSurveyResultsExportTypePatch = (exportType: unknown) => ({
   exportType,
   alertMessage: '',

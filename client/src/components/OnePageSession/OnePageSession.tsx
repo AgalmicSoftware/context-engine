@@ -31,7 +31,7 @@ import {
 import { usesDemoSessionFixtures } from '../../utilities/demo/demoFixtureSessionSlugs';
 import { serializeFilterState, deserializeFilterState } from '../../utilities/survey/filterStateUtils.js';
 import { createLogger } from 'utilities/logging.js';
-import { peekCacheSync, writeCache } from '../../utilities/cache/cacheScripts.js';
+import { peekCacheSync } from '../../utilities/cache/cacheScripts.js';
 import { measureSync } from '../../utilities/ui/uiPerfStats.js';
 import { readPublicUrlBasePath } from '../../utilities/ui/publicUrl.js';
 import { getSbtDisplayName } from '../../utilities/sbt/sbtDisplayNames.js';
@@ -119,6 +119,7 @@ import {
 
 const demoLog = createLogger('demo');
 const GENERATED_RESULTS_VIEWER_REFRESH_INTERVAL_MS = 15_000;
+const GENERATED_RESULTS_VIEWER_MAX_INTERVAL_MS = 120_000;
 const ONE_PAGE_DEMO_PERF_SCOPE = 'onePageDemo';
 type OnePageGlobalState = typeof globalThis & {
   ENABLE_CE_UI_PERF_STATS?: boolean;
@@ -315,7 +316,7 @@ class OnePageSession extends Component<any, any> {
     this._generatedResultsIdentityKey = '';
     this._generatedResultsRequestSeq = 0;
     this._generatedResultsViewerRefreshTimer = null;
-    this._generatedResultsViewerRefreshInFlight = false;
+    this._generatedResultsViewerRefreshDelay = GENERATED_RESULTS_VIEWER_REFRESH_INTERVAL_MS;
     this._generatedResultsViewerRefreshPromise = null;
     this.originalURL = '';
     this._pendingSectionScroll = '';
@@ -343,6 +344,7 @@ class OnePageSession extends Component<any, any> {
     this.handleLoadFullCorpusClick = this.handleLoadFullCorpusClick.bind(this);
     this.handleGeneratedResultsAuthorize = this.handleGeneratedResultsAuthorize.bind(this);
     this.loadGeneratedResultsArtifact = this.loadGeneratedResultsArtifact.bind(this);
+    this.resumeGeneratedResultsViewerRefresh = this.resumeGeneratedResultsViewerRefresh.bind(this);
     this.handleGeneratedResultsGenerate = this.handleGeneratedResultsGenerate.bind(this);
     this.handleSessionAgentUpdate = this.handleSessionAgentUpdate.bind(this);
     this.handleGroupsViewAll = this.handleGroupsViewAll.bind(this);
@@ -664,12 +666,19 @@ class OnePageSession extends Component<any, any> {
   }
 
   clearGeneratedResultsViewerRefresh() {
-    if (this._generatedResultsViewerRefreshTimer) {
-      clearInterval(this._generatedResultsViewerRefreshTimer);
-      this._generatedResultsViewerRefreshTimer = null;
-    }
-    this._generatedResultsViewerRefreshInFlight = false;
+    clearTimeout(this._generatedResultsViewerRefreshTimer);
+    this._generatedResultsViewerRefreshTimer = null;
+    this._generatedResultsViewerRefreshDelay = GENERATED_RESULTS_VIEWER_REFRESH_INTERVAL_MS;
     this._generatedResultsViewerRefreshPromise = null;
+    if (typeof document !== 'undefined')
+      document.removeEventListener('visibilitychange', this.resumeGeneratedResultsViewerRefresh);
+    if (typeof window !== 'undefined') window.removeEventListener('focus', this.resumeGeneratedResultsViewerRefresh);
+  }
+
+  resumeGeneratedResultsViewerRefresh() {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    this._generatedResultsViewerRefreshDelay = GENERATED_RESULTS_VIEWER_REFRESH_INTERVAL_MS;
+    this.runGeneratedResultsViewerRefreshTick();
   }
 
   scheduleGeneratedResultsViewerRefresh() {
@@ -677,33 +686,47 @@ class OnePageSession extends Component<any, any> {
       this.clearGeneratedResultsViewerRefresh();
       return;
     }
-    if (this._generatedResultsViewerRefreshTimer) return;
-    this._generatedResultsViewerRefreshTimer = setInterval(
+    if (this._generatedResultsViewerRefreshTimer || this._generatedResultsViewerRefreshPromise) return;
+    if (typeof document !== 'undefined')
+      document.addEventListener('visibilitychange', this.resumeGeneratedResultsViewerRefresh);
+    if (typeof window !== 'undefined') window.addEventListener('focus', this.resumeGeneratedResultsViewerRefresh);
+    const delay = this._generatedResultsViewerRefreshDelay;
+    const jitter = delay > GENERATED_RESULTS_VIEWER_REFRESH_INTERVAL_MS ? Math.random() * delay * 0.1 : 0;
+    this._generatedResultsViewerRefreshTimer = setTimeout(
       () => this.runGeneratedResultsViewerRefreshTick(),
-      GENERATED_RESULTS_VIEWER_REFRESH_INTERVAL_MS,
+      delay + jitter,
     );
   }
 
   runGeneratedResultsViewerRefreshTick() {
+    clearTimeout(this._generatedResultsViewerRefreshTimer);
+    this._generatedResultsViewerRefreshTimer = null;
     if (!this.state.showResults) {
       this.clearGeneratedResultsViewerRefresh();
       return;
     }
-    if (typeof document !== 'undefined' && document.hidden) return;
-    // A read under way (an admin being proven, which may wait on a signature) must not be overtaken: the
-    // newer request would discard its result and leave the status at loading.
+    if (this._generatedResultsViewerRefreshPromise) return;
+    // Do not supersede an active job or an in-progress manual status read.
     const analysis = this.state.generatedResultsAnalysis;
-    if (analysis?.isRunning || analysis?.status === 'loading' || this._generatedResultsViewerRefreshInFlight) return;
-    this._generatedResultsViewerRefreshInFlight = true;
+    if ((typeof document !== 'undefined' && document.hidden) || analysis?.isRunning || analysis?.status === 'loading') {
+      this.scheduleGeneratedResultsViewerRefresh();
+      return;
+    }
     const refreshPromise = Promise.resolve(this.loadGeneratedResultsArtifact());
     this._generatedResultsViewerRefreshPromise = refreshPromise;
-    refreshPromise
-      .catch((error) => demoLog.warn('OnePageSession: generated results refresh', error))
-      .finally(() => {
-        if (this._generatedResultsViewerRefreshPromise !== refreshPromise) return;
-        this._generatedResultsViewerRefreshInFlight = false;
-        this._generatedResultsViewerRefreshPromise = null;
-      });
+    const finish = (outcome: void | 'unchanged') => {
+      if (this._generatedResultsViewerRefreshPromise !== refreshPromise) return;
+      this._generatedResultsViewerRefreshPromise = null;
+      this._generatedResultsViewerRefreshDelay =
+        outcome === 'unchanged'
+          ? Math.min(this._generatedResultsViewerRefreshDelay * 2, GENERATED_RESULTS_VIEWER_MAX_INTERVAL_MS)
+          : GENERATED_RESULTS_VIEWER_REFRESH_INTERVAL_MS;
+      this.scheduleGeneratedResultsViewerRefresh();
+    };
+    refreshPromise.then(finish, (error) => {
+      demoLog.warn('OnePageSession: generated results refresh', error);
+      finish();
+    });
   }
 
   // The one button: checks a build that has gone quiet; otherwise proves the admin (a signature, once) and
@@ -1099,7 +1122,6 @@ class OnePageSession extends Component<any, any> {
           resolveQuestionPool: (candidateDisplaySlug, candidateSourceSlug) =>
             resolveLoadedPolisDemoQuestionPool({ displaySlug: candidateDisplaySlug, sourceSlug: candidateSourceSlug }),
           workerCacheIdentity,
-          writeQuestionsCache: (candidateSlug, cache) => void writeCache('questionsCache', candidateSlug, cache),
         });
         if (result.sourceSignature === this._aggregatorSourceSigKey) {
           bumpPerfCounter('aggregatorSourceSkips');

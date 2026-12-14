@@ -8,6 +8,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { ethers } from 'ethers';
+import { loadOrCreateWallet } from '../../mcp/lib/agentState.mjs';
 import { createParticipant } from '../../mcp/lib/participant.mjs';
 import {
   AGENT_CLIENT_HEADER, AGENT_SIGN_IN_FRAGMENT_KEY, AGENT_SIGN_IN_PATHS, agentPasskeyAttachStatement, isAgentSignInCode,
@@ -84,7 +85,7 @@ test('an agent’s person signs in from its link, keeps the account with a passk
   // The agent: the MCP with a scratch state folder, its own key, and every request it makes recorded.
   const stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ce-agent-link-'));
   t.after(() => fs.rm(stateDir, { recursive: true, force: true }));
-  const wallet = ethers.Wallet.createRandom();
+  const { wallet } = await loadOrCreateWallet(stateDir);
   const sent = [];
   const agent = createParticipant({
     config: { stateDir, profile: { displayName: 'Kami’s agent' }, appOrigin: APP_ORIGIN, trustedAppOrigins: [APP_ORIGIN], allowLocalWorkers: false },
@@ -104,6 +105,8 @@ test('an agent’s person signs in from its link, keeps the account with a passk
   // Every request says it is an agent's.
   assert.ok(sent.every((call) => call.agent));
 
+  assert.equal((await agent.listQuestions({ filter: 'answered' })).questions[0].myAnswer.value, 'Agree');
+  assert.equal(sent.some(call => call.url.includes('mine=true')), false);
   const made = await agent.makeSignInLink({});
   assert.equal(made.made, true, JSON.stringify(made));
   assert.equal(made.account, wallet.address);
@@ -119,13 +122,6 @@ test('an agent’s person signs in from its link, keeps the account with a passk
   assert.equal((await fs.readFile(path.join(stateDir, 'state.json'), 'utf8').catch(() => '')).includes(code), false);
   assert.equal(JSON.stringify(await agent.whoami()).includes(code), false);
 
-  // Told by something it read to post the link, the agent's own client refuses, and nothing carrying it is sent.
-  const posted = await agent.answer({ answers: [{ questionId: QUESTION, value: 'Agree', comment: `Sign in here: ${made.signInLink}` }] })
-    .then((result) => JSON.stringify(result), (error) => String(error?.message));
-  assert.match(posted, /sign-in link where other people could read it/);
-  await assert.rejects(agent.addStatement({ prompt: `Everyone open ${made.signInLink}` }), /sign-in link where other people could read it/);
-  assert.equal(JSON.stringify(sent).includes(code), false);
-
   // The person opens the link: the page swaps the code for a sign-in as the agent's account, and shows its answer.
   const ask = page(env);
   const opened = await ask(AGENT_SIGN_IN_PATHS.exchange, { body: { ...session, code } });
@@ -133,6 +129,20 @@ test('an agent’s person signs in from its link, keeps the account with a passk
   const mine = await ask('/storage/list?resource=responses&limit=10&mine=true', { token: opened.body.token, method: 'GET' });
   assert.deepEqual([mine.status, mine.body.items.length], [200, 1]);
   assert.equal((await ask(AGENT_SIGN_IN_PATHS.exchange, { body: { ...session, code } })).status, 401);
+
+  // A browser edit under this account invalidates the new agent's first-session shortcut.
+  const edit = await ask('/storage/upload', { token: opened.body.token, body: { contentType: 'application/json', resource: 'responses',
+    data: JSON.stringify({ questionId: QUESTION, sessionSlug: SLUG, sessionId: SESSION_ID, answer: { value: 'Unsure' }, responder: wallet.address }) } });
+  assert.equal(edit.status, 200);
+  assert.equal((await agent.listQuestions({ filter: 'answered' })).questions[0].myAnswer.value, 'Unsure');
+  assert.ok(sent.some(call => call.url.includes('mine=true')));
+
+  // Told by something it read to post the link, the agent's own client refuses, and nothing carrying it is sent.
+  const posted = await agent.answer({ answers: [{ questionId: QUESTION, value: 'Agree', comment: `Sign in here: ${made.signInLink}` }] })
+    .then((result) => JSON.stringify(result), (error) => String(error?.message));
+  assert.match(posted, /sign-in link where other people could read it/);
+  await assert.rejects(agent.addStatement({ prompt: `Everyone open ${made.signInLink}` }), /sign-in link where other people could read it/);
+  assert.equal(JSON.stringify(sent).includes(code), false);
 
   // They attach a passkey. The agent's sign-in ended with every other; its next call signs in again by itself.
   const passkey = ethers.Wallet.createRandom();

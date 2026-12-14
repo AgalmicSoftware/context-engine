@@ -13,13 +13,6 @@ import {
 } from './AudioSurveyGenerator.testUtils';
 import { generateAudioDiscussionSummary, uploadMarkdownSummaryToArweave } from '../../../utilities/ai/aiClient.js';
 
-jest.mock('../../../utilities/session/resourceKeys.js', () => ({
-  ...jest.requireActual<typeof import('../../../utilities/session/resourceKeys.js')>(
-    '../../../utilities/session/resourceKeys.js',
-  ),
-  getEffectiveArweaveKey: jest.fn(async () => ({ arweaveJwk: '' })),
-}));
-
 const uploadSummaryFixture: (
   ...args: Parameters<typeof uploadMarkdownSummaryToArweave>
 ) => Promise<Partial<Awaited<ReturnType<typeof uploadMarkdownSummaryToArweave>>>> = uploadMarkdownSummaryToArweave;
@@ -28,9 +21,11 @@ const mockUploadSummary = jest.mocked(uploadSummaryFixture);
 // An Arweave upload is public and permanent, so a transcript summary goes up only when asked, never as plain text.
 describe('transcript summaries and Arweave', () => {
   setupAudioSurveyGeneratorTestLifecycle();
+  const onQuestionsGenerated = jest.fn();
   beforeEach(() => {
     jest.mocked(generateAudioDiscussionSummary).mockReset();
     mockUploadSummary.mockReset();
+    onQuestionsGenerated.mockClear();
     jest.mocked(generateAudioDiscussionSummary).mockResolvedValue('# Summary of the breakout');
     mockUploadSummary.mockResolvedValue({ url: 'https://arweave.net/summary' });
     mockCallAI.mockResolvedValue(JSON.stringify({ questions: buildAiQuestions(5) }));
@@ -46,7 +41,13 @@ describe('transcript summaries and Arweave', () => {
     });
   const generateFromTranscript = async ({ upload = false, encrypt = false } = {}) => {
     await renderSubject(
-      <AudioSurveyGenerator provider={{}} network={{}} account="0x123" loginComplete toggleLoginModal={jest.fn()} />,
+      <AudioSurveyGenerator
+        provider={{}}
+        network={{}}
+        account="0x123"
+        loginComplete
+        onQuestionsGenerated={onQuestionsGenerated}
+      />,
     );
     setAudioInputValue('A transcript of the breakout: who decides, who benefits, and how someone could object.');
     await act(async () =>
@@ -59,6 +60,38 @@ describe('transcript summaries and Arweave', () => {
     await act(async () => presentFixture(findGenerateQuestionsButton()).click());
     expect(generateAudioDiscussionSummary).toHaveBeenCalledTimes(1);
   };
+
+  it.each(['same', 'changed', 'other session', 'opt out', 'failed upload'])(
+    'reuses only a successfully uploaded summary for the same destination on retry (%s)',
+    async (mode) => {
+      mockCallAI.mockRejectedValueOnce(new Error('Question generation offline.'));
+      if (mode === 'failed upload') mockUploadSummary.mockRejectedValueOnce(new Error('Upload offline.'));
+      await generateFromTranscript({ upload: true });
+      expect(presentFixture(container).textContent).toContain('Question generation offline.');
+      expect(mockUploadSummary).toHaveBeenCalledTimes(1);
+      mockUploadSummary.mockResolvedValueOnce({ url: 'https://arweave.net/retry' });
+      if (mode === 'changed') jest.mocked(generateAudioDiscussionSummary).mockResolvedValueOnce('# New content');
+      if (mode === 'other session') {
+        await renderSubject(
+          <AudioSurveyGenerator
+            provider={{}}
+            network={{}}
+            account="0x123"
+            loginComplete
+            activeSessionSlug="rxc"
+            onQuestionsGenerated={onQuestionsGenerated}
+          />,
+        );
+      }
+      if (mode === 'opt out') await clickOption('Upload Summary');
+      await act(async () => presentFixture(findGenerateQuestionsButton()).click());
+      expect(mockCallAI).toHaveBeenCalledTimes(2);
+      expect(mockUploadSummary).toHaveBeenCalledTimes(mode === 'same' || mode === 'opt out' ? 1 : 2);
+      const expected = mode === 'same' ? 'https://arweave.net/summary' : 'https://arweave.net/retry';
+      expect(onQuestionsGenerated).toHaveBeenCalledTimes(1);
+      expect(onQuestionsGenerated.mock.calls[0][1]).toEqual(mode === 'opt out' ? [] : [expected]);
+    },
+  );
 
   it('keeps the summary off Arweave unless asked', async () => {
     await generateFromTranscript();

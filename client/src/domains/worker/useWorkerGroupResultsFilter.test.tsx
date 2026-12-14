@@ -282,8 +282,11 @@ it('never asks again as the filter is closed and opened after a declined sign-in
   rerender({ ...input, discover: false });
   await waitFor(() => expect(prompts()).toEqual([true, false]));
   rerender({ ...input, discover: true });
-  await waitFor(() => expect(prompts()).toEqual([true, false, false]));
-  expect(result.current.cohort.status).toBe('error');
+  // Starting the request and applying its rejected result are separate updates.
+  await waitFor(() => {
+    expect(prompts()).toEqual([true, false, false]);
+    expect(result.current.cohort.status).toBe('error');
+  });
   token.mockResolvedValue('synthetic-token');
   act(() => result.current.refresh());
   await waitFor(() => expect(result.current.cohort.status).toBe('ready'));

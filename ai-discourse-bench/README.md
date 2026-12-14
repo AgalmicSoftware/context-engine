@@ -38,6 +38,11 @@ coverage, release, persona, and analysis-provenance rules.
   banks without changing the Results views. Preview reports are marked `noindex`.
 - **Polis report:** question-level and model-level agreement/disagreement,
   including a beeswarm-style consensus/difference view.
+- **Wording:** sort paired prompts by shift, contradictory majorities or Unsure
+  share. Select one model or compare two, including their largest stance gaps.
+  Counts follow each prompt as asked. Unsure share gives each model with
+  valid answers equal weight, even when it answered only one wording.
+  Shift and contradictory majorities require answers to both wordings.
 - **Participant graph:** models as participant nodes positioned by opinion
   profile similarity, with similarity/difference edges.
 - **Breakdown view:** collapsible model cohorts by traits.
@@ -121,9 +126,16 @@ node ./bin/ai-discourse-bench.mjs plan-run \
   --repeats 10
 ```
 
-The plan reports exact calls, deterministic token estimates, configured
-credentials/endpoints, structured-output mode, and cost when roster pricing is
-available.
+The plan reports scheduled tasks (`totalCalls`), the maximum logical attempts
+including retries (`maxCalls`) and a separate upper bound on HTTP requests
+including format fallback (`maxHttpRequests`). Several tasks may try the schema
+at once. After a capability rejection, retries reuse plain mode even if the
+first plain request failed. Mock providers make no HTTP requests.
+The pricing estimate covers model attempts and excludes rejected format probes.
+
+When using several rosters, give different settings distinct model IDs.
+The CLI checks duplicates for conflicting routes, generation parameters,
+provenance and pricing before dispatch.
 
 ## Local Models
 
@@ -243,8 +255,11 @@ polarity, and `data/model-roster.openrouter.sample.json`. It writes an
 experiment plan, checkpoint, run artifact, report JSON, and clickable HTML.
 For a low-cost wiring check, set `AIDB_LIMIT_QUESTIONS=1 AIDB_REPEATS=1`.
 Use `AIDB_MODEL_ROSTER` to select another roster and `AIDB_RESUME=1` to resume.
-The full runner refuses an estimated cost above `$10` by default; set
-`AIDB_MAX_ESTIMATED_COST_USD` to an explicit positive ceiling for the run.
+The full runner checks estimated spend for all remaining calls before it
+contacts a provider. It includes retries up to `AIDB_MAX_ATTEMPTS` (default 3)
+and skips reusable checkpoint results on resume. The default ceiling is $10.
+Set `AIDB_MAX_ESTIMATED_COST_USD` to change it. This is a planning estimate.
+Actual charges depend on token use and provider rates.
 
 OpenRouter roster entries may include a validated `providerRouting` object with
 `order`, `only`, `allow_fallbacks`, `require_parameters`, `data_collection`, and `zdr`.
@@ -351,7 +366,9 @@ node ./bin/ai-discourse-bench.mjs answer \
 ```
 
 `--questions` takes the Results screen's **JSON: Questions + Responses**
-download, a plain list of questions, or this benchmark's own bank. Questions
+download, a plain list of questions, or this benchmark's own bank. Lists
+can use Agent HTTP's `questionId` and `questionType` fields. Multiple-choice
+limits apply to the structured output schema and to reply validation. Questions
 whose text the export couldn't read (shown as `[encrypted]`) are skipped, but a
 gated question you could read is asked like any other: its text goes to the
 model provider, so remove it from the file first if it shouldn't. Older `poll`
@@ -377,7 +394,10 @@ The command has the same retry, concurrency, checkpoint and `--resume`
 behavior as stance runs; `--seed` fixes the option orders. Resuming reuses an
 answer only when its `requestHash` and `modelProvenance` match: a changed prompt,
 model, declared revision, endpoint, generation setting, routing or answer schema
-asks again. Answers saved before rows carried both are asked again once. As with
+asks again. For quadratic questions, resume maps the saved raw votes from
+the displayed order to the current question order. A missing or inconsistent
+option order or invalid raw allocation triggers a fresh call.
+Answers saved before rows carried both fields are asked again once. As with
 stance runs, a model that reached two deployments stops the run: start a new
 artifact instead of resuming.
 
@@ -403,7 +423,11 @@ node ./bin/ai-discourse-bench.mjs compare-answers \
   --out ./results/session-comparison
 ```
 
-It writes `answer-comparison.json` and `answer-comparison.md`. People are
+It writes `answer-comparison.json` and `answer-comparison.md`. A changed prompt
+under a reused ID is shown alongside the model wording and excluded from the
+score. Differences in whitespace alone are ignored. A person's latest all-zero
+allocation withdraws that ballot before group sizes or scores are calculated.
+Repeated membership counts once per person in each group. People are
 grouped by `--groups` (a JSON object from address to group id or ids) or else by
 the link they arrived through, and self-declared agents are left out. A group
 is withheld when it has fewer than `--min-people` people (default 5), or when
@@ -412,7 +436,12 @@ each question is checked again with the people who answered it, and a question
 with fewer is withheld for everyone. Each model counts as one respondent: its replies are
 summarized as its most common answer (an even split between agreeing and
 disagreeing counts as Unsure), the options it picked in at least half its
-replies, its median rating, or its mean allocation. A question the answer file
+replies, its median rating, or its mean allocation. If the combined picks
+would exceed a question's limit, the most frequent actual ballot wins.
+Ties follow the option order and then the shorter ballot. A warning about
+inconsistent response views means an older export may include people filtered
+out of the display. Export the selection again before using those results.
+A question the answer file
 defines differently from the export (another type, scale, end labels, options,
 selection rule or credit budget) is listed as not compared, naming what
 differs, since the models' answers would not read the same way as people's.
@@ -455,8 +484,34 @@ preview-only until the deferred bank-validation work is complete.
 
 ### Publish To The Context Engine Route
 
-The Context Engine client serves benchmark artifacts at `/benchmarks`. Publish
-a built report into the client artifact directory with:
+The Context Engine client serves benchmark artifacts at `/benchmarks` (also
+`/benchmark`). A link such as `/benchmarks?report=model-opinions-bench-development-preview#wording?q=16`
+pins an edition and a question. **Copy comparison link** also preserves the
+selected models, filter and ordering. The report ID identifies one saved
+dataset. Publish each new dataset under a new ID and keep previous entries
+and artifacts available. A missing edition does not fall back to the default.
+Each report must fit in 8 MiB compressed and 32 MiB decoded. Publishing,
+verification and the client share these limits. If an optional entry exceeds
+them, the site still lists usable reports. The default entry must be valid.
+Raw Results formats the embedded datasets when you open the JSON sections.
+
+To update the standalone UI of the existing preview without changing its
+saved measurements, run these commands from `ai-discourse-bench/`:
+
+```bash
+npm run publish:static -- --refresh-preview model-opinions-bench-development-preview --out-dir ../client/public/benchmark-artifacts
+npm run check:static-publication
+```
+
+After a renderer change, review the Results sources and refresh the sync
+snapshot before publishing. Update the inline script hashes for both routes
+in `client/public/_headers` **after** generating the final artifact. From the
+repository root, check them with `node --test scripts/lib/client-security-headers.test.js`.
+Build the client, serve it with Vite preview, then run
+`npm run check:report-browser -- --app http://127.0.0.1:4173` from this
+directory, substituting the preview origin if it differs.
+
+Publish a built report into the client artifact directory with:
 
 ```bash
 npm run publish:static -- \
@@ -473,8 +528,13 @@ to `publish:static`. Publication validates its source-report fingerprint and
 compares the supplied HTML with a rendering of that same report and overlay.
 Altered HTML and mismatched overlays are refused.
 
-This writes a deterministic gzip artifact and updates the route manifest. A
-preview report remains visibly marked and unindexed, including a release-ready
+Publishing and refreshing a preview share a lock in the output directory.
+Each writer reads the latest manifest under the lock, then stages the gzip
+artifact and manifest together. After 15 seconds of contention the command
+stops. If a writer was interrupted, verify the artifact and manifest before
+clearing an abandoned `.publication-lock` directory.
+
+A preview report remains visibly marked and unindexed, including a release-ready
 report built without `build-report --release`. Only a valid release validation
 receipt makes a report a release. Publishing that report requires `--release`
 confirmation; the flag is refused for previews. Renderer, publisher and verifier
@@ -637,7 +697,9 @@ desktop, mobile, and narrow-mobile marker geometry, keyboard/hover tooltips,
 group controls, and unavailable-data views. Screenshots and a JSON check report
 are saved there. Pass `--report /absolute/path/report.json` to also inspect a
 saved report; the missing-data fixtures always run. Font downloads are disabled
-in this offline check.
+in this offline check. Add `--app http://127.0.0.1:3000` to exercise the
+embedded preview, copy a comparison link and reopen it through the canonical
+route against a running client.
 
 ### Observed answers and mean stances
 

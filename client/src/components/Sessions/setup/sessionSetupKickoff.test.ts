@@ -12,6 +12,7 @@ import {
   SESSION_SETUP_LINK_JSON_LIMIT,
   buildSessionSetupKickoff,
 } from './sessionSetupKickoff';
+import { SESSION_SETUP_TOPICS } from './sessionSetupGuide';
 
 const SETUP_URL = 'https://contextengine.sh/new';
 const prompt = buildSessionSetupKickoff({ setupUrl: SETUP_URL });
@@ -30,6 +31,7 @@ const PROMPT_FIELDS = new Set([
   'questionsGenPrompt',
   'questions',
   'groupCreationPolicy',
+  'defaultGroupTags',
   'contextCardsEnabled',
   'interviewModeEnabled',
   'analysisCardEnabled',
@@ -56,6 +58,8 @@ describe('the "Set up with your AI" prompt', () => {
     for (const topic of ['the goal', 'how people take part', 'who should see the results', 'timing', 'links']) {
       expect(prompt).toContain(topic);
     }
+    // The voice call walks the same list.
+    for (const topic of SESSION_SETUP_TOPICS) expect(prompt).toContain(`- ${topic}`);
     expect(prompt).toContain('"format": "ce.session-template/v1"');
     expect(prompt).toContain(`at most ${SESSION_SETUP_LINK_JSON_LIMIT.toLocaleString('en-US')} characters`);
     expect(prompt).toContain(`${SETUP_URL}#setup=ENCODED`);

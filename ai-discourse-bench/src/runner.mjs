@@ -134,6 +134,7 @@ export const runBenchmark = async ({
   scheduleSeed = '',
   existingRuns = [],
   onRun = null,
+  beforeDispatch = null,
   callModelImpl = callModel,
   sleepImpl = sleep,
 }) => {
@@ -243,6 +244,7 @@ export const runBenchmark = async ({
       .map((run) => [run.runId, run])
   );
   const pendingTasks = tasks.filter((task) => !runsById.has(task.runId));
+  if (beforeDispatch) await beforeDispatch(pendingTasks);
   let taskCursor = 0;
   let newlyCompleted = 0;
 
@@ -288,6 +290,7 @@ export const runBenchmark = async ({
           retryable: shouldRetry(caught),
           status: Number.isFinite(caught?.status) ? caught.status : null,
           code: caught?.code || null,
+          ...(Number.isInteger(caught?.httpRequests) ? { httpRequests: caught.httpRequests } : {}),
         });
         if (attempt >= maxAttempts || !shouldRetry(caught)) break;
         await sleepImpl(retryBaseDelayMs * (2 ** (attempt - 1)));

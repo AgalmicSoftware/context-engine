@@ -151,7 +151,7 @@ const routeDefinitions: RouteDefinition[] = [
   },
   {
     key: 'benchmarks',
-    match: ({ fullPath }) => isExactRoute(fullPath, '/benchmarks'),
+    match: ({ fullPath }) => isExactRoute(fullPath, '/benchmarks') || isExactRoute(fullPath, '/benchmark'),
   },
   {
     key: 'docs',

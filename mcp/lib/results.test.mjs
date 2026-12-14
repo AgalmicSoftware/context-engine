@@ -64,9 +64,11 @@ test('summarizes rating, multichoice, quadratic and freeform answers', () => {
   const rating = summarizeQuestion({ id: '0xq', type: 'rating', prompt: 'P' }, answers([2, 4, 4]));
   assert.equal(rating.mean, 3.33);
   assert.deepEqual(rating.histogram, { 2: 1, 4: 2 });
+  const zero = summarizeQuestion({ id: '0xq', type: 'rating', prompt: 'P' }, answers([0]));
+  assert.deepEqual([zero.responses, zero.mean], [1, 0]);
   const multi = summarizeQuestion({ id: '0xq', type: 'multichoice', options: ['A', 'B'] }, answers([['A'], ['A', 'B']]));
   assert.deepEqual(multi.counts, { A: 2, B: 1 });
-  const quad = summarizeQuestion({ id: '0xq', type: 'quadratic', options: ['A', 'B'], voiceCredits: 10 }, answers([[3, -1], [1, 1], [4, 0]]));
+  const quad = summarizeQuestion({ id: '0xq', type: 'quadratic', options: ['A', 'B'], voiceCredits: 10 }, answers([[3, -1], [1, 1], [4, 0], [0, 0]]));
   assert.deepEqual(quad.options.map((option) => option.net), [4, 0]);
   assert.equal(quad.responses, 2);
   assert.equal(quad.invalidResponses, 1);
@@ -112,3 +114,12 @@ for (const { name, scale, input, expected } of ratingConformance) {
     assert.deepEqual(summary.histogram, expected === null ? {} : { [expected]: 1 });
   });
 }
+
+test('stored answer type aliases and questionType use the same ballot identity as the question', () => {
+  const current = { id: 'q', type: 'binary', prompt: 'One?' };
+  const read = fields => summarizeQuestion(current, new Map([['participant', { payload: { ...fields, answer: { value: 'yes' } } }]]));
+  assert.equal(read({ type: 'boolean' }).responses, 1);
+  assert.equal(read({ questionType: 'freeform' }).responses, 0);
+  assert.equal(read({ type: 'unknown' }).responses, 0);
+  assert.equal(read({}).responses, 1);
+});

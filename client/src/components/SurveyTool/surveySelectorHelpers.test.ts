@@ -3,7 +3,6 @@ import {
   buildQuestionsDashboardFilterLoadingPatch,
   buildQuestionsDashboardFilteredQuestionsPatch,
   buildQuestionsDashboardNoNetworkPatch,
-  buildSurveySelectorCopySuccessPatch,
   buildSurveySelectorEmptySurveyListPatch,
   buildSurveySelectorFilterActivePatch,
   buildSurveySelectorFilterStatePatch,
@@ -22,7 +21,6 @@ import {
   getSurveyDocumentLinkTitle,
   getSurveyDocumentUrls,
   resolveSelectedSurveyIndex,
-  resolveSurveyIdToCopy,
   resolveSurveySelectorHeaderSubmitFailure,
 } from './surveySelectorHelpers.js';
 
@@ -83,49 +81,6 @@ describe('surveySelectorHelpers document URLs', () => {
         documentURLs: ['https://example.com/one', 'https://example.com/two'],
       }),
     ).toBe('2 documents');
-  });
-});
-
-describe('surveySelectorHelpers copy survey id resolution', () => {
-  it('prefers explicit survey IDs over URL and selected survey fallbacks', () => {
-    expect(
-      resolveSurveyIdToCopy({
-        surveyID: 'explicit-id',
-        search: '?surveyID=url-id',
-        surveys: [{ id: 'selected-id' }],
-        selectedSurveyIndex: 0,
-      }),
-    ).toBe('explicit-id');
-  });
-
-  it('uses URL surveyID before selected survey fallback', () => {
-    expect(
-      resolveSurveyIdToCopy({
-        search: '?surveyID=url-id',
-        surveys: [{ id: 'selected-id' }],
-        selectedSurveyIndex: 0,
-      }),
-    ).toBe('url-id');
-  });
-
-  it('falls back to the selected survey id', () => {
-    expect(
-      resolveSurveyIdToCopy({
-        search: '?unrelated=true',
-        surveys: [{ id: 'first-id' }, { id: 'selected-id' }],
-        selectedSurveyIndex: 1,
-      }),
-    ).toBe('selected-id');
-  });
-
-  it('returns null when no survey id source exists', () => {
-    expect(
-      resolveSurveyIdToCopy({
-        search: '?unrelated=true',
-        surveys: [],
-        selectedSurveyIndex: null,
-      }),
-    ).toBeNull();
   });
 });
 
@@ -209,8 +164,6 @@ describe('surveySelectorHelpers simple state patches', () => {
     expect(buildSurveySelectorShowResultsPatch('')).toEqual({ showResults: false });
     expect(buildSurveySelectorFilterActivePatch('active')).toEqual({ isFilterActive: true });
     expect(buildSurveySelectorFilterActivePatch(0)).toEqual({ isFilterActive: false });
-    expect(buildSurveySelectorCopySuccessPatch(true)).toEqual({ copySurveyIdSuccess: true });
-    expect(buildSurveySelectorCopySuccessPatch(null)).toEqual({ copySurveyIdSuccess: false });
     expect(buildSurveySelectorShowLongLoadingPatch(1)).toEqual({ showLongLoading: true });
     expect(buildSurveySelectorShowLongLoadingPatch(0)).toEqual({ showLongLoading: false });
     expect(buildSurveySelectorLoadingPatch('yes')).toEqual({ loading: true });

@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render as renderClosed, screen, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { createStore } from 'redux';
 import InterviewSettingsFields, {
@@ -7,6 +7,29 @@ import InterviewSettingsFields, {
   GPT_LIVE_1_1_NEEDS_NEWER_WORKER,
 } from './InterviewSettingsFields';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
+
+const toggle = () => screen.getByRole('button', { name: 'Interview settings' });
+// The settings sit behind their toggle; the tests below read them open.
+const render = (ui: React.ReactElement) => {
+  const rendered = renderClosed(ui);
+  if (toggle().getAttribute('aria-expanded') === 'false') fireEvent.click(toggle());
+  return rendered;
+};
+
+it('keeps the settings closed until asked for, and open while one needs attention', () => {
+  const { unmount } = renderClosed(<InterviewSettingsFields value={{}} onChange={jest.fn()} />);
+  const settings = screen.getByLabelText('Opening question').closest('fieldset');
+  expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+  expect(settings).not.toBeVisible();
+  fireEvent.click(toggle());
+  expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+  expect(settings).toBeVisible();
+  unmount();
+  // An owner-written opening with no text is an error inside the block.
+  renderClosed(<InterviewSettingsFields value={{ openingMode: 'owner', openingPrompt: '' }} onChange={jest.fn()} />);
+  expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('alert')).toBeVisible();
+});
 it('exposes conservative generation defaults and an editable owner opening', () => {
   const onChange = jest.fn();
   const { rerender } = render(<InterviewSettingsFields value={{}} onChange={onChange} />);

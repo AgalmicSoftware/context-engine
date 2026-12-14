@@ -48,7 +48,7 @@ export const buildResultsAnalysisPrompt = ({
     'Work only from the included questions, responses and segmentDimensions, and cite only their questionIds and participantIds.',
     'When a reference cites both participantIds and questionIds, each cited participant answered at least one cited question, and each cited question has an answer from at least one cited participant.',
     'Paraphrase freeform responses instead of quoting identifiable text.',
-    'inputLimits caps the input; when the visible sample is thin, say so in the summaries.',
+    'Use counts.totalParticipants and counts.totalResponses for full totals. The responses balance representation across people and questions. Do not extrapolate frequencies from a sample. Flag thin evidence in summaries.',
     QUADRATIC_READING_RULE,
     ...keys.flatMap((key) => SECTIONS[key].rules),
     ...(exposure && keys.includes('breakdown')
@@ -70,7 +70,7 @@ JSON shape:
 }
 
 Session input:
-${JSON.stringify(input, null, 2)}${contextText ? `
+${JSON.stringify(input)}${contextText ? `
 
 This is the session's background, from its hosts and, where the session allows, its participants. Use it only to understand the topic; ground every claim, citation and group in the responses above, never in this background.
 ${contextText}` : ''}`;

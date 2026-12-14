@@ -380,7 +380,7 @@ export type RegistryChainCache = {
   chainId: unknown;
   sessions: Record<string, RegistryConfig>;
   sessionsById: Record<string, RegistryConfig>;
-  pagination?: { totalCount: number; nextIndex: number };
+  pagination?: { totalCount: number; nextIndex: number; coveredRanges?: Array<[number, number]> };
 };
 export type RegistryCache = {
   ts: number;
@@ -654,7 +654,8 @@ export type SurveyWriteDeps<
   validateNoLockedPlaintextInPayload: typeof import('../arweave/noLeakPayloads.js').validateNoLockedPlaintextInPayload;
 };
 
-export type SurveyWriteContext = Pick<SurveyPayloadReadContext, 'getResponseHash'> & {
+export type SurveyWriteContext = Pick<SurveyPayloadReadContext, 'getResponseHash' | 'getResponse'> & {
+  getSurveyDataById(provider: unknown, id: unknown, group: unknown, opts?: SurveyPayloadReadOptions): Promise<unknown>;
   getProviderLocation(providerName: unknown): providers.ExternalProvider | providers.JsonRpcFetchFunc;
   getSurveyResponse(
     provider: unknown,

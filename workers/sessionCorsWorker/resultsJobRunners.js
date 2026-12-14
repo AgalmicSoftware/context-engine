@@ -1,10 +1,8 @@
 // How the session's coordinator runs each kind of results job (resultsJobs.js):
 // the same build the admin's request ran before, now with the coordinator's
 // own stores in place of calls back to it.
-import { buildDebateAtlas } from './debateAtlasBuild.js';
 import { generateResultsAnalysisDraft } from './resultsAnalysisGeneration.js';
 import { dispatchResultsBuildStore } from './resultsBuildStore.js';
-import { buildRiskMatrix } from './riskMatrixBuild.js';
 
 // The build store as callBuildStore answers it, called in the coordinator.
 const storeCall = (coordinator, kind) => async (_env, _slug, operation, payload = {}) => {
@@ -84,7 +82,8 @@ export const RESULTS_JOB_RUNNERS = Object.freeze({
       error: 'The build stopped before it finished. Press again to start a new one.',
     }),
   },
-  // Called through, so the build modules, which import the coordinator's, load first.
-  'debate-atlas': resultsBuildRunner('debate-atlas', (args) => buildDebateAtlas(args)),
-  'risk-matrix': resultsBuildRunner('risk-matrix', (args) => buildRiskMatrix(args)),
+  // Build modules depend on the coordinator. Resolve them only when a job
+  // runs so importing a build never initializes it through its own runner.
+  'debate-atlas': resultsBuildRunner('debate-atlas', async (args) => (await import('./debateAtlasBuild.js')).buildDebateAtlas(args)),
+  'risk-matrix': resultsBuildRunner('risk-matrix', async (args) => (await import('./riskMatrixBuild.js')).buildRiskMatrix(args)),
 });

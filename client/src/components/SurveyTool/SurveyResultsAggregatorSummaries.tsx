@@ -9,6 +9,7 @@ import { tr } from '../../utilities/i18n/translate';
 
 type FreeformDisplayedResponse = {
   additional?: string;
+  conviction?: number;
   responder?: unknown;
   value?: unknown;
 };

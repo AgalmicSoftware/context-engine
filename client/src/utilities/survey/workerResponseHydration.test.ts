@@ -86,6 +86,52 @@ describe('workerCanonicalResponseHydration', () => {
     expect(listPage).toHaveBeenCalledTimes(requests);
   });
 
+  it.each([
+    [250, 1],
+    [500, 1],
+    [250, 4],
+  ])('indexes %i answers each for %i participants once on replay', (size, people) => {
+    const identity = resolveWorkerCanonicalCacheIdentity({ sessionConfig: workerConfig, sessionSlug: 'demo-sh' });
+    const rows = Array.from({ length: size * people }, (_, i) => ({
+      responder: 'Participant' + Math.floor(i / size),
+      questionId: 'Q' + (i % size),
+      timestamp: i + 1,
+      storageRefId: 'ref-' + i,
+      response: { answer: { value: 'A' } },
+    }));
+    const get = (cache: Record<string, unknown>, person = 0) =>
+      (cache['participant' + person] as { worker: { data: { questionResponses: typeof rows } } }).worker.data
+        .questionResponses;
+    const initial = mergeWorkerUserResponses({}, rows, identity);
+    const before = get(initial);
+    // Count cache key reads instead of timing work under Jest.
+    let visits = 0;
+    for (let person = 0; person < people; person++) {
+      get(initial, person).forEach((entry) => {
+        const id = entry.questionId;
+        Object.defineProperty(entry, 'questionId', {
+          get: () => {
+            visits += 1;
+            return id;
+          },
+          enumerable: true,
+        });
+      });
+    }
+    const replacement = { ...rows[4], questionId: 'q4', timestamp: 999, storageRefId: 'replacement' };
+    const merged = mergeWorkerUserResponses(initial, [replacement, ...rows.slice(1)], identity, new Set(['ref-0']));
+    expect(visits).toBeLessThanOrEqual(rows.length * 2);
+    for (let person = 1; person < people; person++) {
+      expect(get(merged, person)).toEqual(get(initial, person));
+    }
+    const after = get(merged);
+    expect(after).toHaveLength(size - 1);
+    expect(after[0]).toBe(before[1]);
+    expect(after[3].storageRefId).toBe('replacement');
+    expect(before[4].storageRefId).toBe('ref-4');
+    expect(after.at(-1)).toBe(before.at(-1));
+  });
+
   it('lists and reads without asking for the passkey when the page loads by itself', async () => {
     const listPage = listingOf(3, 500);
     const readBlob = jest.fn(readAnswer);
@@ -376,6 +422,36 @@ describe('workerCanonicalResponseHydration', () => {
     await expect(
       loadWorkerResponses({ sessionSlug: 'demo-sh', sessionConfig: workerConfig }, { listSessionStorageRefsPage }),
     ).rejects.toThrow('invalid cursor');
+  });
+
+  it('reuses untouched responder maps on replay and copies only the updated bucket', () => {
+    const identity = resolveWorkerCanonicalCacheIdentity({ sessionConfig: workerConfig, sessionSlug: 'demo-sh' });
+    const rows = Array.from({ length: 100 }, (_, i) => ({
+      questionId: 'q',
+      responder: 'p' + i,
+      timestamp: i + 1,
+      response: { answer: i },
+      storageRefId: 'r' + i,
+    }));
+    type Cache = { worker: { questionResponses: Record<string, Record<string, unknown>> } };
+    const original = mergeWorkerQuestionResponses({}, rows, 'demo-sh', identity) as Cache;
+    let enumerations = 0;
+    const bucket = new Proxy(Object.freeze(original.worker.questionResponses.q), {
+      ownKeys(target) {
+        enumerations += 1;
+        return Reflect.ownKeys(target);
+      },
+    });
+    original.worker.questionResponses.q = bucket;
+    const replayed = mergeWorkerQuestionResponses(original, rows, 'demo-sh', identity) as Cache;
+    expect(replayed.worker.questionResponses.q).toBe(bucket);
+    expect(enumerations).toBe(0);
+    const edit = { ...rows[0], response: { answer: 42 }, timestamp: 3000, storageRefId: 'edit' };
+    const updated = mergeWorkerQuestionResponses(original, [edit, ...rows], 'demo-sh', identity) as Cache;
+    expect(updated.worker.questionResponses.q.p0).toEqual(edit.response);
+    expect(enumerations).toBe(1);
+    expect(Object.keys(updated.worker.questionResponses.q)).toHaveLength(rows.length);
+    expect(bucket.p0).toEqual({ answer: 0 });
   });
 
   it('keeps known question metadata when a response payload claims another prompt or type', () => {

@@ -5,6 +5,8 @@ import { createStore } from 'redux';
 
 import {
   SESSION_TEMPLATE_FORMAT,
+  SESSION_TEMPLATE_MAX_BYTES,
+  parseSessionTemplateJson,
   diffSessionTemplates,
   validateSessionTemplate,
   type SessionTemplate,
@@ -148,6 +150,47 @@ describe('session template tools', () => {
     click.mockRestore();
   });
 
+  it.each(['Tea ', 'Café '])('downloads reimportable UTF-8 JSON up to the exact limit (%s)', async (word) => {
+    const base = template();
+    const remaining = SESSION_TEMPLATE_MAX_BYTES - new Blob([JSON.stringify(base)]).size;
+    const bytes = new Blob([word]).size;
+    const prefix = word.repeat(Math.floor((remaining - 1) / bytes));
+    const padding = remaining - new Blob([prefix]).size;
+    const exported: Blob[] = [];
+    Object.assign(URL, {
+      createObjectURL: (blob: Blob) => {
+        exported.push(blob);
+        return 'blob:template';
+      },
+      revokeObjectURL: jest.fn(),
+    });
+    const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      const draft = { ...base };
+      renderActions({ buildTemplate: () => validateSessionTemplate(draft) });
+      for (const offset of [-1, 0, 1]) {
+        draft.sessionInfo = prefix + 'x'.repeat(padding + offset);
+        fireEvent.click(screen.getByTestId('ce-template-export'));
+        if (offset > 0) {
+          expect(exported).toHaveLength(0);
+          expect(screen.getByTestId('ce-template-errors')).toHaveTextContent('larger than 256 KB');
+          continue;
+        }
+        const [file] = exported.splice(0);
+        expect(file.size).toBe(SESSION_TEMPLATE_MAX_BYTES + offset);
+        const text = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.readAsText(file);
+        });
+        const roundTrip = parseSessionTemplateJson(text);
+        expect(roundTrip.ok && roundTrip.template).toEqual(draft);
+      }
+    } finally {
+      click.mockRestore();
+    }
+  });
+
   it('refuses to share or export a draft holding a secret', async () => {
     renderActions({
       buildTemplate: () =>
@@ -157,6 +200,61 @@ describe('session template tools', () => {
       fireEvent.click(screen.getByTestId('ce-template-share'));
     });
     expect(screen.getByTestId('ce-template-errors')).toHaveTextContent('looks like a key, token or password');
+  });
+
+  it('requires a new check after editing pasted JSON or choosing an oversized replacement', () => {
+    renderActions();
+    fireEvent.click(screen.getByTestId('ce-template-import'));
+    const paste = screen.getByTestId('ce-template-paste');
+    const check = screen.getByRole('button', { name: 'Check' });
+    const json = (sessionName: string) => JSON.stringify({ format: SESSION_TEMPLATE_FORMAT, sessionName });
+    fireEvent.change(paste, { target: { value: json('First') } });
+    fireEvent.click(check);
+    expect(screen.getByTestId('ce-template-changes')).toHaveTextContent('First');
+    fireEvent.change(paste, { target: { value: json('Second') } });
+    expect(screen.queryByTestId('ce-template-import-apply')).not.toBeInTheDocument();
+    fireEvent.click(check);
+    expect(screen.getByTestId('ce-template-changes')).toHaveTextContent('Second');
+    const large = new File(['x'.repeat(SESSION_TEMPLATE_MAX_BYTES + 1)], 'large.json');
+    fireEvent.change(screen.getByTestId('ce-template-file'), { target: { files: [large] } });
+    expect(screen.getByTestId('ce-template-errors')).toBeInTheDocument();
+    expect(screen.queryByTestId('ce-template-import-apply')).not.toBeInTheDocument();
+  });
+
+  it('ignores a late file read after a pasted template is checked', () => {
+    const read = jest.spyOn(FileReader.prototype, 'readAsText').mockImplementation(() => undefined);
+    try {
+      const { onImport } = renderActions();
+      fireEvent.click(screen.getByTestId('ce-template-import'));
+      fireEvent.change(screen.getByTestId('ce-template-file'), { target: { files: [new File(['{}'], 'first.json')] } });
+      const reader = read.mock.contexts[0] as FileReader;
+      const json = (sessionName: string) => JSON.stringify({ format: SESSION_TEMPLATE_FORMAT, sessionName });
+      fireEvent.change(screen.getByTestId('ce-template-paste'), { target: { value: json('New paste') } });
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+      Object.defineProperty(reader, 'result', { value: json('Old file') });
+      act(() => {
+        reader.dispatchEvent(new ProgressEvent('load'));
+      });
+      fireEvent.click(screen.getByTestId('ce-template-import-apply'));
+      expect(onImport.mock.calls[0][0].sessionName).toBe('New paste');
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it('compares a checked import to current edits before applying', () => {
+    let mine = template({ sessionName: 'Mine' });
+    renderActions({ buildTemplate: () => ({ ok: true, template: mine, given: mine }) });
+    fireEvent.click(screen.getByTestId('ce-template-import'));
+    fireEvent.change(screen.getByTestId('ce-template-paste'), {
+      target: { value: JSON.stringify({ format: SESSION_TEMPLATE_FORMAT, sessionName: 'New' }) },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    expect(screen.getByTestId('ce-template-changes')).toHaveTextContent('Mine → New');
+    mine = template({ sessionName: 'Edited' });
+    fireEvent.click(screen.getByTestId('ce-template-import'));
+    fireEvent.click(screen.getByTestId('ce-template-import'));
+    expect(screen.getByTestId('ce-template-changes')).toHaveTextContent('Edited → New');
   });
 
   it('imports pasted JSON only after showing what it changes', async () => {
@@ -314,6 +412,45 @@ describe('session template tools', () => {
     expect(errors).toHaveTextContent('questions.1.prompt is required.');
     expect(errors).toHaveTextContent('questions.2.options needs at least two options.');
     expect(mockPublishQuestions).not.toHaveBeenCalled();
+  });
+
+  it.each(
+    [
+      [
+        { type: 'binary', prompt: 'Same?' },
+        { type: 'binary', prompt: 'Same?' },
+      ],
+      [5, 10].map((max) => ({
+        type: 'rating',
+        prompt: 'How useful?',
+        scale: { min: 1, max, minLabel: 'Little', maxLabel: 'Very' },
+      })),
+      [' Priorities ', 'priorities'].map((prompt) => ({
+        type: 'multichoice',
+        prompt,
+        options: ['Parks', 'Transit'],
+        singleSelect: false,
+      })),
+    ].map(([first, second]) => ({ first, second })),
+  )('names both colliding rows and keeps the unpublished drafts for $first.type', async ({ first, second }) => {
+    const onPublished = jest.fn();
+    render(
+      <SetupQuestionsPublisher
+        questions={[first, { type: 'binary', prompt: 'Distinct?' }, second]}
+        sessionSlug="salon"
+        account="0xaa"
+        onPublished={onPublished}
+        sessionConfig={{ slug: 'salon', sessionName: 'Salon' }}
+      />,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('ce-setup-questions-publish'));
+    });
+    expect(screen.getByTestId('ce-setup-questions-status')).toHaveTextContent(
+      'Questions 1 and 3 have the same ID. Give them different prompts.',
+    );
+    expect(mockPublishQuestions).not.toHaveBeenCalled();
+    expect(onPublished).not.toHaveBeenCalled();
   });
 
   it('removes only what was published, keeping edits made while it uploaded', async () => {

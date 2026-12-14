@@ -33,7 +33,8 @@ async function fixture({ uncertain = false, chainId = 11155420 } = {}) {
   let rawTx; let uploads = 0; const calls = [];
   const env = { AGENT_MANAGED_ROOT_SECRET: rootSecret, DEFAULT_RPC_URL: 'https://rpc.example',
     AGENT_CONTEXT: { scopes: { storage: true, arweave: true }, sessionId, origin: 'https://session.example', address: account.accountAddress, config: { agentHttp: { managedAccountSubmitAllowed: true } } },
-    AGENT_SERVICES: { current: async () => {}, storage: async () => { uploads++; return Response.json({ id: pointer, backend: 'arweave', storageRef: { backend: 'arweave', id: pointer } }); } } };
+    AGENT_SERVICES: { current: async () => {}, withSubmissionWalletTurn: send => send(),
+      storage: async () => { uploads++; return Response.json({ id: pointer, backend: 'arweave', storageRef: { backend: 'arweave', id: pointer } }); } } };
   const fetchImpl = async (_url, init) => {
     const payload = JSON.parse(init.body); calls.push(payload.method);
     if (payload.method === 'eth_sendRawTransaction') {

@@ -663,16 +663,13 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
     mergeLegacyNumericNetworkKey: (cache: Record<string, unknown>, networkID: string) =>
       this.mergeLegacyNumericNetworkKey(cache, networkID),
   } satisfies SessionSbtCacheHost);
-  _surveyCacheController: SessionSurveyCacheController = createSessionSurveyCacheController({
+
+  // All three controllers must see the same current account, session and readiness
+  // state. Keep reads live across sign-in and navigation.
+  private readonly surveyCacheHost = {
     setState: this.setCacheControllerState,
-    getState: () => this.state,
     isMounted: () => this._mounted,
-    dgRead: (name: string, slug: string) => this.readDgRecord(name, slug),
-    updateSurveysCacheAtomic: async (slug, updater) => {
-      await updateMainSiteSurveyCacheAtomic(slug, updater);
-      return true;
-    },
-    updateUserCacheAtomic: async (slug, updater) => {
+    updateUserCacheAtomic: async <T,>(slug: string, updater: (current: T | null) => T | Promise<T>) => {
       const updated = await updateCacheAtomic('userCache', slug, updater);
       return updated !== null;
     },
@@ -681,22 +678,34 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
     getSessionChainId: (slug: string) => this.getCacheSessionChainId(slug),
     getAccount: () => this.props.account,
     getProviderLike: () => this.props.provider,
+    scanScopeNoop: (slug: string, op: string, onSkipped?: () => void) => this.scanScopeNoop(slug, op, onSkipped),
+    setReadinessStateIfChanged: (nextState: Record<string, unknown> | null | undefined, cb?: () => void) =>
+      this.setReadinessStateIfChanged(nextState, cb),
+    checkAllCachesReady: () => this.checkAllCachesReady(),
+    mergeLegacyNumericNetworkKey: (cache: Record<string, unknown>, networkID: string) =>
+      this.mergeLegacyNumericNetworkKey(cache, networkID),
+    queueLocalRevisionUpdate: (opts?: Parameters<SessionCacheReadinessController['queueLocalRevisionUpdate']>[0]) =>
+      this.queueLocalRevisionUpdate(opts),
+  };
+
+  _surveyCacheController: SessionSurveyCacheController = createSessionSurveyCacheController({
+    ...this.surveyCacheHost,
+    getState: () => this.state,
+    dgRead: (name: string, slug: string) => this.readDgRecord(name, slug),
+    updateSurveysCacheAtomic: async (slug, updater) => {
+      await updateMainSiteSurveyCacheAtomic(slug, updater);
+      return true;
+    },
     buildDecryptContext: (slug: string) => this.buildQuestionDecryptContext(slug),
     getCurrentPath: () => this.props?.path || (typeof window !== 'undefined' ? window.location.pathname : '') || '',
     shouldSkipSessionScanForSlug: (slug: string, op: string, scopeCtx?: unknown) =>
       this.shouldSkipSessionScanForSlug(slug, op, toMainSiteScanScopeContext(scopeCtx)),
     onSurveyEventDetectedForGroup: (slug: string, event: unknown) =>
       this.onNewSurveyEventDetectedForGroup(slug, event as MainSiteSurveyEventLike),
-    scanScopeNoop: (slug: string, op: string, onSkipped?: () => void) => this.scanScopeNoop(slug, op, onSkipped),
     logScopeSkipOnce: (op: string, slug: string, scopeCtx?: unknown) =>
       this.logScopeSkipOnce(op, slug, toMainSiteScanScopeContext(scopeCtx)),
-    setReadinessStateIfChanged: (nextState: Record<string, unknown> | null | undefined, cb?: () => void) =>
-      this.setReadinessStateIfChanged(nextState, cb),
-    checkAllCachesReady: () => this.checkAllCachesReady(),
     readFlag: (name: string, slug: string) => this.readFlag(name, slug),
     writeFlag: (name: string, slug: string, val: unknown) => this.writeFlag(name, slug, val),
-    mergeLegacyNumericNetworkKey: (cache: Record<string, unknown>, networkID: string) =>
-      this.mergeLegacyNumericNetworkKey(cache, networkID),
     initializeQuestionCacheForGroup: (slug: string, opts?: Record<string, unknown>) =>
       this.initializeQuestionCacheForGroup(slug, opts),
     writeSurveyMetadataToCache: (
@@ -717,36 +726,18 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
           enforceScopedIsolation: opts?.enforceScopedIsolation === true,
         },
       ),
-    queueLocalRevisionUpdate: (opts?: Parameters<SessionCacheReadinessController['queueLocalRevisionUpdate']>[0]) =>
-      this.queueLocalRevisionUpdate(opts),
     getSessionScanScope: () => this.getSessionScanScope(),
   } satisfies SessionSurveyCacheHost);
   _questionCacheController: SessionQuestionCacheController = createSessionQuestionCacheController({
-    setState: this.setCacheControllerState,
+    ...this.surveyCacheHost,
     getState: () => this.state,
-    isMounted: () => this._mounted,
     dgRead: (name: string, slug: string, opts?: Record<string, unknown>) => this.readDgRecord(name, slug, opts),
     updateQuestionsCacheAtomic: async (slug, updater) => {
       await updateMainSiteQuestionCacheAtomic(slug, updater);
       return true;
     },
-    updateUserCacheAtomic: async (slug, updater) => {
-      const updated = await updateCacheAtomic('userCache', slug, updater);
-      return updated !== null;
-    },
-    getActiveSessionSlug: () => this.getActiveSessionSlug(),
-    getSessionCfg: (slug: string) => this.getCacheSessionCfg(slug),
-    getSessionChainId: (slug: string) => this.getCacheSessionChainId(slug),
     getSessionScanScope: () => this.getSessionScanScope(),
-    getAccount: () => this.props.account,
-    getProviderLike: () => this.props.provider,
     getNetwork: () => this.props?.network || null,
-    scanScopeNoop: (slug: string, op: string, onSkipped?: () => void) => this.scanScopeNoop(slug, op, onSkipped),
-    setReadinessStateIfChanged: (nextState: Record<string, unknown> | null | undefined, cb?: () => void) =>
-      this.setReadinessStateIfChanged(nextState, cb),
-    checkAllCachesReady: () => this.checkAllCachesReady(),
-    mergeLegacyNumericNetworkKey: (cache: Record<string, unknown>, networkID: string) =>
-      this.mergeLegacyNumericNetworkKey(cache, networkID),
     buildMetadataSessionCacheEnvelope: (
       questionData: Record<string, unknown>,
       slug: string,
@@ -766,34 +757,14 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
       this.writeQuestionMetadataToCacheAtomic(slug, questionID, questionData, networkID, {
         enforceScopedIsolation: opts?.enforceScopedIsolation === true,
       }),
-    queueLocalRevisionUpdate: (opts?: Parameters<SessionCacheReadinessController['queueLocalRevisionUpdate']>[0]) =>
-      this.queueLocalRevisionUpdate(opts),
   } satisfies SessionQuestionCacheHost);
   _responseHydrationController: SessionResponseHydrationController = createSessionResponseHydrationController({
-    setState: this.setCacheControllerState,
-    isMounted: () => this._mounted,
+    ...this.surveyCacheHost,
     dgRead: (name: string, slug: string) => this.readDgRecord(name, slug),
     updateQuestionsCacheAtomic: async (slug, updater) => {
       await updateMainSiteQuestionCacheAtomic(slug, updater);
       return true;
     },
-    updateUserCacheAtomic: async (slug, updater) => {
-      const updated = await updateCacheAtomic('userCache', slug, updater);
-      return updated !== null;
-    },
-    getActiveSessionSlug: () => this.getActiveSessionSlug(),
-    getSessionCfg: (slug: string) => this.getCacheSessionCfg(slug),
-    getSessionChainId: (slug: string) => this.getCacheSessionChainId(slug),
-    getAccount: () => this.props.account,
-    getProviderLike: () => this.props.provider,
-    scanScopeNoop: (slug: string, op: string, onSkipped?: () => void) => this.scanScopeNoop(slug, op, onSkipped),
-    setReadinessStateIfChanged: (nextState: Record<string, unknown> | null | undefined, cb?: () => void) =>
-      this.setReadinessStateIfChanged(nextState, cb),
-    checkAllCachesReady: () => this.checkAllCachesReady(),
-    mergeLegacyNumericNetworkKey: (cache: Record<string, unknown>, networkID: string) =>
-      this.mergeLegacyNumericNetworkKey(cache, networkID),
-    queueLocalRevisionUpdate: (opts?: Parameters<SessionCacheReadinessController['queueLocalRevisionUpdate']>[0]) =>
-      this.queueLocalRevisionUpdate(opts),
   } satisfies SessionResponseHydrationHost);
   _scanSpecificUserProfileInFlight = new Map<string, Promise<MainSiteProfileScanReport | null>>();
   _profileScanTelemetrySeq = 0;
@@ -2794,9 +2765,7 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
     this.syncSessionFallbackRedirectConsumption({ pathIn: currPathRaw });
     const prevSessionToken = this.getSessionTokenFromPath(prevPath);
     const currSessionToken = this.getSessionTokenFromPath(currPath);
-    const prevSlugFromPath = prevSessionToken
-      ? this.resolveSessionSlugFromPathToken(prevSessionToken, { allowAsyncResolve: true })
-      : '';
+    const prevSlugFromPath = prevSessionToken ? this.resolveSessionSlugFromPathToken(prevSessionToken) : '';
     const currSlugFromPath = currSessionToken
       ? this.resolveSessionSlugFromPathToken(currSessionToken, { allowAsyncResolve: true })
       : '';

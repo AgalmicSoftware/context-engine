@@ -2,6 +2,7 @@ import { mockWithArgs } from './mockFunction.testUtils';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 
+import { buildSurveyResultsHtmlReportAnswersForExport } from './surveyResultsHtmlReportDataModel';
 import SurveyResultsQuestionSummary, {
   buildSurveyResultsQuestionSummaryRenderModel,
   countSurveyResultsViewableResponses,
@@ -79,6 +80,44 @@ describe('SurveyResultsQuestionSummary', () => {
       ),
     ).toBe(1);
   });
+
+  it.each([
+    { value: '', comment: 'Still relevant', importance: undefined, visible: 'Still relevant' },
+    { value: null, comment: '', importance: undefined, visible: '' },
+    { value: '', comment: '', importance: 0, visible: 'Conviction: 0' },
+    { value: '*', comment: 'Public note', importance: undefined, visible: 'Public note' },
+  ])(
+    'keeps independent freeform contributions consistent with exports %j',
+    ({ value, comment, importance, visible }) => {
+      const response = { answer: { value, encrypted: value === '*' }, additional: { value: comment }, importance };
+      const responses = [{ responder: 'participant', response }];
+      const networkQuestions = { q1: { type: 'freeform', prompt: 'Explain' } };
+      const report = buildSurveyResultsHtmlReportAnswersForExport({
+        networkQuestions,
+        aggregatorQuestionResponses: { q1: responses },
+      });
+      const { container } = render(
+        <SurveyResultsQuestionSummary
+          activeQuestionToggles={{ q1: true }}
+          applyDecryptedOverrideToResponse={({ response }) => response}
+          getFallbackQuestion={() => ({})}
+          getLockedResponseKey={() => ''}
+          getResponseCardProps={() => responseCardProps}
+          networkQuestions={networkQuestions}
+          onToggleBookmark={jest.fn()}
+          onToggleSummary={jest.fn()}
+          questionId="q1"
+          responses={responses}
+          styleMap={styleMap}
+        />,
+      );
+      expect(report).toHaveLength(visible ? 1 : 0);
+      expect(container.querySelector('.responseCountNumber')).toHaveTextContent(String(report.length));
+      expect(screen.getByText(/total responses/)).toHaveTextContent(`${report.length} total responses.`);
+      if (visible) expect(container).toHaveTextContent(visible);
+      expect(container).not.toHaveTextContent('null');
+    },
+  );
 
   it('assembles selected-question display data with decrypted overrides', () => {
     const applyDecryptedOverrideToResponse = jest.fn(({ response }) => ({

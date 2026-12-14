@@ -1,3 +1,4 @@
+import { isClearedQuadraticAnswer } from '../../../shared/questions/answerValue.mjs';
 import { selectCurrentSubmittedAnswers } from './submittedResults.mjs';
 import { loadSessionPolicy } from './sessionPolicyLoader.mjs';
 import { loadPublicQuestionsForHandoff } from './questions.mjs';
@@ -380,16 +381,24 @@ export function demoAgentResultsRecords(questions = []) {
   );
 }
 
+// Clear only after selecting the latest revision, so a previous vote stays
+// in submission history without reappearing in the aggregate or topic map.
+async function loadVisibleSubmittedAnswers(env, sessionSlug, questions) {
+  const visible = new Map(questions.map(question => [question.questionId, question]));
+  const rows = await loadSubmittedResultRecords(env, sessionSlug, { questionLookup: visible });
+  return selectCurrentSubmittedAnswers(rows.filter(row => visible.has(row.questionId)))
+    .filter(row => !row.needsReview && !isClearedQuadraticAnswer(visible.get(row.questionId), row.answer?.value));
+}
+
 export async function loadAgentResultsDataset({ env = {}, context = {}, input = {} } = {}) {
   const sessionSlug = sanitizeSessionSlug(context.session?.sessionSlug || input.sessionSlug);
   const loaded = await loadPublicQuestionsForHandoff({ env, context });
   const questions = loaded.questions.filter(q => q.answerable !== false && !q.locked && !q.encrypted);
-  const visibleIds = new Set(questions.map(q => q.questionId));
   const demo = agentBoolean(input.demo);
   const sourceQuestions = demo ? demoAgentResultsQuestions(questions) : questions;
   const sourceRecords = demo
     ? demoAgentResultsRecords(sourceQuestions)
-    : await loadSubmittedResultRecords(env, sessionSlug).then(rows => selectCurrentSubmittedAnswers(rows.filter(row => visibleIds.has(row.questionId))));
+    : await loadVisibleSubmittedAnswers(env, sessionSlug, questions);
   return {
     sessionSlug,
     questions,
@@ -496,11 +505,10 @@ export function beeswarmRowsFromAgentQuestionRows(rows = []) {
 
 export async function buildAgentTopicMap({ env = {}, context = {}, input = {} } = {}) {
   const sessionSlug = sanitizeSessionSlug(context.session?.sessionSlug || input.sessionSlug);
-  const loaded = await loadPublicQuestionsForHandoff({ env, context });
-  const questions = loaded.questions.filter(q => q.answerable !== false && !q.locked && !q.encrypted);
-  const visibleIds = new Set(questions.map(q => q.questionId));
-  const records = await loadSubmittedResultRecords(env, sessionSlug).then(rows => selectCurrentSubmittedAnswers(rows.filter(row => visibleIds.has(row.questionId))));
   const demo = agentBoolean(input.demo);
+  const questions = demo ? [] : (await loadPublicQuestionsForHandoff({ env, context })).questions
+    .filter(q => q.answerable !== false && !q.locked && !q.encrypted);
+  const records = demo ? [] : await loadVisibleSubmittedAnswers(env, sessionSlug, questions);
   const sourceQuestions = demo
     ? [
         {
@@ -673,7 +681,7 @@ export async function handleResultsRequest({
   });
   if (!memberAccess.ok) return sessionMemberAggregateDenial(memberAccess);
   const loaded = await loadAgentResultsDataset({ env, context, input });
-  const graph = buildParticipantGraph(loaded.sourceRecords, loaded.sourceQuestions);
+  const graph = buildParticipantGraph(loaded.sourceRecords, loaded.sourceQuestions, { groupsOnly: true });
   const minGroupSize = agentResultsMinGroupSize(context.session);
   const anonymized = anonymizeAgentGroups(graph.groups, minGroupSize, graph.participants);
   const body = {

@@ -5,6 +5,7 @@ import { cryptoFixture } from './surveyQuestions.testUtils';
 import type { SurveyQuestionsRuntimeEngine } from './surveyQuestionsTypes';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { surveyQuestionReadsPort } from '../../domains/surveys/surveyQuestionReadsPort';
+import * as sessionCapabilities from '../../utilities/session/sessionCapabilityProjection';
 import * as workerHydration from '../../utilities/survey/workerResponseHydration';
 import * as cacheScripts from '../../utilities/cache/cacheScripts.js';
 import * as contractScriptsModule from '../../utilities/web3/chainGateway.js';
@@ -76,7 +77,7 @@ const mockCaches = () => {
   jest.spyOn(cacheScripts, 'peekCacheSync').mockImplementation((ns) => (ns === 'questionsCache' ? cache() : null));
 };
 const ownAnswersLoad = () => {
-  jest.spyOn(workerHydration, 'isWorkerCanonicalSessionConfig').mockReturnValue(true);
+  jest.spyOn(sessionCapabilities, 'isWorkerCanonicalSessionConfig').mockReturnValue(true);
   return jest.spyOn(workerHydration, 'loadWorkerResponses').mockResolvedValue([]);
 };
 const {

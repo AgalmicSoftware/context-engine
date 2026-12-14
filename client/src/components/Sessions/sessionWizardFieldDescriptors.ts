@@ -127,7 +127,7 @@ const FIELD_LABELS: Record<string, string> = {
   analysisCardEnabled: tr('Analysis card'),
   'interviewMode.realtimeModel': tr('Interview voice model'),
   corsWorkerUrl: tr('Worker URL'),
-  sessionHeader: tr('Logo'),
+  sessionHeader: tr('Image'),
   sessionEndsAt: tr('Session end time'),
   appearance: tr('Session colors'),
   groupCreationPolicy: tr('Who can create groups?'),

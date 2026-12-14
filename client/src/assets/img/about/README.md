@@ -9,3 +9,5 @@ Official artwork used to identify the organizations and event linked from the Ab
 Retrieved 2026-09-19. These third-party marks remain the property of their respective owners.
 
 EDDY asset source: https://lh7-us.googleusercontent.com/sitesv-images-rt/AMxu72tbmob1IXVI0YmFDKBDOey2eGScl7iMNha-WW4-7pjVrMm2UhAzWsg6vIcetZNDR6DLvE2wPfRcQOjhnJE2mEfHYxV3r9VIern39swFucRpVC_GwEmI3gpLwxoPBaFM3s6kg2vLfwY5hFtmfnaFFpXIOkxuGjOhdAg8_XWX7hw8tTuRj3RffRu6Ab4dAUQQB2c02iGuSCbPGMbeE2xynb4
+
+The 128 × 128 `agent-village-badge.jpg` thumbnail comes from [the article photo](../../../../../posts/agent-village-wrapped/attachments/header.jpg). The full photo stays on the article.

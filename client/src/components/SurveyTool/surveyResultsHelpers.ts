@@ -1,4 +1,5 @@
-import { isFreeformBlankAnswer } from '../../utilities/survey/freeformAnswerUtils.js';
+import { INVALID_RESPONSE_TIMESTAMP, normalizeResponseTimestampMs } from '../../utilities/survey/responseRecency';
+import { isCountableResultAnswer } from './surveyResultsAnswerActivity';
 import { normalizeSurveyResultsBlockNumber } from './surveyResultsBlockNumbers.js';
 import { tr } from '../../utilities/i18n/translate';
 
@@ -24,14 +25,14 @@ type BuildSurveyResultsCommittedFilterStatePatchArgs = {
 type BuildSurveyResultsQuestionFilterPatchArgs = {
   filteredQuestions?: unknown;
   filteredResponsesByQuestion?: unknown;
-  isSurveyAggregate?: unknown;
-  isSurveyIndividuals?: unknown;
   networkQuestions?: unknown;
   sourceMap?: unknown;
   totalResponsesCount?: unknown;
 };
 type BuildSurveyResultsFilteredResponsesPatchArgs = {
   filteredResponses?: unknown;
+  responses?: unknown;
+  aggregateQuestionResponses?: unknown;
   networkQuestions?: unknown;
   surveyViewMode?: unknown;
   totalResponsesCount?: unknown;
@@ -143,7 +144,6 @@ export {
   buildSurveyResultsBookmarkedQuestionIdsPatch,
   buildSurveyResultsBookmarkedSurveyIdsPatch,
   buildSurveyResultsBooleanTogglePatch,
-  buildSurveyResultsCsvFileNamePatch,
   buildSurveyResultsDemoAtlasNodePatch,
   buildSurveyResultsDemoAtlasOpenPatch,
   buildSurveyResultsDemoViewSelectPatch,
@@ -270,18 +270,6 @@ const pruneSurveyResultsResponseAggregator = (value: unknown): UnknownRecord => 
   return pruned;
 };
 
-const countSurveyResultsDistinctResponders = (aggregator: unknown): number => {
-  const responders = new Set<string>();
-  Object.values(toSurveyResultsHelperRecord(aggregator)).forEach((rows) => {
-    if (!Array.isArray(rows)) return;
-    rows.forEach((row) => {
-      const responder = toSurveyResultsHelperRecord(row).responder;
-      if (typeof responder === 'string' && responder) responders.add(responder.toLowerCase());
-    });
-  });
-  return responders.size;
-};
-
 export const buildSurveyResultsCommittedFilterStatePatch = ({
   filterState = {},
   statePatch = {},
@@ -293,20 +281,11 @@ export const buildSurveyResultsCommittedFilterStatePatch = ({
 export const buildSurveyResultsQuestionFilterPatch = ({
   filteredQuestions = [],
   filteredResponsesByQuestion = null,
-  isSurveyAggregate = false,
-  isSurveyIndividuals = false,
   networkQuestions = {},
   sourceMap = {},
   totalResponsesCount = 0,
 }: BuildSurveyResultsQuestionFilterPatchArgs = {}): UnknownRecord => {
   const questionList = Array.isArray(filteredQuestions) ? filteredQuestions : [];
-  const finalFilteredQCount = questionList.length;
-  const statePatch: UnknownRecord = {
-    filteredQuestionsCount: finalFilteredQCount,
-  };
-
-  if (isSurveyIndividuals) return statePatch;
-
   const sourceRecord = toSurveyResultsHelperRecord(sourceMap);
   const filteredResponseRecord = toSurveyResultsHelperRecord(filteredResponsesByQuestion);
   const allowedIds = new Set<string>(
@@ -318,79 +297,102 @@ export const buildSurveyResultsQuestionFilterPatch = ({
     if (!allowedIds.has(String(questionId || '').toLowerCase())) return;
     if (filteredResponsesByQuestion && Object.prototype.hasOwnProperty.call(filteredResponseRecord, questionId)) {
       const rows = filteredResponseRecord[questionId] || [];
-      if (Array.isArray(rows) && rows.length > 0) nextFilteredAggregator[questionId] = rows;
+      nextFilteredAggregator[questionId] = Array.isArray(rows) ? rows : [];
       return;
     }
     nextFilteredAggregator[questionId] = sourceRecord[questionId];
   });
 
-  statePatch.sbtFilteredAggregatorQuestionResponses = nextFilteredAggregator;
-  const maxResponseCount = Number(totalResponsesCount) || 0;
-  if (isSurveyAggregate) {
-    statePatch.filteredResponsesCount = Math.min(
-      countSurveyResultsDistinctResponders(nextFilteredAggregator),
-      maxResponseCount,
-    );
-  } else {
-    statePatch.filteredResponsesCount = Math.min(
+  return {
+    filteredQuestionsCount: Object.keys(nextFilteredAggregator).length,
+    sbtFilteredAggregatorQuestionResponses: nextFilteredAggregator,
+    filteredResponsesCount: Math.min(
       countQuestionModeResponses(
         nextFilteredAggregator,
         toSurveyResultsHelperRecord(networkQuestions) as SurveyResultsQuestionLookup,
       ),
-      maxResponseCount,
-    );
+      Number(totalResponsesCount) || 0,
+    ),
+  };
+};
+
+// Keep the original survey envelopes, timestamps and answer order. A person
+// can pass the filter for one question without passing for every question.
+export const selectSurveyResponses = (responses: unknown, byQuestion: UnknownRecord): UnknownRecord[] => {
+  const selected = new Map<string, Set<string>>();
+  for (const [qid, rows] of Object.entries(byQuestion)) {
+    if (!Array.isArray(rows)) continue;
+    for (const row of rows) {
+      const responder = String(row?.responder || '').toLowerCase();
+      if (!selected.has(responder)) selected.set(responder, new Set());
+      selected.get(responder)?.add(qid.toLowerCase());
+    }
   }
-  return statePatch;
+  const result: UnknownRecord[] = [];
+  for (const row of Array.isArray(responses) ? responses : []) {
+    const ids = selected.get(String(row?.responder || '').toLowerCase());
+    const answers = row?.response?.responses;
+    if (!ids || !Array.isArray(answers)) continue;
+    const kept = answers.filter((answer: unknown) => ids.has(getSurveyResponseQuestionId(answer)));
+    if (!kept.length) continue;
+    result.push(kept.length === answers.length ? row : { ...row, response: { ...row.response, responses: kept } });
+  }
+  return result;
 };
 
 export const buildSurveyResultsFilteredResponsesPatchPlan = ({
   filteredResponses = null,
+  responses = [],
+  aggregateQuestionResponses,
   networkQuestions = {},
   surveyViewMode = '',
   totalResponsesCount = 0,
   viewMode = '',
 }: BuildSurveyResultsFilteredResponsesPatchArgs = {}): SurveyResultsFilteredResponsesPatchPlan => {
-  const isSurveyMode = viewMode === 'survey';
-  const isSurveyIndividuals = isSurveyMode && surveyViewMode === 'individuals';
-  if (isSurveyIndividuals) {
-    if (!Array.isArray(filteredResponses)) {
-      return {
-        patch: { sbtFilteredResponses: [], filteredResponsesCount: 0 },
-        status: 'invalid-array',
-      };
-    }
+  const isSurvey = viewMode === 'survey';
+  const individual = isSurvey && surveyViewMode === 'individuals';
+  if (individual && !Array.isArray(filteredResponses)) return { patch: null, status: 'invalid-array' };
+  if (!individual && !isRecord(filteredResponses)) return { patch: null, status: 'invalid-aggregator' };
+
+  // SBTFilter returns its items by reference on clear. Restore the entire survey,
+  // including questions that have not received an answer yet.
+  const unfiltered =
+    isSurvey &&
+    isRecord(aggregateQuestionResponses) &&
+    filteredResponses === (individual ? responses : aggregateQuestionResponses);
+  const byQuestion = unfiltered
+    ? aggregateQuestionResponses
+    : individual
+      ? buildSurveyResultsIndividualResponseAggregator(filteredResponses)
+      : pruneSurveyResultsResponseAggregator(filteredResponses);
+
+  if (isSurvey) {
+    const individuals = unfiltered
+      ? responses
+      : individual
+        ? filteredResponses
+        : selectSurveyResponses(responses, byQuestion);
     return {
       patch: {
-        sbtFilteredResponses: filteredResponses,
-        filteredResponsesCount: filteredResponses.length,
+        sbtFilteredResponses: individuals,
+        sbtFilteredAggregatorQuestionResponses: byQuestion,
+        filteredQuestionsCount: Object.keys(byQuestion).length,
+        filteredResponsesCount: Array.isArray(individuals) ? individuals.length : 0,
       },
       status: 'apply',
     };
   }
 
-  if (!filteredResponses || typeof filteredResponses !== 'object') {
-    return {
-      patch: null,
-      status: 'invalid-aggregator',
-    };
-  }
-
-  const pruned = pruneSurveyResultsResponseAggregator(filteredResponses);
-  const maxResponseCount = Number(totalResponsesCount) || 0;
-  const filteredResponsesCount = isSurveyMode
-    ? Math.min(countSurveyResultsDistinctResponders(pruned), maxResponseCount)
-    : Math.min(
-        countQuestionModeResponses(
-          pruned,
-          toSurveyResultsHelperRecord(networkQuestions) as SurveyResultsQuestionLookup,
-        ),
-        maxResponseCount,
-      );
-
   return {
     patch: {
-      sbtFilteredAggregatorQuestionResponses: pruned,
-      filteredResponsesCount,
+      sbtFilteredAggregatorQuestionResponses: byQuestion,
+      filteredResponsesCount: Math.min(
+        countQuestionModeResponses(
+          byQuestion,
+          toSurveyResultsHelperRecord(networkQuestions) as SurveyResultsQuestionLookup,
+        ),
+        Number(totalResponsesCount) || 0,
+      ),
     },
     status: 'apply',
   };
@@ -438,7 +440,7 @@ export const buildSurveyResultsSurveyModeHydratedPatch = ({
   surveyDocumentURLs,
   totalQuestionsCount,
   totalResponsesCount,
-  filteredQuestionsCount: totalQuestionsCount,
+  filteredQuestionsCount: Object.keys(toSurveyResultsHelperRecord(sbtFilteredAggregatorQuestionResponses)).length,
   responses,
   filteredResponsesCount,
   surveyResultsHydrated: true,
@@ -521,6 +523,16 @@ export const buildSurveyResultsViewModeResetPatch = ({
   demoResultsViewMode: 'raw',
   demoResultsAtlasNodeId: null,
   surveyId: viewMode === 'questions' ? '' : surveyId,
+  sbtFilteredResponses: [],
+  sbtFilteredAggregatorQuestionResponses: {},
+  ...(viewMode === 'questions'
+    ? {
+        responses: [],
+        aggregateQuestionResponses: {},
+        surveyTitle: '',
+        surveyDocumentURLs: [],
+      }
+    : {}),
 });
 
 export const buildSurveyResultsSurveyIdPropChangePatch = (surveyId: unknown) => ({
@@ -758,27 +770,7 @@ export const buildSurveyRespondersPayloadRefSignature = (surveyResponsesByRespon
   return `${responders.length}:${hash >>> 0}`;
 };
 
-export const INVALID_RESPONSE_TIMESTAMP = Number.NEGATIVE_INFINITY;
-
-export const normalizeResponseTimestampMs = (value: unknown): number => {
-  if (value === null || value === undefined || value === '') return INVALID_RESPONSE_TIMESTAMP;
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) return INVALID_RESPONSE_TIMESTAMP;
-    return Math.abs(value) < 1e12 ? Math.floor(value * 1000) : value;
-  }
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (!trimmed) return INVALID_RESPONSE_TIMESTAMP;
-    if (/^-?\d+(\.\d+)?$/.test(trimmed)) {
-      const numeric = Number(trimmed);
-      if (!Number.isFinite(numeric)) return INVALID_RESPONSE_TIMESTAMP;
-      return Math.abs(numeric) < 1e12 ? Math.floor(numeric * 1000) : numeric;
-    }
-    const parsed = Date.parse(trimmed);
-    return Number.isNaN(parsed) ? INVALID_RESPONSE_TIMESTAMP : parsed;
-  }
-  return INVALID_RESPONSE_TIMESTAMP;
-};
+export { INVALID_RESPONSE_TIMESTAMP, normalizeResponseTimestampMs };
 
 export const getSurveyResponseQuestionId = (row: unknown = {}): string => {
   if (!isRecord(row)) return '';
@@ -916,20 +908,6 @@ export const buildSurveyResultsIndividualResponseAggregator = (
   return aggregator;
 };
 
-const normalizeTsToMs = (val: unknown): number => {
-  if (val == null) return NaN;
-  if (typeof val === 'number') return val < 1e12 ? Math.floor(val * 1000) : val;
-  if (typeof val === 'string') {
-    if (/^\d+$/.test(val)) {
-      const n = parseInt(val, 10);
-      return n < 1e12 ? n * 1000 : n;
-    }
-    const d = Date.parse(val);
-    return Number.isNaN(d) ? NaN : d;
-  }
-  return NaN;
-};
-
 const readTimestampValue = (value: unknown): unknown =>
   isRecord(value) ? (value.timestamp ?? value.timeStamp) : undefined;
 
@@ -947,31 +925,60 @@ export const pickTimestampMs = (primary: unknown, fallback1: unknown, fallback2:
   ].filter((candidate) => candidate !== undefined && candidate !== null);
 
   for (const candidate of candidates) {
-    const ms = normalizeTsToMs(candidate);
-    if (!Number.isNaN(ms)) return ms;
+    const ms = normalizeResponseTimestampMs(candidate);
+    if (Number.isFinite(new Date(ms).getTime())) return ms;
   }
   return Number.NEGATIVE_INFINITY;
 };
 
 export const formatTsForCsv = (ms: unknown): string =>
-  typeof ms === 'number' && ms > 0 && Number.isFinite(ms) ? new Date(ms).toISOString() : '';
+  typeof ms === 'number' && ms > 0 ? new Date(ms).toJSON() || '' : '';
+
+export const getLatestResultRows = <Row extends SurveyResultsAggregateRow = SurveyResultsAggregateRow>(
+  responses: unknown,
+): Row[] => {
+  if (!Array.isArray(responses)) return [];
+  const latest = new Map<string | number, Row>();
+  (responses as Row[]).forEach((row, index) => {
+    const address = isRecord(row?.responder) ? row.responder.address || row.responder.walletAddress : row?.responder;
+    const key =
+      String(address || '')
+        .trim()
+        .toLowerCase() || index;
+    const previous = latest.get(key);
+    if (
+      !previous ||
+      getSurveyResponseAggregateTimestampMs(row?.response, row) >=
+        getSurveyResponseAggregateTimestampMs(previous.response, previous)
+    ) {
+      latest.set(key, row);
+    }
+  });
+  return Array.from(latest.values());
+};
+
+// Export ports also receive serialized responses. Parse before comparing
+// revisions so a newer clear wins regardless of the order in storage.
+export const getLatestParsedResultRows = (rows: unknown, parse: (response: unknown) => unknown) =>
+  getLatestResultRows(
+    Array.isArray(rows)
+      ? rows.map((row: SurveyResultsAggregateRow) => ({ ...row, response: parse(row?.response) }))
+      : [],
+  );
 
 export const countQuestionModeResponses = (
   aggregatorByQuestion: SurveyResultsAggregator = {},
-  questionLookup: SurveyResultsQuestionLookup = {},
+  questionLookup: UnknownRecord = {},
 ): number => {
   let total = 0;
-  Object.keys(aggregatorByQuestion || {}).forEach((questionId) => {
-    const rows = Array.isArray(aggregatorByQuestion[questionId])
-      ? (aggregatorByQuestion[questionId] as SurveyResultsAggregateRow[])
-      : [];
-    const questionType = String(questionLookup?.[String(questionId || '').toLowerCase()]?.type || '').toLowerCase();
-    rows.forEach((row) => {
-      const parsedResponse = row?.response;
-      if (isFreeformBlankAnswer(questionType, parsedResponse)) return;
-      total += 1;
-    });
-  });
+  for (const [questionId, rows] of Object.entries(aggregatorByQuestion || {})) {
+    const question = toSurveyResultsHelperRecord(
+      questionLookup?.[questionId.toLowerCase()] ?? questionLookup?.[questionId],
+    );
+    for (const row of getLatestResultRows(rows)) {
+      if (isCountableResultAnswer(question, row?.response)) total += 1;
+    }
+  }
   return total;
 };
 
@@ -987,9 +994,7 @@ export const hasAnyCountableSurveyAnswer = (
   for (let i = 0; i < answers.length; i += 1) {
     const answer = answers[i];
     const qid = getSurveyResponseQuestionId(answer);
-    const questionType = String(questionLookup?.[qid]?.type || '').toLowerCase();
-    if (isFreeformBlankAnswer(questionType, answer)) continue;
-    return true;
+    if (isCountableResultAnswer(questionLookup?.[qid], answer)) return true;
   }
   return false;
 };

@@ -45,6 +45,7 @@ import {
   type DocAdder,
 } from './DocumentLibraryPanelViews';
 import {
+  hasSessionDocumentScope,
   resolveDocumentLibraryCapabilityRoute,
   resolveDocumentLibraryLitHooks,
   type DocumentLibraryPanelProps,
@@ -101,6 +102,7 @@ type DocBlock = {
 type DocRecord = {
   cursor: string | null;
   txId: string;
+  uploadedDuring?: number;
   owner: string | null;
   tags: unknown[];
   tagMap: DocTagMap;
@@ -456,7 +458,7 @@ export default function DocumentLibraryPanel({
   // Track whether the user has manually changed encryption defaults; if they have,
   // don't auto-reset when gates/config load asynchronously.
   const userEncryptionOverrideRef = useRef(false);
-  const lastContextKeyRef = useRef('');
+  const uploadScope = JSON.stringify([panelContextKey, docProvider, sessionConfig?.corsWorkerUrl]);
   const [locked, setLocked] = useState(false);
   const effectiveLocked = allowsLitDocumentControls && locked;
   const [audienceMode, setAudienceMode] = useState('custom'); // "sessionGate" | "custom"
@@ -570,9 +572,13 @@ export default function DocumentLibraryPanel({
   }, [viewerBlobUrl]);
 
   useEffect(() => {
-    if (!panelContextKey) return;
-    if (lastContextKeyRef.current === panelContextKey) return;
-    lastContextKeyRef.current = panelContextKey;
+    // The keyed controls also reset the browser's native file selection.
+    setFile(null);
+    setUrlInput('');
+    setUrlTitle('');
+    setAlsoAssociateSbt(false);
+    setAlsoAssociateSession(false);
+    setAssocSbtAddress('');
 
     // Reset per-context encryption overrides so each session/group starts from defaults.
     userEncryptionOverrideRef.current = false;
@@ -585,7 +591,7 @@ export default function DocumentLibraryPanel({
     } else {
       setCustomSbtList([]);
     }
-  }, [panelContextKey, mode, normalizedSbtAddress]);
+  }, [uploadScope, mode, normalizedSbtAddress]);
 
   useEffect(() => {
     const shouldLock =
@@ -644,19 +650,25 @@ export default function DocumentLibraryPanel({
   );
 
   const canList = useMemo(() => {
-    if (docProvider === STORAGE_BACKENDS.CLOUDFLARE) return mode === 'session' && !!toStr(sessionSlug).trim();
-    if (!isArweaveBackedDocProvider) return false;
-    if (mode === 'session') return !!normalizedSessionIdHex;
-    if (mode === 'sbt') return !!normalizedSbtAddress && !!Number(sbtChainId || documentNetwork?.id || 0);
-    return false;
+    if (mode === 'session') {
+      return (
+        isUploadableDocProvider &&
+        hasSessionDocumentScope({
+          usesCloudflare: docProvider === STORAGE_BACKENDS.CLOUDFLARE,
+          sessionSlug,
+          sessionIdHex: normalizedSessionIdHex,
+        })
+      );
+    }
+    return isArweaveBackedDocProvider && !!normalizedSbtAddress && !!resolvedSbtChainId;
   }, [
     docProvider,
     isArweaveBackedDocProvider,
     mode,
     normalizedSessionIdHex,
     normalizedSbtAddress,
-    documentNetwork?.id,
-    sbtChainId,
+    resolvedSbtChainId,
+    isUploadableDocProvider,
     sessionSlug,
   ]);
   const listRunKey = useMemo(
@@ -664,6 +676,20 @@ export default function DocumentLibraryPanel({
     [canList, listQueryKey, viewerContextKey],
   );
   activeListQueryKeyRef.current = listRunKey;
+
+  const recordUpload = useCallback((result: UploadResult, tags: TagEntry[], fallbackData: DocData) => {
+    const txId = toStr(result?.txId).trim();
+    if (!txId) throw new Error(tr('Upload failed.'));
+    const pending = buildPendingDocRecord({
+      txId,
+      tagMap: result.tagMap || buildTagMapFromTags(tags),
+      data: result.data || fallbackData,
+      storageRef: result.storageRef,
+    });
+    // A page already on its way may omit this new item, or it may already have listed it.
+    const uploadedDuring = listRequestSeqRef.current;
+    setDocs((prev) => (prev.some((doc) => doc.txId === txId) ? prev : [{ ...pending, uploadedDuring }, ...prev]));
+  }, []);
 
   const loadDocs = useCallback(
     async ({ reset }: { reset?: boolean } = {}) => {
@@ -706,8 +732,7 @@ export default function DocumentLibraryPanel({
         if (listRequestSeqRef.current !== requestSeq || activeListQueryKeyRef.current !== expectedQueryKey) return;
 
         setDocs((prev) => {
-          const base = reset ? [] : Array.isArray(prev) ? prev : [];
-          const next = [...base];
+          const next = reset ? prev.filter((doc) => doc.uploadedDuring === requestSeq) : [...prev];
           const idxById = new Map();
           next.forEach((doc, idx) => {
             const id = toStr(doc?.txId).trim();
@@ -765,6 +790,9 @@ export default function DocumentLibraryPanel({
     ],
   );
 
+  // A parent render can supply a fresh config or provider object for the same document query.
+  const latestLoadDocs = useRef(loadDocs);
+  latestLoadDocs.current = loadDocs;
   useEffect(() => {
     // Cancel in-flight requests for the previous query to avoid stale updates.
     listRequestSeqRef.current += 1;
@@ -775,8 +803,8 @@ export default function DocumentLibraryPanel({
     setDocs([]);
     setCursor(null);
     if (!canList) return;
-    loadDocs({ reset: true });
-  }, [canList, listRunKey, loadDocs]);
+    void latestLoadDocs.current({ reset: true });
+  }, [canList, listRunKey, pageSize]);
 
   const closeViewer = useCallback(() => {
     viewerRequestSeqRef.current += 1;
@@ -969,20 +997,24 @@ export default function DocumentLibraryPanel({
     [provider, account, documentNetwork?.id, panelContextKey, getActiveLitHooks, sessionConfig, sessionSlug],
   );
 
+  const latestOpenDoc = useRef(openDoc);
+  latestOpenDoc.current = openDoc;
+  const hasProvider = !!provider;
   useEffect(() => {
     if (!autoOpenDoc || !autoOpenDoc.txId) return;
 
-    const key = `${panelContextKey}:${autoOpenDoc.storageRef?.backend || ''}:${autoOpenDoc.txId}`;
+    const key = `${viewerContextKey}:${autoOpenDoc.storageRef?.backend || ''}:${autoOpenDoc.txId}`;
     if (autoOpenedRef.current === key) return;
     if (autoOpeningRef.current === key) return;
 
     const storage = toStr(autoOpenDoc.tagMap?.['CE-DocStorage']).trim().toLowerCase();
     const wantsEncrypted = storage === 'lit-arweave' || storage === 'lit';
-    if (wantsEncrypted && (!loginComplete || !toStr(account).trim() || !provider)) return;
+    if (wantsEncrypted && (!loginComplete || !toStr(account).trim() || !hasProvider)) return;
 
     let cancelled = false;
     autoOpeningRef.current = key;
-    openDoc({ txId: autoOpenDoc.txId, tagMap: autoOpenDoc.tagMap, storageRef: autoOpenDoc.storageRef })
+    latestOpenDoc
+      .current({ txId: autoOpenDoc.txId, tagMap: autoOpenDoc.tagMap, storageRef: autoOpenDoc.storageRef })
       .then((opened) => {
         if (autoOpeningRef.current === key) autoOpeningRef.current = '';
         if (cancelled || !opened) return;
@@ -1008,7 +1040,7 @@ export default function DocumentLibraryPanel({
       cancelled = true;
       if (autoOpeningRef.current === key) autoOpeningRef.current = '';
     };
-  }, [autoOpenDoc, panelContextKey, loginComplete, provider, account, openDoc]);
+  }, [autoOpenDoc, viewerContextKey, loginComplete, hasProvider, account]);
 
   const addCustomSbt = useCallback((sbt: CustomSbtEntry) => {
     const addr = normalizeSbtAddress(sbt?.address);
@@ -1196,8 +1228,8 @@ export default function DocumentLibraryPanel({
     const uploadContextKey = activeUploadContextKeyRef.current;
     const uploadAttemptSeq = (fileUploadAttemptSeqRef.current += 1);
     const submittedFile = file;
-    const isCurrentUploadContext = () => activeUploadContextKeyRef.current === uploadContextKey;
-    const isCurrentUploadAttemptSeq = () => fileUploadAttemptSeqRef.current === uploadAttemptSeq;
+    const isCurrentUploadContext = () =>
+      fileUploadAttemptSeqRef.current === uploadAttemptSeq && activeUploadContextKeyRef.current === uploadContextKey;
     const isCurrentUploadAttempt = () => isCurrentUploadContext() && activeFileRef.current === submittedFile;
     fileUploadInFlightRef.current = true;
     setFileUploadPending(true);
@@ -1214,18 +1246,7 @@ export default function DocumentLibraryPanel({
           tags,
         });
         if (!isCurrentUploadContext()) return;
-        const txId = toStr(result?.txId).trim();
-        if (txId) {
-          setDocs((prev) => [
-            buildPendingDocRecord({
-              txId,
-              tagMap: result.tagMap || buildTagMapFromTags(tags),
-              data: result.data || { size: file.size || null, type: file.type || null },
-              storageRef: result.storageRef || null,
-            }),
-            ...prev,
-          ]);
-        }
+        recordUpload(result, tags, { size: file.size || null, type: file.type || null });
         if (isCurrentUploadAttempt()) setFile(null);
         return;
       }
@@ -1264,25 +1285,14 @@ export default function DocumentLibraryPanel({
       });
       if (!isCurrentUploadContext()) return;
 
-      const txId = toStr(result?.txId).trim();
-      if (txId) {
-        setDocs((prev) => [
-          buildPendingDocRecord({
-            txId,
-            tagMap: result.tagMap || buildTagMapFromTags(tags),
-            data: result.data || { size: null, type: 'application/json' },
-            storageRef: result.storageRef || null,
-          }),
-          ...prev,
-        ]);
-      }
+      recordUpload(result, tags, { size: null, type: 'application/json' });
       if (isCurrentUploadAttempt()) setFile(null);
     } catch (err) {
       if (isCurrentUploadAttempt()) {
         setError(getErrorMessage(err, tr('Upload failed.')));
       }
     } finally {
-      if (isCurrentUploadAttemptSeq() && isCurrentUploadContext()) {
+      if (isCurrentUploadContext()) {
         fileUploadInFlightRef.current = false;
         setFileUploadPending(false);
       }
@@ -1302,6 +1312,7 @@ export default function DocumentLibraryPanel({
     documentNetwork?.id,
     sessionSlug,
     sessionConfig,
+    recordUpload,
     resolveAssociationTags,
     resolveEncryptAudience,
     mode,
@@ -1381,8 +1392,8 @@ export default function DocumentLibraryPanel({
     const uploadAttemptSeq = (urlUploadAttemptSeqRef.current += 1);
     const submittedUrlInput = urlInput;
     const submittedUrlTitle = urlTitle;
-    const isCurrentUploadContext = () => activeUploadContextKeyRef.current === uploadContextKey;
-    const isCurrentUploadAttemptSeq = () => urlUploadAttemptSeqRef.current === uploadAttemptSeq;
+    const isCurrentUploadContext = () =>
+      urlUploadAttemptSeqRef.current === uploadAttemptSeq && activeUploadContextKeyRef.current === uploadContextKey;
     const isCurrentUrlUploadAttempt = () =>
       isCurrentUploadContext() &&
       activeUrlInputRef.current === submittedUrlInput &&
@@ -1403,18 +1414,7 @@ export default function DocumentLibraryPanel({
           tags,
         });
         if (!isCurrentUploadContext()) return;
-        const txId = toStr(result?.txId).trim();
-        if (txId) {
-          setDocs((prev) => [
-            buildPendingDocRecord({
-              txId,
-              tagMap: result.tagMap || buildTagMapFromTags(tags),
-              data: result.data || { size: null, type: 'application/json' },
-              storageRef: result.storageRef || null,
-            }),
-            ...prev,
-          ]);
-        }
+        recordUpload(result, tags, { size: null, type: 'application/json' });
         if (isCurrentUrlUploadAttempt()) {
           setUrlInput('');
           setUrlTitle('');
@@ -1457,18 +1457,7 @@ export default function DocumentLibraryPanel({
       });
       if (!isCurrentUploadContext()) return;
 
-      const txId = toStr(result?.txId).trim();
-      if (txId) {
-        setDocs((prev) => [
-          buildPendingDocRecord({
-            txId,
-            tagMap: result.tagMap || buildTagMapFromTags(tags),
-            data: result.data || { size: null, type: 'application/json' },
-            storageRef: result.storageRef || null,
-          }),
-          ...prev,
-        ]);
-      }
+      recordUpload(result, tags, { size: null, type: 'application/json' });
       if (isCurrentUrlUploadAttempt()) {
         setUrlInput('');
         setUrlTitle('');
@@ -1478,7 +1467,7 @@ export default function DocumentLibraryPanel({
         setError(getErrorMessage(err, tr('Upload failed.')));
       }
     } finally {
-      if (isCurrentUploadAttemptSeq() && isCurrentUploadContext()) {
+      if (isCurrentUploadContext()) {
         urlUploadInFlightRef.current = false;
         setUrlUploadPending(false);
       }
@@ -1499,6 +1488,7 @@ export default function DocumentLibraryPanel({
     documentNetwork?.id,
     sessionSlug,
     sessionConfig,
+    recordUpload,
     resolveAssociationTags,
     resolveEncryptAudience,
     mode,
@@ -1563,6 +1553,7 @@ export default function DocumentLibraryPanel({
 
       {showUploadControls ? (
         <DocumentLibraryUploadControls
+          key={uploadScope}
           file={file}
           onFileChange={setFile}
           onUploadFile={uploadFile}

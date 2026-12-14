@@ -1,6 +1,6 @@
 import { resolveAnalysisAiPayload } from './resultsAnalysisGeneration.js';
+import { RESULTS_BUILD_LIMITS } from './resultsBuildLimits.js';
 import {
-  RESULTS_BUILD_LIMITS,
   RESULTS_BUILD_RULES,
   cleanBuildText,
   dispatchResultsBuildRead,

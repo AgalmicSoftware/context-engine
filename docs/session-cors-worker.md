@@ -589,12 +589,31 @@ Admin test panel:
   requires a cached Worker JWT and then runs server-side `validateAdmin` before
   returning normalized `settings`, `capability`, and private admin job state for
   Generate/Refresh controls. Clients must treat malformed or mismatched 200
-  responses as unavailable. While the public Results view is open, signed-out
-  viewers recheck the viewer artifact endpoint about every 15 seconds so a newly
-  generated successful artifact can appear without a full page reload. The
-  browser pauses this background recheck while the document is hidden, preserves
-  the last good artifact across transient errors or active generation, and does
-  not use admin credentials.
+  responses as unavailable. While the public Results view is open, the browser checks active
+  builds every five seconds. Idle checks start at 15 seconds and back off to
+  30, 60 and 120 seconds with up to 10% jitter. Unchanged checks, including a
+  session with no build yet, omit the snapshot. The browser pauses while the
+  document is hidden and checks immediately on return or refocus. A transient
+  error or active build leaves the last good artifact visible.
+- Analysis input version 2 keeps the stored artifact format. After eligibility
+  checks, the Worker and browser select up to 80 questions. Above that limit
+  each pick reaches the most additional people, with ties broken by response
+  count and then question ID. Each selected question gets up to two
+  responses first. The sampler then prioritizes people still missing from
+  the sample before filling remaining places in rounds. The sample holds
+  at most 420 responses. Each question carries
+  its prompt once, up to 1,200 characters. The counts describe the sample
+  (`participants`, `responses`, `questionsWithEvidence`) and eligible totals
+  (`totalParticipants`, `totalResponses`, `totalQuestions`). Use the full
+  counts for frequencies. A browser's filters and the Worker's access rules
+  can yield different eligible sets.
+- A missing stored response stops analysis with HTTP 503 so an earlier edit
+  cannot stand in for it. A failed job status read also reports an error.
+  The viewer keeps the last successful report while it retries. The Worker
+  cancels outstanding provider requests when their time budget expires.
+  If the answers alone would put the draft over 4,608,000 characters,
+  generation stops before the first model call. The Worker checks the
+  finished draft again before saving it.
 - Debate atlases are built apart from the generated Results views.
   `POST /admin/debate-atlas/build` (signed admin action `debate-atlas/build`)
   accepts any session admin (the creator, the co-admins in `adminAddresses`,
@@ -614,10 +633,9 @@ Admin test panel:
   `analysis`: a summary, the categories its responses fall into, each with a
   label, an optional one-sentence summary and `participantCount` (one person
   may sit in several), most held first, and `answered`; it is kept only with a
-  summary. These calls start after every topic and branch call, so they never
-  delay one, and they have no ceiling of their own: the build's 4 minutes
-  bound them, and a build short of time leaves a question without an
-  `analysis` first. How many questions there can be is set by the AI sample's
+  summary. A question summary can start once its parent topic has
+  a usable map. Failed topics trigger no question summaries. The four-minute
+  build deadline can leave a question without an `analysis`. How many questions there can be is set by the AI sample's
   limit of 80 questions and the plan's 12 topics. Topic and branch calls read
   the AI sample, at most 420 responses across all questions; a question's call
   reads every response to that question the build may read (the same
@@ -724,7 +742,9 @@ Admin test panel:
 - Automatic generated-results work is durable background work only for
   Worker-canonical Cloudflare storage. The Worker counts authoritative submitted
   distinct participants since the last successful run, defaults to threshold
-  `10`, and queues SessionWriteCoordinator alarm work. It does not rely on
+  `10`, and queues SessionWriteCoordinator alarm work. When the queue and
+  storage both contain the same response ID, the stored copy takes
+  precedence and counts once toward the scan limits. The Worker does not rely on
   browser snapshots, does not use `waitUntil` for provider work, and does not
   run for registry/Arweave profiles. A temporary failure (`408`, `425`, `429`,
   `500`, `502`, `503`, or `504`, including a provider timeout) keeps the job queued and retries it
@@ -1586,6 +1606,24 @@ counters, upload retry receipts and transient analysis jobs are not recovery
 data and are excluded. Legacy plaintext session secrets must first be saved
 through the encrypted secret workflow.
 
+Each export pins the most recent 5,000 Session Agent chats, even when a
+previous download has delayed pruning. Small histories stay in the
+coordinator snapshot. Larger ones have a manifest `historyCount` and
+separate `history` entries, with the newest batch first. Use a Worker with
+support for these entries when restoring them. It checks the order and
+total and saves each batch together with the restore position. Older
+archives with inline history remain readable. New coordinator snapshots
+are capped at 32 MiB, separate from the per-file upload setting. For older
+snapshots the importer also honors a higher configured upload limit.
+
+The export cursor tracks which indexed payloads have been written. Before
+completing, the Worker checks their count and a combined digest of their IDs
+against the exported records. An unrelated payload cannot make up for a missing
+one. If a required payload is missing or a chunked payload changes on resume,
+the export stops with HTTP 503 and `backup_session_changed`. Restart downloads
+begun with an older cursor format. A change to the Worker bundle or recovery
+key fingerprints between pages also requires a fresh export.
+
 Pause session writes while downloading a backup. Config or group changes
 between pages abort the export with HTTP 409 and `reason: backup_session_changed`.
 Refused or obsolete cursors return `reason: backup_cursor_invalid`. The download
@@ -1632,7 +1670,10 @@ in progress. Completion removes both coordinators' journals, descriptors,
 progress, page receipts and temporary staged data in bounded, resumable batches,
 keeping only a small completion record. The verified authority is first committed
 durably, while the importing admin retains control through cleanup. Continue
-sending the final unchanged page while `pageComplete: false`; `complete: true` follows cleanup. A later import
+sending the final unchanged page while `pageComplete: false`. The Worker returns
+`complete: true` after cleanup. After a reload, **Check restore status** advances
+a committed restore in batches. If **Resume restore** remains visible, select it
+again to finish cleanup. You can also reselect the same archive. A later import
 runs the empty-target check again, except that the original importing signer may
 repeat the exact final page against its completion receipt for up to seven days.
 This also lets that signer query restore status after the restored admin takes

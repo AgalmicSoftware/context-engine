@@ -8,6 +8,7 @@ import { readResultsJob, startResultsJob } from './resultsJobs.js';
 const createJobs = (runners) => {
   const values = new Map();
   const storage = {
+    transaction: (run) => run(storage),
     get: async (key) => structuredClone(values.get(key)),
     put: async (key, value) => { values.set(key, structuredClone(value)); },
     getAlarm: async () => null,

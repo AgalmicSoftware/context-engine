@@ -4,37 +4,15 @@ import {
 } from './surveyResultsExportRows';
 
 describe('surveyResultsExportRows', () => {
-  it('builds filtered question ids from aggregate buckets and parsed survey responses', () => {
-    const parseResponse = jest.fn((response) => response as any);
-    const getResponseQuestionId = jest.fn((response) =>
-      String(response?.questionID || response?.questionId || '').trim(),
-    );
-
+  it('reads normalized question ids from the current buckets, including unanswered questions', () => {
     expect(
       buildSurveyResultsFilteredQuestionIdsForExport({
-        aggregatorQuestionResponses: {
-          ' Q1 ': [{ response: {} }],
-          '': [{ response: {} }],
-        },
-        filteredResponses: [
-          {
-            response: {
-              responses: [{ questionID: ' Q2 ' }, { questionId: 'q3' }, { questionID: '' }],
-            },
-          },
-          {
-            response: {
-              responses: [{ questionID: 'Q2' }],
-            },
-          },
-        ],
-        getResponseQuestionId,
-        parseResponse,
+        ' Q1 ': [{ response: {} }],
+        q1: [],
+        q2: [],
+        '': [],
       }),
-    ).toEqual(['q1', 'q2', 'q3']);
-
-    expect(parseResponse).toHaveBeenCalledTimes(2);
-    expect(getResponseQuestionId).toHaveBeenCalledTimes(4);
+    ).toEqual(['q1', 'q2']);
   });
 
   it('builds cloned filtered question export rows with stable fallbacks', () => {
@@ -83,4 +61,23 @@ describe('surveyResultsExportRows', () => {
     expect(rows[0].tags).not.toBe(tags);
     expect(rows[0].options).not.toBe(options);
   });
+});
+
+it.each([
+  [{ maxSelections: '2' }, 2],
+  [{ maxSelections: '1' }, 1],
+  [{ oneSelectionOnly: true, maxSelections: 3 }, 1],
+  [{ singleChoice: true }, 1],
+  [{ singleSelect: true }, 1],
+  [{ singleSelect: false, maxSelections: -2 }, undefined],
+  [{ maxSelections: '2.5' }, undefined],
+  [{}, undefined],
+] as const)('exports the shared choice limit for %j', (contract, limit) => {
+  const [row] = buildSurveyResultsFilteredQuestionsForExport({
+    networkQuestions: { q1: { type: 'multichoice', options: ['A', 'B', 'C'], ...contract } },
+    questionIds: ['q1'],
+  });
+  expect(row.singleSelect).toBe(limit === 1);
+  expect(row.maxSelections).toBe(limit);
+  if (limit === undefined) expect(row).not.toHaveProperty('maxSelections');
 });

@@ -56,7 +56,9 @@ describe('sessionResultsAnalysisController', () => {
               responseCount: 4,
               participantCount: 2,
               aiInputResponseCount: 3,
-              aiInputQuestionCount: 1,
+              aiInputParticipantCount: 1,
+              aiInputQuestionCount: 2,
+              aiInputQuestionsWithEvidence: 1,
               totalQuestionCount: 2,
               excludedCount: 1,
               lockedCount: 1,
@@ -99,6 +101,7 @@ describe('sessionResultsAnalysisController', () => {
     expect(state.viewOptions.map((option) => option.key)).toEqual(['circles', 'breakdown', 'riskMatrix']);
     expect(state.coverageLabel).toContain('4 responses');
     expect(state.coverageLabel).toContain('AI input used 3 responses');
+    expect(state.coverageLabel).toContain('1 of 2 participants');
     expect(state.coverageLabel).toContain('1/2 questions included');
     expect(state.coverageLabel).toContain('1 excluded');
     expect(state.coverageLabel).toContain('1 locked row skipped');

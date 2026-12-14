@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadWorkerCloudflareQuestions } from './sessionQuestionLoading.mjs';
+import { loadWorkerCloudflareQuestions, withoutBlockedQuestions } from './sessionQuestionLoading.mjs';
 import { loadWrappedQuestionSource } from './wrappedQuestionSource.mjs';
 
 const envListing = (body) => ({
@@ -123,4 +123,104 @@ test('Wrapped leaves out the session hidden list, from canonical questions and a
     loadCanonicalQuestions: async () => ({ ok: true, questions }),
   });
   assert.equal(allHidden.reason, 'wrapped_canonical_questions_empty');
+});
+
+test('withoutBlockedQuestions clears payloadFailureCount and marks complete when only blocked questions failed', () => {
+  const env = { AGENT_CONTEXT: { config: { BLOCKED_QUESTION_IDS: ['0xdead'] } } };
+  const filtered = withoutBlockedQuestions(env, {
+    ok: true,
+    complete: false,
+    scanTruncated: false,
+    payloadFailureCount: 1,
+    questionCount: 2,
+    questions: [
+      { questionId: '0xDEAD', payloadOk: false },
+      { questionId: '0xbeef', payloadOk: true, prompt: 'Live question?' },
+    ],
+  });
+  assert.equal(filtered.payloadFailureCount, 0);
+  assert.equal(filtered.complete, true);
+  assert.equal(filtered.questionCount, 1);
+  assert.deepEqual(filtered.questions.map((q) => q.questionId), ['0xbeef']);
+});
+
+test('withoutBlockedQuestions preserves incomplete status for unblocked failures, unresolved scan ranges, and proposal caps', () => {
+  const env = { AGENT_CONTEXT: { config: { BLOCKED_QUESTION_IDS: ['0xdead'] } } };
+
+  // Registry payloadUnavailable on blocked question only -> becomes complete
+  const registryBlockedOnly = withoutBlockedQuestions(env, {
+    ok: true,
+    complete: false,
+    reason: 'live_questions_index_partial',
+    unresolvedRanges: [],
+    nextScanToBlock: null,
+    scanWindow: { fromBlock: 10, toBlock: 20 },
+    indexedFromBlock: 10,
+    indexedToBlock: 20,
+    payloadFailureCount: 1,
+    questionCount: 2,
+    questions: [
+      { questionId: '0xDEAD', payloadUnavailable: true },
+      { questionId: '0xbeef', prompt: 'Live question?' },
+    ],
+  });
+  assert.equal(registryBlockedOnly.payloadFailureCount, 0);
+  assert.equal(registryBlockedOnly.complete, true);
+  assert.equal(registryBlockedOnly.reason, 'live_questions_indexed');
+
+  // Registry payloadUnavailable on unblocked question -> stays incomplete
+  const registryUnblockedFailure = withoutBlockedQuestions(env, {
+    ok: true,
+    complete: false,
+    reason: 'live_questions_index_partial',
+    unresolvedRanges: [],
+    payloadFailureCount: 2,
+    questionCount: 2,
+    questions: [
+      { questionId: '0xDEAD', payloadUnavailable: true },
+      { questionId: '0xbeef', payloadUnavailable: true },
+    ],
+  });
+  assert.equal(registryUnblockedFailure.payloadFailureCount, 1);
+  assert.equal(registryUnblockedFailure.complete, false);
+
+  // Hosted readErrors with unknown resourceId -> stays incomplete
+  const hostedUnknownReadError = withoutBlockedQuestions(env, {
+    ok: true,
+    complete: false,
+    payloadFailureCount: 1,
+    readErrors: [{ id: 'ref-legacy', status: 500, reason: 'agent_storage_unavailable' }],
+    questionCount: 2,
+    questions: [
+      { questionId: '0xDEAD', prompt: 'Hidden?' },
+      { questionId: '0xbeef', prompt: 'Live?' },
+    ],
+  });
+  assert.equal(hostedUnknownReadError.payloadFailureCount, 1);
+  assert.equal(hostedUnknownReadError.complete, false);
+  assert.equal(hostedUnknownReadError.readErrors.length, 1);
+
+  // Unresolved log scan ranges or proposal cap -> stays incomplete even when blocked failure removed
+  const unresolvedScan = withoutBlockedQuestions(env, {
+    ok: true,
+    complete: false,
+    unresolvedRanges: [{ fromBlock: 12, toBlock: 15 }],
+    payloadFailureCount: 1,
+    questions: [{ questionId: '0xDEAD', payloadUnavailable: true }, { questionId: '0xbeef', prompt: 'Live?' }],
+  });
+  assert.equal(unresolvedScan.payloadFailureCount, 0);
+  assert.equal(unresolvedScan.complete, false);
+
+  const proposalCapped = withoutBlockedQuestions(env, {
+    ok: true,
+    complete: false,
+    proposalsIncomplete: true,
+    proposalsIncompleteReason: 'agent_proposals_capped',
+    reason: 'live_questions_index_partial',
+    payloadFailureCount: 1,
+    questions: [{ questionId: '0xDEAD', payloadUnavailable: true }, { questionId: '0xbeef', prompt: 'Live?' }],
+  });
+  assert.equal(proposalCapped.payloadFailureCount, 0);
+  assert.equal(proposalCapped.complete, false);
+  assert.equal(proposalCapped.reason, 'agent_proposals_capped');
 });

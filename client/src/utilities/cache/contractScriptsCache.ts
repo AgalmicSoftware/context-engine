@@ -142,8 +142,11 @@ type ArweaveInflightKeyInput = ArweaveFetchPolicy & {
   chainId?: unknown;
   txId?: unknown;
 };
+type ArweaveInflightRunControl = ((isFailure?: boolean) => boolean) & {
+  settle?: () => boolean;
+};
 type ArweaveInflightRunInput<T> = ArweaveInflightKeyInput & {
-  task: () => Promise<T> | T;
+  task: (isCurrent: ArweaveInflightRunControl) => Promise<T> | T;
 };
 type SessionStartInput = {
   cfg: SessionConfigRecord | null;
@@ -781,8 +784,7 @@ export const createContractScriptsCache = ({
     });
   };
 
-  const buildArweaveTxFetchInflightKey = ({ chainId, txId, cacheBypass = false }: ArweaveInflightKeyInput) =>
-    `${Number(chainId || 0)}|${String(txId || '').trim()}|force:${cacheBypass ? '1' : '0'}`;
+  const ARWEAVE_TX_FETCH_SEQ = new Map<string, { active: number; next: number; settled: number }>();
 
   const runArweaveTxFetchCoalesced = async <T>({
     chainId,
@@ -790,16 +792,37 @@ export const createContractScriptsCache = ({
     cacheBypass = false,
     task,
   }: ArweaveInflightRunInput<T>) => {
-    if (cacheBypass) return task();
-    const inflightKey = buildArweaveTxFetchInflightKey({ chainId, txId, cacheBypass });
-    if (ARWEAVE_TX_FETCH_INFLIGHT.has(inflightKey)) {
+    const inflightKey = `${Number(chainId || 0)}|${String(txId || '').trim()}`;
+    // A forced fetch supersedes the old owner. Later ordinary callers
+    // join the fresh request even if the older one hasn't finished yet.
+    if (!cacheBypass && ARWEAVE_TX_FETCH_INFLIGHT.has(inflightKey)) {
       return ARWEAVE_TX_FETCH_INFLIGHT.get(inflightKey);
     }
-    const run = (async () => await task())();
+    const seqState = ARWEAVE_TX_FETCH_SEQ.get(inflightKey) || { active: 0, next: 0, settled: 0 };
+    seqState.active += 1;
+    const seq = ++seqState.next;
+    ARWEAVE_TX_FETCH_SEQ.set(inflightKey, seqState);
+    const isCurrent: ArweaveInflightRunControl = Object.assign(
+      (isFailure = false) => (isFailure ? seq === seqState.next && seqState.settled === 0 : seq >= seqState.settled),
+      {
+        settle: () => {
+          if (seq < seqState.settled) return false;
+          seqState.settled = seq;
+          return true;
+        },
+      },
+    );
+    const run: Promise<T> = Promise.resolve().then(() => task(isCurrent));
     ARWEAVE_TX_FETCH_INFLIGHT.set(inflightKey, run);
     try {
-      return await run;
+      const value = await run;
+      seqState.settled = Math.max(seqState.settled, seq);
+      return value;
     } finally {
+      seqState.active -= 1;
+      if (seqState.active <= 0 && ARWEAVE_TX_FETCH_SEQ.get(inflightKey) === seqState) {
+        ARWEAVE_TX_FETCH_SEQ.delete(inflightKey);
+      }
       if (ARWEAVE_TX_FETCH_INFLIGHT.get(inflightKey) === run) {
         ARWEAVE_TX_FETCH_INFLIGHT.delete(inflightKey);
       }
@@ -826,6 +849,9 @@ export const createContractScriptsCache = ({
     });
     Array.from(ARWEAVE_TX_FETCH_INFLIGHT.keys()).forEach((k) => {
       if (String(k).startsWith(chainPrefix)) ARWEAVE_TX_FETCH_INFLIGHT.delete(k);
+    });
+    Array.from(ARWEAVE_TX_FETCH_SEQ.keys()).forEach((k) => {
+      if (String(k).startsWith(chainPrefix)) ARWEAVE_TX_FETCH_SEQ.delete(k);
     });
   };
 

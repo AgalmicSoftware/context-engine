@@ -5,18 +5,23 @@ export async function listKvEntriesByPrefix(env = {}, prefix = '', limit = 10000
   const kv = env?.AGENT_ACTION_KV;
   if (!prefix || !kv || typeof kv.list !== 'function') return [];
   const entries = [];
+  const seen = new Set();
   let cursor = '';
   do {
     const page = await kv.list({ prefix, limit: Math.min(1000, limit - entries.length), ...(cursor ? { cursor } : {}) });
-    const keys = Array.isArray(page?.keys) ? page.keys : [];
+    const keys = page?.keys;
+    cursor = page?.list_complete === false ? safeString(page.cursor) : '';
+    if (!Array.isArray(keys) || entries.length + keys.length > limit ||
+        page?.list_complete === false && (!cursor || seen.has(cursor) || entries.length + keys.length === limit)) {
+      throw Object.assign(new Error('agent_only_history_incomplete'), { status: 503, reason: 'agent_only_history_incomplete' });
+    }
+    if (cursor) seen.add(cursor);
     for (const entry of keys) {
       entries.push({
         key: safeString(entry?.name || entry),
         metadata: entry && typeof entry === 'object' && !Array.isArray(entry) ? (entry.metadata || null) : null,
       });
-      if (entries.length >= limit) return entries;
     }
-    cursor = page?.list_complete === false ? safeString(page.cursor) : '';
   } while (cursor);
   return entries;
 }

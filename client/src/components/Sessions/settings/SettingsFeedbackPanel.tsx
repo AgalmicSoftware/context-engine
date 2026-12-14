@@ -71,14 +71,17 @@ export default function SettingsFeedbackPanel({ admin, children = null }: Props)
   };
 
   const load = () =>
-    run(async () => setMessages(await listFeedback(admin)), tr('Couldn’t read the feedback. Try again.'));
+    run(async () => {
+      setConfirmingAll(false);
+      setMessages(await listFeedback(admin));
+    }, tr('Couldn’t read the feedback. Try again.'));
   // All of them is everything up to the newest one listed: a message that arrived since stays, unread.
   const remove = (listed: FeedbackMessage[], all = false) =>
     run(async () => {
       const ids = listed.map((message) => message.id);
       await deleteFeedback(admin, all ? { through: ids[0] } : { ids });
       setConfirmingAll(false);
-      setMessages((current) => (current || []).filter((message) => !ids.includes(message.id)));
+      setMessages((current) => (all ? [] : (current || []).filter((message) => !ids.includes(message.id))));
     }, tr('Not deleted. Try again.'));
 
   return (

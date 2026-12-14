@@ -1597,7 +1597,19 @@ const countQuestionsOnce = async (memo, count) => {
   return memo.questionCount;
 };
 
-const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, authScopes, expectedAuthority, payload, parsedPayload = null, answersChecked = false, resourceId = '', baseHeaders, deps }) => {
+// For metadata-only paging the Agent reader needs a known public rank,
+// a valid prompt and an exact id/session match. Older or mixed catalogs
+// still go through full reads, as do any unrecognized question shapes.
+const plainQuestionForIndex = (question, resourceId, slug) => {
+  const prompt = question?.questionText || question?.prompt;
+  return !!resourceId && question?.id === resourceId && (!question.questionId || question.questionId === resourceId) &&
+    (!question.sessionSlug || question.sessionSlug === slug) && !question.session &&
+    typeof prompt === 'string' && !!trim(prompt) && !question.payloadUnavailable && !question.locked &&
+    !question.accessMode && (!question.visibility || question.visibility === 'public') &&
+    (question.tags === undefined || (Array.isArray(question.tags) && question.tags.every(tag => typeof tag === 'string')));
+};
+
+const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, authScopes, expectedAuthority, payload, parsedPayload = null, answersChecked = false, hostedAnswerAtMs, resourceId = '', baseHeaders, deps }) => {
   const r2 = getStorageR2Binding(env);
   const index = getStorageIndexBinding(env);
   const canWriteR2 = !!r2 && typeof r2.put === 'function';
@@ -1754,7 +1766,10 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
   if (!isSafeCloudflareStorageRefId(id)) {
     return responseJson(deps, { error: 'Failed to create safe Cloudflare storage reference.' }, 500, baseHeaders);
   }
-  let createdAt = new Date((deps?.now?.() || Date.now())).toISOString();
+  // A hosted Agent submission was already ordered by the coordinator. This
+  // internal argument never comes from the uploader's JSON or headers.
+  const orderedAnswer = resource === 'responses' && answersChecked && Number.isSafeInteger(hostedAnswerAtMs);
+  let createdAt = new Date(orderedAnswer ? hostedAnswerAtMs : deps?.now?.() || Date.now()).toISOString();
   const prepareStorageWrite = async (id, createdAt) => {
     const objectKey = buildObjectKey({ slug, id });
     const storageLayer = canWriteR2 ? 'r2' : 'kv';
@@ -1826,6 +1841,9 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
       ...(accessConditions?.conditions?.length ? { accessConditions } : {}),
       ...(envelope ? { envelope } : {}),
       storageLayer,
+      ...(resource === 'questions' && plainQuestionForIndex(parsedPayload, resourceId, slug) &&
+        payloadAccess.gate === PAYLOAD_ACCESS_GATES.NONE && payloadAccess.encryption === PAYLOAD_ENCRYPTION_MODES.NONE && !payload.payloadEncrypted &&
+        !accessConditions?.conditions?.length && !effectiveGroupIds.length ? { plainQuestion: true } : {}),
       // A readable answer says which question it answers, for its list entry.
       ...(resource === 'responses' && trim(uploaderAddress) && payload.payloadEncrypted !== true &&
         payloadAccess.encryption !== PAYLOAD_ENCRYPTION_MODES.WORKER_ENVELOPE
@@ -2328,7 +2346,7 @@ const handleCloudflareReadBatch = async ({ request, baseHeaders, deps, ...read }
   return new Response(JSON.stringify({ items }), { status: 200, headers });
 };
 
-const handleCloudflareList = async ({ request, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps }) => {
+const handleCloudflareList = async ({ request, agentQuestionList, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps }) => {
   const url = new URL(request.url);
   const listOptions = await readStorageListOptions({ request, url });
   if (!listOptions.ok) return responseJson(deps, { error: listOptions.error }, 400, baseHeaders);
@@ -2379,21 +2397,28 @@ const handleCloudflareList = async ({ request, env, config, slug, uploaderAddres
     const author = entry?.metadata?.responder;
     return typeof author !== 'string' || author === responder;
   };
+  const seenCursors = new Set(cursor ? [cursor] : []);
   const kvPages = contextOnly ? MAX_CONTEXT_LIST_KV_PAGES : (mine ? MINE_LIST_KV_PAGES : 1);
   for (let page = 0; page < kvPages; page += 1) {
-    const listed = await index.list({
-      prefix: buildIndexPrefix({ slug, resource }),
-      ...(nextCursor ? { cursor: nextCursor } : {}),
-      limit: mine ? MINE_LIST_KV_KEYS : limit - keys.length,
-      // A coordinator answer store reads one person's answers from its own index.
-      ...(mine && index.keepsAnswers?.(slug) ? { responder } : {}),
-    });
+    let listed;
+    try {
+      listed = await index.list({
+        prefix: buildIndexPrefix({ slug, resource }),
+        ...(nextCursor ? { cursor: nextCursor } : {}),
+        limit: mine ? MINE_LIST_KV_KEYS : limit - keys.length,
+        // A coordinator answer store reads one person's answers from its own index.
+        ...(mine && index.keepsAnswers?.(slug) ? { responder } : {}),
+      });
+    } catch {
+      return responseJson(deps, { error: 'Cloudflare storage listing is unavailable.' }, 503, baseHeaders);
+    }
+    if (!Array.isArray(listed?.keys)) return responseJson(deps, { error: 'Cloudflare storage listing is unavailable.' }, 503, baseHeaders);
     if (listed?.answerPosition != null) {
       answerPosition = listed.answerPosition;
       removedIds.push(...listed.answersRemoved);
     }
     nextCursor = listed?.list_complete === false ? trim(listed?.cursor) : '';
-    if (listed?.list_complete === false && !nextCursor) {
+    if (listed.list_complete === false && (!nextCursor || seenCursors.has(nextCursor))) {
       return responseJson(
         deps,
         { error: 'Cloudflare storage list cursor is unavailable.' },
@@ -2401,7 +2426,8 @@ const handleCloudflareList = async ({ request, env, config, slug, uploaderAddres
         baseHeaders,
       );
     }
-    keys.push(...(Array.isArray(listed?.keys) ? listed.keys : [])
+    if (nextCursor) seenCursors.add(nextCursor);
+    keys.push(...listed.keys
       .filter((entry) => !(contextOnly && entry?.metadata?.contextSource === false) && !(mine && !ownOrUnknown(entry))));
     if (!nextCursor || keys.length >= limit) break;
   }
@@ -2422,6 +2448,11 @@ const handleCloudflareList = async ({ request, env, config, slug, uploaderAddres
         return false;
       }
     };
+    const listedResponderByName = new Map();
+    for (const keyEntry of keys) {
+      const name = trim(keyEntry?.name || keyEntry);
+      if (name && keyEntry?.metadata?.responder) listedResponderByName.set(name, trim(keyEntry.metadata.responder));
+    }
     const names = keys.map((keyEntry) => trim(keyEntry?.name || keyEntry)).filter(Boolean);
     const wave = KV_BULK_GET_KEYS * LIST_BULK_GETS_AT_ONCE;
     for (let start = 0; start < names.length; start += wave) {
@@ -2430,28 +2461,45 @@ const handleCloudflareList = async ({ request, env, config, slug, uploaderAddres
         batches.push(names.slice(offset, offset + KV_BULK_GET_KEYS));
       }
       const gots = await Promise.all(batches.map((batch) => index.get(batch)));
-      batches.forEach((batch, at) => rows.push(...batch.map((name) => ({ name, raw: gots[at]?.get?.(name) ?? null }))
-        .filter(({ raw }) => !mine || typeof raw !== 'string' || !othersRow(raw))));
+      batches.forEach((batch, at) => rows.push(...batch.map((name) => ({
+        name,
+        raw: gots[at]?.get?.(name) ?? null,
+        listedResponder: listedResponderByName.get(name) || '',
+      })).filter(({ raw }) => !mine || typeof raw !== 'string' || !othersRow(raw))));
     }
   } catch {
     return responseJson(deps, { error: 'Cloudflare storage index metadata is unavailable.' }, 503, baseHeaders);
   }
   const items = [];
-  for (const { name, raw } of rows) {
-    if (!name) continue;
+  const prefixForResource = buildIndexPrefix({ slug, resource });
+  const missingRow = () => responseJson(deps, {
+    error: mine ? 'Response metadata is unavailable.' : 'Cloudflare storage index metadata is unavailable.',
+  }, 503, baseHeaders);
+  for (const { name, raw, listedResponder } of rows) {
+    if (raw == null) {
+      if (resource === 'docsContext') continue;
+      if (resource === 'responses' && listedResponder && name.startsWith(prefixForResource)) {
+        const check = await coordinateResponseUploadReceipt({
+          env, slug, responder: listedResponder, operation: 'withdrawn',
+          payload: { storageId: name.slice(prefixForResource.length) },
+        });
+        if (check?.withdrawn === true) continue;
+      }
+    }
+    // A missing index row may be the winning revision. Skipping it makes a
+    // superseded question or answer look current on an otherwise complete page.
     let metadata;
     try {
       metadata = typeof raw === 'string' ? JSON.parse(raw) : raw;
     } catch {
-      if (mine) return responseJson(deps, { error: 'Response metadata is unavailable.' }, 503, baseHeaders);
-      continue;
+      return missingRow();
     }
     const storageRef = normalizeStorageRef(metadata || {});
+    // A legacy nested namespace is not a row of the requested resource.
+    if (storageRef?.resource?.startsWith(resource + ':') &&
+        name === buildIndexKey({ slug, resource: storageRef.resource, id: storageRef.id })) continue;
     if (!storageRef || storageRef.resource !== resource ||
-        name !== buildIndexKey({ slug, resource, id: storageRef.id })) {
-      if (mine) return responseJson(deps, { error: 'Response metadata is unavailable.' }, 503, baseHeaders);
-      continue;
-    }
+        name !== buildIndexKey({ slug, resource, id: storageRef.id })) return missingRow();
     if (mine && !trim(metadata?.responder)) {
       return responseJson(deps, { error: 'Response ownership is unavailable.' }, 503, baseHeaders);
     }
@@ -2493,6 +2541,7 @@ const handleCloudflareList = async ({ request, env, config, slug, uploaderAddres
       storageRef,
       metadata: {
         resource: storageRef.resource || resource,
+        ...(agentQuestionList && metadata?.plainQuestion === true ? { plainQuestion: true } : {}),
         contentType: trim(metadata?.contentType),
         encrypted: metadata?.encrypted === true,
         tags: normalizeTagsForMetadata(metadata?.tags),
@@ -2562,13 +2611,24 @@ export const listedAnswerVersions = (entries, { prefix, sessionId }) => {
   return versions;
 };
 
+// In a strict scan the listed key and the decoded row must describe the
+// same object. A legacy nested resource may share the requested prefix.
+const belongsToStorageIndex = (metadata, key, slug, resource) => {
+  const storedResource = trim(metadata?.resource) || resource;
+  const id = trim(metadata?.id);
+  if (!id || buildIndexKey({ slug, resource: storedResource, id }) !== key) {
+    throw new Error('Storage metadata is missing or invalid.');
+  }
+  return !resource || storedResource === resource;
+};
+
 // Every stored answer for an AI build, leaving unread a person's older answers
 // to a question when list entries show a newer one (storageIndexPutOptions).
 // Keys are listed 1,000 a call; the rest are read 100 a call, strictly, as
 // listCloudflareMetadataRows reads them. An older answer comes back in its
 // place in key order as `{ key, listed }`, so the build still weighs it.
 // Rows without a stamp, such as those written before stamps, are all read.
-export const listLatestResponseRows = async ({ index, slug, sessionId, budget }) => {
+export const listLatestResponseRows = async ({ env, index, slug, sessionId, budget }) => {
   const prefix = buildIndexPrefix({ slug, resource: 'responses' });
   const entries = [];
   let cursor = '';
@@ -2576,7 +2636,8 @@ export const listLatestResponseRows = async ({ index, slug, sessionId, budget })
   do {
     budget.operation();
     const listed = await index.list({ prefix, ...(cursor ? { cursor } : {}), limit: MINE_LIST_KV_KEYS });
-    const keys = (Array.isArray(listed?.keys) ? listed.keys : []).filter((keyEntry) => trim(keyEntry?.name));
+    if (!Array.isArray(listed?.keys)) throw new Error('Cloudflare storage listing is unavailable.');
+    const keys = listed.keys.filter((keyEntry) => trim(keyEntry?.name));
     budget.listed(keys.length);
     entries.push(...keys);
     cursor = listed?.list_complete === false ? trim(listed?.cursor) : '';
@@ -2585,6 +2646,7 @@ export const listLatestResponseRows = async ({ index, slug, sessionId, budget })
   } while (cursor);
   const versions = listedAnswerVersions(entries, { prefix, sessionId });
   const older = (version) => version?.older === true;
+  const listedResponderByName = new Map(entries.map((entry) => [trim(entry.name), trim(entry?.metadata?.responder)]));
   const toRead = entries.map((entry, i) => (older(versions[i]) ? null : trim(entry.name))).filter(Boolean);
   const read = new Map();
   for (let offset = 0; offset < toRead.length; offset += KV_BULK_GET_KEYS) {
@@ -2594,20 +2656,28 @@ export const listLatestResponseRows = async ({ index, slug, sessionId, budget })
     const got = await index.get(batch);
     for (const key of batch) {
       const raw = got?.get?.(key) ?? null;
+      if (raw == null && env && key.startsWith(prefix)) {
+        const responder = listedResponderByName.get(key);
+        if (responder) {
+          const check = await coordinateResponseUploadReceipt({
+            env, slug, responder, operation: 'withdrawn', payload: { storageId: key.slice(prefix.length) },
+          });
+          if (check?.withdrawn === true) continue;
+        }
+      }
       if (raw != null) budget.metadata(raw);
       const metadata = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      if (!isObj(metadata) || !trim(metadata.id)) throw new Error('Storage metadata is missing or invalid.');
-      read.set(key, metadata);
+      if (belongsToStorageIndex(metadata, key, slug, 'responses')) read.set(key, metadata);
     }
   }
   return entries.map((entry, i) => (older(versions[i])
     ? { key: versions[i].key, listed: versions[i] }
-    : { key: trim(entry.name), metadata: read.get(trim(entry.name)) }));
+    : { key: trim(entry.name), metadata: read.get(trim(entry.name)) })).filter(row => row.listed || row.metadata);
 };
 
 // `skipKey` passes over a listed key, from its list metadata, without reading it.
 // A budgeted scan reads each listed page in one bulk get.
-export const listCloudflareMetadataRows = async ({ index, slug, resource = '', budget, strict = false, skipKey }) => {
+export const listCloudflareMetadataRows = async ({ env, index, slug, resource = '', budget, strict = false, skipKey }) => {
   const rows = [];
   const prefix = trim(resource)
     ? buildIndexPrefix({ slug, resource })
@@ -2621,9 +2691,13 @@ export const listCloudflareMetadataRows = async ({ index, slug, resource = '', b
       ...(cursor ? { cursor } : {}),
       ...(budget ? { limit: KV_BULK_GET_KEYS } : {}),
     });
-    const keys = (Array.isArray(listed?.keys) ? listed.keys : [])
-      .filter((keyEntry) => trim(keyEntry?.name || keyEntry) && typeof index.get === 'function' && !skipKey?.(keyEntry))
-      .map((keyEntry) => trim(keyEntry?.name || keyEntry));
+    if (strict && !Array.isArray(listed?.keys)) throw new Error('Cloudflare storage listing is unavailable.');
+    const entries = (Array.isArray(listed?.keys) ? listed.keys : [])
+      .filter((keyEntry) => trim(keyEntry?.name || keyEntry) && typeof index.get === 'function' && !skipKey?.(keyEntry));
+    const keys = entries.map((keyEntry) => trim(keyEntry?.name || keyEntry));
+    const listedResponderByName = strict && trim(resource) === 'responses' && env
+      ? new Map(entries.map((entry) => [trim(entry?.name || entry), trim(entry?.metadata?.responder)]))
+      : null;
     let bulk = null;
     if (budget && keys.length) {
       budget.rows(keys.length);
@@ -2634,10 +2708,19 @@ export const listCloudflareMetadataRows = async ({ index, slug, resource = '', b
     for (const key of keys) {
       try {
         const raw = bulk ? (await bulk).get(key) : await index.get(key);
+        if (raw == null && listedResponderByName && key.startsWith(prefix)) {
+          const responder = listedResponderByName.get(key);
+          if (responder) {
+            const check = await coordinateResponseUploadReceipt({
+              env, slug, responder, operation: 'withdrawn', payload: { storageId: key.slice(prefix.length) },
+            });
+            if (check?.withdrawn === true) continue;
+          }
+        }
         if (raw != null) budget?.metadata(raw);
         const metadata = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (strict && !belongsToStorageIndex(metadata, key, slug, resource)) continue;
         if (isObj(metadata) && trim(metadata.id)) rows.push({ key, metadata });
-        else if (strict) throw new Error('Storage metadata is missing or invalid.');
       } catch (error) {
         if (strict || isStorageReadLimitError(error)) throw error;
         rows.push({ key, metadata: null, error: 'invalid_metadata' });
@@ -3225,7 +3308,7 @@ export const removeCloudflareStorageRecords = async ({ env, slug, rows = [], mar
 
 export const storageRoute = async ({
   path, method, request, env, config, slug, uploaderAddress, authScopes, expectedAuthority, baseHeaders, checkFetchAccess, checkAiAccess, deps,
-  answersChecked = false, agentKey = false,
+  answersChecked = false, agentKey = false, hostedAnswerAtMs, agentQuestionList = false,
 } = {}) => {
   if (agentKey) deps = { ...(deps || {}), [STORAGE_AGENT_KEY]: true };
   const admins = resolveSessionAdminAddresses(config, { agentKey });
@@ -3309,7 +3392,7 @@ export const storageRoute = async ({
     }
     const routeDeps = createStorageRouteGateDeps({ config, env, slug, deps });
     const uploaded = await handleCloudflareUpload({
-      env, config, slug, uploaderAddress, authScopes, expectedAuthority, payload, parsedPayload: checked.payload || null, answersChecked,
+      env, config, slug, uploaderAddress, authScopes, expectedAuthority, payload, parsedPayload: checked.payload || null, answersChecked, hostedAnswerAtMs,
       resourceId: checked.resourceId, baseHeaders, deps: routeDeps,
     });
     // A text file added as context gets its card once it is stored.
@@ -3319,7 +3402,10 @@ export const storageRoute = async ({
 
   const configuredBackend = resolveConfiguredStorageBackend({ config });
   if (configuredBackend !== STORAGE_BACKENDS.CLOUDFLARE) {
-    return responseJson(deps, { error: 'Storage route read/list is only available for Cloudflare storage.' }, 400, baseHeaders);
+    return responseJson(deps, {
+      error: 'Storage route read/list is only available for Cloudflare storage.',
+      ...(agentQuestionList && path === '/storage/list' ? { reason: 'agent_question_source_unconfigured' } : {}),
+    }, 400, baseHeaders);
   }
   if (path === '/storage/context' && method === 'POST') {
     const routeDeps = createStorageRouteGateDeps({ config, env, slug, deps });
@@ -3346,7 +3432,7 @@ export const storageRoute = async ({
   }
   if (path === '/storage/list' && (method === 'GET' || method === 'POST')) {
     const routeDeps = createStorageRouteGateDeps({ config, env, slug, deps });
-    return handleCloudflareList({ request, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps: routeDeps });
+    return handleCloudflareList({ request, agentQuestionList, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps: routeDeps });
   }
   if (path === SESSION_ANSWERS_PATH && method === 'POST') {
     // The list and the batch read below are the storage route's own, for this

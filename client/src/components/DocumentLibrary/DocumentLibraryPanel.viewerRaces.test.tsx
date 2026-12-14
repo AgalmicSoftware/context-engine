@@ -28,6 +28,34 @@ const mockViewerFetch = () =>
 describe('DocumentLibraryPanel viewer race guards', () => {
   setupDocumentLibraryPanelTestLifecycle();
 
+  it('reads a linked document only once through equivalent config updates', async () => {
+    mockResolveDocLibraryProvider.mockReturnValue('cloudflare');
+    window.history.replaceState({}, '', '/session/edge/docs?__ceDocRef=cf_docopaque1&__ceDocStorage=cloudflare');
+    const slowRead = createDeferred<ViewerResponseFixture>();
+    mockReadSessionStorageBlob.mockReturnValue(slowRead.promise);
+    const panel = () => (
+      <DocumentLibraryPanel
+        sessionSlug="edge"
+        mode="session"
+        sessionConfig={{ ...TEST_SESSION_CONFIG }}
+        sessionIdHex={'0x' + 'a'.repeat(32)}
+        account="0x123"
+        loginComplete
+      />
+    );
+    const { rerender } = render(panel());
+    rerender(panel());
+    rerender(panel());
+    await act(async () =>
+      slowRead.resolve({
+        blob: async () => ({ type: 'text/plain', text: async () => 'Linked note' }),
+        headers: { get: () => 'text/plain' },
+      }),
+    );
+    expect(await screen.findByTestId(E2E_TESTIDS.DOC_VIEWER_TEXT)).toHaveTextContent('Linked note');
+    expect(mockReadSessionStorageBlob).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps image documents previewable and downloadable in the viewer', async () => {
     const imageBlob = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
     mockViewerFetch().mockResolvedValue({

@@ -14,6 +14,7 @@ import {
   buildSessionResultsAnalysisAiPayload,
   buildSessionResultsAnalysisInputSignature,
   buildSessionResultsAnalysisPrompt,
+  evaluateSessionResultsAnalysisEligibility,
   mergeGeneratedSessionResultsAnalysisArtifacts,
   normalizeGeneratedSessionResultsAnalysisArtifact,
 } from './sessionResultsAnalysisArtifacts';
@@ -491,7 +492,7 @@ describe('sessionResultsExport utilities', () => {
     expect(prompt).not.toContain('0x8888888888888888888888888888888888888888');
     expect(prompt).not.toContain('0x1111111111111111111111111111111111111111');
     expect(prompt).not.toContain('0x3333333333333333333333333333333333333333');
-    expect(inputSignature).toMatch(/^session-results-analysis-v1-[0-9a-f]{8}-[0-9a-f]{8}$/);
+    expect(inputSignature).toMatch(/^session-results-analysis-v2-[0-9a-f]{8}-[0-9a-f]{8}$/);
     expect(inputSignature).not.toContain('Use a viewer');
 
     const artifact = normalizeGeneratedSessionResultsAnalysisArtifact({
@@ -857,6 +858,97 @@ describe('analysis request question limits', () => {
     return { prompt, input: JSON.parse(prompt.split('Session input:\n')[1]) };
   };
 
+  it.each([419, 420, 421])('applies the response cap after filtering %i eligible rows', (size) => {
+    const rows = Array.from({ length: size }, (_, index) => ({
+      questionId: 'q1',
+      participantAddress: `p${index}`,
+      answer: 'Valid',
+    }));
+    const { input } = serializedInput(
+      [{ id: 'q1', prompt: 'Question' }],
+      [{ questionId: 'q1', answer: '' }, { questionId: 'missing', answer: 'Orphan' }, ...rows],
+    );
+    expect(input.responses).toHaveLength(Math.min(size, 420));
+    expect(input.counts).toMatchObject({
+      participants: Math.min(size, 420),
+      totalParticipants: size,
+      totalResponses: size,
+    });
+  });
+
+  it.each([79, 80, 81])('keeps shared evidence for either hash order with %i questions', (count) => {
+    for (const shared of ['0', 'f']) {
+      const sharedId = '0x' + shared.repeat(64);
+      const questions = Array.from({ length: count }, (_, i) => ({
+        id: i ? '0x' + i.toString(16).padStart(64, '0') : sharedId,
+        type: 'freeform',
+        prompt: 'Question ' + i,
+      }));
+      const rows = questions.flatMap(({ id }, i) =>
+        Array.from({ length: i ? 1 : 100 }, (_, n) => ({
+          questionId: id,
+          participantAddress: i ? 'other' : 'person-' + n,
+          answer: i ? 'Other' : 'View ' + n,
+        })),
+      );
+      const { aiPayload, participants } = buildSessionResultsAnalysisAiPayload({ questions, responses: rows });
+      expect(evaluateSessionResultsAnalysisEligibility(aiPayload).eligible).toBe(true);
+      expect(aiPayload.counts).toEqual({
+        participants: 101,
+        questions: Math.min(count, 80),
+        responses: Math.min(count, 80) + 99,
+        questionsWithEvidence: Math.min(count, 80),
+        totalParticipants: 101,
+        totalQuestions: count,
+        totalResponses: count + 99,
+      });
+      const citations = new Map(participants.map((person) => [person.syntheticId, person.address]));
+      const views = aiPayload.responses.filter((row) => row.questionId === sharedId);
+      expect(views).toHaveLength(100);
+      for (const row of views) expect(citations.get(row.participantId)).toBe(row.answer.replace('View ', 'person-'));
+      expect(serializedInput(questions.reverse(), rows.reverse()).input).toEqual(aiPayload);
+    }
+  });
+
+  it('reserves two voices per detail question before filling the sample with unrepresented guests', () => {
+    const questions = Array.from({ length: 79 }, (_, i) => ({ id: `q${i}`, prompt: 'Detail' }));
+    const responses = questions.flatMap(({ id }) =>
+      Array.from({ length: 6 }, (_, i) => ({ questionId: id, participantAddress: `panel-${i}`, answer: 'Regular' })),
+    );
+    questions.push({ id: 'shared', prompt: 'Shared question' });
+    for (let i = 0; i < 300; i++) {
+      responses.push({ questionId: 'shared', participantAddress: `guest-${i}`, answer: 'Guest' });
+    }
+    const { aiPayload, participants } = buildSessionResultsAnalysisAiPayload({ questions, responses });
+    expect(aiPayload.counts).toMatchObject({
+      totalParticipants: 306,
+      participants: 268,
+      questionsWithEvidence: 80,
+      responses: 420,
+    });
+    expect(participants.filter((person) => person.address?.startsWith('guest-'))).toHaveLength(262);
+    for (const question of questions) {
+      const answered = aiPayload.responses.filter((row) => row.questionId === question.id);
+      expect(new Set(answered.map((row) => row.participantId)).size).toBe(question.id === 'shared' ? 262 : 2);
+    }
+    expect(serializedInput(questions.reverse(), responses.reverse()).input).toEqual(aiPayload);
+  });
+
+  it('keeps sparse evidence and uses a stable question cap across input orders', () => {
+    const questions = Array.from({ length: 81 }, (_, index) => ({ id: `q${index}`, prompt: 'Question' }));
+    const rows = questions.flatMap(({ id }) =>
+      Array.from({ length: id === 'q80' ? 1 : 10 }, (_, i) => ({
+        questionId: id,
+        participantAddress: id === 'q80' ? 'minority' : `p${i}`,
+        answer: id === 'q80' ? 'Dissent' : 'Agree',
+      })),
+    );
+    const { input } = serializedInput(questions, rows);
+    expect(input.counts).toMatchObject({ questions: 80, questionsWithEvidence: 80, participants: 11 });
+    expect(input.responses).toContainEqual(expect.objectContaining({ answer: 'Dissent' }));
+    expect(serializedInput(questions.reverse(), rows.reverse()).input).toEqual(input);
+  });
+
   it('one bounded question represents three answers in the complete model request', () => {
     const text = 'a'.repeat(12680) + 'UNIQUE_SUFFIX_BEYOND_CAP_';
     const responses = [1, 2, 3].map((index) => ({
@@ -868,7 +960,8 @@ describe('analysis request question limits', () => {
     const { prompt, input } = serializedInput([{ id: 'q1', prompt: text, type: 'binary' }], responses);
     expect(prompt).not.toContain('UNIQUE_SUFFIX_BEYOND_CAP_');
     expect(input.questions).toHaveLength(1);
-    expect(input.questions[0].prompt.length).toBeLessThanOrEqual(900);
+    expect(input.questions[0].prompt.length).toBeGreaterThan(1150);
+    expect(input.questions[0].prompt.length).toBeLessThanOrEqual(1200);
     expect(input.responses).toHaveLength(3);
     for (const response of input.responses) {
       expect(response).not.toHaveProperty('questionPrompt');
@@ -876,7 +969,7 @@ describe('analysis request question limits', () => {
     }
   });
 
-  it('keeps short text and caps fallback text while dropping responses outside the included questions', () => {
+  it('caps fallback text, prioritizes answered questions over empty ones and drops orphans', () => {
     const questions = Array.from({ length: 81 }, (_, index) => ({
       id: `q${index}`,
       prompt: index === 0 ? '' : `Short ${index}`,
@@ -888,10 +981,12 @@ describe('analysis request question limits', () => {
       { questionId: 'missing', answer: 'orphan' },
     ]);
     expect(input.questions[0].prompt.length).toBeGreaterThan(0);
-    expect(input.questions[0].prompt.length).toBeLessThanOrEqual(900);
+    expect(input.questions[0].prompt.length).toBeGreaterThan(1150);
+    expect(input.questions[0].prompt.length).toBeLessThanOrEqual(1200);
     expect(input.questions[1].prompt).toBe('Short 1');
     expect(prompt).not.toContain('HIDDEN_FALLBACK_SUFFIX');
-    expect(input.responses.map((row: { questionId: string }) => row.questionId)).toEqual(['q0', 'q1']);
-    expect(input.counts.responses).toBe(2);
+    expect(input.questions).toHaveLength(80);
+    expect(input.responses.map((row: { questionId: string }) => row.questionId)).toEqual(['q0', 'q1', 'q80']);
+    expect(input.counts).toMatchObject({ responses: 3, questionsWithEvidence: 3, totalQuestions: 81 });
   });
 });

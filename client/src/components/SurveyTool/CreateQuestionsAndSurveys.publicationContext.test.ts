@@ -16,10 +16,12 @@ import {
 
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((done, fail) => {
     resolve = done;
+    reject = fail;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 };
 const config = (slug: string, chainId = 1) => ({ slug, networkChainId: chainId, contracts: { surveys: { chainId } } });
 const setup = (standalone: boolean, props: Record<string, unknown> = {}) => {
@@ -77,6 +79,32 @@ describe('publication completes in its captured session', () => {
     jest.useRealTimers();
   });
 
+  it.each(['clear', 'publish'])('preserves General across a named draft save and %s', async (action) => {
+    const general = () => makeInstance({ activeSessionSlug: '' });
+    const draft = general();
+    draft.state = { ...draft.state, title: 'General draft' };
+    draft.saveToLocalStorage({ immediate: true });
+    const generalKey = buildCreateSurveyDraftStorageKey('');
+    const saved = localStorage.getItem(generalKey);
+    expect(saved).not.toBeNull();
+
+    const { subject, entered, published } = setup(false);
+    expect(localStorage.getItem(generalKey)).toBe(saved);
+    if (action === 'clear') subject.clearUnfinishedSurveyDraft();
+    else {
+      const operation = subject.createSurvey();
+      await entered.promise;
+      published.resolve({ receipt: { status: 1 }, uploadedQuestions: [] });
+      await operation;
+    }
+
+    expect(localStorage.getItem(buildCreateSurveyDraftStorageKey('session-a'))).toBeNull();
+    const reloaded = general();
+    reloaded.updateSurveyHash = jest.fn();
+    expect(reloaded.loadFromLocalStorage()).toBe(true);
+    expect(reloaded.state.title).toBe('General draft');
+  });
+
   it.each([true, false])('keeps B untouched after switching from A (questions=%s)', async (standalone) => {
     const { subject, published, entered } = setup(standalone);
     const aKey = buildCreateSurveyDraftStorageKey('session-a');
@@ -97,13 +125,13 @@ describe('publication completes in its captured session', () => {
       title: 'B title',
       questions: [{ id: 'q-b', type: 'freeform', prompt: 'B question', tags: [] }],
     };
-    const bState = JSON.stringify(subject.state);
+    const bState = { ...subject.state, isSubmitting: false, showSubmitSteps: false, submitStep: 0, progress: 0 };
     const timer = setTimeout(() => {}, 60000);
     subject._draftSaveTimer = timer;
     published.resolve({ receipt: { status: 1 }, uploadedQuestions: [{ questionId: 'q1' }] });
     await operation;
     expect(localStorage.getItem(bKey)).toBe('draft-b');
-    expect(JSON.stringify(subject.state)).toBe(bState);
+    expect(subject.state).toEqual(bState);
     expect(subject._draftSaveTimer).toBe(timer);
     expect(localStorage.getItem(aKey)).toBeNull();
     expect(subject.startCacheWatch).not.toHaveBeenCalled();
@@ -121,6 +149,43 @@ describe('publication completes in its captured session', () => {
     expect(writeCacheOptimisticMock.mock.calls.every(([, slug]) => slug === 'session-a')).toBe(true);
     if (!standalone) expect(writeCacheOptimisticMock.mock.calls.some(([name]) => name === 'surveysCache')).toBe(true);
     clearTimeout(timer);
+  });
+
+  it.each([true, false])('shows one receipt after opening JSON during upload (questions=%s)', async (standalone) => {
+    const { subject, published, entered } = setup(standalone);
+    const operation = subject.createSurvey();
+    await entered.promise;
+    subject.toggleShowJson();
+    published.resolve({ receipt: { status: 1 }, uploadedQuestions: [{ questionId: 'q1' }] });
+    await operation;
+    expect(standalone ? contractScripts.addQuestions : contractScripts.addSurveyWithQuestions).toHaveBeenCalledTimes(1);
+    expect(standalone ? subject.state.questionsAddedSuccessfully : subject.state.surveyAddedSuccessfully).toBe(true);
+    expect(subject.startCacheWatch).toHaveBeenCalledTimes(1);
+    expect(subject.state.questions).toEqual([]);
+    const event = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
+    subject.handleDraftBeforeUnload(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(localStorage.getItem(buildCreateSurveyDraftStorageKey('session-a'))).toBeNull();
+  });
+
+  it.each(['saved', 'conflict', 'quota'])('flushes an edit before the debounce expires on page exit (%s)', (result) => {
+    jest.useFakeTimers();
+    const { subject } = setup(false);
+    const key = buildCreateSurveyDraftStorageKey('session-a');
+    if (result === 'conflict') localStorage.setItem(key, JSON.stringify({ title: 'Other tab' }));
+    if (result === 'quota')
+      jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('Storage full', 'QuotaExceededError');
+      });
+    subject.handleTitleChange({ target: { value: 'Last edit' } });
+    // React can defer the failure notice until after this synchronous event.
+    subject.setState = jest.fn();
+    const event = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
+    subject.handleDraftBeforeUnload(event);
+    expect(event.defaultPrevented).toBe(result !== 'saved');
+    expect(JSON.parse(localStorage.getItem(key) || '{}').title).toBe(
+      result === 'saved' ? 'Last edit' : result === 'conflict' ? 'Other tab' : 'Submitted title',
+    );
   });
 
   it.each([true, false])('preserves edits made while publishing (questions=%s)', async (standalone) => {
@@ -141,6 +206,8 @@ describe('publication completes in its captured session', () => {
     expect(subject.state.isSubmitting).toBe(false);
     expect(subject.state.title).toBe('Edited while pending');
     expect(subject.state.questions[0].prompt).toBe('New draft');
+    expect(standalone ? subject.state.questionsAddedSuccessfully : subject.state.surveyAddedSuccessfully).toBe(true);
+    expect(subject.startCacheWatch).toHaveBeenCalledTimes(1);
   });
 
   it.each([true, false])(
@@ -156,15 +223,78 @@ describe('publication completes in its captured session', () => {
     },
   );
 
-  it('preserves a draft saved by another editor during publication', async () => {
-    const { subject, published, entered } = setup(true);
+  it.each([true, false])(
+    'clears onDraftEditedChange after non-minified publication completes without concurrent edits (questions=%s)',
+    async (standalone) => {
+      const onDraftEditedChange = jest.fn();
+      const { subject, published, entered } = setup(standalone, {
+        miniaturized: false,
+        preformedQuestions: [{ id: 'q1', type: 'freeform', prompt: 'Generated question', tags: [] }],
+        onDraftEditedChange,
+      });
+      const operation = subject.createSurvey();
+      await entered.promise;
+      published.resolve({ receipt: { status: 1 }, uploadedQuestions: [{ questionId: 'q1' }] });
+      await operation;
+      expect(onDraftEditedChange).toHaveBeenLastCalledWith(false);
+    },
+  );
+
+  it.each([true, false])('preserves the other editor through unmount and reload (questions=%s)', async (standalone) => {
+    jest.useFakeTimers();
+    const { subject, published, entered } = setup(standalone);
+    const key = buildCreateSurveyDraftStorageKey('session-a');
+    subject.handleTitleChange({ target: { value: 'Submitted edit' } });
     const operation = subject.createSurvey();
     await entered.promise;
-    const key = buildCreateSurveyDraftStorageKey('session-a');
-    localStorage.setItem(key, 'newer-editor-draft');
+    const newer = JSON.stringify({ ...subject.state, _sessionSlug: 'session-a', title: 'Draft in another tab' });
+    localStorage.setItem(key, newer);
+    jest.advanceTimersByTime(500);
+    expect(localStorage.getItem(key)).toBe(newer);
     published.resolve({ receipt: { status: 1 }, uploadedQuestions: [{ questionId: 'q1' }] });
     await operation;
-    expect(localStorage.getItem(key)).toBe('newer-editor-draft');
+    expect(subject.state.title).toBe('');
+    subject.componentWillUnmount();
+    expect(localStorage.getItem(key)).toBe(newer);
+    const reloaded = makeInstance({ activeSessionSlug: 'session-a' });
+    expect(reloaded.loadFromLocalStorage()).toBe(true);
+    expect(reloaded.state.title).toBe('Draft in another tab');
+    reloaded.componentWillUnmount();
+    expect(localStorage.getItem(key)).toBe(newer);
+  });
+
+  it('preserves another editor’s draft saved before the submission begins', async () => {
+    const { subject, published, entered } = setup(true);
+    const key = buildCreateSurveyDraftStorageKey('session-a');
+    const newer = JSON.stringify({ title: 'Newer draft', questions: [] });
+    localStorage.setItem(key, newer);
+    const operation = subject.createSurvey();
+    await entered.promise;
+    published.resolve({ receipt: { status: 1 }, uploadedQuestions: [{ questionId: 'q1' }] });
+    await operation;
+    subject.componentWillUnmount();
+    expect(localStorage.getItem(key)).toBe(newer);
+  });
+
+  it('flushes a real edit made after a successful submission', async () => {
+    const { subject, published, entered } = setup(false);
+    const operation = subject.createSurvey();
+    await entered.promise;
+    published.resolve({ receipt: { status: 1 }, uploadedQuestions: [] });
+    await operation;
+    subject.handleTitleChange({ target: { value: 'Next survey' } });
+    subject.componentWillUnmount();
+    const reloaded = makeInstance({ activeSessionSlug: 'session-a' });
+    expect(reloaded.loadFromLocalStorage()).toBe(true);
+    expect(reloaded.state.title).toBe('Next survey');
+  });
+
+  it('does not recreate a cleared draft on unmount', () => {
+    const { subject } = setup(false);
+    subject.handleTitleChange({ target: { value: 'Discard' } });
+    subject.confirmClearForm();
+    subject.componentWillUnmount();
+    expect(localStorage.getItem(buildCreateSurveyDraftStorageKey('session-a'))).toBeNull();
   });
 
   it.each([true, false])('clears the unchanged submitted draft without a switch (questions=%s)', async (standalone) => {
@@ -176,6 +306,8 @@ describe('publication completes in its captured session', () => {
     expect(localStorage.getItem(buildCreateSurveyDraftStorageKey('session-a'))).toBeNull();
     expect(subject.state.title).toBe('');
     expect(subject.startCacheWatch).toHaveBeenCalled();
+    subject.componentWillUnmount();
+    expect(localStorage.getItem(buildCreateSurveyDraftStorageKey('session-a'))).toBeNull();
   });
 });
 
@@ -206,18 +338,79 @@ describe('publication capture boundaries', () => {
       change === 'account'
         ? { ...subject.props, account: '0xbbb' }
         : { ...subject.props, sessionConfig: config('session-a', 2), network: { id: 2 } };
-    const stateBefore = JSON.stringify(subject.state);
+    const stateBefore = { ...subject.state, isSubmitting: false, showSubmitSteps: false, submitStep: 0, progress: 0 };
     const timer = setTimeout(() => {}, 60000);
     subject._draftSaveTimer = timer;
     try {
       published.resolve({ receipt: { status: 1 }, uploadedQuestions: [{ questionId: 'q1' }] });
       await operation;
-      expect(JSON.stringify(subject.state)).toBe(stateBefore);
+      expect(subject.state).toEqual(stateBefore);
       expect(subject._draftSaveTimer).toBe(timer);
       expect(subject.startCacheWatch).not.toHaveBeenCalled();
     } finally {
       clearTimeout(timer);
     }
+  });
+
+  it.each(['registry', 'wallet'])('accepts only one click during the %s lookup', async (lookup) => {
+    const { subject, published, entered } = setup(false, { provider: 'wagmi' });
+    const registry = deferred<ReturnType<typeof config>>();
+    const wallet = deferred<string>();
+    const queryingWallet = deferred<void>();
+    subject.ensureResolvedSessionConfigForSubmit = jest.fn(() => registry.promise);
+    subject.getWalletChainId = jest.fn(() => {
+      queryingWallet.resolve();
+      return wallet.promise;
+    });
+    const create = jest.spyOn(subject, 'createSurvey');
+    subject.handleSubmitButtonClick();
+    if (lookup === 'wallet') {
+      registry.resolve(config('session-a'));
+      await queryingWallet.promise;
+    }
+    subject.handleSubmitButtonClick();
+    const busyWhilePreparing = subject.state.isSubmitting;
+    registry.resolve(config('session-a'));
+    wallet.resolve('0x1');
+    await entered.promise;
+    published.resolve({ receipt: { status: 1 }, uploadedQuestions: [] });
+    await Promise.all(create.mock.results.map(({ value }) => value));
+    expect(arweaveClient.uploadDataToArweave).toHaveBeenCalledTimes(1);
+    expect(contractScripts.addSurveyWithQuestions).toHaveBeenCalledTimes(1);
+    expect(busyWhilePreparing).toBe(true);
+    expect(subject.state.isSubmitting).toBe(false);
+  });
+
+  it('allows a fresh submission after preparation fails', async () => {
+    const { subject, entered, published } = setup(true);
+    subject.ensureResolvedSessionConfigForSubmit = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('Unavailable'))
+      .mockResolvedValue(config('session-a'));
+    await subject.createSurvey();
+    expect(subject.state.isSubmitting).toBe(false);
+    expect(subject.state.submissionError).toContain('Unavailable');
+    expect(contractScripts.addQuestions).not.toHaveBeenCalled();
+    const retry = subject.createSurvey();
+    await entered.promise;
+    published.resolve({ receipt: { status: 1 }, uploadedQuestions: [{ questionId: 'q1' }] });
+    await retry;
+    expect(contractScripts.addQuestions).toHaveBeenCalledTimes(1);
+    expect(subject.state.questionsAddedSuccessfully).toBe(true);
+  });
+
+  it('releases the button after a failed publication for the previous account', async () => {
+    const { subject, entered, published } = setup(true);
+    const operation = subject.createSurvey();
+    await entered.promise;
+    const oldProps = subject.props;
+    subject.props = { ...oldProps, account: '0xbbb' };
+    subject.componentDidUpdate(oldProps, subject.state);
+    published.reject(new Error('Publication failed'));
+    await operation;
+    expect(subject.state).toMatchObject({ title: 'Submitted title', isSubmitting: false, submissionError: '' });
+    await subject.createSurvey();
+    expect(contractScripts.addQuestions).toHaveBeenCalledTimes(2);
   });
 
   it('captures the submitted draft and account before resolving session configuration', async () => {

@@ -156,10 +156,10 @@ describe('SessionWizard session header image controls', () => {
       throw new Error('Expected the compact image bar to stay within its form group.');
     }
 
-    expect(within(imageGroup).getByText('Logo')).toBeInTheDocument();
+    expect(within(imageGroup).getByText('Image')).toBeInTheDocument();
     expect(imageGroup.querySelector('svg[data-icon="question-circle"]')).not.toBeNull();
     expect(within(imageGroup).getByTestId('mock-wizard-gate-lock')).toBeInTheDocument();
-    expect(within(imageBar).queryByText('Logo')).not.toBeInTheDocument();
+    expect(within(imageBar).queryByText('Image')).not.toBeInTheDocument();
     expect(imageBar.querySelector('svg[data-icon="question-circle"]')).toBeNull();
     expect(within(imageBar).queryByTestId('mock-wizard-gate-lock')).not.toBeInTheDocument();
     expect(within(imageBar).getByTestId(E2E_TESTIDS.WIZARD_SESSION_HEADER_URL_TOGGLE)).toBeInTheDocument();

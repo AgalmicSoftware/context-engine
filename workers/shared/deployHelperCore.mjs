@@ -1101,59 +1101,33 @@ export const ensureWorkersDevAccountSubdomain = async ({
   apiBaseUrl = '',
   env = null,
 } = {}) => {
-  let subdomain = null;
-  let subdomainStatus = '';
-  let subdomainEnabled = false;
-  let subdomainError = '';
-  const activationFailures = [];
-
-  const fallbackSubdomain = accountId
-    ? `ce-${toStr(accountId).replace(/[^a-z0-9-]/gi, '').slice(0, 10)}`
-    : '';
-
   const cfFetchOptions = { fetchImpl, apiBaseUrl, env };
-
-  const subdomainResp = await cfFetch(apiToken, `/accounts/${accountId}/workers/subdomain`, {}, cfFetchOptions);
-  if (subdomainResp.ok) {
-    subdomain = subdomainResp.data?.result?.subdomain || null;
-    subdomainStatus = subdomainResp.data?.result?.status || '';
-  } else {
-    activationFailures.push(subdomainResp);
-    subdomainError = subdomainResp.error || subdomainError;
+  const path = `/accounts/${accountId}/workers/subdomain`;
+  const lookup = await cfFetch(apiToken, path, {}, cfFetchOptions);
+  // Only the specific account-absence response warrants creating a hostname.
+  // An outage, generic 404 or unreadable 2xx leaves the existing name unknown.
+  const hasSubdomainNotFoundCode = Array.isArray(lookup.detail) &&
+    lookup.detail.some((entry) => Number(entry?.code) === 10007);
+  const absent = [400, 404].includes(lookup.status) && lookup.data?.success === false &&
+    (hasSubdomainNotFoundCode || /^You do not have a worker subdomain(?:[.]|$)/i.test(lookup.error));
+  const candidate = toStr(requestedSubdomain).trim() ||
+    (accountId ? `ce-${toStr(accountId).replace(/[^a-z0-9-]/gi, '').slice(0, 10)}` : '');
+  const result = absent && candidate ? await cfFetch(apiToken, path, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subdomain: candidate }),
+  }, cfFetchOptions) : lookup;
+  const { subdomain, status } = result.data?.result || {};
+  if (!result.ok || typeof subdomain !== 'string' || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(subdomain)) {
+    return {
+      subdomain: null, subdomainStatus: '', subdomainEnabled: false,
+      subdomainError: result.error || 'Cloudflare returned an invalid workers.dev subdomain response.',
+      fallbackEligible: shouldAllowFallbackForCloudflareFailure(result),
+    };
   }
-
-  const ensureAccountSubdomain = async (candidate) => {
-    if (!candidate) return;
-    const enableResp = await cfFetch(apiToken, `/accounts/${accountId}/workers/subdomain`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subdomain: candidate }),
-    }, cfFetchOptions);
-    if (enableResp.ok) {
-      subdomain = enableResp.data?.result?.subdomain || candidate;
-      subdomainStatus = enableResp.data?.result?.status || subdomainStatus || 'active';
-      subdomainEnabled = true;
-      subdomainError = '';
-    } else {
-      activationFailures.push(enableResp);
-      subdomainError = enableResp.error || 'Failed to enable workers.dev subdomain.';
-    }
-  };
-
-  if (!subdomain) {
-    await ensureAccountSubdomain(toStr(requestedSubdomain).trim() || fallbackSubdomain);
-  } else if (subdomainStatus && subdomainStatus !== 'active') {
-    await ensureAccountSubdomain(subdomain);
-  }
-
-  const fallbackEligible = !subdomain && activationFailures.length > 0 &&
-    activationFailures.every((failure) => shouldAllowFallbackForCloudflareFailure(failure));
   return {
-    subdomain,
-    subdomainStatus,
-    subdomainEnabled,
-    subdomainError,
-    fallbackEligible,
+    subdomain, subdomainStatus: status || '', subdomainEnabled: absent,
+    subdomainError: '', fallbackEligible: false,
   };
 };
 
@@ -1294,11 +1268,9 @@ const executeDeployHelperRequestCore = async ({
   const bundleUrl = toStr(body?.bundleUrl || env?.WORKER_BUNDLE_URL).trim();
   const bundleManifestUrl = toStr(body?.bundleManifestUrl).trim();
   const expectedInlineBundleSha256 = hasBundleText ? await sha256Hex(bundleText) : '';
-  const suppliedBundleSha256 = toStr(body?.bundleSha256).trim();
-  let expectedBundleSha256 = normalizeWorkerBundleSha256(suppliedBundleSha256);
-  // Set only when the bundle comes from bundleUrl and the release manifest
-  // pins its digest; the Worker then records that release (see metadata).
-  let releaseManifestBundleSha256 = '';
+  // Manifest verification runs once, before the execution journal is opened.
+  const expectedBundleSha256 = normalizeWorkerBundleSha256(body?.bundleSha256);
+  const releaseManifestBundleSha256 = !hasBundleText && bundleManifestUrl ? expectedBundleSha256 : '';
   let bundleSource = hasBundleText ? bundleText : '';
   const bundleSourceKind = hasBundleText ? 'bundleText' : 'bundleUrl';
   let bundleDiagnostics = null;
@@ -1313,23 +1285,6 @@ const executeDeployHelperRequestCore = async ({
   const rawStorageProfile = body?.storageProfile ?? body?.storageBackend ?? null;
   const storageProfile = normalizeDeployStorageProfile(rawStorageProfile);
   const storageBindingPlan = resolveDeployStorageBindingPlan(rawStorageProfile, storageProfile);
-
-  if (!hasBundleText && bundleManifestUrl) {
-    const manifestDigest = await fetchExpectedWorkerBundleDigest({
-      manifestUrl: bundleManifestUrl,
-      artifactFile: 'sessionCorsWorker.bundle.js',
-      artifactKind: 'session-cors-worker',
-      fetchImpl,
-    });
-    if (!manifestDigest.ok) {
-      return buildFailure(502, { error: manifestDigest.error });
-    }
-    if (expectedBundleSha256 && expectedBundleSha256 !== manifestDigest.digest) {
-      return buildFailure(409, { error: 'Worker release manifest digest conflicts with bundleSha256.' });
-    }
-    expectedBundleSha256 = manifestDigest.digest;
-    releaseManifestBundleSha256 = manifestDigest.digest;
-  }
 
   // An earlier attempt may have staged resources, and the journal does not
   // record their KV namespace. A replay therefore checks its bundle in the
@@ -1440,6 +1395,7 @@ const executeDeployHelperRequestCore = async ({
   if (!accountSubdomain.subdomain) {
     return buildFailure(502, {
       error: accountSubdomain.subdomainError || 'Cloudflare did not return a workers.dev account subdomain.',
+      ...(accountSubdomain.fallbackEligible && idempotencyContext ? { deploymentRequestPending: true } : {}),
     }, {
       fallbackEligible: accountSubdomain.fallbackEligible,
     });
@@ -2643,37 +2599,26 @@ const executeDeployHelperRequestCore = async ({
 };
 
 const resolveDeploymentBundleProvenance = async ({ body = {}, env = {}, fetchImpl = globalThis.fetch } = {}) => {
-  const resolvedBody = { ...(isObj(body) ? body : {}) };
-  if (!toStr(resolvedBody.bundleManifestUrl)) {
-    const defaultBundleManifestUrl = toStr(env?.WORKER_BUNDLE_MANIFEST_URL);
-    if (defaultBundleManifestUrl) resolvedBody.bundleManifestUrl = defaultBundleManifestUrl;
+  const bundleManifestUrl = toStr(body.bundleManifestUrl).trim() || toStr(env?.WORKER_BUNDLE_MANIFEST_URL).trim();
+  if (!bundleManifestUrl) return { ok: true, body };
+  const manifest = await fetchExpectedWorkerBundleDigest({
+    manifestUrl: bundleManifestUrl,
+    artifactFile: 'sessionCorsWorker.bundle.js',
+    artifactKind: 'session-cors-worker',
+    fetchImpl,
+  });
+  if (!manifest.ok) {
+    const pending = manifest.retryable && body.deploymentRequestId;
+    return { ok: false, failure: buildFailure(502, {
+      error: manifest.error,
+      ...(pending ? { deploymentRequestPending: true } : {}),
+    }) };
   }
-  const resolveOne = async ({ manifestField, digestField, artifactFile, artifactKind }) => {
-    const manifestUrl = toStr(resolvedBody[manifestField]).trim();
-    if (!manifestUrl) return null;
-    const manifestDigest = await fetchExpectedWorkerBundleDigest({
-      manifestUrl,
-      artifactFile,
-      artifactKind,
-      fetchImpl,
-    });
-    if (!manifestDigest.ok) return buildFailure(502, { error: manifestDigest.error });
-    const supplied = toStr(resolvedBody[digestField]).trim();
-    const suppliedDigest = normalizeWorkerBundleSha256(supplied);
-    if (supplied && !suppliedDigest) {
-      return buildFailure(400, { error: `${digestField} must be a complete SHA-256 hex digest.` });
-    }
-    if (suppliedDigest && suppliedDigest !== manifestDigest.digest) {
-      return buildFailure(409, { error: `Worker release manifest digest conflicts with ${digestField}.` });
-    }
-    resolvedBody[digestField] = manifestDigest.digest;
-    return null;
-  };
-
-  const failure = await resolveOne({ manifestField: 'bundleManifestUrl', digestField: 'bundleSha256',
-    artifactFile: 'sessionCorsWorker.bundle.js', artifactKind: 'session-cors-worker' });
-  if (failure) return { ok: false, failure };
-  return { ok: true, body: resolvedBody };
+  const supplied = normalizeWorkerBundleSha256(body.bundleSha256);
+  if (supplied && supplied !== manifest.digest) {
+    return { ok: false, failure: buildFailure(409, { error: 'Worker release manifest digest conflicts with bundleSha256.' }) };
+  }
+  return { ok: true, body: { ...body, bundleManifestUrl, bundleSha256: manifest.digest } };
 };
 
 const validateDeployHelperLocalInputs = (body = {}, env = {}) => {
@@ -2734,15 +2679,14 @@ export const executeDeployHelperRequest = async (options = {}) => {
     }, { fallbackEligible: accountLookup.fallbackEligible === true });
   }
   options = { ...options, resolvedAccountId: accountLookup.accountId };
-  const provenance = await resolveDeploymentBundleProvenance({
-    body: options?.body,
-    env: options?.env,
-    fetchImpl: options?.fetchImpl,
-  });
-  if (!provenance.ok) return provenance.failure;
-  options = { ...options, body: provenance.body };
-  const rawRequestId = toStr(options?.body?.deploymentRequestId).trim();
-  if (!rawRequestId) return executeDeployHelperRequestCore(options);
+  // For stable requests the coordinator decides whether work is needed. Resolve
+  // the remote manifest there, once per execution, never for a terminal replay.
+  if (!requestId || options.coordinationBypass === true) {
+    const provenance = await resolveDeploymentBundleProvenance(options);
+    if (!provenance.ok) return provenance.failure;
+    options = { ...options, body: provenance.body };
+    if (!requestId) return executeDeployHelperRequestCore(options);
+  }
 
   const context = await buildDeploymentRequestContext({
     body: options?.body,

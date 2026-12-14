@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { ethers } from 'ethers';
 import { createWorkerRuntime } from '../workers/sessionCorsWorker/worker.js';
+import { SessionWriteCoordinator } from '../workers/sessionCorsWorker/sessionWriteCoordinator.js';
 import { installSessionCoordinatorBinding } from '../tests/helpers/sessionCorsWorkerTestUtils.mjs';
 import { createWorkerClient } from '../mcp/lib/workerClient.mjs';
 import { buildQuestionRecord } from '../mcp/lib/records.mjs';
@@ -272,7 +273,8 @@ try {
   const encryption = page.getByTestId('ce-setup-encryption');
   assert.equal(await encryption.inputValue(), 'none', 'A new session starts unencrypted');
   await encryption.selectOption('worker_envelope');
-  await page.getByTestId('ce-setup-more-participation').click();
+  // The prompts an admin writes sit together under AI.
+  await page.getByTestId('ce-setup-more-ai').click();
   await page.getByTestId('ce-setup-agent-instructions').fill(agentInstructions);
   await page.getByTestId('ce-setup-more-hosting').click();
   await page.getByRole('checkbox', { name: 'Agents (HTTP API)', exact: true }).check();
@@ -662,11 +664,27 @@ try {
   await page.getByTestId('ce-admin-backup-restore').click();
   await page.getByRole('alert').filter({ hasText: 'Restore requires an empty target session' }).waitFor();
   const sourceAdminPage = page;
+  // Interrupt cleanup after commit, before the restored config is published.
+  let interruptCleanup = true;
+  class InterruptedRestore extends SessionWriteCoordinator {
+    constructor(state, bindings) {
+      super(state, bindings);
+      const remove = state.storage.delete;
+      state.storage.delete = async (key) => {
+        const deleted = await remove(key);
+        if (interruptCleanup && typeof key === 'string' && key.includes(':journal:index:')) {
+          interruptCleanup = false;
+          throw new Error('Interrupted restore cleanup');
+        }
+        return deleted;
+      };
+    }
+  }
   const restoreEnv = installSessionCoordinatorBinding({
     GROUP_KV: kv(), CE_STORAGE_IN_GROUP_KV: '1', DEFAULT_SESSION_SLUG: slug,
     BOOTSTRAP_ADMIN_ADDRESS: admin.address, LOGIN_TRUSTED_ORIGINS: baseUrl, ADMIN_TRUSTED_ORIGINS: baseUrl,
     TOKEN_HMAC_SECRET: 'synthetic-fresh-restore-token-key', CE_STORAGE_ENVELOPE_KEK: env.CE_STORAGE_ENVELOPE_KEK,
-  });
+  }, InterruptedRestore);
   const restoreContext = await fixtureContext(adminFixture, { workerEnv: restoreEnv });
   page = await restoreContext.newPage();
   await page.goto(adminUrl.href, { waitUntil: 'domcontentloaded' });
@@ -676,6 +694,10 @@ try {
   await page.getByRole('status').filter({ hasText: 'Ready to restore' }).waitFor();
   await page.getByLabel('Adopt the backup session ID on a fresh deployment').check();
   await page.getByTestId('ce-admin-backup-restore').click();
+  await page.getByRole('alert').filter({ hasText: 'Interrupted restore cleanup' }).waitFor({ timeout: 120000 });
+  assert.equal(await restoreEnv.GROUP_KV.get(`session:${slug}:config`), null);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByTestId('ce-admin-backup-status').click();
   await page.getByRole('status').filter({ hasText: 'Restore complete.' }).waitFor({ timeout: 120000 });
   assert.deepEqual([...restoreEnv.GROUP_KV.values].filter(([key]) => key.startsWith(`ce-storage:${slug}:`)).sort(),
     [...env.GROUP_KV.values].filter(([key]) => key.startsWith(`ce-storage:${slug}:`)).sort(), 'Fresh restore preserves every metadata record');
@@ -683,6 +705,39 @@ try {
   const restoredAgentCaps = await (await worker.fetch(new Request(`${workerOrigin}/capabilities?slug=${slug}`), restoreEnv)).json();
   assert.equal(restoredAgentCaps.agentHttp.ready, false, 'Restored session needs fresh agent resources and credentials');
   await page.getByTestId('ce-admin-session-backup').screenshot({ path: `${outputDir}/admin-backup-restore.png`, timeout: 10000 });
+
+  // Verify the restored session is editable. Export with Context collapsed,
+  // then save the imported settings before publishing the separate question.
+  const settingsUrl = new URL(sessionUrl.href);
+  settingsUrl.pathname += '/settings';
+  await page.goto(settingsUrl.href, { waitUntil: 'domcontentloaded' });
+  const downloadTemplate = page.waitForEvent('download');
+  await page.getByTestId('ce-template-export').click();
+  const template = JSON.parse(await readFile(await (await downloadTemplate).path(), 'utf8'));
+  const templatePrompt = 'Should the group repeat this exercise?';
+  const importQuestions = async (questions) => {
+    await page.getByTestId('ce-template-import').click();
+    await page.getByTestId('ce-template-paste').fill(JSON.stringify({ ...template, questions }));
+    await page.getByRole('button', { name: 'Check', exact: true }).click();
+    await page.getByTestId('ce-template-import-apply').click();
+  };
+  const addQuestions = page.getByTestId('ce-setup-questions-publish');
+  await importQuestions([5, 10].map((max) => ({ type: 'rating', prompt: 'How useful?', scale: { min: 1, max } })));
+  await addQuestions.click();
+  await page.getByTestId('ce-setup-questions-status').filter({ hasText: 'Questions 1 and 2 have the same ID' }).waitFor();
+  assert.match(await addQuestions.innerText(), /Add 2 questions/);
+  template.sessionName = 'Updated smoke session';
+  await importQuestions([{ type: 'binary', prompt: templatePrompt }]);
+  await addQuestions.waitFor();
+  await page.getByTestId('ce-session-settings-save').click();
+  await page.getByTestId('ce-settings-status').filter({ hasText: /^Settings saved\.$/ }).waitFor();
+  assert.equal(await page.getByTestId('ce-wizard-session-name').inputValue(), template.sessionName);
+  assert.match(await addQuestions.innerText(), /Add 1 question/);
+  await addQuestions.click();
+  await page.getByText('Added 1 question.', { exact: true }).waitFor();
+  assert.equal(await addQuestions.count(), 0);
+  console.log('Settings save retained the imported question until separate publication.');
+
   await restoreContext.close();
   page = sourceAdminPage;
   const originalTheme = await page.evaluate(() => document.documentElement.getAttribute('data-ce-theme'));
@@ -725,6 +780,7 @@ try {
   const manual = authoring.getByRole('button', { name: 'Manual', exact: true });
   if (await manual.isVisible()) await manual.click();
   await page.evaluate(() => {
+    localStorage.setItem('unfinishedSurvey', JSON.stringify({ title: 'General draft' }));
     const setItem = Storage.prototype.setItem;
     window.__ceRestoreDraftStorage = () => { Storage.prototype.setItem = setItem; };
     Storage.prototype.setItem = function (key, value) {
@@ -787,6 +843,20 @@ try {
   await authoring.waitFor();
   assert.equal(await authoring.getByRole('textbox', { name: 'Question prompt', exact: true }).inputValue(), draftPrompt);
   assert.equal(await draftNotice.count(), 0);
+
+  // Hold the autosave timer so only beforeunload can persist the last edit.
+  const clockStart = Date.now();
+  await page.clock.install({ time: clockStart });
+  await page.clock.pauseAt(clockStart + 10000);
+  const finalPrompt = 'Does the last edit survive an immediate reload?';
+  const promptField = authoring.getByRole('textbox', { name: 'Question prompt', exact: true });
+  await promptField.fill(finalPrompt);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.clock.resume();
+  await page.getByTestId('ce-survey-create-toggle-pile').click();
+  await authoring.waitFor();
+  assert.equal(await promptField.inputValue(), finalPrompt);
+  assert.equal(await page.evaluate(() => localStorage.getItem('unfinishedSurvey')), JSON.stringify({ title: 'General draft' }));
   console.log('Authoring save failure stayed visible through copy/download, warned on unload, then Retry persisted the draft across reload.');
 
   assert.deepEqual(securityPolicyRuns.flat(), [], 'Publication, passkey signing and reloads must have no CSP violations');
@@ -802,11 +872,12 @@ try {
         configRevision: config.configRevision,
         elapsedMs,
         checks: [
-          'authoring draft failure notice, copy/download, unload warning and successful retry/reload',
+          'authoring draft failure notice, copy/download, unload warning, retry and reload before autosave',
           'real static CSP without violations across the publication journey',
           'passkey wallet module worker startup and signed requests under CSP',
           'signed Worker verification',
           'wizard publication and config readback',
+          'settings template export, import, save and separate question publication',
           'continuous Wrapped reads without shared writes, exact saved wording, replay and separate research',
           'fresh-context answer submission',
           'reload persistence',

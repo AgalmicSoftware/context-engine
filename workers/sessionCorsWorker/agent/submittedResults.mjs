@@ -1,3 +1,5 @@
+import { answerQuestionChanged, normalizeQuestionType } from './agentAnswerSchema.mjs';
+import { normalizeAnswerValue } from '../../../shared/questions/answerValue.mjs';
 import { safeString, lower, safeEnvJsonParse as safeJsonParse, sanitizeSessionSlug, stableJson } from './runtimePrimitives.mjs';
 import { listKvRecordsByPrefix } from './kvReadHelpers.mjs';
 import { canonicalAnswerSessionKvPrefix } from './agentSubmitQueue.mjs';
@@ -35,26 +37,49 @@ export function selectCurrentSubmittedAnswers(records = []) {
   return [...byParticipantQuestion.values(), ...anonymous].sort(compareAnswerChronology);
 }
 
-export async function loadSubmittedResultRecords(env = {}, sessionSlug = '', { includeRawAnswer = false } = {}) {
+// Keep the history unchanged, but recheck constraints that can change
+// when the author corrects the question after an answer was submitted.
+export function answerNeedsReview(question, answer, controlType) {
+  if (!question || question.locked || question.payloadUnavailable) return false;
+  if (answerQuestionChanged(question, answer, controlType)) return true;
+  const type = normalizeQuestionType(question, '');
+  if (!['rating', 'multichoice', 'quadratic'].includes(type)) return false;
+  const value = answer.values ?? answer.value ?? answer.label;
+  return !normalizeAnswerValue({ ...question, type }, value).ok;
+}
+
+// A listed row that cannot be identified may be the newest revision.
+// Never choose the prior answer as though that revision didn't exist.
+export function parseIndexedAnswer(raw) {
+  const record = safeJsonParse(raw, null);
+  if (!record || !safeString(record.status) || !sanitizeSessionSlug(record.sessionSlug) || !safeString(record.questionId)) {
+    throw Object.assign(new Error('agent_answer_index_incomplete'), { reason: 'agent_answer_index_incomplete', status: 503 });
+  }
+  return record;
+}
+
+export async function loadSubmittedResultRecords(env = {}, sessionSlug = '', { includeRawAnswer = false, questionLookup } = {}) {
   const slug = sanitizeSessionSlug(sessionSlug);
   const prefix = canonicalAnswerSessionKvPrefix(slug);
   if (!prefix) return [];
   // Every save writes this permanent index before the 30-day submission index,
   // which holds copies of the same records, so results read this one alone.
   const rows = await listKvRecordsByPrefix(env, prefix, {
-    parseJson: safeJsonParse,
+    parseJson: parseIndexedAnswer,
     select: (record) => (
       safeString(record.status) === 'direct_submitted' &&
       sanitizeSessionSlug(record.sessionSlug) === slug &&
       safeString(record.questionId)
-    ) ? resultRecord(record, slug, includeRawAnswer) : null,
+    ) ? resultRecord(record, slug, includeRawAnswer, questionLookup) : null,
   });
   return rows.sort((left, right) => safeString(left.createdAt).localeCompare(safeString(right.createdAt)));
 }
 
-function resultRecord(record, slug, includeRawAnswer) {
+function resultRecord(record, slug, includeRawAnswer, questionLookup) {
   const answer = structuredResultAnswer(record);
+  answer.questionType ||= record.questionType || record.controlType;
   return {
+    ...(questionLookup && answerNeedsReview(questionLookup.get(record.questionId), answer) ? { needsReview: true } : {}),
     key: safeString(record.key),
     requestId: safeString(record.requestId),
     createdAt: safeString(record.createdAt),

@@ -3,7 +3,6 @@ import {
   buildSurveyResultsBookmarkedQuestionIdsPatch,
   buildSurveyResultsBookmarkedSurveyIdsPatch,
   buildSurveyResultsBooleanTogglePatch,
-  buildSurveyResultsCsvFileNamePatch,
   buildSurveyResultsDemoAtlasOpenPatch,
   buildSurveyResultsDemoAtlasNodePatch,
   buildSurveyResultsDemoViewSelectPatch,
@@ -16,15 +15,12 @@ import {
 } from './surveyResultsDisplayPatchHelpers';
 
 describe('surveyResultsDisplayPatchHelpers', () => {
-  it('builds alert, CSV filename, export, and filter patches', () => {
+  it('builds alert, export, and filter patches', () => {
     expect(buildSurveyResultsAlertMessagePatch('No data')).toEqual({
       alertMessage: 'No data',
     });
     expect(buildSurveyResultsAlertMessagePatch(null)).toEqual({
       alertMessage: '',
-    });
-    expect(buildSurveyResultsCsvFileNamePatch('answers.csv')).toEqual({
-      csvFileName: 'answers.csv',
     });
     expect(buildSurveyResultsExportTypePatch('csv-questions')).toEqual({
       exportType: 'csv-questions',

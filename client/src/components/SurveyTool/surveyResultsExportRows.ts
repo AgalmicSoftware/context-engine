@@ -1,16 +1,7 @@
+import { selectionLimit } from '../../../../shared/questions/answerValue.mjs';
 import { normalizeRatingScale, type RatingScale } from '../../utilities/survey/ratingValue';
 
 type SurveyResultsQuestionRecord = Record<string, unknown>;
-
-type SurveyResultsResponseRecord = {
-  questionID?: unknown;
-  questionId?: unknown;
-  responses?: unknown;
-};
-
-type SurveyResultsFilteredResponseRow = {
-  response?: unknown;
-};
 
 const PUBLIC_SOURCE_FIELDS = [
   'order',
@@ -34,44 +25,23 @@ export type SurveyResultsQuestionExportRecord = Partial<
   maxSelections?: number;
 };
 
-export type BuildSurveyResultsFilteredQuestionIdsForExportArgs = {
-  aggregatorQuestionResponses?: Record<string, unknown> | null;
-  filteredResponses?: SurveyResultsFilteredResponseRow[] | null;
-  getResponseQuestionId: (response: SurveyResultsResponseRecord | null | undefined) => string;
-  parseResponse: (response: unknown) => SurveyResultsResponseRecord | null | undefined;
-};
-
 export type BuildSurveyResultsFilteredQuestionsForExportArgs = {
   networkQuestions?: Record<string, SurveyResultsQuestionRecord | undefined> | null;
   questionIds?: string[] | null;
 };
 
-export const buildSurveyResultsFilteredQuestionIdsForExport = ({
-  aggregatorQuestionResponses = null,
-  filteredResponses = [],
-  getResponseQuestionId,
-  parseResponse,
-}: BuildSurveyResultsFilteredQuestionIdsForExportArgs): string[] => {
-  const questionIds = new Set<string>();
-
-  Object.keys(aggregatorQuestionResponses || {}).forEach((qId) => {
-    const normalized = String(qId || '')
-      .trim()
-      .toLowerCase();
-    if (normalized) questionIds.add(normalized);
-  });
-
-  (Array.isArray(filteredResponses) ? filteredResponses : []).forEach((response) => {
-    const parsedResponse = parseResponse(response?.response);
-    const responseRows = Array.isArray(parsedResponse?.responses) ? parsedResponse.responses : [];
-    responseRows.forEach((answer) => {
-      const normalized = getResponseQuestionId(answer as SurveyResultsResponseRecord);
-      if (normalized) questionIds.add(String(normalized).toLowerCase());
-    });
-  });
-
-  return Array.from(questionIds);
-};
+// Both survey views share the same filtered question buckets, including
+// selected questions without answers. Never add IDs from an earlier survey.
+export const buildSurveyResultsFilteredQuestionIdsForExport = (
+  aggregatorQuestionResponses: Record<string, unknown>,
+): string[] =>
+  Array.from(
+    new Set(
+      Object.keys(aggregatorQuestionResponses)
+        .map((id) => id.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  );
 
 export const buildSurveyResultsFilteredQuestionsForExport = ({
   networkQuestions = null,
@@ -81,6 +51,7 @@ export const buildSurveyResultsFilteredQuestionsForExport = ({
   return (Array.isArray(questionIds) ? questionIds : []).map((qId) => {
     const normalizedQuestionId = String(qId || '').toLowerCase();
     const questionData = questions[normalizedQuestionId] || questions[String(qId || '')] || {};
+    const limit = questionData.type === 'multichoice' ? selectionLimit(questionData) : null;
 
     return {
       id: questionData.id || qId,
@@ -90,14 +61,8 @@ export const buildSurveyResultsFilteredQuestionsForExport = ({
       ...(questionData.type === 'rating' ? { scale: normalizeRatingScale(questionData) } : {}),
       ...(questionData.type === 'multichoice'
         ? {
-            singleSelect: Boolean(
-              questionData.singleSelect || questionData.oneSelectionOnly || questionData.singleChoice,
-            ),
-            ...(typeof questionData.maxSelections === 'number' &&
-            Number.isSafeInteger(questionData.maxSelections) &&
-            questionData.maxSelections > 0
-              ? { maxSelections: questionData.maxSelections }
-              : {}),
+            singleSelect: limit === 1,
+            ...(limit === null ? {} : { maxSelections: limit }),
           }
         : {}),
       ...Object.fromEntries(

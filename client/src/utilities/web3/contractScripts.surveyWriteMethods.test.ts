@@ -247,6 +247,17 @@ describe('Worker answer upload check', () => {
     await expect(submit(response('Yes'))).rejects.toThrow('upload reached');
     expect(uploadJsonPayloadForContractPointer).toHaveBeenCalledTimes(1);
   });
+
+  it('rejects camelCase questionId mismatches before uploading', async () => {
+    const { submit, uploadJsonPayloadForContractPointer } = buildSubmit();
+    const mismatched = {
+      questionId: ethers.utils.id('different-question'),
+      prompt: 'Tell us more',
+      answer: { value: 'Yes', encrypted: false, encryptedPortion: '' },
+    };
+    await expect(submit(mismatched)).rejects.toThrow('submitResponses: questionIds[0] does not match the answer.');
+    expect(uploadJsonPayloadForContractPointer).not.toHaveBeenCalled();
+  });
 });
 
 describe('on-chain survey copy re-check', () => {

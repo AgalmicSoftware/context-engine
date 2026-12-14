@@ -74,6 +74,8 @@ export const fetchExpectedWorkerBundleDigest = async ({
     const manifest = JSON.parse(text);
     return readWorkerBundleDigestFromManifest(manifest, { artifactFile, artifactKind });
   } catch (error) {
-    return { ok: false, error: `Failed to read Worker release manifest: ${toStr(error?.message || error)}` };
+    const status = Number(error?.status);
+    const retryable = status === 429 || status >= 500 || (!status && !(error instanceof SyntaxError));
+    return { ok: false, retryable, error: `Failed to read Worker release manifest: ${toStr(error?.message || error)}` };
   }
 };

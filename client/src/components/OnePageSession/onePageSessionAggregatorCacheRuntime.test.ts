@@ -24,16 +24,15 @@ const storeSession = (hidden: string[]) =>
       sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
     },
   });
-const build = () =>
+const build = (cacheNode = node) =>
   buildOnePageSessionAggregatorCacheResult({
     cacheScope: '11155420',
     displaySlug: 'pilot',
     isQuestionCacheReady: true,
     questionSourceSlug: 'pilot',
-    readQuestionsCache: () => ({ '11155420': node }),
+    readQuestionsCache: () => ({ '11155420': cacheNode }),
     resolveQuestionPool: () => [],
     workerCacheIdentity: null,
-    writeQuestionsCache: jest.fn(),
   });
 
 describe('buildOnePageSessionAggregatorCacheResult', () => {
@@ -50,4 +49,18 @@ describe('buildOnePageSessionAggregatorCacheResult', () => {
     // A report built before the list changed is not reused.
     expect(hidden.sourceSignature).not.toBe(shown.sourceSignature);
   });
+});
+
+it('changes the report signature on equal-size edits but not when cache keys change order', () => {
+  window.localStorage.clear();
+  const before = build();
+  const { q1, q2 } = node.questionResponses;
+  const reordered = build({ ...node, questionResponses: { q2, q1 } });
+  const edited = build({
+    ...node,
+    questionResponses: { q2, q1: { '0xa': { ...answer('q1'), answer: { value: 'Other', encrypted: false } } } },
+  });
+  expect(reordered.signature).toBe(before.signature);
+  expect(edited.sourceSignature).not.toBe(reordered.sourceSignature);
+  expect(edited.signature).not.toBe(reordered.signature);
 });

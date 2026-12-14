@@ -3,11 +3,16 @@ import { act, render, screen } from '@testing-library/react';
 import SavedAnswersNotice, { isSavedAnswersRoute, SAVED_ANSWERS_SLOW_MS } from './SavedAnswersNotice';
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
 import { resolveWorkerResponseHydrationRun } from '../../utilities/survey/workerResponseHydrationRuntime';
-import { readSurveyToolScopedCacheNode } from '../SurveyTool/surveyToolWorkerCacheIsolation';
+import { peekCacheSync } from '../../utilities/cache/cacheScripts';
+import {
+  resolveWorkerCanonicalCacheIdentity,
+  withWorkerCanonicalCacheIdentity,
+  WORKER_CANONICAL_CACHE_SCOPE_KEY,
+} from '../../utilities/survey/workerCanonicalCacheIdentity';
 
-jest.mock('../SurveyTool/surveyToolWorkerCacheIsolation', () => ({
-  ...jest.requireActual<object>('../SurveyTool/surveyToolWorkerCacheIsolation'),
-  readSurveyToolScopedCacheNode: jest.fn(() => null),
+jest.mock('../../utilities/cache/cacheScripts', () => ({
+  ...jest.requireActual<object>('../../utilities/cache/cacheScripts'),
+  peekCacheSync: jest.fn(),
 }));
 
 const sessionConfig = {
@@ -15,6 +20,13 @@ const sessionConfig = {
   sessionId: `0x${'1'.repeat(32)}`,
   corsWorkerUrl: 'https://worker.example',
   sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+};
+
+const setStoredAnswers = (node: Record<string, unknown>, config = sessionConfig) => {
+  const identity = resolveWorkerCanonicalCacheIdentity({ sessionConfig: config, sessionSlug: config.slug });
+  jest.mocked(peekCacheSync).mockReturnValue({
+    [WORKER_CANONICAL_CACHE_SCOPE_KEY]: withWorkerCanonicalCacheIdentity(node, identity),
+  });
 };
 
 const notice = (props: Partial<React.ComponentProps<typeof SavedAnswersNotice>>) => (
@@ -32,6 +44,7 @@ beforeEach(() => {
   jest.useFakeTimers();
 });
 afterEach(() => {
+  jest.mocked(peekCacheSync).mockReset();
   jest.useRealTimers();
 });
 
@@ -48,7 +61,7 @@ it('says saved answers are loading until they are, and to reload if they stay aw
 
 it('counts the answers read so far, as Results does, while they load', () => {
   const progress = (loaded: number, listed: number, listComplete: boolean) =>
-    jest.mocked(readSurveyToolScopedCacheNode).mockReturnValue({
+    setStoredAnswers({
       workerResponseLoadProgress: { loaded, listed, listComplete },
     });
   progress(1200, 2000, false);
@@ -65,7 +78,31 @@ it('counts the answers read so far, as Results does, while they load', () => {
     jest.advanceTimersByTime(SAVED_ANSWERS_SLOW_MS);
   });
   expect(screen.getByRole('status')).toHaveTextContent('still loading (2,000 of 2,000 session answers read)');
-  jest.mocked(readSurveyToolScopedCacheNode).mockReturnValue(null);
+});
+
+it('reads failure and progress from one snapshot and ignores a different session with the same slug', () => {
+  const batch = { workerResponseLoadProgress: { loaded: 25, listed: 80, listComplete: true } };
+  setStoredAnswers(batch);
+  const { rerender } = render(notice({}));
+  expect(screen.getByRole('status')).toHaveTextContent('25 of 80');
+  expect(peekCacheSync).toHaveBeenCalledTimes(1);
+  setStoredAnswers(batch, { ...sessionConfig, sessionId: `0x${'2'.repeat(32)}` });
+  rerender(notice({}));
+  expect(screen.getByRole('status')).not.toHaveTextContent('25 of 80');
+});
+
+it('restarts the slow-load timer for another session even when its slug is the same', () => {
+  const { rerender } = render(notice({}));
+  act(() => {
+    jest.advanceTimersByTime(SAVED_ANSWERS_SLOW_MS);
+  });
+  expect(screen.getByRole('status')).toHaveTextContent('still loading');
+  rerender(notice({ sessionConfig: { ...sessionConfig, sessionId: `0x${'2'.repeat(32)}` } }));
+  expect(screen.getByRole('status')).not.toHaveTextContent('still loading');
+  act(() => {
+    jest.advanceTimersByTime(SAVED_ANSWERS_SLOW_MS);
+  });
+  expect(screen.getByRole('status')).toHaveTextContent('still loading');
 });
 
 it('leaves a failed load, or a partial load of this session, to their own messages', () => {
@@ -79,8 +116,7 @@ it('leaves a failed load, or a partial load of this session, to their own messag
 });
 
 it('stops saying the answers are loading once their list has failed, as a cut request leaves it', () => {
-  const status = (workerResponseHydrationStatus: string) =>
-    jest.mocked(readSurveyToolScopedCacheNode).mockReturnValue({ workerResponseHydrationStatus });
+  const status = (workerResponseHydrationStatus: string) => setStoredAnswers({ workerResponseHydrationStatus });
   status('loading');
   const { rerender } = render(notice({}));
   act(() => {
@@ -95,7 +131,6 @@ it('stops saying the answers are loading once their list has failed, as a cut re
   status('loading');
   rerender(notice({}));
   expect(screen.getByRole('status')).toHaveTextContent('Loading your saved answers');
-  jest.mocked(readSurveyToolScopedCacheNode).mockReturnValue(null);
 });
 
 it('says nothing to a signed-out person, and counts their saved answers once they log in', () => {

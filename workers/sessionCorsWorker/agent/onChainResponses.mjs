@@ -1,5 +1,5 @@
 import { boundedAgentFetch } from './transport.mjs';
-import { buildAgentQuestionAnswerSchema } from './agentAnswerSchema.mjs';
+import { answerQuestionChanged, buildAgentQuestionAnswerSchema } from './agentAnswerSchema.mjs';
 import { normalizeAgentRatingAnswer } from './ratingScale.mjs';
 import { validateQuadraticAllocation } from '../../../shared/questions/quadraticAllocation.mjs';
 
@@ -336,6 +336,7 @@ export function buildAgentResponsePayload({
     if (!schema.options || !values.length || new Set(values).size !== values.length || values.length > schema.maxSelections ||
         values.some(value => !schema.options.includes(value))) throw new Error('multichoice_answer_invalid');
   }
+  if (answerQuestionChanged(questionRef, answer)) throw new Error('submission_question_changed');
   const comments = safeString(answer.comments || answer.additionalComments);
   const payload = {
     timeStamp: createdAt ? new Date(createdAt).getTime() : Date.now(),
@@ -374,10 +375,10 @@ export function buildAgentResponsePayload({
   return payload;
 }
 
-async function uploadResponsePayload({ env, payload, idempotencyKey } = {}) {
+async function uploadResponsePayload({ env, payload, idempotencyKey, hostedAnswerAtMs } = {}) {
   let response;
   try {
-    response = await env.AGENT_SERVICES.storage('/storage/upload', { method: 'POST', body: {
+    response = await env.AGENT_SERVICES.storage('/storage/upload', { method: 'POST', hostedAnswerAtMs, body: {
       data: payload, contentType: 'application/json', resource: 'responses', requestId: idempotencyKey,
     } });
   } catch (error) {
@@ -423,6 +424,7 @@ export async function submitAgentResponseOnChain({
   ethersLib = ethers,
   contractFactory = null,
   beforeUpload = null,
+  claimBroadcast = null,
   previousOutcome = null,
 } = {}) {
   if (!directSubmitFeatureEnabled(env)) {
@@ -444,12 +446,12 @@ export async function submitAgentResponseOnChain({
     catch (error) { return { ok: false, reason: safeString(error.message), retryable: false, safeToRetry: true, status: 422 }; }
     try {
       // Reuse the admitted bytes even after a later question wording edit.
-      if (typeof beforeUpload === 'function') {
-        const admission = await beforeUpload({ payload });
-        if (admission?.responsePayload) payload = admission.responsePayload;
-        else if (admission) return admission;
-      }
-      const uploaded = await uploadResponsePayload({ env, payload, idempotencyKey });
+      const admission = typeof beforeUpload === 'function' ? await beforeUpload({ payload }) : null;
+      if (admission?.responsePayload) payload = admission.responsePayload;
+      else if (admission) return admission;
+      // Only the journal can set the hosted order. Keep it outside the request body.
+      const uploaded = await uploadResponsePayload({ env, payload, idempotencyKey,
+        hostedAnswerAtMs: Date.parse(admission?.submissionCreatedAt) });
       return { ok: true, status: 'direct_submitted', action: AGENT_ACTIONS.DIRECT_SUBMIT_RESPONSE, sessionSlug, questionId: qid,
         accountAddress: env.AGENT_CONTEXT.address, idempotencyKey, storageId: uploaded.id, storageRef: uploaded.storageRef,
         backend: 'cloudflare', txHash: null };
@@ -562,6 +564,12 @@ export async function submitAgentResponseOnChain({
       if (!(env.AGENT_CONTEXT.scopes?.storage || env.AGENT_CONTEXT.scopes?.arweave)) throw Object.assign(new Error('agent_submit_scope_denied'), { status: 403 });
     };
     await beforeBroadcast();
+    // Claim after upload but before obtaining the pending nonce. The coordinator
+    // holds the turn until the result has been recorded, including RPC failure.
+    if (claimBroadcast) {
+      const turn = await claimBroadcast();
+      if (!turn.ok) return { ...turn, safeToRetry: true, storageId: storageUpload.id, storageRef: storageUpload.storageRef };
+    }
     if (typeof contractFactory === 'function') {
       const provider = rpcUrls[0]
         ? new ethersLib.JsonRpcProvider(rpcConnection(rpcUrls[0], fetchImpl), chainId)
@@ -591,7 +599,7 @@ export async function submitAgentResponseOnChain({
         }));
         faucet = { ...faucet, balanceWait };
       }
-      tx = await broadcastSubmitResponsesWithRpc({
+      tx = await env.AGENT_SERVICES.withSubmissionWalletTurn(() => broadcastSubmitResponsesWithRpc({
         beforeBroadcast,
         onBroadcast: () => { stage = 'broadcast'; },
         fetchImpl,
@@ -603,7 +611,9 @@ export async function submitAgentResponseOnChain({
         questionId: qid,
         responseHash,
         ethersLib,
-      });
+      }));
+      if (!tx) return { ok: false, reason: 'submit_writer_busy', retryable: true, safeToRetry: true,
+        storageId: storageUpload.id, storageRef: storageUpload.storageRef };
     }
     return {
       ok: true,

@@ -137,7 +137,7 @@ test('builds a risk matrix in one call from the stored responses, keeping only n
   assert.match(build.id, /^risk_[a-z0-9]+_[a-f0-9]{8}$/);
   assert.equal(build.builtBy, RESULTS_ADMIN);
   assert.equal(build.model, 'test-model');
-  assert.deepEqual(build.counts, { responses: 14, participants: 3, questions: 5, aiResponses: 10, aiQuestions: 4 });
+  assert.deepEqual(build.counts, { responses: 14, participants: 3, questions: 5, aiResponses: 10, aiQuestions: 4, aiParticipants: 3, questionsWithEvidence: 4 });
   assert.equal(build.title, 'Where the salon sees risk');
   // Names lose the dots and underscores of cell ids, repeats and areas no note joins.
   assert.deepEqual(build.areas, [

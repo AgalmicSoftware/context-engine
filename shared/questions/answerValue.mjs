@@ -11,12 +11,23 @@ const MAX_FREEFORM_LENGTH = 8000;
 const trim = (value) => (typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '');
 const fail = (error) => ({ ok: false, error });
 
+// A saved all-zero ballot clears the previous vote. Zero on a rating scale
+// remains an answer, and malformed allocations still need validation.
+export const isClearedQuadraticAnswer = (question, value) =>
+  (question?.type ?? question?.questionType) === 'quadratic' && Array.isArray(value) && value.every(vote => vote === 0) &&
+  !validateQuadraticAllocation(value, question);
+
 export const ratingScaleFor = (question = {}) => ({ ...(normalizeRatingScale(question) || DEFAULT_RATING_SCALE), step: ratingStepFor(question) });
 
 export const optionsOf = (question) => (Array.isArray(question.options) ? question.options.filter((option) => typeof option === 'string') : []);
-// Older questions marked single choice as oneSelectionOnly; the web client honours both.
-export const isSingleSelect = (question) =>
-  question.singleSelect === true || question.oneSelectionOnly === true || question.singleChoice === true;
+// A legacy single-choice flag takes precedence over a looser imported cap.
+export const selectionLimit = (question = {}) => {
+  if (question.singleSelect === true || question.oneSelectionOnly === true || question.singleChoice === true) return 1;
+  const raw = question.maxSelections;
+  const limit = typeof raw === 'string' ? Number(raw) : raw;
+  return Number.isSafeInteger(limit) && limit > 0 ? limit : null;
+};
+export const isSingleSelect = (question) => selectionLimit(question) === 1;
 
 const matchOption = (options, value) => {
   const wanted = trim(value).toLowerCase();
@@ -48,9 +59,9 @@ export const normalizeAnswerValue = (question = {}, value, { maxFreeformLength =
         if (!chosen.includes(option)) chosen.push(option);
       }
       if (!chosen.length) return fail('Choose at least one option.');
-      if (isSingleSelect(question) && chosen.length !== 1) return fail('This question accepts exactly one option.');
-      const max = Number(question.maxSelections);
-      if (Number.isInteger(max) && max > 0 && chosen.length > max) return fail(`Choose at most ${max} options.`);
+      const max = selectionLimit(question);
+      if (max === 1 && chosen.length !== 1) return fail('This question accepts exactly one option.');
+      if (max !== null && chosen.length > max) return fail(`Choose at most ${max} options.`);
       return { ok: true, value: chosen };
     }
     case 'quadratic': {

@@ -151,6 +151,61 @@ describe('setup context files', () => {
     expect(screen.getByTestId('ce-setup-context-file-input').getAttribute('accept')).not.toMatch(/image/);
   });
 
+  it('lets someone opt back into reading links, and reads each URL only once', async () => {
+    const link = { url: 'https://docs.example.test/report', label: 'Report' };
+    render(<Harness initial={{ sessionContext: { links: [link, link] } }} created />);
+    const toggle = await screen.findByLabelText('Read the linked pages for the AI');
+    fireEvent.click(toggle);
+    expect(screen.getByTestId('ce-setup-context-publish')).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('Read the linked pages for the AI'));
+    await act(async () => fireEvent.click(screen.getByTestId('ce-setup-context-publish')));
+    expect(addContextLink).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('ce-setup-context-publish')).not.toBeInTheDocument();
+  });
+
+  it('keeps a queued file for review if its audience changes during the preceding upload', async () => {
+    render(<Harness initial={{}} created />);
+    for (const name of ['first.txt', 'next.txt']) {
+      fireEvent.change(screen.getByTestId('ce-setup-context-file-input'), {
+        target: { files: [new File(['text'], name, { type: 'text/plain' })] },
+      });
+    }
+    fireEvent.click(screen.getByTestId('ce-setup-context-publish'));
+    choose(1, 'Admins only');
+    await screen.findByText('Context added to the session.');
+    expect(uploadContextFile).toHaveBeenCalledTimes(1);
+    expect(latest.contextFiles).toEqual([{ name: 'next.txt', adminsOnly: true }]);
+    await act(async () => fireEvent.click(screen.getByTestId('ce-setup-context-publish')));
+    expect(uploadContextFile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ adminsOnly: true }),
+      expect.anything(),
+    );
+  });
+
+  it('keeps new and replacement files, without uploading a removed queued file', async () => {
+    render(<Harness initial={{}} created />);
+    const attach = (name: string, text: string) =>
+      fireEvent.change(screen.getByTestId('ce-setup-context-file-input'), {
+        target: { files: [new File([text], name, { type: 'text/plain' })] },
+      });
+    attach('one.txt', 'original');
+    attach('two.txt', 'removed');
+    fireEvent.click(screen.getByTestId('ce-setup-context-publish'));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove two.txt' }));
+    attach('one.txt', 'replacement');
+    attach('three.txt', 'added');
+    await screen.findByText('Context added to the session.');
+    expect(latest.contextFiles).toEqual([
+      { name: 'one.txt', adminsOnly: false },
+      { name: 'three.txt', adminsOnly: false },
+    ]);
+    expect(screen.queryByLabelText('Attach again')).not.toBeInTheDocument();
+    expect(uploadContextFile).toHaveBeenCalledTimes(1);
+    await act(async () => fireEvent.click(screen.getByTestId('ce-setup-context-publish')));
+    expect(uploadContextFile).toHaveBeenCalledTimes(3);
+    expect(latest.contextFiles).toEqual([]);
+  });
+
   it('after Create, adds the files, reads the PDFs asked for and the links, once', async () => {
     const { rerender } = render(
       <Harness

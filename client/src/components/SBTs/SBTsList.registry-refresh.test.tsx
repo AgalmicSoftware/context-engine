@@ -621,7 +621,11 @@ describe('SBTsList registry refresh coordination', () => {
     expect(screen.getByTestId('session-universe-spinner')).toBeInTheDocument();
   });
 
-  it('clear-cache wipes all selected sessions in list-mode all-groups view', async () => {
+  it.each(['success', 'partial', 'rejected'])('clear-cache refreshes only cleared sessions (%s)', async (mode) => {
+    mockRemoveCache.mockImplementation(async (_namespace, slug) => {
+      if (mode === 'rejected') throw new Error('Unavailable');
+      return mode === 'success' || slug === 'alpha';
+    });
     mockReadSessionScanScope.mockReturnValue('list');
     mockReadSessionScanSlugs.mockReturnValue(['alpha', 'beta']);
     const ensureLightSbtDiscovery = jest.fn().mockResolvedValue(undefined);
@@ -651,6 +655,7 @@ describe('SBTsList registry refresh coordination', () => {
     });
 
     await waitFor(() => expect(screen.getByRole('button', { name: /Clear Cache/i })).toBeEnabled());
+    ensureLightSbtDiscovery.mockClear();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Clear Cache/i }));
     });
@@ -659,6 +664,19 @@ describe('SBTsList registry refresh coordination', () => {
       expect(mockRemoveCache).toHaveBeenCalledWith('sbtCache', 'alpha');
       expect(mockRemoveCache).toHaveBeenCalledWith('sbtCache', 'beta');
     });
+    expect(screen.getByRole('button', { name: /Clear Cache/i })).toBeEnabled();
+    const refreshed = ensureLightSbtDiscovery.mock.calls.map(([slug]) => slug).sort();
+    expect(refreshed).toEqual(mode === 'success' ? ['alpha', 'beta'] : mode === 'partial' ? ['alpha'] : []);
+    if (mode === 'success') {
+      expect(screen.queryByRole('alert')).toBeNull();
+    } else {
+      expect(screen.getByRole('alert')).toHaveTextContent('beta');
+      if (mode === 'rejected') expect(screen.getByRole('alert')).toHaveTextContent('alpha');
+      else expect(screen.getByRole('alert')).not.toHaveTextContent('alpha');
+      mockRemoveCache.mockResolvedValue(true);
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: /Clear Cache/i })));
+      expect(screen.queryByRole('alert')).toBeNull();
+    }
   });
 
   it('refresh keeps cached view visible while all-groups sync runs', async () => {

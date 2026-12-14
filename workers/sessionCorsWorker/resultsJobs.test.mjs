@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { dispatchResultsBuildStore } from './resultsBuildStore.js';
 import {
   RESULTS_JOB_MAX_RUNS,
   RESULTS_JOB_STALE_MS,
@@ -16,6 +17,7 @@ const createStorage = () => {
   let alarm = null;
   return {
     values,
+    transaction(run) { return run(this); },
     get alarm() { return alarm; },
     get: async (key) => structuredClone(values.get(key)),
     put: async (key, value) => { values.set(key, structuredClone(value)); },
@@ -167,6 +169,48 @@ test('a run still held in memory whose heartbeat stopped runs again, and the old
   await settle();
   assert.equal((await readResultsJob(coordinator, 'debate-atlas', runners)).outcome.buildId, 'atlas_2');
 });
+
+for (const kind of ['debate-atlas', 'risk-matrix']) {
+  for (const lateResult of ['handled failure', 'success', 'exception']) {
+    test(`${kind} ignores a replaced run's ${lateResult}, touch and abandon`, async () => {
+      const coordinator = createCoordinator();
+      const store = (operation, payload) => dispatchResultsBuildStore(coordinator, kind, operation, payload);
+      const pending = [];
+      const build = { id: `${kind === 'debate-atlas' ? 'atlas' : 'risk'}_k2_00000002`, title: 'Current' };
+      const runners = { [kind]: {
+        run: async ({ job }) => {
+          const { attemptId } = job;
+          const touched = await store('touch', { attemptId });
+          if (!touched.ok) throw new Error('Could not claim build');
+          const result = await new Promise((resolve, reject) => pending.push({ attemptId, resolve, reject }));
+          const saved = await store('finalize', { attemptId, build: result });
+          return { ok: saved.ok && !!result, status: saved.status, buildId: result?.id };
+        },
+        abandon: ({ job }) => store('finalize', { attemptId: job.attemptId }),
+      } };
+      await startResultsJob(coordinator, { kind, slug: 'salon', runners, reserve: async () => (await store('reserve')).json() });
+      await settle();
+      coordinator.clock.ms += RESULTS_JOB_STALE_MS;
+      await readResultsJob(coordinator, kind, runners);
+      await settle();
+      assert.equal(pending.length, 2);
+      const [old, current] = pending;
+      if (lateResult === 'exception') old.reject(new Error('late'));
+      else old.resolve(lateResult === 'success' ? { ...build, title: 'Old' } : null);
+      await settle();
+      for (const operation of ['touch', 'finalize']) {
+        assert.equal((await store(operation, { attemptId: old.attemptId })).status, 409);
+      }
+      current.resolve(build);
+      await settle();
+      const read = await (await store('read')).json();
+      assert.deepEqual(read.build, build);
+      assert.equal(read.builds.length, 1);
+      assert.equal(read.active, null);
+      assert.deepEqual((await readResultsJob(coordinator, kind, runners)).outcome, { ok: true, status: 200, buildId: build.id });
+    });
+  }
+}
 
 test('two callers at once claim a job once', async () => {
   const coordinator = createCoordinator();

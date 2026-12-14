@@ -122,6 +122,30 @@ test('HTTP aggregates, topic map and answered state count current submissions wh
   assert.equal((await submitted.loadSubmittedResultRecords(f.agentEnv, 'fixture')).length, 2);
 });
 
+test('a saved quadratic clear removes progress and visible counts while raw Agent history keeps every edit', async () => {
+  const f = fixture(); f.withCoordinator(); f.env.CE_STORAGE_INDEX_KV = f.env.GROUP_KV;
+  f.config.storageProfile = { backend: 'cloudflare', payloadAccessControl: { gate: 'public', encryption: 'none' } };
+  f.config.agentHttp.managedAccountSubmitAllowed = true;
+  const agent = await f.credential({ scopes: ['read_questions', 'pose_questions', 'draft_answers'] });
+  const request = (route, body) => f.request('/api/agent/' + route, {
+    token: agent.token, ...(body ? { method: 'POST', body } : {}),
+  }).then(jsonOk);
+  await request('questions/create', { questions: [
+    { prompt: 'Allocate credits', questionType: 'quadratic', options: ['A', 'B'], voiceCredits: 9 },
+  ] });
+  const [{ questionId }] = (await request('questions')).questions;
+  for (const [value, count] of [[[1, 1], 1], [[0, 0], 0], [[-1, 0], 1]]) {
+    const sent = await request('preferences', { preferences: [{ questionId, value }], submit: true, humanApproved: true });
+    assert.equal(sent.submittedCount, 1);
+    const { answerState, questions } = await request('questions');
+    assert.equal(answerState.answeredCount, count);
+    assert.equal(questions[0].answeredByUser, Boolean(count));
+    assert.equal((await request('results?view=topic-map')).counts.responses, count);
+    assert.equal((await request('results?view=consensus')).responseCount, count);
+  }
+  assert.equal((await submitted.loadSubmittedResultRecords(f.agentEnv, 'fixture')).length, 3);
+});
+
 test('the question answered state uses the same revision and request-id ordering', async () => {
   const f = fixture();
   const rows = [
@@ -149,4 +173,112 @@ test('results read the permanent answer copies, not the 30-day submission index'
   await f.agentEnv.AGENT_ACTION_KV.put(canonicalAnswerSessionKvKey(canonical), JSON.stringify(canonical));
   const rows = await submitted.loadSubmittedResultRecords(f.agentEnv, 'fixture');
   assert.deepEqual(rows.map(row => [row.requestId, row.label]), [[canonical.requestId, 'Disagree']]);
+});
+
+test('a corrected rating or choice cap can require review without losing submission history', async () => {
+  for (const [type, answerValue, original, corrected, replacement] of [
+    ['rating', { value: 5 }, { scale: { min: 1, max: 5 } }, { scale: { min: 1, max: 3 } }, { value: 3 }],
+    ['multichoice', { values: ['A', 'B'] }, { options: ['A', 'B'] }, { options: ['A', 'B'], singleSelect: true }, { values: ['B'] }],
+  ]) {
+    const { agentEnv: env } = fixture();
+    const context = { storageContext: { user: { telegramUserId: 'participant' } } };
+    const question = { sessionSlug: 'fixture', questionId: 'question', questionType: type };
+    const read = fields => loadAgentQuestionAnswerState({ env, context, questions: [{ ...question, ...fields }] });
+    const save = (value, revision) => persistAgentSubmitRecord({ env, record: answer({
+      requestId: 'response-' + revision, answerRevision: revision, status: 'direct_submitted',
+      answer: { value: JSON.stringify({ questionType: type, ...value }) },
+    }) });
+    await save(answerValue, 1);
+    assert.equal((await read(original)).answeredCount, 1);
+    const state = await read(corrected);
+    assert.equal(state.answeredCount, 0);
+    assert.equal(state.unansweredCount, 1);
+    assert.equal(state.answeredByRef.get('fixture:question').answerStatus, 'needs_review');
+    await save(replacement, 2);
+    assert.equal((await read(corrected)).answeredCount, 1);
+    assert.equal((await submitted.loadSubmittedResultRecords(env, 'fixture')).length, 2);
+  }
+});
+
+test('groups-only graphs preserve statement order, vote counts and aliases without building display text', () => {
+  const questions = [{ questionId: 'q1', questionType: 'binary' }, { questionId: 'q2', questionType: 'rating' }];
+  const rows = ['Agree', 'Disagree', 'Unsure', 'Agree'].flatMap((label, i) => [
+    answer({ questionId: 'q1', label, telegramUserId: String(i), comments: 'Comment ' + i }),
+    answer({ questionId: 'q2', value: i * 2, telegramUserId: String(i) }),
+  ]);
+  for (const clusterCount of [null, 2]) {
+    const full = buildParticipantGraph(rows, questions, { clusterCount });
+    const compact = buildParticipantGraph(rows, questions, { clusterCount, groupsOnly: true });
+    assert.deepEqual(compact.groups, full.groups.map(group => ({ ...group, qualitativeResponses: [] })));
+    assert.deepEqual(compact.lines, []);
+    assert.deepEqual(compact.participants, []);
+    assert.equal(compact.questionCount, 2);
+    assert.ok(full.groups.every(group => group.topStatements.every(statement => statement.overall.responded === 4)));
+    assert.equal(full.lines[0], 'P1 -> Q1:Agree, Q2:Agree');
+    assert.equal(full.groups.flatMap(group => group.qualitativeResponses).length, 4);
+  }
+});
+
+test('type corrections do not turn freeform text into votes, including after a stored replacement', async () => {
+  const { agentEnv: env } = fixture();
+  const context = { storageContext: { user: { telegramUserId: 'participant' } } };
+  const question = { sessionSlug: 'fixture', questionId: 'question', questionType: 'binary' };
+  const read = () => loadAgentQuestionAnswerState({ env, context, questions: [question] });
+  const history = () => submitted.loadSubmittedResultRecords(env, 'fixture', {
+    questionLookup: new Map([[question.questionId, question]]),
+  });
+  const save = (questionType, value, revision) => persistAgentSubmitRecord({ env, record: answer({
+    requestId: 'response-' + revision, answerRevision: revision, status: 'direct_submitted',
+    answer: { value: JSON.stringify({ questionType, value }) },
+  }) });
+  await save('freeform', 'yes', 1);
+  assert.equal((await read()).answeredByRef.get('fixture:question').answerStatus, 'needs_review');
+  assert.equal((await history())[0].needsReview, true);
+  await save('boolean', 'Disagree', 2);
+  assert.equal((await read()).answeredCount, 1);
+  assert.deepEqual((await history()).map(row => !!row.needsReview), [true, false]);
+});
+
+test('a failed progress read cannot silently promote an old revision', async () => {
+  const { agentEnv: env, env: bindings } = fixture();
+  const context = { storageContext: { user: { telegramUserId: 'participant' } } };
+  const question = { sessionSlug: 'fixture', questionId: 'question', questionType: 'binary' };
+  const read = () => loadAgentQuestionAnswerState({ env, context, questions: [question] });
+  for (const [revision, value] of ['Agree', 'Disagree'].entries()) {
+    await persistAgentSubmitRecord({ env, record: answer({
+      requestId: 'response-' + revision, answerRevision: revision + 1, status: 'direct_submitted',
+      answer: { label: value, value },
+    }) });
+  }
+  const kv = bindings.GROUP_KV;
+  const { list, get } = kv;
+  kv.list = async () => { throw new Error('list unavailable'); };
+  await assert.rejects(read, { status: 503 });
+  kv.list = list;
+  kv.get = async keys => {
+    if ([keys].flat().some(key => key.endsWith('response-1'))) throw new Error('get unavailable');
+    return get(keys);
+  };
+  await assert.rejects(read, { status: 503 });
+  kv.get = get;
+  assert.equal((await read()).answeredByRef.get('fixture:question').myAnswer.label, 'Disagree');
+});
+
+test('unreadable canonical rows cannot reinstate superseded answers in results', async () => {
+  const { agentEnv: env } = fixture();
+  const save = async (requestId, value, answerRevision) => {
+    const record = answer({ requestId, answerRevision, status: 'direct_submitted', answer: { label: value, value } });
+    await persistAgentSubmitRecord({ env, record });
+    return canonicalAnswerSessionKvKey(record);
+  };
+  await save('first', 'Agree', 1);
+  const key = await save('second', 'Disagree', 2);
+  const read = () => submitted.loadSubmittedResultRecords(env, 'fixture');
+  const good = await env.AGENT_ACTION_KV.get(key);
+  for (const broken of ['not json', '{}']) {
+    await env.AGENT_ACTION_KV.put(key, broken);
+    await assert.rejects(read, { status: 503 });
+  }
+  await env.AGENT_ACTION_KV.put(key, good);
+  assert.equal(current(await read())[0].label, 'Disagree');
 });

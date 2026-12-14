@@ -1,5 +1,6 @@
 import type { AgentClientLoginEnvelope } from './agentClientLogin';
 import { buildSessionAgentAuthHeaders } from './agentClientLogin';
+import { selectionLimit } from '../../../../shared/questions/answerValue.mjs';
 import { normalizeRatingScale, type RatingScale } from '../survey/ratingValue';
 
 type UnknownRecord = Record<string, unknown>;
@@ -46,6 +47,7 @@ export type AgentQuestion = {
   voiceCredits?: number;
   scale?: RatingScale;
   singleSelect?: boolean;
+  maxSelections?: number;
   tags: string[];
   answeredByUser: boolean;
   answerable: boolean;
@@ -55,6 +57,7 @@ export const normalizeAgentQuestion = (input: unknown): AgentQuestion => {
   const question = toRecord(input);
   const questionId = toStr(question.questionId || question.id);
   const questionType = toStr(question.questionType || question.type) || 'freeform';
+  const limit = questionType === 'multichoice' ? selectionLimit(question) : null;
   const prompt = toStr(question.prompt || question.questionText || question.title);
   return {
     questionId,
@@ -66,7 +69,7 @@ export const normalizeAgentQuestion = (input: unknown): AgentQuestion => {
     ...(questionType === 'quadratic' ? { voiceCredits: Number(question.voiceCredits ?? 99) } : {}),
     // The Worker checks answers against these, so the controls must offer the same choices.
     ...(questionType === 'rating' ? { scale: normalizeRatingScale(question) } : {}),
-    ...(questionType === 'multichoice' && question.singleSelect === true ? { singleSelect: true } : {}),
+    ...(limit === 1 ? { singleSelect: true } : limit !== null ? { maxSelections: limit } : {}),
     options: (Array.isArray(question.options) ? question.options : []).map(toStr).filter(Boolean),
     tags: (Array.isArray(question.tags) ? question.tags : []).map(toStr).filter(Boolean).slice(0, 8),
     answeredByUser: question.answeredByUser === true,

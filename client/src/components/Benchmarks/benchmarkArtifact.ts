@@ -1,3 +1,4 @@
+import { MAX_ARTIFACT_BYTES, MAX_REPORT_CONTENT_BYTES } from '../../../../shared/benchmarkArtifactLimits.mjs';
 import { tr } from '../../utilities/i18n/translate';
 export type BenchmarkReportEntry = {
   artifact: string;
@@ -15,9 +16,6 @@ export type BenchmarkReportEntry = {
   title: string;
   topic: string;
 };
-
-export const MAX_ARTIFACT_BYTES = 8 * 1024 * 1024;
-export const MAX_REPORT_CONTENT_BYTES = 32 * 1024 * 1024;
 
 const readStreamBytes = async (stream: ReadableStream<Uint8Array>, maximumBytes: number): Promise<Uint8Array> => {
   const reader = stream.getReader();

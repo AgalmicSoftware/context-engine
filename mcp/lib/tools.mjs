@@ -226,7 +226,7 @@ export const buildTools = (participant) => [
     name: 'answer',
     title: 'Answer questions',
     description:
-      'Submit answers. Values by type: binary "Agree" | "Unsure" | "Disagree"; rating a number on the question’s scale and step grid (default step 1); multichoice the option text (an array when several are allowed); quadratic a list of signed whole-number votes, one per option in order (such as [2, -1, 0]), whose squares sum within the credit budget; freeform text. Answering again replaces your previous answer. Send the whole list in one call, up to 100 answers: a call with more is refused whole and nothing is stored. When some answers are refused the rest are still stored: next says which went through, and each refused answer’s error says why, naming the nearest listed id when one looks mistyped. In an on-chain session each 25 answers are one transaction; if one fails, the answers in the transactions before it stay stored and the later ones are not sent, and each result says which. A statement you added moments ago may not be answerable for about a minute: the error says so, and you send that answer again.',
+      'Submit answers. Values by type: binary "Agree" | "Unsure" | "Disagree"; rating a number on the question’s scale and step grid (default step 1); multichoice the option text (an array when several are allowed, within maxSelections if listed), quadratic a list of signed whole-number votes, one per option in order (such as [2, -1, 0]), whose squares sum within the credit budget, or freeform text. Saving an all-zero allocation clears the vote. Answering again replaces your previous answer. Send the whole list in one call, up to 100 answers: a call with more is refused whole and nothing is stored. When some answers are refused the rest are still stored: next says which went through, and each refused answer’s error says why, naming the nearest listed id when one looks mistyped. In an on-chain session each 25 answers are one transaction; if one fails, the answers in the transactions before it stay stored and the later ones are not sent, and each result says which. A statement you added moments ago may not be answerable for about a minute: the error says so, and you send that answer again.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -379,7 +379,7 @@ export const buildTools = (participant) => [
       properties: {
         session: readSessionParam,
         questionIds: { type: 'array', items: { type: 'string' }, description: 'Limit to these questions.' },
-        maxRecords: { type: 'integer', minimum: 1, maximum: 10000, description: 'Most answer records to read, newest first (default and most 10000). Fewer than the session holds gives partial counts.' },
+        maxRecords: { type: 'integer', minimum: 1, maximum: 10000, description: 'Maximum answer records to read (default 10000). Selects the most recent within the listed records. An incomplete listing can miss newer answers or edits.' },
       },
       additionalProperties: false,
     },

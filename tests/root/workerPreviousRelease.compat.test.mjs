@@ -75,7 +75,7 @@ const memoryKv = (seed = {}) => {
       return new Response(JSON.stringify(value), { ...init, headers });
     };
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ce-previous-worker-'));
-    const bundlePath = path.join(tempDir, 'worker.mjs');
+    const bundlePath = path.join(tempDir, 'previous.worker-bundle.mjs');
     const bundle = execFileSync('git', ['show', `${tag}:deploy/cloudflare/session-worker/worker.mjs`], { cwd: repo, maxBuffer: 20 * 1024 * 1024 });
     await fs.writeFile(bundlePath, bundle);
     released = await import(bundlePath);

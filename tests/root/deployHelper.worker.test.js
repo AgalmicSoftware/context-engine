@@ -694,7 +694,7 @@ describe('deploy-helper worker', () => {
 
     expect(response.status).toBe(409);
     expect(payload.error).toMatch(/does not match the verified release manifest/i);
-    expect(calls).toEqual(['https://api.cloudflare.com/client/v4/accounts?per_page=5', manifestUrl, manifestUrl, bundleUrl]);
+    expect(calls).toEqual(['https://api.cloudflare.com/client/v4/accounts?per_page=5', manifestUrl, bundleUrl]);
   });
 
   it.each([
@@ -5093,6 +5093,53 @@ describe('deploy-helper worker', () => {
     afterEach(() => {
       consoleLogSpy.mockRestore();
       consoleErrorSpy.mockRestore();
+    });
+
+    it('resolves the manifest once per attempt and recovers a temporary lookup failure with the same ID', async () => {
+      const release = makeWorkerRelease('6');
+      const fetchMock = makeReleaseFetch(release);
+      let lookups = 0;
+      global.fetch = async (url, options) => {
+        if (String(url) === release.manifestUrl && ++lookups === 1) {
+          return new Response('Unavailable', { status: 503 });
+        }
+        return fetchMock(url, options);
+      };
+      const env = makeCoordinatorEnv({ DEPLOY_HELPER_KV: makeKvBinding() });
+      const body = { deploymentRequestId: 'manifest-retry-0001', workerName: 'release-retry-worker',
+        sessionSlug: 'release-retry', ...makeWorkerModeDeployFields(),
+        bundleUrl: release.workerBundleUrl, bundleManifestUrl: release.manifestUrl };
+      const first = await deploySessionWorker(body, env);
+      expect(first.status).toBe(502);
+      expect(first.payload.deploymentRequestPending).toBe(true);
+      expect(first.payload.deploymentRequestTerminal).toBeUndefined();
+      expect(fetchMock.releaseReads).toEqual([]);
+      expect(fetchMock.cloudflare.getScriptUploadCount()).toBe(0);
+      const retry = await deploySessionWorker(body, env);
+      expect(retry.status).toBe(200);
+      expect(fetchMock.releaseReads).toEqual([release.manifestUrl, release.workerBundleUrl]);
+      const replay = await deploySessionWorker(body, env);
+      expect(replay.status).toBe(200);
+      expect(replay.payload.workerName).toBe(retry.payload.workerName);
+      expect(lookups).toBe(2);
+      expect(fetchMock.cloudflare.getScriptUploadCount()).toBe(1);
+    });
+
+    it('retries an unavailable account hostname without creating a replacement or changing request ID', async () => {
+      const cloudflare = makeResumableDeploymentFetch();
+      cloudflare.subdomainFailures = 1;
+      global.fetch = cloudflare;
+      const env = makeCoordinatorEnv({ DEPLOY_HELPER_KV: makeKvBinding() });
+      const body = { deploymentRequestId: 'hostname-retry-0001', workerName: 'hostname-retry',
+        sessionSlug: 'hostname-retry', bundleText: 'export default {fetch(){}}' };
+      const failed = await deploySessionWorker(body, env);
+      expect(failed.status).toBe(502);
+      expect(failed.payload.deploymentRequestPending).toBe(true);
+      expect(cloudflare.getScriptUploadCount()).toBe(0);
+      expect((await deploySessionWorker(body, env)).status).toBe(200);
+      expect(cloudflare.getScriptUploadCount()).toBe(1);
+      expect(cloudflare.mock.calls.some(([url, init]) =>
+        String(url).endsWith('/workers/subdomain') && init?.method === 'PUT')).toBe(false);
     });
 
     it('retains a pending deployment when the Session Worker agent capability is not ready', async () => {

@@ -67,25 +67,29 @@ export const sessionAgentHistoryEntry = (value) => {
  * an abandoned restore can take them out again.
  */
 export const restoreSessionAgentHistory = async (storage, entries, journal = async () => {}) => {
+  if (!entries.length) return { written: 0, skipped: 0, conflicts: [] };
+  // A prior import may have stopped between any two writes. Count the actual
+  // rows, including ones outside this backup, even when every row is present.
+  const stored = await listSessionAgentHistory(storage);
+  const existing = new Map(stored.map((entry) => [entry.id, entry]));
   const missing = [];
   const conflicts = [];
-  for (const { id, ...entry } of entries) {
-    const existing = await storage.get(PREFIX + id);
-    if (existing == null) missing.push([PREFIX + id, entry]);
-    else if (JSON.stringify(existing) !== JSON.stringify(entry)) conflicts.push(PREFIX + id);
+  for (const row of entries) {
+    const { id, ...entry } = row;
+    if (!existing.has(id)) missing.push([PREFIX + id, entry]);
+    else if (JSON.stringify(existing.get(id)) !== JSON.stringify({ id, ...entry })) conflicts.push(PREFIX + id);
   }
   if (conflicts.length) return { written: 0, skipped: 0, conflicts };
   for (const [key, entry] of missing) {
     await journal(key);
     await storage.put(key, entry);
   }
-  if (missing.length) {
-    const meta = await storage.get(META_KEY);
+  const meta = await storage.get(META_KEY);
+  const next = Math.max(count(meta?.next), Number(stored.at(-1)?.id || 0), Number(entries.at(-1).id));
+  const total = stored.length + missing.length;
+  if (meta?.next !== next || meta?.stored !== total) {
     if (meta == null) await journal(META_KEY);
-    await storage.put(META_KEY, {
-      next: Math.max(count(meta?.next), Number(entries.at(-1).id)),
-      stored: meta == null ? entries.length : count(meta.stored) + missing.length,
-    });
+    await storage.put(META_KEY, { next, stored: total });
   }
   return { written: missing.length, skipped: entries.length - missing.length, conflicts };
 };
@@ -110,6 +114,62 @@ export const listSessionAgentHistory = async (storage) => {
   }
 };
 
+// An export lease suppresses trimming. Appending increments both counters,
+// so the gap changes only when a stored exchange disappears.
+export const backupHistoryPosition = async (storage) => {
+  const meta = await storage.get(META_KEY);
+  const next = count(meta?.next);
+  const stored = count(meta?.stored);
+  const invalidNext = meta?.next !== undefined ? meta.next !== next : stored > 0;
+  if (stored > next || (meta && (invalidNext || meta.stored !== stored)) ||
+      (!stored && (await storage.list({ prefix: PREFIX, limit: 1 })).size)) {
+    throw Object.assign(new Error('Chat history index is incomplete.'), { status: 409 });
+  }
+  return { through: idOf(next), total: Math.min(L.stored, stored), deleted: next - stored };
+};
+
+// Read newest first so gaps in the sequence never cost a retained chat.
+// Limit the stored values in memory as well as the serialized reply.
+const readBackupHistory = async (storage, { through, remaining }) => {
+  if (!ID.test(through) || !Number.isInteger(remaining) || remaining < 1 || remaining > L.stored) {
+    return refuse(400, 'session_agent_history_invalid');
+  }
+  // Bound the target's journal and chat writes per transaction even for tiny messages.
+  const limit = Math.min(remaining, 256);
+  const encoder = new TextEncoder();
+  const entries = [];
+  let bytes = 0;
+  let end = PREFIX + through + '\u0000';
+  while (entries.length < limit) {
+    const page = await storage.list({ prefix: PREFIX, end, reverse: true, limit: Math.min(64, limit - entries.length) });
+    if (!page.size) return refuse(409, 'backup_session_changed');
+    for (const [key, entry] of page) {
+      const row = { id: key.slice(PREFIX.length), ...entry };
+      bytes += encoder.encode(JSON.stringify(row)).length + 1;
+      if (bytes > 1024 * 1024 && entries.length) return json({ ok: true, entries: entries.reverse() });
+      entries.push(row);
+      end = key;
+    }
+  }
+  return json({ ok: true, entries: entries.reverse() });
+};
+
+// Segments arrive newest first. Journal each write in the same transaction
+// as the page offset, so an interrupted restore can retry or abandon cleanly.
+export const restoreHistorySegment = async (transaction, rows, previous, journal) => {
+  const meta = await transaction.get(META_KEY);
+  const emptyMeta = meta && meta.next === undefined && meta.stored === 0;
+  if (!previous && ((meta && !emptyMeta) || (await transaction.list({ prefix: PREFIX, limit: 1 })).size)) {
+    throw Object.assign(new Error('Chat restore requires an empty target history.'), { status: 409 });
+  }
+  if (!previous) await journal(META_KEY);
+  for (const { id, ...entry } of rows) {
+    await journal(PREFIX + id);
+    await transaction.put(PREFIX + id, entry);
+  }
+  await transaction.put(META_KEY, { next: meta?.next ?? Number(rows.at(-1).id), stored: previous + rows.length });
+};
+
 // Removes the given keys, a batch per transaction, keeping the stored count true.
 const removeKeys = async (storage, keys) => {
   let deleted = 0;
@@ -118,9 +178,10 @@ const removeKeys = async (storage, keys) => {
     deleted += await storage.transaction(async (transaction) => {
       const present = [];
       for (const key of batch) if ((await transaction.get(key)) != null) present.push(key);
-      if (present.length) await transaction.delete(present);
+      if (!present.length) return 0;
+      await transaction.delete(present);
       const meta = await transaction.get(META_KEY);
-      await transaction.put(META_KEY, { ...meta, stored: Math.max(0, count(meta?.stored) - present.length) });
+      await transaction.put(META_KEY, { ...meta, next: count(meta?.next), stored: Math.max(0, count(meta?.stored) - present.length) });
       return present.length;
     });
   }
@@ -129,6 +190,8 @@ const removeKeys = async (storage, keys) => {
 
 export const dispatchSessionAgentHistoryStore = async (coordinator, operation, payload = {}) => {
   const storage = coordinator.state.storage;
+
+  if (operation === 'backup') return readBackupHistory(storage, payload);
 
   if (operation === 'add') {
     const entry = sessionAgentHistoryEntry(payload.entry);

@@ -9,21 +9,9 @@ import {
   buildSurveyQuestionsFullQuestionResponseInputActionDescriptor,
   buildSurveyQuestionsFullQuestionResponseInputDescriptor,
   shouldDispatchSurveyQuestionsFullQuestionResponseInputAction,
+  type SurveyQuestionRecord,
   type SurveyQuestionsFullQuestionResponseInputActionDescriptor,
 } from './surveyQuestionsFullQuestionResponseInputState';
-
-type SurveyQuestionRecord = {
-  id: string;
-  type: string;
-  options?: unknown[];
-  scale?: unknown;
-  min?: unknown;
-  max?: unknown;
-  minLabel?: unknown;
-  maxLabel?: unknown;
-  voiceCredits?: unknown;
-  singleSelect?: unknown;
-};
 
 type SurveyAnswerRecord = {
   value?: unknown;
@@ -124,6 +112,7 @@ export const SurveyQuestionsFullQuestionResponseInput = ({
           options={inputDescriptor.options}
           selectedValues={inputDescriptor.selectedValues}
           isSingleSelect={inputDescriptor.isSingleSelect}
+          maxSelections={inputDescriptor.maxSelections}
           disabled={inputDescriptor.disabled}
           onChange={emitAnswerChange}
           kindInPrompt

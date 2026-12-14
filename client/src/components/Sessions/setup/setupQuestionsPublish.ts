@@ -1,4 +1,5 @@
 import { workerCanonicalAuthoringPort } from '../../../domains/surveys/workerCanonicalAuthoringPort';
+import { tr } from '../../../utilities/i18n/translate';
 import { generateQuestionId } from '../../../utilities/shared/questionUtils.mjs';
 import { text, type SetupQuestion } from './setupSectionTypes';
 
@@ -10,7 +11,7 @@ const DEFAULT_VOICE_CREDITS = 99;
 export const buildSetupQuestionRecord = (
   question: SetupQuestion,
   { creator, sessionName, sessionSlug }: { creator: string; sessionName: string; sessionSlug: string },
-): Record<string, unknown> => {
+): Record<string, unknown> & { id: string } => {
   const type = question.type;
   const prompt = text(question.prompt).trim();
   const options =
@@ -60,6 +61,20 @@ export const publishSetupQuestions = async ({
       sessionSlug,
     }),
   );
+  // Publishing another row with the same ID replaces the first one, even for different rating scales.
+  const firstRowById = new Map<string, number>();
+  for (const [index, record] of records.entries()) {
+    const first = firstRowById.get(record.id);
+    if (first !== undefined) {
+      throw new Error(
+        tr('Questions {first} and {second} have the same ID. Give them different prompts.', {
+          first,
+          second: index + 1,
+        }),
+      );
+    }
+    firstRowById.set(record.id, index + 1);
+  }
   const result = await workerCanonicalAuthoringPort.publishQuestions({
     account,
     providerLike: provider,

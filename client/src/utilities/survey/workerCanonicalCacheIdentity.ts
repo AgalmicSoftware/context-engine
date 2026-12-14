@@ -116,6 +116,32 @@ export const workerCanonicalCacheIdentityMatches = (
   expected: WorkerCanonicalCacheIdentity,
 ): boolean => readWorkerCanonicalCacheIdentity(cacheNode)?.key === expected.key;
 
+// Scoped reads do not need the survey writer or the full answer loader.
+export const readScopedCacheNode = ({
+  cache,
+  cacheScope,
+  sessionConfig,
+  sessionSlug,
+}: {
+  cache?: unknown;
+  cacheScope?: unknown;
+  sessionConfig?: unknown;
+  sessionSlug?: unknown;
+} = {}): UnknownRecord | null => {
+  const scope = String(cacheScope || '');
+  if (!scope) return null;
+  const root = isRecord(cache) ? cache : {};
+  const node = isRecord(root[scope]) ? (root[scope] as UnknownRecord) : null;
+  if (!node || scope !== WORKER_CANONICAL_CACHE_SCOPE_KEY) return node;
+
+  try {
+    const identity = resolveWorkerCanonicalCacheIdentity({ sessionConfig, sessionSlug });
+    return workerCanonicalCacheIdentityMatches(node, identity) ? node : null;
+  } catch {
+    return null;
+  }
+};
+
 // Async work started for `expected` may commit only while the same session and
 // reader are current; an account change between start and commit discards it.
 export const workerCanonicalSessionTargetMatches = ({

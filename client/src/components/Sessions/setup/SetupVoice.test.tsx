@@ -1,0 +1,260 @@
+import React from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+
+import { SESSION_TEMPLATE_FORMAT, validateSessionTemplate } from '@ce-shared/sessionTemplate.mjs';
+import type { SetupVoiceModel } from '../../../utilities/audio/openAiVoiceKey';
+import {
+  startSessionRealtimeInterview,
+  type RealtimeInterviewSession,
+} from '../../../utilities/audio/realtimeInterviewClient';
+import SetupVoice from './SetupVoice';
+import { SetupJustChanged, SetupSection } from './SetupPrimitives';
+
+jest.mock('../../../utilities/audio/realtimeInterviewClient', () => ({
+  ...(jest.requireActual('../../../utilities/audio/realtimeInterviewClient') as object),
+  startSessionRealtimeInterview: jest.fn(),
+}));
+
+type StartOptions = Parameters<typeof startSessionRealtimeInterview>[0];
+const start = startSessionRealtimeInterview as jest.MockedFunction<typeof startSessionRealtimeInterview>;
+const draftOf = (fields: Record<string, unknown>) => {
+  const result = validateSessionTemplate({ format: SESSION_TEMPLATE_FORMAT, ...fields });
+  if (!result.ok) throw new Error('invalid');
+  return result.template;
+};
+const DRAFT = draftOf({ sessionName: 'Library hours' });
+
+const setup = ({ model = 'gpt-realtime-2.1', draft = DRAFT }: { model?: SetupVoiceModel; draft?: unknown } = {}) => {
+  let options!: StartOptions;
+  const session = {
+    stop: jest.fn(async () => ({ transcript: '', turns: [] })),
+  } as unknown as RealtimeInterviewSession & {
+    stop: jest.Mock;
+  };
+  let resolve!: (value: RealtimeInterviewSession) => void;
+  let reject!: (reason: unknown) => void;
+  start.mockImplementation((given) => {
+    options = given;
+    return new Promise((ok, fail) => {
+      resolve = ok;
+      reject = fail;
+    }) as ReturnType<typeof startSessionRealtimeInterview>;
+  });
+  const props = { apiKey: 'sk-test-voice', model, onApply: jest.fn(), onChanged: jest.fn(), onClose: jest.fn() };
+  const view = render(<SetupVoice {...props} draft={draft} />);
+  return {
+    props,
+    session,
+    view,
+    options: () => options,
+    connected: async () => act(async () => resolve(session)),
+    failed: async (reason: unknown) => act(async () => reject(reason)),
+  };
+};
+
+describe('Talk it through on the page', () => {
+  beforeEach(() => {
+    start.mockReset();
+  });
+
+  it('opens a call on the page’s key, briefed to ask what the session is for', async () => {
+    const h = setup();
+    expect(start).toHaveBeenCalledTimes(1);
+    const options = h.options();
+    expect(options.instructions).toMatch(/^You help one person set up a Context Engine session/);
+    expect(options.instructions).toContain('"sessionName":"Library hours"');
+    expect(options.workerUrl).toBeUndefined();
+    expect(typeof options.connect).toBe('function');
+    expect(screen.getByRole('button', { name: 'Hang up' })).toBeInTheDocument();
+    expect(screen.getByTestId('ce-setup-voice-status')).toHaveTextContent('Connecting…');
+    await h.connected();
+    expect(screen.getByTestId('ce-setup-voice-status')).toHaveTextContent('Listening');
+    expect(screen.getByText('Nothing is created until you press Create.')).toBeInTheDocument();
+  });
+
+  it('shows the conversation in place as it goes', async () => {
+    const h = setup();
+    await h.connected();
+    act(() =>
+      h.options().onTranscript?.('', [
+        { itemId: 'a', role: 'interviewer', text: 'What is this session for?' },
+        { itemId: 'b', role: 'responder', text: 'Choosing library hours.' },
+      ]),
+    );
+    const transcript = screen.getByRole('list', { name: 'Conversation' });
+    expect(transcript).toHaveTextContent('AssistantWhat is this session for?');
+    expect(transcript).toHaveTextContent('YouChoosing library hours.');
+  });
+
+  it('applies a tool call that passes the template check, marks its section and answers the model', async () => {
+    const h = setup();
+    await h.connected();
+    const send = jest.fn((_message: unknown) => true);
+    const call = {
+      type: 'function_call',
+      call_id: 'c1',
+      name: 'set_fields',
+      arguments: JSON.stringify({ sessionInfo: 'When should the library open?' }),
+    };
+    act(() => {
+      h.options().onEvent?.({ type: 'response.done', response: { output: [call] } }, send);
+    });
+    expect(h.props.onApply).toHaveBeenCalledWith({
+      format: SESSION_TEMPLATE_FORMAT,
+      sessionInfo: 'When should the library open?',
+    });
+    expect(h.props.onChanged).toHaveBeenLastCalledWith(['basics']);
+    expect(send).toHaveBeenCalledWith({
+      type: 'conversation.item.create',
+      item: { type: 'function_call_output', call_id: 'c1', output: '{"ok":true,"changed":["sessionInfo"]}' },
+    });
+    // The page renders the change; the panel lists what changed since the call started.
+    h.view.rerender(
+      <SetupVoice
+        {...h.props}
+        draft={draftOf({ sessionName: 'Library hours', sessionInfo: 'When should the library open?' })}
+      />,
+    );
+    expect(screen.getByTestId('ce-setup-voice-changes')).toHaveTextContent(
+      'sessionInfo: (empty) → When should the library open?',
+    );
+  });
+
+  it('applies nothing the template check refuses, and tells the model why', async () => {
+    const h = setup();
+    await h.connected();
+    const send = jest.fn((_message: unknown) => true);
+    const call = {
+      type: 'function_call',
+      call_id: 'c2',
+      name: 'add_question',
+      arguments: '{"prompt":"Pick","type":"x"}',
+    };
+    act(() => {
+      h.options().onEvent?.({ type: 'response.done', response: { output: [call] } }, send);
+    });
+    expect(h.props.onApply).not.toHaveBeenCalled();
+    expect(JSON.parse((send.mock.calls[0] as unknown as [{ item: { output: string } }])[0].item.output)).toEqual({
+      ok: false,
+      error: 'questions.0.type must be one of binary, freeform, rating, multichoice, quadratic.',
+    });
+  });
+
+  it.each([
+    ['NotAllowedError', 'Microphone access was refused. Allow it for this site in your browser, then start again.'],
+    ['NotFoundError', 'No microphone was found. Connect one, then start again.'],
+    ['NotReadableError', 'The microphone is in use or can’t be read. Close other apps using it, then start again.'],
+  ])('names a microphone that fails with %s, and offers to start again', async (name, message) => {
+    const getUserMedia = jest.fn(async () => {
+      throw new DOMException('no', name);
+    });
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
+    const h = setup();
+    await act(async () => {
+      await h
+        .options()
+        .mediaDevices?.getUserMedia({ audio: true })
+        .catch(() => {});
+    });
+    await h.failed(new Error('Microphone permission was denied.'));
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    expect(start).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows OpenAI’s refusal as it gives it', async () => {
+    const h = setup();
+    await h.failed(new Error('OpenAI couldn’t start the call: Model not available.'));
+    expect(screen.getByRole('alert')).toHaveTextContent('OpenAI couldn’t start the call: Model not available.');
+  });
+
+  it('says when the call drops, and keeps what it changed', async () => {
+    const h = setup();
+    await h.connected();
+    act(() => h.options().onError?.(new Error('lost')));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'The call dropped. Its changes so far are in the form below; start again to go on.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(h.props.onClose).toHaveBeenCalled();
+  });
+
+  it('hangs up at once, then offers to start again or close', async () => {
+    const h = setup({ model: 'gpt-live-1.1' });
+    await h.connected();
+    fireEvent.click(screen.getByRole('button', { name: 'Hang up' }));
+    expect(h.session.stop).toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent('Call ended.');
+    expect(screen.getByRole('button', { name: 'Start again' })).toBeInTheDocument();
+  });
+
+  it('hangs up a call still connecting: it never goes live, and is ended once it connects', async () => {
+    const h = setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Hang up' }));
+    expect(h.options().signal?.aborted).toBe(true);
+    await h.connected();
+    expect(h.session.stop).toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent('Call ended.');
+    expect(screen.queryByText('Listening')).not.toBeInTheDocument();
+  });
+
+  it('applies nothing a call sends after it was hung up', async () => {
+    const h = setup();
+    await h.connected();
+    fireEvent.click(screen.getByRole('button', { name: 'Hang up' }));
+    const send = jest.fn((_message: unknown) => true);
+    const call = { type: 'function_call', call_id: 'late', name: 'set_fields', arguments: '{"sessionInfo":"Late"}' };
+    act(() => {
+      h.options().onEvent?.({ type: 'response.done', response: { output: [call] } }, send);
+    });
+    expect(h.props.onApply).not.toHaveBeenCalled();
+  });
+
+  it('keeps the interview settings a change leaves out, for the next call before the page re-renders', async () => {
+    const h = setup({
+      draft: draftOf({
+        sessionName: 'Library hours',
+        interviewModeEnabled: true,
+        interviewMode: { openingMode: 'auto', steeringPrompt: 'Ask about weekends.' },
+      }),
+    });
+    await h.connected();
+    const send = jest.fn((_message: unknown) => true);
+    const calls = [
+      {
+        type: 'function_call',
+        call_id: 'o',
+        name: 'set_fields',
+        arguments: '{"interviewMode":{"openingMode":"owner","openingPrompt":"Which hours suit you?"}}',
+      },
+      { type: 'function_call', call_id: 'r', name: 'read_draft', arguments: '{}' },
+    ];
+    act(() => {
+      h.options().onEvent?.({ type: 'response.done', response: { output: calls } }, send);
+    });
+    const read = JSON.parse((send.mock.calls[1] as unknown as [{ item: { output: string } }])[0].item.output);
+    expect(read.interviewMode).toEqual({
+      openingMode: 'owner',
+      openingPrompt: 'Which hours suit you?',
+      steeringPrompt: 'Ask about weekends.',
+    });
+  });
+
+  it('ends a call that connects after the panel has closed', async () => {
+    const h = setup();
+    h.view.unmount();
+    await h.connected();
+    expect(h.session.stop).toHaveBeenCalled();
+  });
+});
+
+describe('the mark on a section a call just changed', () => {
+  it('shows only while the call says so', () => {
+    const section = <SetupSection sectionKey="questions" title="Questions" summary="none" />;
+    const { rerender } = render(section);
+    expect(screen.queryByText('Just changed')).not.toBeInTheDocument();
+    rerender(<SetupJustChanged.Provider value={new Set(['questions'] as const)}>{section}</SetupJustChanged.Provider>);
+    expect(screen.getByText('Just changed')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /Questions/ })).toHaveAttribute('data-ce-just-changed', 'true');
+  });
+});

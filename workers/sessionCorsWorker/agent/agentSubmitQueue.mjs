@@ -1,8 +1,10 @@
+import { persistDraftEditMetric } from './agentDraftEditMetrics.mjs';
 import { loadSessionPolicy } from './sessionPolicyLoader.mjs';
 import { safeString, safeJsonParse, nowIso, sanitizeSessionSlug } from './runtimePrimitives.mjs';
 import { AGENT_EVENT_TYPES, AGENT_ACTIONS } from './constants.mjs';
 import { deriveManagedDemoAccount } from './managedAccounts.mjs';
 import { submitAgentResponseOnChain } from './onChainResponses.mjs';
+import { withPreviousUpload } from './queuedSubmissionJournal.mjs';
 import { answerRevisionIdentity } from './opaqueActions.mjs';
 import { assertNoSecretShape } from './redaction.mjs';
 
@@ -181,19 +183,6 @@ export function buildQueuedSubmitRecord({
   return record;
 }
 
-export async function persistQueuedSubmitRecord({
-  env = {},
-  kvKey = '',
-  record = {},
-} = {}) {
-  if (!env?.AGENT_ACTION_KV || typeof env.AGENT_ACTION_KV.put !== 'function') {
-    return { ok: false, reason: 'action_kv_unavailable' };
-  }
-  assertNoSecretShape(record, "Queued Agent submit records must not serialize secrets.");
-  await persistAgentSubmitRecord({ env, kvKey, record });
-  return { ok: true };
-}
-
 async function persistCanonicalAnswerRecord({
   kv,
   record = {},
@@ -223,6 +212,7 @@ export async function persistAgentSubmitRecord({
   env = {},
   kvKey = '',
   record = {},
+  repairQueuedIndexes = false,
 } = {}) {
   const kv = env?.AGENT_ACTION_KV;
   if (!kv || typeof kv.put !== 'function') {
@@ -234,8 +224,12 @@ export async function persistAgentSubmitRecord({
   const storedRecord = normalizeSubmitRecordTimestamps(record);
   assertNoSecretShape(storedRecord, "Agent submit records must not serialize secrets.");
   const serialized = JSON.stringify(storedRecord);
-  const canonical = await persistCanonicalAnswerRecord({ kv, record: storedRecord, sourceKey: canonicalKey });
-  if (!canonical.ok) return canonical;
+  // Queued is a temporary receipt, never a permanent answer. Save its
+  // acknowledgement first so a failed secondary write can't trigger a resend.
+  if (storedRecord.status !== 'submit_queued') {
+    const canonical = await persistCanonicalAnswerRecord({ kv, record: storedRecord, sourceKey: canonicalKey });
+    if (!canonical.ok) return canonical;
+  }
   const submitMetadata = {
     v: 1,
     t: 'submit_request',
@@ -246,12 +240,38 @@ export async function persistAgentSubmitRecord({
   };
   assertNoSecretShape(submitMetadata, "Agent submit record metadata must not serialize secrets.");
   const putOptions = { expirationTtl: SUBMIT_REQUEST_TTL_SECONDS, metadata: submitMetadata };
-  await kv.put(canonicalKey, serialized, putOptions);
+  const put = async key => {
+    if (repairQueuedIndexes) {
+      const raw = await kv.get(key);
+      if (raw != null) {
+        const old = safeJsonParse(raw, null);
+        // Repair only a proven predecessor. A terminal result from the same
+        // generation (or an unrelated row) must never become pending again.
+        if (old?.requestId !== requestId || old.status !== 'direct_submit_failed' ||
+            !old.onChain?.safeToRetry || !storedRecord.previousQueueGeneration ||
+            old.queueGeneration !== storedRecord.previousQueueGeneration) return;
+      }
+    }
+    await kv.put(key, serialized, putOptions);
+  };
+  await put(canonicalKey);
   const indexKeys = [
     submitRequestSessionKvKey(storedRecord),
     submitRequestUserKvKey(storedRecord),
   ].filter((key) => key && key !== canonicalKey);
-  await Promise.all(indexKeys.map((key) => kv.put(key, serialized, putOptions)));
+  await Promise.all(indexKeys.map(put));
+  if (repairQueuedIndexes) return { ok: true, key: canonicalKey, indexKeys };
+  if (storedRecord.draftEditMetric && storedRecord.onChain?.reason !== 'submission_in_progress') {
+    const finality = {
+      submit_queued: 'queued',
+      direct_submitted: 'submitted',
+      direct_submit_failed: 'failed',
+      direct_submit_reconciliation_required: 'reconciliation_required',
+    }[storedRecord.status];
+    if (finality) {
+      await persistDraftEditMetric({ env, record: storedRecord, finality, revision: requestId }).catch(() => null);
+    }
+  }
   return { ok: true, key: canonicalKey, indexKeys };
 }
 
@@ -275,18 +295,22 @@ export async function enqueueAgentSubmitRecord({
 
 export async function queueAgentSubmitRecord({
   env = {},
-  kvKey = '',
   record = {},
+  previousGeneration = '',
 } = {}) {
-  const normalizedRecord = {
-    ...normalizeSubmitRecordTimestamps(record),
-    queueGeneration: safeString(record.queueGeneration) || crypto.randomUUID(),
-  };
-  const persisted = await persistQueuedSubmitRecord({ env, kvKey, record: normalizedRecord });
-  if (!persisted.ok) return persisted;
-  const queued = await enqueueAgentSubmitRecord({ env, record: normalizedRecord });
-  if (!queued.ok) return queued;
-  return { ok: true, queued: true, requestId: record.requestId };
+  const queue = env.AGENT_SERVICES?.queuedSubmit;
+  if (!queue) return { ok: false, retryable: true, reason: 'submit_coordinator_unavailable' };
+  const reserved = await queue('reserve', { ...normalizeSubmitRecordTimestamps(record),
+    queueJournal: true, previousQueueGeneration: previousGeneration, queueGeneration: crypto.randomUUID() });
+  if (!reserved.ok) return reserved;
+  if (reserved.record.status !== 'submit_enqueue_pending') return { ok: true, existing: reserved.record };
+  const queued = { ...reserved.record, status: 'submit_queued' };
+  const sent = await enqueueAgentSubmitRecord({ env, record: queued });
+  if (!sent.ok) return sent;
+  const ack = await queue('ack', queued);
+  if (!ack.ok) return ack;
+  if (ack.record.status !== 'submit_queued') return { ok: true, existing: ack.record };
+  return { ok: true, queued: true, requestId: record.requestId, replayed: reserved.replayed === true };
 }
 
 function queueAttemptPolicy(env, attempts = 1) {
@@ -338,22 +362,17 @@ const NEWER_REVISIONS_CHECKED = 20;
 async function newerRevisionStored({ env, kv, source }) {
   const revision = Number(source.answerRevision);
   if (!Number.isSafeInteger(revision) || revision < 1 || typeof env.AGENT_SERVICES?.readAnswerHead !== 'function') return false;
-  try {
-    const read = await env.AGENT_SERVICES.readAnswerHead({ sessionId: source.sessionId, sessionSlug: source.sessionSlug,
-      workerOrigin: source.workerOrigin, principalId: source.principalId, questionId: source.questionId });
-    if (read?.ok !== true) throw new Error(safeString(read?.reason) || 'answer_head_unreadable');
-    const head = Number(read.head?.revision);
-    if (!Number.isSafeInteger(head)) return false;
-    for (let next = head; next > revision && next > head - NEWER_REVISIONS_CHECKED; next -= 1) {
-      const { requestId } = await answerRevisionIdentity({ transport: 'telegram_bot_submit', principalId: source.principalId,
-        sessionId: source.sessionId, questionId: source.questionId, revision: next });
-      const stored = objectOrNull(safeJsonParse(await kv.get(canonicalAnswerKvKey({ requestId })), null));
-      if (stored?.status === 'direct_submitted') return true;
-    }
-  } catch (error) {
-    // Unknown: deliver as before, but say why, so a wiring fault cannot hide.
-    console.warn({ event: 'agent_submit_head_read_failed', requestId: safeString(source.requestId),
-      reason: safeString(error?.reason || error?.message || error) });
+  const read = await env.AGENT_SERVICES.readAnswerHead({ sessionId: source.sessionId, sessionSlug: source.sessionSlug,
+    workerOrigin: source.workerOrigin, principalId: source.principalId, questionId: source.questionId });
+  if (read?.ok !== true) throw new Error(safeString(read?.reason) || 'answer_head_unreadable');
+  if (read.head?.highestSettledRevision > revision) return true;
+  const head = Number(read.head?.revision);
+  if (!Number.isSafeInteger(head)) return false;
+  for (let next = head; next > revision && next > head - NEWER_REVISIONS_CHECKED; next -= 1) {
+    const { requestId } = await answerRevisionIdentity({ transport: 'telegram_bot_submit', principalId: source.principalId,
+      sessionId: source.sessionId, questionId: source.questionId, revision: next });
+    const stored = objectOrNull(safeJsonParse(await kv.get(canonicalAnswerKvKey({ requestId })), null));
+    if (stored?.status === 'direct_submitted') return true;
   }
   return false;
 }
@@ -401,21 +420,31 @@ async function persistQueueOutcome({ env, source, outcome, now }) {
     onChain: outcome, processedAt: now.toISOString(),
   };
   try {
-    if (outcome.safeToRetry === true && !outcome.submissionAttemptId) {
-      // A pre-effect failure describes this delivery only. Recheck ownership so
-      // it cannot mark another delivery's visible intent or outcome safe to retry.
-      const raw = await env.AGENT_ACTION_KV.get(submitRequestKvKey(source.requestId));
-      const latest = raw == null ? null : objectOrNull(safeJsonParse(raw, null));
-      if (raw != null && (!latest || !sameQueuedRequest(latest, source))) {
-        return { ok: false, requestId: source.requestId, retryable: false, reason: 'submit_request_record_invalid' };
+    if (source.queueJournal) {
+      const settled = await env.AGENT_SERVICES.queuedSubmit('finish', updated);
+      if (!settled.ok) throw new Error(settled.reason);
+      if (settled.replayed) return replayResult(settled.record);
+      outcome = settled.record?.onChain || outcome;
+    } else {
+      if (outcome.safeToRetry === true && !outcome.submissionAttemptId) {
+        // A pre-effect failure describes this delivery only. Recheck ownership so
+        // it cannot mark another delivery's visible intent or outcome safe to retry.
+        const raw = await env.AGENT_ACTION_KV.get(submitRequestKvKey(source.requestId));
+        const latest = raw == null ? null : objectOrNull(safeJsonParse(raw, null));
+        if (raw != null && (!latest || !sameQueuedRequest(latest, source))) {
+          return { ok: false, requestId: source.requestId, retryable: false, reason: 'submit_request_record_invalid' };
+        }
+        if (staleQueueGeneration(latest, source)) return { ok: true, requestId: source.requestId, replayed: true, reason: 'stale_submit_delivery' };
+        if (latest && (['direct_submitted', 'direct_submit_failed', 'direct_submit_reconciliation_required'].includes(latest.status) || latest.onChain?.reconciliationRequired === true)) {
+          return replayResult(latest);
+        }
       }
-      if (staleQueueGeneration(latest, source)) return { ok: true, requestId: source.requestId, replayed: true, reason: 'stale_submit_delivery' };
-      if (latest && (['direct_submitted', 'direct_submit_failed', 'direct_submit_reconciliation_required'].includes(latest.status) || latest.onChain?.reconciliationRequired === true)) {
-        return replayResult(latest);
+      if (outcome.safeToRetry && source.onChain?.safeToRetry) {
+        updated.onChain = outcome = withPreviousUpload(updated, source).onChain;
       }
+      const persisted = await persistAgentSubmitRecord({ env, record: updated });
+      if (!persisted.ok) throw new Error(persisted.reason || 'submit_request_write_failed');
     }
-    const persisted = await persistAgentSubmitRecord({ env, record: updated });
-    if (!persisted.ok) throw new Error(persisted.reason || 'submit_request_write_failed');
   } catch (error) {
     if (outcome.retryable === true && ['worker_auth_failed', 'rating_scale_unavailable'].includes(outcome.reason)) {
       // These failures precede the intent marker. A failed status write must not
@@ -445,6 +474,10 @@ export async function persistRecoveryMessage({ env, body, requireExisting = fals
   if (!record || safeString(body.requestId) !== safeString(record.requestId) || !record.requestId || !record.sessionSlug || !record.questionId ||
       !['direct_submitted', 'direct_submit_failed', 'direct_submit_reconciliation_required'].includes(record.status) || !objectOrNull(record.onChain)) {
     return { ok: false, retryable: false, reason: 'submit_recovery_record_invalid' };
+  }
+  if (record.queueJournal) {
+    const result = await env.AGENT_SERVICES.queuedSubmit('finish', record);
+    return result.record ? { ...replayResult(result.record), persistenceOnly: true } : result;
   }
   if (record.submissionJournal === true) {
     const result = await env.AGENT_SERVICES.recoverSubmitOutcome(record);
@@ -500,9 +533,26 @@ export async function processQueuedAgentSubmitRecord({
   if (!kv || typeof kv.get !== 'function' || typeof kv.put !== 'function') {
     return { ok: false, requestId, retryable: false, reason: 'action_kv_unavailable' };
   }
-  let rawExisting;
+  let existing;
   try {
-    rawExisting = await kv.get(kvKey);
+    // A legacy delivery may have been replaced by a journal-backed retry.
+    if (record.queueJournal || (record.answerRevision && env.AGENT_SERVICES?.readSubmitRecord)) {
+      const journal = await env.AGENT_SERVICES.readSubmitRecord(record);
+      if (!journal.ok || (record.queueJournal && !journal.record)) {
+        const outcome = withRetryExhaustion({
+          ok: false,
+          retryable: true,
+          reason: journal.reason || 'submit_queue_reservation_missing',
+        }, retryPolicy);
+        if (outcome.retryable) return { ...outcome, requestId };
+        return retainOutcomeForRecovery(env, { ...record, status: 'direct_submit_failed', onChain: outcome }, new Error(outcome.reason));
+      }
+      existing = journal.record;
+    }
+    if (!existing) {
+      const raw = await kv.get(kvKey);
+      if (raw != null) existing = objectOrNull(safeJsonParse(raw, null)) || {};
+    }
   } catch (error) {
     // Do not mistake an unavailable replay check for an absent record and send again.
     const outcome = withRetryExhaustion({ ok: false, retryable: true, reason: 'submit_request_read_failed', error: safeString(error?.message || error) }, retryPolicy);
@@ -511,11 +561,12 @@ export async function processQueuedAgentSubmitRecord({
     // Defer that comparison and terminal write to persistence-only recovery.
     return retainOutcomeForRecovery(env, { ...record, status: 'direct_submit_failed', onChain: outcome }, error);
   }
-  const existing = rawExisting == null ? null : objectOrNull(safeJsonParse(rawExisting, null));
-  if (rawExisting != null && (!existing || !sameQueuedRequest(existing, record))) {
+  if (existing && !sameQueuedRequest(existing, record)) {
     return { ok: false, requestId, retryable: false, reason: 'submit_request_record_invalid' };
   }
-  if (staleQueueGeneration(existing, record)) return { ok: true, requestId, replayed: true, reason: 'stale_submit_delivery' };
+  if (existing?.queueJournal && !record.queueJournal || staleQueueGeneration(existing, record)) {
+    return { ok: true, requestId, replayed: true, reason: 'stale_submit_delivery' };
+  }
   if (existing?.status === 'direct_submit_failed') return replayResult(existing);
   if (existing?.status === 'direct_submitted') {
     return { ok: true, requestId, replayed: true, status: 'direct_submitted' };
@@ -535,13 +586,14 @@ export async function processQueuedAgentSubmitRecord({
   try { await env.AGENT_SERVICES.authorizeSubmit(source); }
   catch (error) {
     return persistQueueOutcome({ env, source, now: executionTime,
-      outcome: { ok: false, safeToRetry: true, retryable: false, reason: error.reason || 'queued_agent_authority_denied' } });
+      outcome: withRetryExhaustion({ ok: false, safeToRetry: true, retryable: error.status === 503,
+        reason: error.reason || 'queued_agent_authority_denied' }, retryPolicy) });
   }
   // A late delivery of an older revision never replaces a newer stored answer;
   // it ends here and stays in history. Nothing has been sent, so the outcome is
   // safe to retry, which rechecks the receipt: a duplicate delivery that already
   // stored this revision keeps its outcome.
-  if (await newerRevisionStored({ env, kv, source })) {
+  if (!source.queueJournal && await newerRevisionStored({ env, kv, source })) {
     return persistQueueOutcome({ env, source, now: executionTime,
       outcome: { ok: false, retryable: false, safeToRetry: true, reason: 'superseded_by_newer_answer' } });
   }
@@ -595,7 +647,21 @@ export async function processQueuedAgentSubmitRecord({
       now: executionTime,
       previousOutcome: source.onChain,
       contractFactory,
+      claimBroadcast: source.queueJournal ? () => env.AGENT_SERVICES.queuedSubmit('broadcast', {
+        ...source, onChain: { submissionAttemptId },
+      }) : null,
       beforeUpload: async () => {
+        if (source.queueJournal) {
+          submissionAttemptId = crypto.randomUUID();
+          const admitted = await env.AGENT_SERVICES.queuedSubmit('admit', {
+            ...source, status: 'direct_submit_reconciliation_required',
+            onChain: { ok: false, retryable: false, reconciliationRequired: true, reason: 'submission_in_progress', stage: 'admitted', submissionAttemptId },
+          });
+          if (!admitted.ok) return { ...admitted, safeToRetry: true };
+          if (admitted.replayed) return replayResult(admitted.record);
+          // Another delivery may have completed a safe attempt since we read the journal.
+          return { submissionCreatedAt: admitted.record.createdAt, previousOutcome: admitted.previousOutcome };
+        }
         const raw = await kv.get(kvKey);
         const latest = raw == null ? null : objectOrNull(safeJsonParse(raw, null));
         if (raw != null && (!latest || !sameQueuedRequest(latest, source))) return { ok: false, replayed: true, retryable: false, reason: 'submit_request_record_changed' };

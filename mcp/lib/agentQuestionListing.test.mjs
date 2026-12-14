@@ -4,8 +4,9 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ethers } from 'ethers';
-import { loadOrCreateWallet, updateAgentState } from './agentState.mjs';
-import { createParticipant } from './participant.mjs';
+import { loadOrCreateWallet, readAgentState, updateAgentState } from './agentState.mjs';
+import { analysisCardQuestions, createParticipant } from './participant.mjs';
+import { summarizeQuestion } from './results.mjs';
 import { buildTools } from './tools.mjs';
 import { createMcpServer } from './mcpServer.mjs';
 import { createWorkerGroupPasswordKeys, workerGroupJoinStatement } from '../../shared/workerGroupJoin.mjs';
@@ -17,7 +18,7 @@ const { slug, sessionId, corsWorkerUrl } = fixture.config;
 const GROUP_ID = 'e478b073-5b03-4ba3-9cb0-d31977f61af4';
 const questionId = (index) => `0x${(index + 1).toString(16).padStart(64, '0')}`;
 
-const setup = async (t, { questions = 28, mine = () => ({ items: [], listComplete: true }), keyMadeHere = false, now, config = fixture.config, everyone, seedState, groupLabel = 'AI agents', uploads = false, waitMs = 50, onJoin, onList, profile = {}, linkSuffix = '' } = {}) => {
+const setup = async (t, { questions = 28, mine = () => ({ items: [], listComplete: true }), keyMadeHere = false, now, config = fixture.config, everyone, seedState, groupLabel = 'AI agents', uploads = false, onUpload, waitMs = 50, onJoin, onList, profile = {}, linkSuffix = '' } = {}) => {
   const stateDir = await mkdtemp(join(tmpdir(), 'ce-agent-list-'));
   t.after(() => rm(stateDir, { recursive: true, force: true }));
   // A key made with this state marks it; a key from elsewhere does not.
@@ -26,6 +27,8 @@ const setup = async (t, { questions = 28, mine = () => ({ items: [], listComplet
     : await loadOrCreateWallet(stateDir, { privateKey: ethers.Wallet.createRandom().privateKey });
   if (seedState) await updateAgentState(stateDir, seedState);
   const calls = { mine: 0 };
+  const questionMetadata = new Map();
+  const noStorageRef = new Set();
   const payloads = new Map(Array.from({ length: questions }, (_, index) => [`q${index}`, {
     id: questionId(index), type: 'binary', prompt: `Statement ${index + 1}`, sessionSlug: slug, sessionId,
   }]));
@@ -47,8 +50,8 @@ const setup = async (t, { questions = 28, mine = () => ({ items: [], listComplet
     }
     if (path === '/storage/list' && url.searchParams.get('resource') === 'questions') {
       return Response.json({ items: [...payloads.keys()].map((id, index) => ({
-        metadata: { id, resource: 'questions', resourceId: questionId(index), createdAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString() },
-        storageRef: { backend: 'cloudflare', resource: 'questions', id },
+        metadata: { id, resource: 'questions', resourceId: questionId(index), createdAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(), ...questionMetadata.get(id) },
+        storageRef: noStorageRef.has(id) ? undefined : { backend: 'cloudflare', resource: 'questions', id },
       })), cursor: null, listComplete: true });
     }
     if (path === '/storage/list' && url.searchParams.get('mine') === 'true') {
@@ -60,11 +63,12 @@ const setup = async (t, { questions = 28, mine = () => ({ items: [], listComplet
       if (!uploads) return Response.json({ error: 'Temporarily unavailable.' }, { status: 500 });
       calls.uploads = (calls.uploads || 0) + 1;
       (calls.uploaded ||= []).push(JSON.parse(init.body));
+      if (onUpload) return onUpload(calls.uploads);
       return Response.json({ storageRef: { backend: 'cloudflare', resource: 'responses', id: `a${calls.uploads}`, createdAt: new Date().toISOString() } });
     }
     throw new Error(`Unexpected route: ${path}`);
   };
-  const participant = createParticipant({
+  const restart = () => createParticipant({
     wallet,
     config: { stateDir, profile, appOrigin: 'https://contextengine.sh', trustedAppOrigins: ['https://contextengine.sh'] },
     fetchImpl,
@@ -72,8 +76,9 @@ const setup = async (t, { questions = 28, mine = () => ({ items: [], listComplet
     // null keeps the server's own default wait.
     ...(waitMs === null ? {} : { ownAnswerWaitMs: waitMs }),
   });
+  const participant = restart();
   const joined = await participant.joinSession({ link: `https://contextengine.sh/session/${slug}?joinGroup=${GROUP_ID}&worker=${encodeURIComponent(corsWorkerUrl)}${linkSuffix}` });
-  return { participant, calls, joined, payloads };
+  return { participant, calls, joined, payloads, questionMetadata, noStorageRef, restart, stateDir };
 };
 
 test('list_questions returns every question when there are 100 or fewer', async (t) => {
@@ -127,14 +132,15 @@ test('only the first call waits for a slow lookup; later ones answer at once', {
   assert.match(second.result.note, /still being looked up/);
 });
 
-test('once every question shows an answer, an unfinished lookup adds no note', async (t) => {
+test('pending history may still contain a newer clear after every visible question is answered', async (t) => {
   const { participant } = await setup(t, { questions: 2, uploads: true, mine: () => new Promise(() => {}) });
   assert.match((await participant.listQuestions({})).note, /still being looked up/);
   await participant.answer({ answers: [0, 1].map((index) => ({ questionId: questionId(index), value: 'Agree' })) });
   const listed = await participant.listQuestions({});
   assert.equal(listed.answeredByMe, 2);
-  assert.equal(listed.note, undefined);
-  assert.equal(listed.myAnswersComplete, undefined);
+  assert.equal(listed.next, undefined);
+  assert.equal(listed.myAnswersComplete, false);
+  assert.match(listed.note, /still being looked up/);
 });
 
 test('an unfinished lookup is reused for a while rather than restarted by every call', async (t) => {
@@ -198,7 +204,7 @@ test('get_results stops listing answers after 20 seconds and says it is partial'
   const results = await participant.getResults({});
   assert.equal(pages, 7);
   assert.equal(results.partial, true);
-  assert.match(results.next, /^These counts are partial: .*Listing the session’s answers stopped at its 20-second limit after 0 records, so older answers were not counted\. Call get_results again in a minute\.$/);
+  assert.match(results.next, /^These counts are partial: .*Listing the session’s answers stopped at its 20-second limit after 0 records, so some answers or later edits may be missing\. Call get_results again in a minute\.$/);
   assert.equal(results.questions.length, 28);
 });
 
@@ -250,9 +256,35 @@ test('a result past 10,000 answer records says one call reads no more', async (t
   const { participant } = await setup(t, { config: PUBLIC_RESULTS_CONFIG, everyone: () => ({ items, cursor: null, listComplete: true }) });
   const results = await participant.getResults({});
   assert.equal(results.partial, true);
-  assert.match(results.next, /do not report them as the session’s results\. This session has more than 10000 answer records, the most one call reads, so only the newest 10000 were counted\. 10000 answer records could not be read/);
+  assert.match(results.next, /first 10000 listed records.*later edits may be missing.*10000 answer records could not be read/);
   const fewer = await participant.getResults({ maxRecords: 500 });
-  assert.match(fewer.next, /because you passed maxRecords 500\. Call get_results again without maxRecords to count the newest 10000, the most one call reads; this session has more\. 500 answer records/);
+  assert.match(fewer.next, /maxRecords 500.*first 10000 listed records.*500 answer records could not be read/);
+});
+
+test('a correction just past page 20 cannot be described as part of a globally newest sample', async (t) => {
+  let pages = 0;
+  const { participant, payloads } = await setup(t, {
+    config: PUBLIC_RESULTS_CONFIG,
+    everyone: url => {
+      pages++;
+      const start = Number(url.searchParams.get('cursor') || 0);
+      const end = Math.min(10001, start + 500);
+      const items = Array.from({ length: end - start }, (_, i) => ({
+        storageRef: { backend: 'cloudflare', resource: 'responses', id: 'r' + (start + i) },
+        metadata: { responder: '0x' + '1'.repeat(40), createdAt: new Date(1700000000000 + start + i).toISOString() },
+      }));
+      return { items, cursor: end < 10001 ? String(end) : null, listComplete: end === 10001 };
+    },
+  });
+  for (const [id, value] of [['r9999', 'Agree'], ['r10000', 'Disagree']]) {
+    payloads.set(id, { questionID: questionId(0), type: 'binary', answer: { value }, sessionSlug: slug, sessionId });
+  }
+  const results = await participant.getResults({ maxRecords: 1 });
+  assert.equal(pages, 20);
+  assert.equal(results.partial, true);
+  assert.equal(results.questions[0].counts.Agree, 1);
+  assert.match(results.next, /first 10000 listed records.*later edits may be missing/);
+  assert.doesNotMatch(results.next, /whole session|newest 1 answer/);
 });
 
 test('a capped result whose listing also ran out of time says both', async (t) => {
@@ -272,7 +304,8 @@ test('a capped result whose listing also ran out of time says both', async (t) =
   });
   const results = await participant.getResults({ maxRecords: 2 });
   assert.equal(pages, 1);
-  assert.match(results.next, /because you passed maxRecords 2\. Call get_results again without maxRecords for the whole session\. Listing the session’s answers stopped at its 20-second limit after 3 records/);
+  assert.match(results.next, /maxRecords 2.*Listing the session’s answers stopped at its 20-second limit after 3 records/);
+  assert.doesNotMatch(results.next, /whole session|older answers|newest 2 answer/);
 });
 
 test('a result missing unread answers says how many and to call again', async (t) => {
@@ -569,4 +602,296 @@ test('without a host value, a model the agent declares is recorded as its own', 
   assert.equal((await participant.setProfile({ modelId: 'gpt-4o' })).note, 'The model applies to answers and statements submitted from now on.');
   await participant.answer({ answers: [{ questionId: questionId(0), value: 'Agree' }] });
   assert.deepEqual(uploadedMarker(calls), { kind: 'agent', modelId: 'gpt-4o', modelIdSetBy: 'agent', verification: 'self_reported' });
+});
+
+for (const [name, delayed, times, ids, expected] of [
+  ['ordered replies', false, [1, 2], ['z', 'a'], 'Disagree'],
+  ['delayed first reply', true, [1, 2], ['z', 'a'], 'Disagree'],
+  ['legacy receipts without timestamps', true, [], ['z', 'a'], 'Disagree'],
+  ['equal timestamps and delayed reply', true, [1, 1], ['a', 'z'], 'Disagree'],
+  ['equal timestamps and ordered replies', false, [1, 1], ['z', 'a'], 'Agree'],
+]) test(`two MCP hosts keep the Worker’s newest answer across restart with ${name}`, async t => {
+  let entered, release;
+  const accepting = new Promise(resolve => { entered = resolve; });
+  const held = new Promise(resolve => { release = resolve; });
+  const { participant, restart, stateDir } = await setup(t, {
+    questions: 1, keyMadeHere: true, uploads: true,
+    onUpload: async n => {
+      if (n === 1) { entered(); if (delayed) await held; }
+      if (!times.length) return Response.json({ id: ids[n - 1] });
+      const createdAt = new Date(Date.UTC(2026, 0, 1, 0, times[n - 1])).toISOString();
+      return Response.json({ storageRef: { id: ids[n - 1], createdAt } });
+    },
+  });
+  const send = (agent, value) => agent.answer({ answers: [{ questionId: questionId(0), value }] });
+  const other = restart();
+  const first = send(participant, 'Agree');
+  await accepting;
+  if (!delayed) await first;
+  const second = await send(other, 'Disagree').finally(release);
+  assert.equal((await first).submitted, 1);
+  assert.equal(second.submitted, 1);
+  const entry = Object.values((await readAgentState(stateDir)).sessions)[0];
+  assert.deepEqual(entry.pendingUploads, {});
+  assert.equal(entry.answers[questionId(0)].value, expected);
+  for (const agent of [participant, other, restart()]) {
+    const listed = await agent.listQuestions({ filter: 'answered' });
+    assert.equal(listed.questions[0].myAnswer.value, expected);
+  }
+});
+
+test('an earlier receipt does not remove a later failed upload’s retry key', async t => {
+  let entered, release;
+  const started = new Promise(resolve => { entered = resolve; });
+  const waiting = new Promise(resolve => { release = resolve; });
+  const { participant, restart, stateDir, calls } = await setup(t, {
+    questions: 1, keyMadeHere: true, uploads: true,
+    onUpload: async n => {
+      if (n === 1) { entered(); await waiting; }
+      if (n === 2) return Response.json({ error: 'Unavailable' }, { status: 422 });
+      return Response.json({ storageRef: { id: 'a' + n, createdAt: new Date().toISOString() } });
+    },
+  });
+  const send = (agent, value) => agent.answer({ answers: [{ questionId: questionId(0), value }] });
+  const first = send(participant, 'Agree');
+  await started;
+  const second = await send(restart(), 'Disagree').finally(release);
+  assert.equal(second.failed, 1);
+  assert.equal((await first).submitted, 1);
+  const entry = Object.values((await readAgentState(stateDir)).sessions)[0];
+  assert.equal(entry.pendingUploads[questionId(0)].requestId, calls.uploaded[1].requestId);
+  assert.equal((await send(restart(), 'Disagree')).submitted, 1);
+  assert.equal(calls.uploaded[2].requestId, calls.uploaded[1].requestId);
+});
+
+test('an older session marker cannot suppress a fresh lookup on restart', async t => {
+  const { participant, calls, restart } = await setup(t, { keyMadeHere: true });
+  await participant.listQuestions();
+  assert.equal(calls.mine, 0);
+  await restart().listQuestions();
+  assert.equal(calls.mine, 1);
+});
+
+test('the new-key shortcut ends on reset or after one scan interval', async t => {
+  for (const reset of [true, false]) {
+    let clock = Date.now();
+    const { participant, calls, stateDir } = await setup(t, { keyMadeHere: true, now: () => clock });
+    await participant.listQuestions();
+    assert.equal(calls.mine, 0);
+    if (reset) await updateAgentState(stateDir, fresh => { delete fresh.keyCreatedWithState; });
+    else clock += 10 * 60_000 + 1;
+    await participant.listQuestions();
+    assert.equal(calls.mine, 1);
+    await participant.listQuestions();
+    assert.equal(calls.mine, 1);
+  }
+});
+
+test('imported multichoice limits are described and applied before upload', async t => {
+  const cases = [
+    [{ maxSelections: '2' }, 2], [{ maxSelections: 2 }, 2], [{ maxSelections: '1' }, 1],
+    [{ singleChoice: true, maxSelections: '2' }, 1], [{ oneSelectionOnly: true }, 1],
+    [{ singleSelect: true, maxSelections: 2 }, 1], [{}, null], [{ maxSelections: '2.5' }, null],
+    [{ maxSelections: -1 }, null], [{ maxSelections: 'unknown' }, null],
+  ];
+  const { participant, payloads, calls } = await setup(t, { questions: cases.length, uploads: true });
+  cases.forEach(([limits], i) => Object.assign(payloads.get(`q${i}`),
+    { type: 'multichoice', options: ['A', 'B', 'C'], ...limits }));
+  const { questions } = await participant.listQuestions();
+  for (const [index, [, limit]] of cases.entries()) {
+    const question = questions.find(q => q.id === questionId(index));
+    assert.equal(question.singleSelect, limit === 1);
+    assert.equal(question.maxSelections, limit === 2 ? 2 : undefined);
+  }
+  const answer = count => participant.answer({ answers: cases.map(([, limit], index) => ({
+    questionId: questionId(index), value: ['A', 'B', 'C'].slice(0, count || limit || 3),
+  })) });
+  assert.equal((await answer(3)).failed, 6);
+  assert.equal(calls.uploads, 4);
+  assert.equal((await answer()).submitted, cases.length);
+});
+
+test('unread revisions prevent stale submissions until the corrected question can be read', async t => {
+  let clock = Date.now();
+  const { participant, payloads, questionMetadata, calls } = await setup(t, { questions: 2, uploads: true, now: () => clock });
+  const original = { ...payloads.get('q0'), type: 'rating', scale: { min: 1, max: 5 } };
+  payloads.set('q0', original);
+  assert.equal((await participant.listQuestions()).questions[0].scale.max, 5);
+  payloads.set('correction', undefined);
+  questionMetadata.set('correction', { resourceId: original.id, uploadAuthority: 'admin' });
+  const partial = await participant.listQuestions();
+  assert.equal(partial.questionsComplete, false);
+  assert.deepEqual(partial.questions.map(q => q.id), [questionId(1)]);
+  const answer = value => participant.answer({ answers: [{ questionId: original.id, value }] });
+  const blocked = await answer(5);
+  assert.match(blocked.results[0].error, /retry/i);
+  assert.equal(calls.uploads || 0, 0);
+  assert.equal((await participant.answer({ answers: [{ questionId: questionId(1), value: 'Agree' }] })).submitted, 1);
+  payloads.set('correction', { ...original, scale: { min: 1, max: 3 } });
+  clock += 61_000;
+  assert.equal((await participant.listQuestions()).questions[0].scale.max, 3);
+  assert.equal((await answer(5)).failed, 1);
+  assert.equal(calls.uploads, 1);
+  assert.equal((await answer(3)).submitted, 1);
+});
+
+test('an unusable winning revision cannot reveal a stale question or block unrelated answers', async t => {
+  const { participant, payloads, questionMetadata, noStorageRef, calls } = await setup(t, { questions: 4, uploads: true });
+  for (const [index, payload] of [
+    null,
+    { ...payloads.get('q1'), type: 'multichoice', options: [{ label: { toString: null } }] },
+    payloads.get('q2'),
+  ].entries()) {
+    const key = 'correction' + index;
+    payloads.set(key, payload);
+    questionMetadata.set(key, { resourceId: questionId(index), uploadAuthority: 'admin' });
+    if (index === 2) noStorageRef.add(key);
+  }
+  const listed = await participant.listQuestions();
+  assert.deepEqual(listed.questions.map(q => q.id), [questionId(3)]);
+  const sent = await participant.answer({ answers: [0, 1, 2, 3].map(i => ({ questionId: questionId(i), value: 'Agree' })) });
+  assert.equal(sent.failed, 3);
+  assert.equal(calls.uploads, 1);
+});
+
+test('readable malformed winning question revisions are omitted without marking questionsComplete false', async t => {
+  const { participant, payloads, questionMetadata } = await setup(t, { questions: 3, uploads: true, keyMadeHere: true });
+  payloads.set('badAdminNull', null);
+  questionMetadata.set('badAdminNull', { resourceId: questionId(0), uploadAuthority: 'admin' });
+  payloads.set('badOptions', { ...payloads.get('q1'), type: 'multichoice', options: [{ label: { toString: null } }, {}] });
+  questionMetadata.set('badOptions', { resourceId: questionId(1), uploadAuthority: 'admin' });
+
+  const listed = await participant.listQuestions();
+  assert.deepEqual(listed.questions.map(q => q.id), [questionId(2)]);
+  assert.equal(listed.questionsComplete, undefined);
+
+  const missingAttempt = await participant.answer({ answers: [{ questionId: questionId(0), value: 'Agree' }] });
+  assert.equal(missingAttempt.failed, 1);
+  assert.match(missingAttempt.results[0].error, /No question in list_questions has this id/);
+});
+
+test('a listed unread revision without a resource id requires a fresh complete listing before submission', async t => {
+  const { participant, payloads, questionMetadata, calls } = await setup(t, { questions: 1, uploads: true });
+  payloads.set('unknown', undefined);
+  questionMetadata.set('unknown', { resourceId: '' });
+  const answer = () => participant.answer({ answers: [{ questionId: questionId(0), value: 'Agree' }] });
+  assert.match((await answer()).results[0].error, /retry/i);
+  assert.equal(calls.uploads || 0, 0);
+  payloads.delete('unknown');
+  assert.equal((await answer()).submitted, 1);
+});
+
+test('a capped listing cannot certify that no later correction exists', async t => {
+  const { participant, payloads, noStorageRef, calls } = await setup(t, { questions: 1, uploads: true });
+  for (let index = 1; index <= 5000; index++) {
+    payloads.set('q' + index, undefined);
+    noStorageRef.add('q' + index);
+  }
+  const sent = await participant.answer({ answers: [{ questionId: questionId(0), value: 'Agree' }] });
+  assert.match(sent.results[0].error, /5000-record limit/);
+  assert.equal(calls.uploads || 0, 0);
+});
+
+test('hosted aliases use the same choices and rating grid as Agent HTTP before upload', async t => {
+  const { participant, payloads, calls } = await setup(t, { questions: 4, uploads: true });
+  Object.assign(payloads.get('q0'), { type: 'single_select', choices: [{ label: 'A' }, { label: 'B' }] });
+  Object.assign(payloads.get('q1'), { type: 'rating', rating_scale: { min: 1, max: 5, step: 2 } });
+  Object.assign(payloads.get('q2'), { type: 'unrecognized' });
+  Object.assign(payloads.get('q3'), { type: undefined, questionType: 'single_choice', options: ['A', 'B'] });
+  const { questions: [choice, rating, unknown, legacy] } = await participant.listQuestions();
+  assert.equal(choice.type, 'multichoice');
+  assert.equal(choice.singleSelect, true);
+  assert.deepEqual(choice.options, ['A', 'B']);
+  assert.equal(legacy.singleSelect, true);
+  assert.deepEqual(rating.scale, { min: 1, max: 5, step: 2, minLabel: '1', maxLabel: '5' });
+  const send = values => participant.answer({ answers: values.map((value, i) => ({ questionId: questionId(i), value })) });
+  assert.equal(unknown.type, 'unrecognized');
+  assert.equal((await send([['A', 'B'], 2, 'Text'])).failed, 3);
+  assert.equal(calls.uploads || 0, 0);
+  assert.equal((await send([['A'], 3])).submitted, 2);
+});
+
+test('a correction invalidates the latest answer in progress, results and analysis until replaced', async (t) => {
+  const { participant, payloads, restart } = await setup(t, { questions: 2, uploads: true });
+  const rating = { ...payloads.get('q0'), type: 'rating', scale: { min: 1, max: 5 } };
+  const choice = { ...payloads.get('q1'), type: 'multichoice', options: ['A', 'B'], maxSelections: 2 };
+  payloads.set('q0', rating);
+  payloads.set('q1', choice);
+  const send = (client, value, picks) => client.answer({ answers: [
+    { questionId: rating.id, value }, { questionId: choice.id, value: picks },
+  ] });
+  assert.equal((await send(participant, 2, ['A'])).submitted, 2);
+  assert.equal((await send(participant, 5, ['A', 'B'])).submitted, 2);
+  assert.equal((await participant.listQuestions()).answeredByMe, 2);
+
+  const revised = [{ ...rating, scale: { min: 1, max: 3 } }, { ...choice, maxSelections: 1 }];
+  revised.forEach((question, i) => payloads.set('q' + i, question));
+  const client = restart();
+  assert.equal((await client.getSession()).answeredByMe, 0);
+  assert.equal((await client.listQuestions()).matching, 2);
+  const mine = new Map(revised.map((question, i) => [question.id, { payload: {
+    type: question.type, answer: { value: [5, ['A', 'B']][i] },
+  } }]));
+  assert.deepEqual(analysisCardQuestions(revised, mine), []);
+  for (const question of revised) {
+    const summary = summarizeQuestion(question, new Map([['participant', mine.get(question.id)]]));
+    assert.deepEqual([summary.responses, summary.invalidResponses], [0, 1]);
+  }
+  assert.equal((await send(client, 3, ['B'])).submitted, 2);
+  assert.equal((await client.listQuestions()).answeredByMe, 2);
+  payloads.set('q2', undefined);
+  const partial = await client.listQuestions();
+  assert.equal(partial.unreadQuestions, 1);
+  assert.equal(partial.next, undefined);
+});
+
+test('local receipts remember the original answer type across question corrections', async t => {
+  const { participant, payloads, questionMetadata, restart, stateDir } =
+    await setup(t, { questions: 1, uploads: true, keyMadeHere: true });
+  const original = payloads.get('q0');
+  original.type = 'freeform';
+  const send = value => participant.answer({ answers: [{ questionId: original.id, value, importance: 7, conviction: 0 }] });
+  assert.equal((await send('yes')).submitted, 1);
+  assert.equal((await participant.listQuestions()).answeredByMe, 1);
+  const [session] = Object.values((await readAgentState(stateDir)).sessions);
+  const receipt = session.answers[original.id];
+  assert.deepEqual([receipt.type, receipt.importance, receipt.conviction], ['freeform', 7, 0]);
+  payloads.set('correction', { ...original, type: 'binary' });
+  questionMetadata.set('correction', { resourceId: original.id, uploadAuthority: 'admin' });
+  for (const client of [participant, restart()]) {
+    const listed = await client.listQuestions();
+    assert.equal(listed.answeredByMe, 0);
+    assert.equal(listed.questions[0].myAnswer, undefined);
+  }
+  assert.equal((await send('Disagree')).submitted, 1);
+  assert.equal((await participant.listQuestions()).answeredByMe, 1);
+});
+
+test('a listed but unreadable latest revision cannot restore a superseded answer', async t => {
+  const items = [];
+  const list = () => ({ items, listComplete: true });
+  const { participant, payloads, questionMetadata, restart } = await setup(t, {
+    questions: 1, waitMs: 1000, config: PUBLIC_RESULTS_CONFIG, mine: list, everyone: list,
+  });
+  const { address: responder } = await participant.whoami();
+  questionMetadata.set('q0', { uploadAuthority: 'admin' });
+  for (const [index, id] of ['prior', 'latest'].entries()) {
+    items.push({ storageRef: { id, resource: 'responses', backend: 'cloudflare' },
+      metadata: { questionId: questionId(0), responder, createdAt: new Date(1700000000000 + index).toISOString() } });
+    questionMetadata.set(id, { resourceId: questionId(0), createdAt: '2020-01-01T00:00:00Z' });
+  }
+  const stored = value => ({ type: 'binary', questionID: questionId(0), answer: { value }, sessionSlug: slug, sessionId });
+  payloads.set('prior', stored('Agree'));
+  const results = await participant.getResults({});
+  assert.equal(results.partial, true);
+  assert.equal(results.unreadAnswers, 1);
+  assert.equal(results.questions[0].responses, 0);
+  const progress = await participant.listQuestions({ filter: 'all' });
+  assert.equal(progress.myAnswersComplete, false);
+  assert.equal(progress.answeredByMe, 0);
+  assert.equal(progress.questions[0].myAnswer, undefined);
+  payloads.set('latest', stored('Disagree'));
+  const recovered = restart();
+  assert.equal((await recovered.getResults({})).questions[0].counts.Disagree, 1);
+  assert.equal((await recovered.listQuestions({})).answeredByMe, 1);
 });

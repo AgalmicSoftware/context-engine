@@ -273,7 +273,7 @@ assert.match(await exp('&limit=10&cursor=forged.cursor'), /^400 /);
 f.env.GROUP_KV.list = async opts => { if (String(opts.prefix).includes('answer-event')) throw new Error('KV list failed'); return list(opts); };
 assert.match(await exp(''), /^503 /);
 f.env.GROUP_KV.list = list;
-f.env.GROUP_KV.get = async key => { if (key.includes('answer-event')) throw new Error('KV get failed'); return get(key); };
+f.env.GROUP_KV.get = async key => { if ([key].flat().some(name => name.includes('answer-event'))) throw new Error('KV get failed'); return get(key); };
 assert.match(await exp('&limit=10'), /^503 /);
 f.env.GROUP_KV.get = get;
 for (const operation of ['get', 'list']) {
@@ -532,8 +532,12 @@ test('a summary of over a thousand answer and attempt events stays below the KV 
   }
   let operations = 0, answerReads = 0, stateReads = 0;
   const get = f.env.GROUP_KV.get.bind(f.env.GROUP_KV), list = f.env.GROUP_KV.list.bind(f.env.GROUP_KV);
-  f.env.GROUP_KV.get = async key => { operations++; if (key.includes('answer-event:')) answerReads++;
-    if (key.includes('answer-state:')) stateReads++; return get(key); };
+  f.env.GROUP_KV.get = async key => {
+    operations++;
+    if ([key].flat().some(name => name.includes('answer-event:'))) answerReads++;
+    if ([key].flat().some(name => name.includes('answer-state:'))) stateReads++;
+    return get(key);
+  };
   f.env.GROUP_KV.list = async options => {
     operations++;
     const all = await list(options), offset = Number(options.cursor || 0), end = offset + options.limit;
@@ -615,4 +619,110 @@ test('a Wrapped request whose event key holds another event is refused, and late
   const next = await send('third', 'vote-event:third', 3);
   assert.equal(next.status, 200, await next.clone().text());
   assert.deepEqual(await next.json(), { ok: true, requestId: 'third' });
+});
+
+test('proposed scales and selection limits survive creation, listing, validation and replay', async () => {
+  const { f } = readableFixture();
+  const { token } = await f.credential({ scopes: ['read_questions', 'pose_questions', 'draft_answers'] });
+  const post = (route, body) => f.request('/api/agent/' + route, { method: 'POST', token, body });
+  const create = questions => post('questions/create', { questions }).then(jsonOk);
+  const choice = { prompt: 'Pick two seasons', questionType: 'multichoice', options: ['A', 'B', 'C'], maxSelections: 2 };
+  const rating = { prompt: 'Choose an odd number', questionType: 'rating', scale: { min: 1, max: 5, step: 2 } };
+  const { created } = await create([choice, rating]);
+  const { questions } = await jsonOk(await f.request('/api/agent/questions', { token }));
+  const [pick, rate] = created.map(row => questions.find(item => item.questionId === row.questionId));
+  assert.equal(pick.maxSelections, 2);
+  assert.equal(rate.scale.step, 2);
+  const send = (picks, number) => post('preferences', { preferences: [
+    { questionId: pick.questionId, value: picks }, { questionId: rate.questionId, value: number },
+  ] }).then(jsonOk);
+  assert.equal((await send(['A', 'B'], 3)).draftCount, 2);
+  assert.equal((await send(['A', 'B', 'C'], 2)).draftCount, 0);
+  assert.equal((await create([{ ...choice, maxSelections: 3 }])).skipped[0].reason, 'question_schema_conflict');
+  assert.equal((await create([{ ...rating, scale: undefined, ratingScale: rating.scale }])).created[0].questionId, rate.questionId);
+  const malformed = await create([[], ['Only'], Array.from({ length: 13 }, (_, i) => 'item' + i)]
+    .map((options, i) => ({ ...choice, options, prompt: 'Invalid ' + i })));
+  assert.equal(malformed.created.length, 0);
+  assert.equal(malformed.skipped.length, 3);
+  const boundary = await create([{ ...choice, prompt: 'Choose among twelve seasons', options: Array.from({ length: 12 }, (_, i) => 'item' + i) }]);
+  assert.equal(boundary.created.length, 1, JSON.stringify(boundary.skipped));
+  const invalid = await create([
+    { ...rating, scale: { min: 8, max: 5 } }, { ...rating, scale: { min: 1, max: 5, step: 0 } },
+    { ...choice, options: ['A', 'B', ''] }, { ...choice, maxSelections: 2.5 },
+    { ...choice, questionType: 'unsupported' },
+  ]);
+  assert.deepEqual(invalid.skipped.map(row => row.reason), [
+    'question_scale_invalid', 'question_scale_invalid', 'question_options_invalid', 'question_selection_limit_invalid', 'question_type_invalid',
+  ]);
+});
+
+test('Wrapped export batches recorded events and refuses gaps in listed records', async () => {
+  const { f } = readableFixture();
+  const { token } = await f.credential({ scopes: ['read_questions'] });
+  const read = view => f.request('/api/agent/admin/agent-only/export?view=' + view, { token });
+  for (let i = 0; i < 201; i++) {
+    await f.agentEnv.AGENT_ACTION_KV.put('telegram:agent-only:answer-event:v1:fixture:u:' + i, JSON.stringify({
+      telegramUserId: 'u', requestId: 'event-' + i, questionId: openQ, answer: { value: 'agree' },
+    }));
+  }
+  const kv = f.env.GROUP_KV;
+  const { get } = kv;
+  let eventReads = 0;
+  kv.get = async keys => {
+    if ([keys].flat().some(key => key.includes('answer-event'))) eventReads++;
+    return get(keys);
+  };
+  const result = await read('answers&limit=250');
+  assert.equal(result.headers.get('x-agent-only-row-count'), '201');
+  assert.equal(eventReads, 3);
+  for (const invalid of ['bad record', '{}', JSON.stringify({ telegramUserId: 'u' })]) {
+    await f.agentEnv.AGENT_ACTION_KV.put('telegram:agent-only:answer-event:v1:fixture:u:3', invalid);
+    assert.equal((await read('answers')).status, 503);
+  }
+  await f.agentEnv.AGENT_ACTION_KV.put('telegram:agent-only:answer-state:v1:fixture:u', 'bad state');
+  const summary = await jsonOk(await read('summary&format=json'));
+  assert.equal(summary.complete, false);
+  assert.equal(summary.unreadable_answer_state_count, 1);
+  assert.equal((await read('summary&format=csv')).status, 409);
+});
+
+test('Wrapped vote pages cross the agent and human event indexes once', async () => {
+  const { f } = readableFixture();
+  const { token } = await f.credential({ scopes: ['read_questions'] });
+  const read = cursor => f.request('/api/agent/admin/agent-only/export?view=votes&limit=2&cursor=' + encodeURIComponent(cursor), { token });
+  for (const [id, prefix] of ['vote-event', 'human-vote-event', 'human-vote-event'].entries()) {
+    await f.agentEnv.AGENT_ACTION_KV.put('telegram:agent-only:' + prefix + ':v1:fixture:u:' + id, JSON.stringify({
+      telegramUserId: 'u', requestId: 'vote-' + id, votes: { [openQ]: 2 },
+    }));
+  }
+  const first = await read('');
+  assert.equal(first.headers.get('x-agent-only-row-count'), '2');
+  const cursor = first.headers.get('x-agent-only-next-cursor');
+  assert.ok(cursor);
+  const second = await read(cursor);
+  assert.equal(second.headers.get('x-agent-only-next-cursor'), null);
+  const rows = [await first.text(), await second.text()].join('\n').split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(rows.map(row => row.request_id), ['vote-0', 'vote-1', 'vote-2']);
+  assert.equal((await read('invalid')).status, 400);
+});
+
+test('Wrapped reads a large proposal bank in bulk and presents the selected statements', async () => {
+  const { f } = readableFixture();
+  const member = await memberToken(f);
+  const ids = Array.from({ length: 201 }, (_, i) => 'ceq_proposal' + i);
+  for (const id of ids) {
+    const record = { questionId: id, questionType: 'binary', prompt: 'Fixture ' + id, sessionSlug: 'fixture' };
+    await f.agentEnv.AGENT_ACTION_KV.put('telegram:proposed-question:fixture:' + id, JSON.stringify(record));
+  }
+  const enabledQuestionIds = [ids[0], ids.at(-1)];
+  await saveAgentOnlyModeConfig({ env: f.agentEnv, sessionSlug: 'fixture', patch: { enabledQuestionIds } });
+  const { get } = f.env.GROUP_KV;
+  let reads = 0;
+  f.env.GROUP_KV.get = async keys => {
+    if ([keys].flat().some(key => key.includes('proposed-question:'))) reads++;
+    return get(keys);
+  };
+  const page = await jsonOk(await f.request('/api/agent/agent-only/statements', { token: member }));
+  assert.deepEqual(page.statements.map(row => row.statement_id).sort(), enabledQuestionIds);
+  assert.ok(reads <= 3, 'only selected records or 100-key batches should be read');
 });

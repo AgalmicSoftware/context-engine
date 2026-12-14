@@ -147,6 +147,14 @@
     margin: 0;
   }
 
+  // A line of text takes the rest of its label's row.
+  // (.fieldInline twice, to outrank the rule above.)
+  &.fieldInline > input[type='text'],
+  &.fieldInline > input[type='url'],
+  &.fieldInline > input[type='password'] {
+    flex: 1 1 12rem;
+  }
+
   // Room for a placeholder such as "Unlimited".
   > input[type='number'] {
     min-width: 9rem;
@@ -235,6 +243,26 @@
   gap: 14px;
   margin-top: 10px;
   min-width: 0;
+}
+
+// A group of related settings behind one toggle, in a block of its own.
+.settingsBlock {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ce-card-border);
+  border-radius: 6px;
+
+  fieldset {
+    margin: 10px 0 0;
+    padding: 0;
+    border: 0;
+    gap: 10px;
+
+    // Kept in the page while closed, so what was typed stays.
+    &[hidden] {
+      display: none;
+    }
+  }
 }
 
 .inlineRow {
@@ -441,6 +469,19 @@
   margin: 0;
 }
 
+// The dialog's close control: an × in the title's colour, with a 44px target.
+.aiDialogClose {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ce-panel-text);
+  font-size: 1.75rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
 .aiRoute {
   display: flex;
   flex-direction: column;
@@ -492,6 +533,24 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+// Show prompt: a quiet toggle at the route's bottom right.
+.aiPromptToggle {
+  align-self: flex-end;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ce-panel-text);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  &:focus-visible {
+    outline: 2px solid var(--ce-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 // Files Suggest questions reads for its drafts only.

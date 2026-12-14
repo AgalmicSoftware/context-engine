@@ -9,6 +9,8 @@
 // alarm, read or press of its kind, at most RESULTS_JOB_MAX_RUNS times in all;
 // every alarm schedule includes the moment a heartbeat would go stale.
 
+import { reclaimResultsBuildLease } from './resultsBuildStore.js';
+
 export const RESULTS_JOB_KINDS = Object.freeze(['ai-views', 'debate-atlas', 'risk-matrix']);
 export const RESULTS_JOB_MAX_RUNS = 2;
 export const RESULTS_JOB_HEARTBEAT_MS = 15 * 1000;
@@ -77,10 +79,10 @@ const runJob = async (coordinator, runners, job) => {
   // The heartbeat says this run is alive; the last beat lands before the job ends.
   let beat = Promise.resolve();
   const timer = setInterval(() => {
-    beat = beat.then(async () => {
-      const current = await storage.get(keyOf(job.kind));
-      if (isThisRun(current, job)) await storage.put(keyOf(job.kind), { ...current, heartbeatAtMs: nowOf(coordinator) });
-    }).catch(() => {});
+    beat = beat.then(() => storage.transaction(async (transaction) => {
+      const current = await transaction.get(keyOf(job.kind));
+      if (isThisRun(current, job)) await transaction.put(keyOf(job.kind), { ...current, heartbeatAtMs: nowOf(coordinator) });
+    })).catch(() => {});
   }, RESULTS_JOB_HEARTBEAT_MS);
   timer?.unref?.();
   let result;
@@ -102,9 +104,11 @@ const runJob = async (coordinator, runners, job) => {
     await beat;
   }
   // A newer job of this kind, or a later run of this one, is never overwritten.
-  if (!isThisRun(await storage.get(keyOf(job.kind)), job)) return;
-  const { input: _input, attemptId: _attemptId, runs: _runs, heartbeatAtMs: _heartbeatAtMs, ...kept } = job;
-  await storage.put(keyOf(job.kind), { ...kept, state: 'done', finishedAtMs: nowOf(coordinator), outcome: keptOutcome(result) });
+  await storage.transaction(async (transaction) => {
+    if (!isThisRun(await transaction.get(keyOf(job.kind)), job)) return;
+    const { input: _input, attemptId: _attemptId, runs: _runs, heartbeatAtMs: _heartbeatAtMs, ...kept } = job;
+    await transaction.put(keyOf(job.kind), { ...kept, state: 'done', finishedAtMs: nowOf(coordinator), outcome: keptOutcome(result) });
+  });
 };
 
 /**
@@ -118,13 +122,15 @@ export const runResultsJobs = async (coordinator, runners, kinds = RESULTS_JOB_K
     if (!runners?.[kind] || claiming(coordinator).has(kind)) continue;
     claiming(coordinator).add(kind);
     try {
-      const job = await storage.get(keyOf(kind));
-      // A new job has no heartbeat yet, so it is never live.
-      if (job?.state !== 'running' || isLive(coordinator, job)) continue;
-      // The claim's fresh heartbeat keeps every other caller off this run.
-      const claimed = { ...job, runs: (Number(job.runs) || 0) + 1, heartbeatAtMs: nowOf(coordinator) };
-      await storage.put(keyOf(kind), claimed);
-      started.push(runJob(coordinator, runners, claimed));
+      const claimed = await storage.transaction(async (transaction) => {
+        const job = await transaction.get(keyOf(kind));
+        if (job?.state !== 'running' || isLive(coordinator, job)) return null;
+        const run = { ...job, runs: (Number(job.runs) || 0) + 1, heartbeatAtMs: nowOf(coordinator) };
+        if (run.runs > 1 && run.attemptId) run.attemptId = await reclaimResultsBuildLease(transaction, coordinator, run);
+        await transaction.put(keyOf(kind), run);
+        return run;
+      });
+      if (claimed) started.push(runJob(coordinator, runners, claimed));
     } finally {
       claiming(coordinator).delete(kind);
     }

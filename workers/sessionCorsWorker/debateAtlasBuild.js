@@ -1,7 +1,7 @@
 import { resolveAtlasQuestionSummaries } from '../../shared/atlasQuestionSummaries.mjs';
 import { resolveAnalysisAiPayload } from './resultsAnalysisGeneration.js';
+import { RESULTS_BUILD_LIMITS } from './resultsBuildLimits.js';
 import {
-  RESULTS_BUILD_LIMITS,
   RESULTS_BUILD_RULES,
   cleanBuildText,
   dispatchResultsBuildRead,
@@ -239,18 +239,26 @@ export const normalizeDebateAtlasQuestion = ({ value, answeredBy, settings = res
   return summary ? { summary, categories, answered: answeredBy.size } : null;
 };
 
-// Runs `task` over `items` with at most `limit` in flight, keeping order.
+// Tasks may enqueue dependent work at the tail. Refill every free slot as
+// tasks settle, including when a single completed topic unlocks many calls.
 export const runWithConcurrency = async (items, limit, task) => {
-  const results = new Array(items.length);
+  if (!Number.isInteger(limit) || limit < 1) throw new RangeError('A positive concurrency limit is required.');
+  const queue = [...items];
+  const results = [];
+  const running = new Set();
+  const enqueue = (item) => queue.push(item);
   let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const index = next;
-      next += 1;
-      results[index] = await task(items[index], index);
+  while (next < queue.length || running.size) {
+    while (next < queue.length && running.size < limit) {
+      const index = next++;
+      const promise = Promise.resolve(task(queue[index], index, enqueue)).then((result) => {
+        results[index] = result;
+        running.delete(promise);
+      });
+      running.add(promise);
     }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+    await Promise.race(running);
+  }
   return results;
 };
 
@@ -264,6 +272,10 @@ export const buildDebateAtlas = (args = {}) => runResultsBuild({
     const { questions, responses, inputLimits = {} } = source.aiSnapshot;
     const settings = resolveAtlasQuestionSummaries(args.config);
     // The same sanitized rows the AI sample is drawn from, cut as the sample's are.
+    const appendResponse = (buckets, id, response) => {
+      if (!buckets.has(id)) buckets.set(id, []);
+      buckets.get(id).push(response);
+    };
     const allResponsesByQuestion = new Map();
     toArray(source.snapshot?.responses).forEach(({ questionId, participantId, answer, additional }) => {
       const kept = {
@@ -271,17 +283,15 @@ export const buildDebateAtlas = (args = {}) => runResultsBuild({
         answer: (Array.isArray(answer) ? answer.join('; ') : String(answer ?? '')).slice(0, inputLimits.maxResponseAnswerChars || 1400),
         ...(additional ? { additional: String(additional).slice(0, inputLimits.maxResponseAdditionalChars || 900) } : {}),
       };
-      allResponsesByQuestion.set(questionId, [...(allResponsesByQuestion.get(questionId) || []), kept]);
+      appendResponse(allResponsesByQuestion, questionId, kept);
     });
     const responsesByQuestion = new Map();
-    responses.forEach((response) => {
-      responsesByQuestion.set(response.questionId, [...(responsesByQuestion.get(response.questionId) || []), response]);
-    });
+    responses.forEach((response) => appendResponse(responsesByQuestion, response.questionId, response));
     const answeredQuestionIds = new Set(responsesByQuestion.keys());
     const planResult = await callAi(buildDebateAtlasPlanPrompt({
       sessionName: args.config?.sessionName,
       questions: questions.filter((question) => answeredQuestionIds.has(question.id))
-        .map((question) => planQuestion(question, responsesByQuestion.get(question.id).length)),
+        .map((question) => planQuestion(question, (allResponsesByQuestion.get(question.id) || responsesByQuestion.get(question.id)).length)),
       contextText,
     }));
     if (!planResult.ok) return failure(planResult.status || 502, `Planning the atlas failed: ${planResult.error}`);
@@ -322,13 +332,11 @@ export const buildDebateAtlas = (args = {}) => runResultsBuild({
         ? { analysis: normalizeDebateAtlasQuestion({ value: result.value, answeredBy: new Set(questionResponses.map((response) => response.participantId)), settings }) }
         : { outOfTime: result.status === 504 || /timed out/i.test(result.error || '') };
     };
-    // Every question listed under a topic; the build's time is their bound.
-    const questionJobs = topics.flatMap(({ topic }) => topic.questionIds.map((questionId) => ({ topic, questionId })));
     const mapJob = async ({ branch, topic, questionIds }) => {
       const topicResponses = questionIds.flatMap((id) => responsesByQuestion.get(id));
       const answeredBy = new Map();
       topicResponses.forEach((response) => answeredBy.set(response.participantId, (answeredBy.get(response.participantId) || 0) + 1));
-      // The most active participants first, so the cap drops the lightest evidence.
+      // Prefer those with the most sampled evidence for this map.
       const placeParticipants = [...answeredBy.entries()]
         .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
         .slice(0, DEBATE_ATLAS_LIMITS.placedParticipants)
@@ -346,11 +354,18 @@ export const buildDebateAtlas = (args = {}) => runResultsBuild({
     };
     // Topics, then branches, then questions: a question call never delays a map call's start.
     const mapJobs = [...topics, ...branchJobs];
-    const done = await runWithConcurrency([...mapJobs, ...questionJobs], DEBATE_ATLAS_LIMITS.concurrency, async (job, index) => (
-      index < mapJobs.length ? mapJob(job) : analyseQuestion(job)
-    ));
-    const mapped = done.slice(0, mapJobs.length);
-    const analysisByQuestion = new Map(questionJobs.map(({ questionId }, index) => [questionId, done[mapJobs.length + index]]));
+    const analysisByQuestion = new Map();
+    const mapped = await runWithConcurrency(mapJobs, DEBATE_ATLAS_LIMITS.concurrency, async (job, index, enqueue) => {
+      if (index >= mapJobs.length) {
+        analysisByQuestion.set(job.questionId, await analyseQuestion(job));
+        return;
+      }
+      const map = await mapJob(job);
+      if (map && job.topic) {
+        for (const questionId of job.questionIds) enqueue({ topic: job.topic, questionId });
+      }
+      return map;
+    });
 
     // How the shown questions fared, so a builder can tell a partial build from a whole one.
     const questionSummaries = { listed: 0, summarised: 0, outOfTime: 0 };

@@ -9,7 +9,6 @@ type AggregatorRow = {
   response: string;
 };
 type AggregatorMap = Record<string, AggregatorRow[]>;
-type RowSignaturesByQuestion = Record<string, string[]>;
 type QuestionResponses = Record<string, unknown>;
 type AggregatorNetworkNode = {
   questions?: UnknownRecord;
@@ -22,8 +21,6 @@ type AggregatorBuildOptions = {
 };
 type AggregatorBuildResult = {
   map: AggregatorMap;
-  dirty: boolean;
-  signature?: string;
 };
 
 const isRecord = (value: unknown): value is UnknownRecord => !!value && typeof value === 'object';
@@ -59,28 +56,6 @@ export const computeAggregatorDataSignature = (map: unknown = {}) => {
     });
   });
   return `${qids.length}:${totalEntries}:${hash >>> 0}`;
-};
-
-const computeAggregatorDataSignatureFromRows = (
-  qids: unknown[] = [],
-  rowSignaturesByQuestion: RowSignaturesByQuestion = {},
-) => {
-  const normalizedQids = Array.isArray(qids) ? qids.filter(Boolean).sort() : [];
-  if (normalizedQids.length === 0) return '0:0:0';
-  let hash = 2166136261;
-  let totalEntries = 0;
-  normalizedQids.forEach((qid) => {
-    const qidKey = String(qid);
-    hash = hashMix(hash, qidKey);
-    const rowSignatures = Array.isArray(rowSignaturesByQuestion[qidKey])
-      ? [...rowSignaturesByQuestion[qidKey]].sort()
-      : [];
-    totalEntries += rowSignatures.length;
-    rowSignatures.forEach((rowSig) => {
-      hash = hashMix(hash, rowSig);
-    });
-  });
-  return `${normalizedQids.length}:${totalEntries}:${hash >>> 0}`;
 };
 
 export const computeAggregatorSourceSnapshotSignature = (questionResponses: unknown = {}) => {
@@ -168,21 +143,18 @@ export function buildAggregatorFromLocalCache(
   networkObj: AggregatorNetworkNode | null | undefined,
   opts: AggregatorBuildOptions = {},
 ): AggregatorBuildResult {
-  if (!networkObj) return { map: {}, dirty: false };
+  if (!networkObj) return { map: {} };
   const parseMemo = opts?.parseMemo instanceof Map ? opts.parseMemo : null;
   const sessionSlug = opts?.sessionSlug || '';
   const questions = asRecord(networkObj.questions);
   const questionResponses = isRecord(networkObj.questionResponses) ? networkObj.questionResponses : {};
   const aggregatorMap: AggregatorMap = {};
-  const rowSignaturesByQuestion: RowSignaturesByQuestion = {};
-  let dirty = false;
 
   Object.keys(questionResponses).forEach((qId) => {
     if (opts?.hiddenQuestionIds?.has(String(qId).trim().toLowerCase())) return;
     if (!hasVisibleQuestionMetadataForAggregator(questions, qId, sessionSlug)) return;
     const responderMap = asRecord(questionResponses[qId]);
     aggregatorMap[qId] = [];
-    rowSignaturesByQuestion[qId] = [];
     Object.keys(responderMap).forEach((resAddr) => {
       let parsed: unknown;
       let rawResponseString = '';
@@ -230,14 +202,9 @@ export function buildAggregatorFromLocalCache(
           questionId: qId,
           response: responseJson,
         });
-        rowSignaturesByQuestion[qId].push(`${resAddr}|${responseJson}`);
       }
     });
   });
 
-  return {
-    map: aggregatorMap,
-    dirty,
-    signature: computeAggregatorDataSignatureFromRows(Object.keys(aggregatorMap), rowSignaturesByQuestion),
-  };
+  return { map: aggregatorMap };
 }

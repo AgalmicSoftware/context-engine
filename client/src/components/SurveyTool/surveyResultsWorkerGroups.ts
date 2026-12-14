@@ -1,3 +1,4 @@
+import { countQuestionModeResponses } from './surveyResultsHelpers';
 import {
   asGroupRecord,
   filterWorkerGroupResponses,
@@ -44,7 +45,7 @@ export function projectWorkerGroupResultsState<T extends ResultsState>(
     workerGroupAllowedQuestionIds: Object.keys(candidates),
     sbtFilteredAggregatorQuestionResponses: filtered,
     filteredQuestionsCount: Object.keys(filtered).length,
-    filteredResponsesCount: Object.values(filtered).reduce((count, entries) => count + entries.length, 0),
+    filteredResponsesCount: countQuestionModeResponses(filtered, metadata),
     isFilterActive: true,
   };
 }

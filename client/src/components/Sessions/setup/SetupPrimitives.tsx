@@ -14,6 +14,8 @@ export type SetupSectionKey =
   'basics' | 'context' | 'questions' | 'groups' | 'participation' | 'results' | 'access' | 'hosting' | 'ai';
 
 export const setupSectionDomId = (key: SetupSectionKey) => `ce-setup-${key}`;
+/** The sections a voice call's latest change touched, marked until its next one; none outside a call. */
+export const SetupJustChanged = React.createContext<ReadonlySet<SetupSectionKey>>(new Set());
 /** The screen-reader copy of a field's "?" help; inputs name it in aria-describedby. */
 export const setupHelpId = (fieldId: string) => `${fieldId}-help`;
 
@@ -45,17 +47,21 @@ export const SetupSection = ({
 }: SetupSectionProps): React.ReactElement => {
   const domId = setupSectionDomId(sectionKey);
   const expanded = alwaysOpen || open;
+  // Styled by the voice call's own stylesheet, which is loaded whenever a mark shows.
+  const justChanged = useContext(SetupJustChanged).has(sectionKey);
   return (
     <section
       id={domId}
       className={styles.section}
       aria-labelledby={`${domId}-title`}
       data-testid={`${E2E_TESTIDS.SETUP_SECTION_PREFIX}${sectionKey}`}
+      data-ce-just-changed={justChanged || undefined}
     >
       <div className={styles.sectionHeader}>
         <h2 id={`${domId}-title`} className={styles.sectionTitle}>
           {title}
         </h2>
+        {justChanged ? <span data-ce-just-changed-tag="">{tr('Just changed')}</span> : null}
         {!alwaysOpen && children ? (
           <button
             type="button"

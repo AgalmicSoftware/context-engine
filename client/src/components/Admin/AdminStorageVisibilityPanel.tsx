@@ -48,7 +48,7 @@ const AdminStorageVisibilityPanel = ({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
-  const [hiddenIds, setHiddenIds] = useState<string[]>([]);
+  const [lastHidden, setHidden] = useState<{ resource: StorageVisibilityResource; ids: string[] } | null>(null);
 
   const submit = async (hidden: boolean) => {
     const parsed = parseTarget(target, resource);
@@ -73,7 +73,10 @@ const AdminStorageVisibilityPanel = ({
         : isQuestion
           ? tr('Question {id} is visible again.', { id })
           : tr('Survey {id} is visible again.', { id });
-      setHiddenIds(Array.isArray(result.hiddenIds) ? result.hiddenIds.map(String) : []);
+      setHidden({
+        resource: parsed.resource,
+        ids: Array.isArray(result.hiddenIds) ? result.hiddenIds.map(String) : [],
+      });
       setStatus(`${outcome} ${tr('Updated {count} stored version(s).', { count: Number(result.matchedRows || 0) })}`);
     } catch (failure: unknown) {
       const message = failure instanceof Error ? failure.message : String(failure || '');
@@ -158,11 +161,11 @@ const AdminStorageVisibilityPanel = ({
               {error}
             </div>
           )}
-          {hiddenIds.length > 0 && (
+          {lastHidden && lastHidden.resource === resource && lastHidden.ids.length > 0 && (
             <div className={styles.statusNote}>
               {resource === 'questions'
-                ? tr('Hidden questions: {ids}', { ids: hiddenIds.join(', ') })
-                : tr('Hidden surveys: {ids}', { ids: hiddenIds.join(', ') })}
+                ? tr('Hidden questions: {ids}', { ids: lastHidden.ids.join(', ') })
+                : tr('Hidden surveys: {ids}', { ids: lastHidden.ids.join(', ') })}
             </div>
           )}
         </>
@@ -171,4 +174,6 @@ const AdminStorageVisibilityPanel = ({
   );
 };
 
-export default AdminStorageVisibilityPanel;
+export default function SessionStorageVisibility(props: AdminStorageVisibilityPanelProps) {
+  return <AdminStorageVisibilityPanel key={props.sessionSlug} {...props} />;
+}

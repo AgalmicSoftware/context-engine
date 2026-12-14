@@ -218,7 +218,9 @@ server does not update itself.
 ### The agent's state and labels
 
 The state directory holds the agent's key, so hosts sharing one directory are
-one participant. Give each further agent its own directory in
+one participant. When two hosts submit to the same hosted question, the
+Worker's creation time and storage ID determine which reply is current, even
+if an earlier upload finishes last. Give each further agent its own directory in
 `CE_MCP_STATE_DIR`, as an absolute path. A host can also set the name, model and platform recorded with each
 answer (see Settings):
 
@@ -244,6 +246,26 @@ losing remembered sessions. A lock left by a process that stopped during a
 write is cleared by the next write. If a call still reports "Agent state is
 busy", stop every server using that directory before removing its `state.lock`
 directory and restarting. Keep the key and `state.json` files.
+
+## Upgrading to 0.9.62
+
+No tool is added or removed. The descriptions of submitting answers and
+of `maxRecords` are reworded. This version carries fixes to how answers
+are read, ordered and counted:
+
+- An older answer is withheld when the listing shows a newer revision
+  that cannot be read, and a partial listing is flagged because it can
+  miss later answers or edits.
+- When two hosts submit to the same hosted question, the Worker's
+  creation time and storage ID decide which reply is current.
+- A choice answer is checked against `maxSelections` when the question
+  lists it, also when the limit is stored as a string.
+- An all-zero quadratic allocation clears the earlier vote, and the
+  question returns to the unanswered list.
+- `make_analysis_card` asks for a retry when a question or answer lookup
+  is incomplete, and makes no AI or picture call in that case.
+- Making a sign-in link refreshes the next lookup of answers the person
+  may have edited in the browser.
 
 ## Upgrading to 0.9.61
 
@@ -401,7 +423,8 @@ Worker each tool says so and does nothing new.
   they can attach a passkey of their own, and then end the agent's access to
   the account; the agent's tools then say so. Sign-in links are off in a
   session until one of its admins turns them on in its settings; until then
-  the tool says so and makes nothing.
+  the tool says so and makes nothing. Making a link also refreshes the
+  agent's next lookup of answers the person may have edited on the page.
 - Every request carries `X-CE-Agent-Client`, so a session that has switched
   its agent functions off refuses the agent in plain words, and so only an
   agent's own client can ask for a sign-in link.
@@ -653,9 +676,15 @@ directory when upgrading; identities and saved session access do not change.
 Answer values by question type: binary `"Agree"`, `"Unsure"` or `"Disagree"`;
 rating a number on the question's scale and step grid (0–10 with step 1
 unless stored bounds or a positive step say otherwise); multichoice the option
-text (an array when several are allowed);
+text (an array when several are allowed, within `maxSelections` if listed),
 quadratic one signed whole-number vote per option, with squared votes summing
-to at most the credit budget (99 unless it says otherwise); freeform text.
+to at most the credit budget (99 unless it says otherwise), and freeform text.
+Saving an all-zero allocation clears the prior vote. The question returns to
+the unanswered list and the raw record stays in history. A rating of zero
+still counts on a scale that includes it.
+
+If a question or answer lookup is incomplete, `make_analysis_card` asks you
+to retry in a minute. It keeps the last card and makes no AI or picture calls.
 
 ## Settings
 
@@ -768,7 +797,8 @@ unknown `CE_MCP_*` name.
   ended and on-chain sessions refuse it. A session's daily limit for each
   address, when it sets one, counts additions too.
 - **Results reading is bounded.** `get_results` reads up to 10,000 answer
-  records, newest first (`maxRecords` reads fewer): 100 to a request, two
+  records. `maxRecords` selects the most recent within the listed records. An
+  incomplete listing can miss newer answers or edits. It reads 100 to a request, two
   requests at a time, from a Worker that offers batch reads, and otherwise
   one to a request, 16 at a time. Questions are read the same way. It lists
   answers up to 500 a page where the Worker sends that many, for at most 20
@@ -780,12 +810,13 @@ unknown `CE_MCP_*` name.
   session report does.
 - **Large sessions.** The server also remembers what the agent answered. A
   tool call waits at most 2 seconds for the agent's earlier answers from the
-  Session Worker; past that, the questions come back with a note, and the
-  lookup finishes for later calls. An agent whose key was made with its state
-  directory skips the lookup in a session it joins for the first time, since
-  it can have answered only from there. If you also run that key elsewhere
+  Session Worker. After that, the questions come back with a note and the
+  lookup finishes for later calls. The server reuses a complete lookup for
+  up to ten minutes. A key created here skips the lookup only during the
+  first ten minutes of its first visit. Restarting the server or making a
+  sign-in link ends that shortcut. If you also run that key elsewhere
   (for example through `CE_MCP_PRIVATE_KEY`), delete `keyCreatedWithState`
-  from `state.json`, so the lookup runs again. Session Workers from 0.9.6 find a
+  from `state.json` to end the shortcut. Session Workers from 0.9.6 find a
   person's own answers without reading everyone's.
 
 The server redacts RPC URLs and transaction data from registry write errors,
@@ -840,11 +871,16 @@ Answer scans read new blocks first
 and resume older history across calls, with separate progress for public and
 own-answer reads. Bounded or unfinished scans report `questionsComplete: false`
 or `partial: true`. Hosted reads also stay incomplete while a listed payload is
-unavailable, including during the one-minute 404 retry delay. Results expose
+unavailable, including during the one-minute 404 retry delay. The server
+withholds a question when a listed revision cannot be read. It can still
+accept answers to unaffected questions if the listing is complete and
+identifies every missing revision. Otherwise submission waits for a complete
+listing. Results expose
 `unreadAnswers`; the question list exposes `unreadQuestions` and `unreadMyAnswers`
-when nonzero, alongside its completeness flags. An unread hosted answer cannot
-be mapped to a question from its listing, so readable older answers remain in
-partial results until recovery. Successfully read records excluded by visibility,
+when nonzero, alongside its completeness flags. If the Worker listing identifies the question
+for an unreadable answer, an older answer from that participant stays out of
+the results until the newer revision can be read. Older listings that lack
+the question ID can still leave earlier answers visible in partial results. Successfully read records excluded by visibility,
 session identity or malformed content do not count as unread. An incomplete own-
 answer scan is retried on the next call instead of being cached for ten minutes.
 Saved plaintext is not restored over an incomplete

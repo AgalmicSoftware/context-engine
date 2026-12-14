@@ -13,6 +13,7 @@ import {
 } from '../sessionWizardAiConfig';
 import { DEFAULT_WORKERS_AI_MODEL } from '../../../../../shared/workersAiModels.mjs';
 import { SetupCheck, SetupField, SetupSection, setupHelpId } from './SetupPrimitives';
+import SetupAiPrompts from './SetupAiPrompts';
 import { asRecord, text, type SetupSectionProps } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
 import { tr } from '../../../utilities/i18n/translate';
@@ -124,7 +125,7 @@ export const SetupAiSection = ({
     const id = `ce-setup-ai-${role}`;
     const options = getAiModelOptions(role, provider);
     return (
-      <SetupField id={id} label={label} help={help}>
+      <SetupField id={id} inline label={label} help={help}>
         <Input
           id={id}
           type="select"
@@ -159,6 +160,7 @@ export const SetupAiSection = ({
     >
       <SetupField
         id="ce-setup-ai-provider"
+        inline
         label={tr('Provider')}
         help={tr(
           'The AI company whose models the session uses, with its key above. Transcription always uses OpenAI {model}, so voice interviews and group recordings need an OpenAI key too.',
@@ -204,21 +206,9 @@ export const SetupAiSection = ({
           ))}
         </Input>
       </SetupField>
+      <SetupAiPrompts draft={draft} onChange={onChange} workerHosted={workerHosted} />
       <SetupField
-        id="ce-setup-questions-prompt"
-        label={tr('Question-generation prompt')}
-        help={tr('Extra instructions for the AI when it writes questions for this session.')}
-      >
-        <Input
-          id="ce-setup-questions-prompt"
-          type="textarea"
-          className={styles.textarea}
-          value={text(draft.questionsGenPrompt)}
-          aria-describedby={setupHelpId('ce-setup-questions-prompt')}
-          onChange={(event) => onChange(['questionsGenPrompt'], event.target.value)}
-        />
-      </SetupField>
-      <SetupField
+        inline
         id="ce-setup-default-tags"
         label={tr('Tag suggestions')}
         help={tr('Suggested tags for AI question tagging. Separate with commas.')}

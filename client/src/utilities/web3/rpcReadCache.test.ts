@@ -65,6 +65,46 @@ describe('rpcReadCache evictExpiredEntries', () => {
     expect(Array.from(cache.cacheByMethod.eth_chainId.keys())).toEqual(['fresh-chain']);
   });
 
+  it('separates structured block references, transaction input and call overrides', async () => {
+    let reads = 0;
+    const { provider } = createWrappedProvider(async () => ++reads);
+    const tx = { to: LOG_ADDRESS, input: '0x1111' };
+    const hash = '0x' + '12'.repeat(32);
+    const first = [tx, { blockHash: hash, requireCanonical: true }];
+    for (const params of [
+      first,
+      [tx, { blockHash: hash, requireCanonical: false }],
+      [tx, { blockNumber: '0x20' }],
+      [tx, 'latest'],
+      [{ ...tx, input: '0x2222' }, 'latest'],
+      [tx, 'latest', { [LOG_ADDRESS]: { balance: '0x1' } }],
+      [tx, 'latest', { [LOG_ADDRESS]: { balance: '0x2' } }],
+    ]) {
+      const expected = reads + 1;
+      expect(await provider.send('eth_call', params)).toBe(expected);
+    }
+    expect(await provider.send('eth_call', [tx, { requireCanonical: true, blockHash: hash }])).toBe(1);
+  });
+
+  it('rechecks latest reads when this provider observes a newer block inside the TTL', async () => {
+    let head = 100;
+    const { provider } = createWrappedProvider(async (method) =>
+      method === 'eth_getBlockByNumber' ? { number: head } : method === 'eth_getLogs' ? [head] : head,
+    );
+    const block = () => provider.send('eth_getBlockByNumber', ['latest', false]);
+    const latest = () =>
+      Promise.all([
+        provider.send('eth_blockNumber', []),
+        provider.send('eth_call', [{ to: LOG_ADDRESS, data: '0x1234' }, 'latest']),
+        provider.send('eth_getLogs', [{ address: LOG_ADDRESS, fromBlock: '0x10', toBlock: 'latest' }]),
+      ]);
+    await block();
+    expect(await latest()).toEqual([100, 100, [100]]);
+    head = 101;
+    await block();
+    expect(await latest()).toEqual([101, 101, [101]]);
+  });
+
   it('treats safe-to-numeric eth_getLogs filters as short-lived instead of immutable', async () => {
     let now = 1_000;
     jest.spyOn(Date, 'now').mockImplementation(() => now);

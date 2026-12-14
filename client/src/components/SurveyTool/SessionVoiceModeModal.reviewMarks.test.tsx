@@ -39,6 +39,7 @@ jest.mock('../../utilities/audio/realtimeInterviewClient', () => ({ startSession
 const account = '0x0000000000000000000000000000000000000001';
 
 beforeEach(() => {
+  localStorage.clear();
   jest.clearAllMocks();
   let round = 0;
   jest.mocked(startSessionRealtimeInterview).mockImplementation(async (options) => {
@@ -59,7 +60,9 @@ beforeEach(() => {
 const runRound = async () => {
   fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_START));
   await screen.findByLabelText('Pause interview');
-  fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_STOP));
+  await React.act(async () => {
+    fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_STOP));
+  });
 };
 
 const renderTwoRounds = async (model = 'gpt-5.6-terra') => {
@@ -106,6 +109,8 @@ const renderTwoRounds = async (model = 'gpt-5.6-terra') => {
   await screen.findByRole('button', { name: /Draft answer for What matters\?/ });
   // Round 1: the AI proposed no comment, review shows the saved note, and the draft is untouched.
   expect(screen.getByLabelText('AI-proposed response')).toBeInTheDocument();
+  // Simulate the autosave even on machines that finish this test before its timer fires.
+  window.dispatchEvent(new Event('pagehide'));
   await runRound();
   await waitFor(() =>
     expect(screen.getByRole('button', { name: /Draft answer for What matters\?/ })).toHaveTextContent('Refined answer'),

@@ -54,6 +54,8 @@ export type ResultsBuildSummary = {
     questions?: number;
     aiResponses?: number;
     aiQuestions?: number;
+    aiParticipants?: number;
+    questionsWithEvidence?: number;
   };
 };
 // What a build would send now: the model, and its prompts with the session's data as placeholders.

@@ -15,6 +15,7 @@ import {
   addAdditionalPhoto,
   renderSubject,
   makeSessionConfig,
+  mockDocumentLibraryPanel,
   mockCallAI,
   mockProcessAdditionalSources,
   mockAnalyzePhotoForQuestionGeneration,
@@ -36,28 +37,24 @@ describe('AudioSurveyGenerator session context saves', () => {
       kind: 'file',
     });
 
-    await renderSubject(
-      <AudioSurveyGenerator
-        provider={{ request: jest.fn() }}
-        network={{ id: 84532 }}
-        account="0x123"
-        loginComplete
-        toggleLoginModal={jest.fn()}
-        activeSessionSlug="demo-sh"
-        sessionConfig={{
-          slug: 'demo-sh',
-          sessionName: 'Demo Session',
-          corsWorkerUrl: 'https://worker.example',
-          sessionModeProfile: {
-            authority: { mode: 'worker_canonical' },
-            storage: {
-              backend: 'cloudflare',
-              payloadAccessControl: { gate: 'none', encryption: 'none' },
-            },
-          },
-        }}
-      />,
-    );
+    const workerProps = {
+      provider: { request: jest.fn() },
+      network: { id: 84532 },
+      account: '0x123',
+      loginComplete: true,
+      toggleLoginModal: jest.fn(),
+      activeSessionSlug: 'demo-sh',
+      sessionConfig: {
+        slug: 'demo-sh',
+        sessionName: 'Demo Session',
+        corsWorkerUrl: 'https://worker.example',
+        sessionModeProfile: {
+          authority: { mode: 'worker_canonical' },
+          storage: { backend: 'cloudflare', payloadAccessControl: { gate: 'none', encryption: 'none' } },
+        },
+      },
+    };
+    await renderSubject(<AudioSurveyGenerator {...workerProps} />);
 
     addAdditionalPhoto(photo);
     toggleCheckbox(
@@ -92,6 +89,15 @@ describe('AudioSurveyGenerator session context saves', () => {
     expect(
       presentFixture(container).querySelector(`[data-testid="${E2E_TESTIDS.DATABASE_PHOTO_SOURCE_CARD}"]`),
     ).toBeNull();
+    await renderSubject(<AudioSurveyGenerator {...workerProps} explorerMode="view" />);
+    expect(mockDocumentLibraryPanel).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sessionSlug: 'demo-sh',
+        mode: 'session',
+        showUploadControls: false,
+      }),
+    );
+    expect(presentFixture(container).textContent).not.toContain('Select a session with docs');
   });
 
   it('defaults generate-time OP Sepolia session context saves to the session doc gate', async () => {

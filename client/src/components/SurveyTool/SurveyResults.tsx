@@ -555,7 +555,6 @@ type SurveyResultsInstanceFields = {
   _lastNotifiedFilterStateSignature: string | null;
   _pendingFilterLoadingValue: unknown;
   _stableFallbackQuestions: SurveyResultsFallbackQuestionBuckets | null;
-  csvFileName: string;
 };
 
 const SurveyResults = (props: SurveyResultsProps): React.ReactElement => {
@@ -1417,14 +1416,9 @@ const SurveyResults = (props: SurveyResultsProps): React.ReactElement => {
     applyStatePatch: (patch) => setState(asSurveyResultsStatePatch(patch)),
     getEffectiveSlug,
     getNetworkQuestionsForCurrentContext,
-    getProps: () => propsRef.current,
-    getResponseQuestionId,
     getState: () => stateRef.current,
     hasEffectiveNetworkId,
     parseResponse: (response) => parseResponse(response) as SurveyResultsResponseRecord | null,
-    writeCsvFileName: (filename) => {
-      inst.csvFileName = filename;
-    },
   });
   const { downloadCSV, getFilteredQuestionsForExport } = dataExportRuntime;
 
@@ -1741,9 +1735,7 @@ const SurveyResults = (props: SurveyResultsProps): React.ReactElement => {
     // ⛑️ Gate: don't clobber counts or bubble anything until the question cache is ready
     if (!propsRef.current.isQuestionCacheReady) return;
 
-    const isSurveyMode = stateRef.current.viewMode === 'survey';
-    const isSurveyAggregate = isSurveyMode && stateRef.current.surveyViewMode === 'aggregate';
-    const isSurveyIndividuals = isSurveyMode && stateRef.current.surveyViewMode === 'individuals';
+    if (stateRef.current.viewMode !== 'questions') return;
 
     let filteredQuestions: SurveyResultsQuestionRecord[] = [];
     let filteredResponsesByQuestion: SurveyResultsRecord | null = null;
@@ -1766,17 +1758,11 @@ const SurveyResults = (props: SurveyResultsProps): React.ReactElement => {
       propsRef.current.onCountUpdate(finalFilteredQCount);
     }
 
-    const sourceMap = isSurveyAggregate
-      ? stateRef.current.aggregateQuestionResponses
-      : stateRef.current.aggregatorQuestionResponses;
-    const networkQuestions = isSurveyIndividuals || isSurveyAggregate ? {} : getNetworkQuestionsForCurrentContext();
     const statePatch = buildSurveyResultsQuestionFilterPatch({
       filteredQuestions,
       filteredResponsesByQuestion,
-      isSurveyAggregate,
-      isSurveyIndividuals,
-      networkQuestions,
-      sourceMap,
+      networkQuestions: getNetworkQuestionsForCurrentContext(),
+      sourceMap: stateRef.current.aggregatorQuestionResponses,
       totalResponsesCount: stateRef.current.totalResponsesCount,
     });
 
@@ -1827,6 +1813,7 @@ const SurveyResults = (props: SurveyResultsProps): React.ReactElement => {
   const handleFilteredResponses = (filteredResponses: unknown, newSbtFilterLocalState: unknown): void => {
     // ⛑️ Gate: avoid overwriting filtered maps during waiting/aborted states
     if (!propsRef.current.isQuestionCacheReady) return;
+    if (stateRef.current.viewMode !== 'survey') return;
     const nextFilterState =
       typeof newSbtFilterLocalState !== 'undefined'
         ? buildSurveyResultsSbtFilterState({
@@ -1837,10 +1824,8 @@ const SurveyResults = (props: SurveyResultsProps): React.ReactElement => {
 
     const filteredResponsesPatchPlan = buildSurveyResultsFilteredResponsesPatchPlan({
       filteredResponses,
-      networkQuestions:
-        stateRef.current.viewMode !== 'survey' && filteredResponses && typeof filteredResponses === 'object'
-          ? getNetworkQuestionsForCurrentContext()
-          : {},
+      responses: stateRef.current.responses,
+      aggregateQuestionResponses: stateRef.current.aggregateQuestionResponses,
       surveyViewMode: stateRef.current.surveyViewMode,
       totalResponsesCount: stateRef.current.totalResponsesCount,
       viewMode: stateRef.current.viewMode,
@@ -1849,17 +1834,11 @@ const SurveyResults = (props: SurveyResultsProps): React.ReactElement => {
     if (filteredResponsesPatchPlan.status === 'invalid-array') {
       surveyLog.error('Expected an array in survey mode (individuals), got:', filteredResponses);
     } else if (filteredResponsesPatchPlan.status === 'invalid-aggregator') {
-      if (stateRef.current.viewMode === 'survey') {
-        surveyLog.error('Expected aggregator object in aggregator mode, got:', filteredResponses);
-      } else {
-        surveyLog.error('Expected aggregator object for question mode, got:', filteredResponses);
-      }
+      surveyLog.error('Expected aggregator object in aggregator mode, got:', filteredResponses);
     }
 
     if (filteredResponsesPatchPlan.patch) {
       commitResultsFilterState(filteredResponsesPatchPlan.patch, nextFilterState);
-    } else {
-      return;
     }
   };
 

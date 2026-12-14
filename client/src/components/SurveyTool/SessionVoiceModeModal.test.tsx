@@ -1731,6 +1731,7 @@ describe('SessionVoiceModeModal', () => {
     expect(open).not.toContain('[q1]');
     expect(open).not.toContain('EVIDENCE-q1');
     first.unmount();
+    window.localStorage.clear();
 
     // With nothing left unanswered, the interviewer keeps the whole question list but no drafts for it.
     render(

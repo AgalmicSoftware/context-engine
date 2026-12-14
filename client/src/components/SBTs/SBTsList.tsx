@@ -592,6 +592,7 @@ const OnChainSBTsList = ({
   const [sessionHasLoadedOnceBySlug, setSessionHasLoadedOnceBySlug] = useState<SbtListBooleanBySlug>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [clearFailures, setClearFailures] = useState<string[]>([]);
   const [revisionSyncPending, setRevisionSyncPending] = useState<boolean>(false);
 
   const [excludePasswordLocked, setExcludePasswordLocked] = useState<boolean>(false);
@@ -618,7 +619,6 @@ const OnChainSBTsList = ({
   const [recentLiveProgressNowMs, setRecentLiveProgressNowMs] = useState<number>(() => Date.now());
 
   const isMounted = useRef<boolean>(true);
-  const refreshSafetyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const emptySectionSpinnerTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recentLiveProgressTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -646,13 +646,6 @@ const OnChainSBTsList = ({
   const ensureLightSbtDiscoveryRef = useRef<SBTsListProps['ensureLightSbtDiscovery']>(ensureLightSbtDiscovery);
   ensureLightSbtDiscoveryRef.current = ensureLightSbtDiscovery;
   const fetchSBTsRef = useRef<SbtListFetchSBTs | null>(null);
-
-  const clearRefreshSafetyTimeout = useCallback(() => {
-    if (refreshSafetyTimeoutRef.current) {
-      clearTimeout(refreshSafetyTimeoutRef.current);
-      refreshSafetyTimeoutRef.current = null;
-    }
-  }, []);
 
   const clearEmptySectionSpinnerTimeout = useCallback(() => {
     if (emptySectionSpinnerTimeoutRef.current) {
@@ -692,17 +685,11 @@ const OnChainSBTsList = ({
 
   useEffect(() => {
     return () => {
-      clearRefreshSafetyTimeout();
       clearEmptySectionSpinnerTimeout();
       clearRecentLiveProgressTimeout();
       clearAllChipProgressVisibilityTimeouts();
     };
-  }, [
-    clearAllChipProgressVisibilityTimeouts,
-    clearEmptySectionSpinnerTimeout,
-    clearRecentLiveProgressTimeout,
-    clearRefreshSafetyTimeout,
-  ]);
+  }, [clearAllChipProgressVisibilityTimeouts, clearEmptySectionSpinnerTimeout, clearRecentLiveProgressTimeout]);
 
   useEffect(() => {
     try {
@@ -1942,10 +1929,23 @@ const OnChainSBTsList = ({
     [groupPasswordMap],
   );
 
-  // Admin button actions
+  // Explicitly scope discovery to the sessions we are refreshing. A partial
+  // cache clear must not also reset the sessions whose deletion failed.
+  const refreshSessions = async (slugs: string[]) => {
+    await Promise.all(
+      slugs.map(async (slug) => {
+        try {
+          await ensureLightSbtDiscovery?.(slug, { force: true, forceScopeSlug: slug });
+        } catch (error) {
+          sbtLog.warn('SBTsList: fallback', error);
+        }
+        await fetchSBTs(false, false, slug);
+      }),
+    );
+  };
+
   const handleRefresh = async () => {
     if (isMounted.current) setRefreshing(true);
-    clearRefreshSafetyTimeout();
 
     try {
       let refreshSlugs: string[] = loaderSessionSlugs;
@@ -1968,18 +1968,7 @@ const OnChainSBTsList = ({
                 ? actionableUniverseSessionSlugs
                 : [targetSlug],
           );
-          if (typeof ensureLightSbtDiscovery === 'function') {
-            await Promise.all(
-              refreshSlugs.map((slug: string) =>
-                Promise.resolve(ensureLightSbtDiscovery(slug, { force: true, forceScopeSlug: slug })).catch(
-                  (e: unknown) => {
-                    sbtLog.warn('SBTsList: fallback', e);
-                  },
-                ),
-              ),
-            );
-          }
-          await Promise.all(refreshSlugs.map((slug: string) => fetchSBTs(false, false, slug)));
+          await refreshSessions(refreshSlugs);
         } else {
           refreshSlugs = nextSlugs.length ? nextSlugs : loaderSessionSlugs;
           if (typeof ensureLightSbtDiscovery === 'function' && targetSlug != null) {
@@ -1994,116 +1983,88 @@ const OnChainSBTsList = ({
         await fetchSBTs(true, false, listSlug);
       }
       await refreshLatestBlocks(refreshSlugs, true);
-      if (isMounted.current) setRefreshing(false);
     } catch (e) {
       sbtLog.error('[SBTsList] handleRefresh error:', e);
+    } finally {
       if (isMounted.current) setRefreshing(false);
     }
-
-    // Safety timeout to avoid a stuck micro-spinner in rare fallback paths
-    refreshSafetyTimeoutRef.current = setTimeout(() => {
-      refreshSafetyTimeoutRef.current = null;
-      if (isMounted.current) setRefreshing(false);
-    }, 1000);
   };
 
   const handleClearCache = async () => {
-    if (isMounted.current) setRefreshing(true);
-    clearRefreshSafetyTimeout();
-
-    // Wipe local cache and reset list view to an empty, first-load state
-    const clearTargetSlugs = dedupeNormalizedSbtListSlugs(
-      allSessionsMode && isListModeScopeEnabled
-        ? actionableSectionSessionSlugs.length > 0
-          ? actionableSectionSessionSlugs
-          : actionableUniverseSessionSlugs
-        : isSbtListSyntheticNoSessionSlug(listSlug)
-          ? actionableUniverseSessionSlugs
-          : [listSlug],
-    );
-    await Promise.all(clearTargetSlugs.map((slug) => removeCache('sbtCache', slug)));
-    if (isMounted.current) {
+    setRefreshing(true);
+    setClearFailures([]);
+    try {
+      const clearTargetSlugs = dedupeNormalizedSbtListSlugs(
+        allSessionsMode && isListModeScopeEnabled
+          ? actionableSectionSessionSlugs.length > 0
+            ? actionableSectionSessionSlugs
+            : actionableUniverseSessionSlugs
+          : isSbtListSyntheticNoSessionSlug(listSlug)
+            ? actionableUniverseSessionSlugs
+            : [listSlug],
+      );
+      const results = await Promise.allSettled(clearTargetSlugs.map(async (slug) => removeCache('sbtCache', slug)));
+      if (!isMounted.current) return;
+      const cleared: string[] = [];
+      const failed: string[] = [];
+      results.forEach((result, index) => {
+        const success = result.status === 'fulfilled' && result.value;
+        (success ? cleared : failed).push(clearTargetSlugs[index]);
+      });
+      setClearFailures(failed);
+      if (!cleared.length) return;
       setSessionCacheMetaBySlug((prev) => {
         const next = { ...prev };
-        clearTargetSlugs.forEach((slug) => {
+        cleared.forEach((slug) => {
           next[normalizeSessionSlug(slug || '')] = { lastBlock: 0, sbtCount: 0 };
         });
         return next;
       });
       setSbtListBySlug((prev) => {
         const next = { ...prev };
-        clearTargetSlugs.forEach((slug) => {
+        cleared.forEach((slug) => {
           next[slug] = [];
         });
         return next;
       });
       setSessionLoadStateBySlug((prev) => {
         const next = { ...prev };
-        clearTargetSlugs.forEach((slug) => {
+        cleared.forEach((slug) => {
           next[slug] = 'idle';
         });
         return next;
       });
       setSessionHasLoadedOnceBySlug((prev) => {
         const next = { ...prev };
-        clearTargetSlugs.forEach((slug) => {
+        cleared.forEach((slug) => {
           next[slug] = false;
         });
         return next;
       });
-      initialLoadCompletedRef.current = false; // ensures big spinner shows
-      setGroupPasswordMap({}); // keep password flags reset untouched
-    }
+      if (!failed.length) {
+        initialLoadCompletedRef.current = false;
+        setGroupPasswordMap({});
+      }
 
-    try {
-      if (allSessionsMode) {
+      if (!allSessionsMode) {
+        await fetchSBTs(true, false, listSlug);
+      } else if (isListModeScopeEnabled || failed.length) {
+        await refreshSessions(cleared);
+      } else {
         const nextUniverse = readSessionUniverseSnapshot();
         const nextSlugs = Array.isArray(nextUniverse?.slugs) ? nextUniverse.slugs : [];
         const targetSlug = nextSlugs.includes(listSlug) ? listSlug : nextSlugs[0] || listSlug;
-        if (isMounted.current) setAvailableSessionUniverse(nextUniverse);
-        if (isListModeScopeEnabled) {
-          const targetSlugs = dedupeNormalizedSbtListSlugs(
-            actionableSectionSessionSlugs.length > 0
-              ? actionableSectionSessionSlugs
-              : actionableUniverseSessionSlugs.length > 0
-                ? actionableUniverseSessionSlugs
-                : [targetSlug],
-          );
-          if (typeof ensureLightSbtDiscovery === 'function') {
-            await Promise.all(
-              targetSlugs.map((slug: string) =>
-                Promise.resolve(ensureLightSbtDiscovery(slug, { force: true, forceScopeSlug: slug })).catch(
-                  (e: unknown) => {
-                    sbtLog.warn('SBTsList: fallback', e);
-                  },
-                ),
-              ),
-            );
-          }
-          await Promise.all(targetSlugs.map((slug: string) => fetchSBTs(false, false, slug)));
-        } else {
-          if (typeof ensureLightSbtDiscovery === 'function' && targetSlug != null) {
-            await ensureLightSbtDiscovery(targetSlug, { force: true, forceScopeSlug: targetSlug });
-          }
-          if (typeof ensureLightSbtUniverse === 'function' && nextSlugs.length > 0) {
-            await ensureLightSbtUniverse(nextSlugs, { force: true });
-          }
-          await fetchSBTs(false, false, targetSlug);
-        }
-      } else {
-        await fetchSBTs(true, true, listSlug);
+        setAvailableSessionUniverse(nextUniverse);
+        await ensureLightSbtDiscovery?.(targetSlug, { force: true, forceScopeSlug: targetSlug });
+        if (nextSlugs.length) await ensureLightSbtUniverse?.(nextSlugs, { force: true });
+        await fetchSBTs(false, false, targetSlug);
       }
-      await refreshLatestBlocks(loaderSessionSlugs, true);
-      if (isMounted.current) setRefreshing(false);
+      await refreshLatestBlocks(cleared, true);
     } catch (e) {
       sbtLog.error('[SBTsList] handleClearCache error:', e);
+    } finally {
       if (isMounted.current) setRefreshing(false);
     }
-
-    refreshSafetyTimeoutRef.current = setTimeout(() => {
-      refreshSafetyTimeoutRef.current = null;
-      if (isMounted.current) setRefreshing(false);
-    }, 1000);
   };
 
   const handleShowMoreSessions = useCallback(async () => {
@@ -2752,6 +2713,11 @@ const OnChainSBTsList = ({
             <Button className={styles.clearCacheButton} onClick={handleClearCache} disabled={refreshing || loading}>
               <FontAwesomeIcon icon={faTrash} /> {tr('Clear Cache')}
             </Button>
+            {clearFailures.length ? (
+              <span role="alert">
+                {tr('Clear Cache')} — {tr('Failed')} ({clearFailures.map((slug) => slug || tr('General')).join(', ')})
+              </span>
+            ) : null}
           </div>
           {allSessionsMode && renderSessionUniverseSelector()}
         </div>

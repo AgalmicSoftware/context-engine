@@ -1282,6 +1282,18 @@ describe('interview choice selection contract', () => {
     },
   ]);
 
+  it('rejects over-limit mapped selections instead of silently dropping the extra pick', () => {
+    const limited = normalizeInterviewQuestions([
+      { id: 'multi', prompt: 'Choose', type: 'multichoice', options: ['A', 'B', 'C'], maxSelections: 2 },
+    ]);
+    const responses = [{ questionId: 'multi', answer: ['A', 'B', 'C'], confidence: 0.7 }];
+    expect(parseInterviewDraftResponses(JSON.stringify({ responses }), limited)).toEqual([]);
+    expect(readImportedInterviewDraftResponses({ ...packet, responses }, limited)).toEqual([]);
+    responses[0].answer.pop();
+    expect(readImportedInterviewDraftResponses({ ...packet, responses }, limited)).toEqual(responses);
+    expect(buildRealtimeInterviewInstructions({ questions: limited })).toContain('choose up to 2');
+  });
+
   it('retains the underlying selection mode in catalogs and voice/mapping prompts', () => {
     expect(questions.map(({ singleSelect }) => singleSelect)).toEqual([false, true, true, true]);
     const instructions = buildRealtimeInterviewInstructions({ questions });

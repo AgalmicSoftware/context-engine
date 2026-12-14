@@ -392,6 +392,10 @@ same item is still being added by another request (503,
 
 ## Templates
 
+Session Settings loads the file list even when Context is collapsed.
+Export and sharing become available once the list loads successfully. If it
+fails, retry the load before exporting.
+
 A template carries the notes and page links (`sessionContext`) and lists each
 file by name and privacy in `contextFiles`, to attach again; file contents never
 travel. Links added as sources, beyond the page links, are not carried; add

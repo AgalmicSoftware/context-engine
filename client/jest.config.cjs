@@ -37,6 +37,7 @@ module.exports = {
     '<rootDir>/src/**/*.{spec,test}.{js,jsx,ts,tsx}',
   ],
   transform: {
+    '\\.worker-bundle\\.mjs$': '<rootDir>/../tests/helpers/releasedWorkerTransform.cjs',
     '^.+\\.(js|jsx|mjs|cjs|ts|tsx)$': ['babel-jest', babelJestOptions],
   },
   transformIgnorePatterns: [nodeModulesPattern],

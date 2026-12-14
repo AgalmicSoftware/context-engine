@@ -5,6 +5,7 @@ import path from 'path';
 import { TestMemoryRouter as MemoryRouter } from 'testUtils/TestMemoryRouter';
 import { normalizeScssContract } from 'testUtils/scssContractAssertions';
 
+import agentVillageBadge from '../../assets/img/about/agent-village-badge.jpg';
 import AboutPage, { getAboutDemoSessionPath } from './AboutPage';
 import { ABOUT_DEMO_SESSION_SLUG, PRACTICE_ENTRIES } from './AboutPageContent';
 import { KNOWN_SESSIONS } from '../../utilities/session/knownSessionsFile';
@@ -420,6 +421,10 @@ describe('AboutPage', () => {
       'https://app.primeintellect.ai/dashboard/environments/charliethompson/commonground-elicit',
     );
     const practice = within(screen.getByTestId('ce-about-used-by'));
+    expect(PRACTICE_ENTRIES.find((entry) => entry.id === 'agent-village')?.image).toBe(agentVillageBadge);
+    expect(fs.statSync(path.join(__dirname, '../../assets/img/about/agent-village-badge.jpg')).size).toBeLessThan(
+      16_384,
+    );
     expect(practice.getByRole('link', { name: 'Reverse Alignment salon · RadicalxChange 2026' })).toHaveAttribute(
       'href',
       'https://www.radicalxchange.org/updates/blog/a-call-for-civic-tech-stewards/',

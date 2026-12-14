@@ -104,74 +104,6 @@ export const hydrateWorkerCanonicalResponses = async ({
   const loadRows = loadWorkerResponses || workerHydration.loadWorkerResponses;
   if (shouldStop()) return;
 
-  let cachedStorageRefIds = new Set<string>();
-  let cachedRows: WorkerCanonicalResponseRow[] = [];
-  let startCursor = '';
-  // Copies the Worker stripped of research material that this reader now gets whole (their own answers, or all
-  // for an admin), such as ones read before they signed in: read again, never reused.
-  const reader = String(getAccount() || '')
-    .trim()
-    .toLowerCase();
-  const readsAllWhole = workerHydration.readsResearchMaterial(sessionConfig, reader);
-  let strippedRefIds = new Set<string>();
-  // A failure an earlier load left in the cache, even one from a visit before, which this load now replaces.
-  let clearedFailure = false;
-  const initializedQuestions = await updateQuestionsCacheAtomic((current) => {
-    const merged = targetIsCurrent()
-      ? workerHydration.mergeWorkerQuestionResponses(current, [], sessionSlug, run.identity)
-      : current || {};
-    // Only reuse refs after the merge has checked the exact Worker/session identity.
-    const worker = (merged as CacheRecord).worker as CacheRecord | undefined;
-    if (targetIsCurrent() && worker) {
-      clearedFailure = worker.workerResponseHydrationStatus === 'failed';
-      worker.workerResponseHydrationStatus = 'loading';
-      delete worker.workerResponseLoadProgress;
-      // Each run consumes the continuation a capped run saved, so a failed
-      // continuation (such as an expired cursor) restarts from the first page.
-      startCursor = typeof worker.workerResponseListCursor === 'string' ? worker.workerResponseListCursor : '';
-      delete worker.workerResponseListCursor;
-    }
-    cachedStorageRefIds = new Set(Object.keys((worker?.workerResponseStorageRefs as CacheRecord) || {}));
-    const responses = (worker?.questionResponses || {}) as Record<string, Record<string, CacheRecord>>;
-    const metadata = (worker?.questionResponsesMeta || {}) as Record<string, Record<string, CacheRecord>>;
-    cachedRows = Object.entries(responses).flatMap(([questionId, byResponder]) =>
-      Object.entries(byResponder).map(([responder, response]) => ({
-        questionId,
-        responder,
-        response,
-        storageRefId: String(metadata[questionId]?.[responder]?.storageRefId || ''),
-        timestamp: Number(metadata[questionId]?.[responder]?.ts || 0),
-      })),
-    );
-    strippedRefIds = new Set(
-      cachedRows
-        .filter(
-          (row) =>
-            (row.response as CacheRecord)?.interviewProvenanceWithheld === true &&
-            (readsAllWhole || (!!reader && row.responder.toLowerCase() === reader)),
-        )
-        .map((row) => row.storageRefId)
-        .filter(Boolean),
-    );
-    return merged;
-  });
-  if (!initializedQuestions) {
-    // i18n-ignore: developer error, logged
-    throw createPersistenceError(`Failed to initialize Worker questions cache for ${sessionSlug}`);
-  }
-  if (shouldStop()) return;
-  // The page reads the failure to say saved answers did not load: it shows the load again now, not at its first rows.
-  if (clearedFailure) markProgress?.();
-
-  const initializedUsers = await updateUserCacheAtomic((current) =>
-    targetIsCurrent() ? workerHydration.mergeWorkerUserResponses(current, cachedRows, run.identity) : current || {},
-  );
-  if (!initializedUsers) {
-    // i18n-ignore: developer error, logged
-    throw createPersistenceError(`Failed to initialize Worker user cache for ${sessionSlug}`);
-  }
-  if (shouldStop()) return;
-
   // Rows that landed but are not merged yet. Merges only add rows, so Results can show them before the load ends;
   // the final merge below takes every row again and drops stale ones.
   let unmerged: WorkerCanonicalResponseRow[] = [];
@@ -221,6 +153,74 @@ export const hydrateWorkerCanonicalResponses = async ({
   };
 
   try {
+    let cachedStorageRefIds = new Set<string>();
+    let cachedRows: WorkerCanonicalResponseRow[] = [];
+    let startCursor = '';
+    // Copies the Worker stripped of research material that this reader now gets whole (their own answers, or all
+    // for an admin), such as ones read before they signed in: read again, never reused.
+    const reader = String(getAccount() || '')
+      .trim()
+      .toLowerCase();
+    const readsAllWhole = workerHydration.readsResearchMaterial(sessionConfig, reader);
+    let strippedRefIds = new Set<string>();
+    // A failure an earlier load left in the cache, even one from a visit before, which this load now replaces.
+    let clearedFailure = false;
+    const initializedQuestions = await updateQuestionsCacheAtomic((current) => {
+      const merged = targetIsCurrent()
+        ? workerHydration.mergeWorkerQuestionResponses(current, [], sessionSlug, run.identity)
+        : current || {};
+      // Only reuse refs after the merge has checked the exact Worker/session identity.
+      const worker = (merged as CacheRecord).worker as CacheRecord | undefined;
+      if (targetIsCurrent() && worker) {
+        clearedFailure = worker.workerResponseHydrationStatus === 'failed';
+        worker.workerResponseHydrationStatus = 'loading';
+        delete worker.workerResponseLoadProgress;
+        // Each run consumes the continuation a capped run saved, so a failed
+        // continuation (such as an expired cursor) restarts from the first page.
+        startCursor = typeof worker.workerResponseListCursor === 'string' ? worker.workerResponseListCursor : '';
+        delete worker.workerResponseListCursor;
+      }
+      cachedStorageRefIds = new Set(Object.keys((worker?.workerResponseStorageRefs as CacheRecord) || {}));
+      const responses = (worker?.questionResponses || {}) as Record<string, Record<string, CacheRecord>>;
+      const metadata = (worker?.questionResponsesMeta || {}) as Record<string, Record<string, CacheRecord>>;
+      cachedRows = Object.entries(responses).flatMap(([questionId, byResponder]) =>
+        Object.entries(byResponder).map(([responder, response]) => ({
+          questionId,
+          responder,
+          response,
+          storageRefId: String(metadata[questionId]?.[responder]?.storageRefId || ''),
+          timestamp: Number(metadata[questionId]?.[responder]?.ts || 0),
+        })),
+      );
+      strippedRefIds = new Set(
+        cachedRows
+          .filter(
+            (row) =>
+              (row.response as CacheRecord)?.interviewProvenanceWithheld === true &&
+              (readsAllWhole || (!!reader && row.responder.toLowerCase() === reader)),
+          )
+          .map((row) => row.storageRefId)
+          .filter(Boolean),
+      );
+      return merged;
+    });
+    if (!initializedQuestions) {
+      // i18n-ignore: developer error, logged
+      throw createPersistenceError(`Failed to initialize Worker questions cache for ${sessionSlug}`);
+    }
+    if (shouldStop()) return;
+    // The page reads the failure to say saved answers did not load: it shows the load again now, not at its first rows.
+    if (clearedFailure) markProgress?.();
+
+    const initializedUsers = await updateUserCacheAtomic((current) =>
+      targetIsCurrent() ? workerHydration.mergeWorkerUserResponses(current, cachedRows, run.identity) : current || {},
+    );
+    if (!initializedUsers) {
+      // i18n-ignore: developer error, logged
+      throw createPersistenceError(`Failed to initialize Worker user cache for ${sessionSlug}`);
+    }
+    if (shouldStop()) return;
+
     let capped = false;
     let resumeCursor = '';
     let listedStorageRefIds = null as ReadonlySet<string> | null;
@@ -252,11 +252,18 @@ export const hydrateWorkerCanonicalResponses = async ({
     if (staleRefIds?.size) {
       // An answer this reader could read is gone, so a responder's older version may
       // be what it can read now. Rebuild from a full read, as a fresh client would.
+      // The first listing's progress batches can already be visible. A response
+      // withdrawn before the reread must not survive just because it arrived then.
+      const firstRows = rows;
       listedStorageRefIds = null;
       rows = await load(new Set(), '');
       if (shouldStop()) return;
       const relisted = listedStorageRefIds as ReadonlySet<string> | null;
-      if (relisted) staleRefIds = cachedStorageRefIds;
+      if (relisted) {
+        staleRefIds = cachedStorageRefIds;
+        for (const row of firstRows)
+          if (row.storageRefId && !relisted.has(row.storageRefId)) staleRefIds.add(row.storageRefId);
+      }
     }
     // A stripped copy read again whole replaces the cached one.
     const reread = rows.filter((row) => strippedRefIds.has(row.storageRefId)).map((row) => row.storageRefId);
@@ -264,6 +271,19 @@ export const hydrateWorkerCanonicalResponses = async ({
     // Only one run that lists from the first page to the last sees every row.
     const partial = capped || !!startCursor;
     await stopProgress();
+    // The questions cache holds the list of previously seen refs. Keep that
+    // list until user cleanup succeeds so a failed write can be retried.
+    const usersPersisted = await updateUserCacheAtomic((current) =>
+      targetIsCurrent()
+        ? workerHydration.mergeWorkerUserResponses(current, rows, run.identity, staleRefIds)
+        : current || {},
+    );
+    if (!usersPersisted) {
+      // i18n-ignore: developer error, logged
+      throw createPersistenceError(`Failed to persist Worker user cache for ${sessionSlug}`);
+    }
+    if (shouldStop()) return;
+
     const questionsPersisted = await updateQuestionsCacheAtomic((current) => {
       if (!targetIsCurrent()) return current || {};
       // Mid-load merges may have seen these rows already; this merge, after any stale copies are dropped, decides.
@@ -293,16 +313,6 @@ export const hydrateWorkerCanonicalResponses = async ({
     }
     if (shouldStop()) return;
 
-    const usersPersisted = await updateUserCacheAtomic((current) =>
-      targetIsCurrent()
-        ? workerHydration.mergeWorkerUserResponses(current, rows, run.identity, staleRefIds)
-        : current || {},
-    );
-    if (!usersPersisted) {
-      // i18n-ignore: developer error, logged
-      throw createPersistenceError(`Failed to persist Worker user cache for ${sessionSlug}`);
-    }
-    if (shouldStop()) return;
     markReady(partial);
   } catch (error) {
     await stopProgress();
@@ -383,13 +393,14 @@ export const hydrateOwnWorkerResponses = async ({
     return false;
   }
   if (!targetIsCurrent()) return true;
-  await updateQuestionsCacheAtomic((current) =>
+  const questionsSaved = await updateQuestionsCacheAtomic((current) =>
     targetIsCurrent()
       ? workerHydration.mergeWorkerQuestionResponses(current, rows, sessionSlug, run.identity)
       : current || {},
   );
-  await updateUserCacheAtomic((current) =>
+  if (!targetIsCurrent()) return true;
+  if (!questionsSaved) return false;
+  return updateUserCacheAtomic((current) =>
     targetIsCurrent() ? workerHydration.mergeWorkerUserResponses(current, rows, run.identity) : current || {},
   );
-  return true;
 };

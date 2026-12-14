@@ -64,7 +64,7 @@ function withShards(run) {
       seconds: 10 * index,
       exitCode: 0,
       coverageSha256: sha256(JSON.stringify(coverage)),
-      results: { success: true, tests: assigned.length * 3, suites: assigned.map((file) => [file, 1.5]) },
+      results: { success: true, tests: assigned.length * 3, passed: assigned.length * 3, skipped: 0, failed: 0, todo: 0, suites: assigned.map((file) => [file, 1.5]) },
     });
     write(index, 'coverage-final.json', coverage);
   });
@@ -96,6 +96,15 @@ test('merging complete shards sums their coverage under repository paths', () =>
   const entry = result.coverage['client/src/production.ts'];
   assert.equal(entry.path, 'client/src/production.ts');
   assert.deepEqual([entry.s, entry.f, entry.b], [{ 0: 2 }, { 0: 2 }, { 0: [2, 0] }]);
+}));
+
+test('merged totals keep skipped and todo tests out of the pass count', () => withShards(({ edit, merge }) => {
+  edit(1, 'shard-run.json', ({ results }) => Object.assign(results, { passed: 3, skipped: 2, todo: 1 }));
+  const { tests, passed, skipped, todo, failed, failures } = merge();
+  assert.deepEqual({ tests, passed, skipped, todo, failed, failures },
+    { tests: 9, passed: 6, skipped: 2, todo: 1, failed: 0, failures: [] });
+  edit(2, 'shard-run.json', ({ results }) => { results.passed -= 1; });
+  assert.match(merge().failures[0], /test counts/);
 }));
 
 test('a missing shard fails the merge', () => withShards(({ merge, remove }) => {
@@ -160,10 +169,10 @@ test('coverage that is not the file the shard run wrote fails the merge', () => 
 test('the record kept from a Jest report has what the merge reads, with paths under client/', () => {
   assert.deepEqual(summarizeJestReport({
     success: true,
-    numTotalTests: 7,
+    numTotalTests: 7, numPassedTests: 4, numPendingTests: 1, numFailedTests: 1, numTodoTests: 1,
     coverageMap: { large: true },
     testResults: [{ name: path.join('/repo/client', 'src', 'a.test.ts'), startTime: 1000, endTime: 3500 }],
-  }, '/repo/client'), { success: true, tests: 7, suites: [['src/a.test.ts', 2.5]] });
+  }, '/repo/client'), { success: true, tests: 7, passed: 4, skipped: 1, failed: 1, todo: 1, suites: [['src/a.test.ts', 2.5]] });
   assert.equal(summarizeJestReport({ success: 'yes', numTotalTests: 0, testResults: [] }, '/repo/client').success, false);
 });
 

@@ -1,8 +1,20 @@
+import { normalizeOptions, normalizeQuestionType, questionSelectionLimit } from '../../../shared/questions/questionFields.mjs';
+import { formatQuadraticAllocation } from '../../../shared/questions/quadraticAllocation.mjs';
 import { normalizeAgentRatingScale } from './ratingScale.mjs';
 
-import { safeString } from './runtimePrimitives.mjs';
+export { agentQuestionFields, normalizeQuestionType, questionSelectionLimit } from '../../../shared/questions/questionFields.mjs';
 
-import { QUESTION_TYPES } from './constants.mjs';
+// Saved Agent allocations carry a generated label with every option in vote
+// order. A changed order can still pass numeric validation, but would move
+// votes between options. Older unlabeled records have only value validation.
+export function answerQuestionChanged(question, answer, controlType = answer.controlType) {
+  const type = normalizeQuestionType(question, '');
+  const original = normalizeQuestionType({ questionType: answer.questionType }, '');
+  if (original && type && original !== type) return true;
+  return type === 'quadratic' && controlType === 'quadratic_allocation' && !!answer.label &&
+    Array.isArray(answer.value) && answer.value.some(vote => vote !== 0) &&
+    (!Array.isArray(question.options) || formatQuadraticAllocation(answer.value, question.options) !== answer.label);
+}
 
 function ratingButtonValuesForScale(scale = {}) {
   const { min, max, step } = normalizeAgentRatingScale({ ratingScale: scale });
@@ -13,56 +25,16 @@ function ratingButtonValuesForScale(scale = {}) {
     Number((min + (count ? Math.round(index * lastIndex / count) : 0) * step).toPrecision(12)));
 }
 
-function normalizeQuestionType(value = '') {
-  const normalized = safeString(value).toLowerCase();
-  if (['text', 'freeform', 'free_response'].includes(normalized)) return QUESTION_TYPES.FREEFORM;
-  if (['agree_unsure_disagree', 'agree-disagree', 'boolean', 'binary', 'yes_no', 'yes-no'].includes(normalized)) return QUESTION_TYPES.AGREE_UNSURE_DISAGREE;
-  if (normalized === 'quadratic') return QUESTION_TYPES.QUADRATIC;
-  if (['rating', 'scale', 'linear_scale'].includes(normalized)) return QUESTION_TYPES.RATING;
-  if ([
-    'multichoice',
-    'multi_choice',
-    'multi-choice',
-    'multi_select',
-    'multi-select',
-    'multiple_choice',
-    'multiple-choice',
-    'single_choice',
-    'single-choice',
-  ].includes(normalized)) return QUESTION_TYPES.MULTICHOICE;
-  return QUESTION_TYPES.FREEFORM;
-}
-
-function normalizeChoiceSelectionMode(question = {}) {
-  const rawType = safeString(question.questionType || question.type).toLowerCase();
-  if (
-    rawType === 'single_choice'
-    || rawType === 'single-choice'
-    || question.singleSelect === true
-    || question.singleChoice === true
-    || question.oneSelectionOnly === true
-  ) {
-    return 'single';
-  }
-  return 'multi';
-}
-
-function normalizeOptions(question = {}) {
-  return (Array.isArray(question.options) ? question.options : [])
-    .map((option) => safeString(option.label || option.text || option))
-    .filter(Boolean);
-}
-
 function buildAgentQuestionAnswerSchema(question = {}) {
-  const questionType = normalizeQuestionType(question.questionType || question.type);
-  if (questionType === QUESTION_TYPES.AGREE_UNSURE_DISAGREE) {
+  const questionType = normalizeQuestionType(question);
+  if (questionType === 'binary') {
     const values = ['agree', 'disagree', 'unsure'];
     return {
       questionType: 'binary',
       answerSchema: { kind: 'choice', values },
     };
   }
-  if (questionType === QUESTION_TYPES.RATING) {
+  if (questionType === 'rating') {
     const scale = normalizeAgentRatingScale(question);
     const values = ratingButtonValuesForScale(scale);
     return {
@@ -76,11 +48,11 @@ function buildAgentQuestionAnswerSchema(question = {}) {
       },
     };
   }
-  if (questionType === QUESTION_TYPES.QUADRATIC) {
+  if (questionType === 'quadratic') {
     return { questionType: 'quadratic', answerSchema: { kind: 'quadratic', options: normalizeOptions(question), voiceCredits: question.voiceCredits ?? 99 } };
   }
-  if (questionType === QUESTION_TYPES.MULTICHOICE) {
-    const selectionMode = normalizeChoiceSelectionMode(question);
+  if (questionType === 'multichoice') {
+    const limit = questionSelectionLimit(question);
     const options = [...new Set(normalizeOptions(question))];
     return {
       questionType: 'multichoice',
@@ -88,8 +60,8 @@ function buildAgentQuestionAnswerSchema(question = {}) {
         kind: 'multichoice',
         options,
         minSelections: 1,
-        maxSelections: selectionMode === 'single' ? 1 : options.length,
-        selectionMode,
+        maxSelections: Math.min(limit ?? Infinity, options.length),
+        selectionMode: limit === 1 ? 'single' : 'multi',
       },
     };
   }

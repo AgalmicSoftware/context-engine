@@ -77,7 +77,7 @@ const SetupAgentInstructionsField = ({ value, onChange }: Props): React.ReactEle
           onChange={(event) => onChange(event.target.value)}
         />
       </SetupField>
-      <SetupField id="ce-setup-agent-instructions-file" label={tr('Instructions file')} help={FILE_HELP}>
+      <SetupField inline id="ce-setup-agent-instructions-file" label={tr('Instructions file')} help={FILE_HELP}>
         <Input
           id="ce-setup-agent-instructions-file"
           type="file"

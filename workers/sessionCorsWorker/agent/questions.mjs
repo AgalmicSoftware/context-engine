@@ -1,14 +1,16 @@
+import { agentQuestionFields, questionSelectionLimit } from './agentAnswerSchema.mjs';
+import { isClearedQuadraticAnswer, selectionLimit } from '../../../shared/questions/answerValue.mjs';
 import { normalizeRatingScale, ratingStepFor, DEFAULT_RATING_SCALE } from '../../../shared/questions/ratingScale.mjs';
-import { selectCurrentSubmittedAnswers } from './submittedResults.mjs';
+import { answerNeedsReview, parseIndexedAnswer, selectCurrentSubmittedAnswers } from './submittedResults.mjs';
 import { authorityError } from './authority.mjs';
 import { safeString, lower, safeJsonParse, sanitizeSessionSlug, sha256Hex } from './runtimePrimitives.mjs';
 import { loadQuestionsForSession, readAgentSkillUpdateFlag } from './agentSessionRuntime.mjs';
-import { geoTagsFromRefs, inferQuestionTags, normalizeQuestionReferences, normalizeQuestionGeoRefs, normalizeQuestionTags, persistAgentProposedQuestion, sessionContextFromPolicySession } from './agentQuestionProposals.mjs';
+import { geoTagsFromRefs, inferQuestionTags, proposedBallot, questionTagLabels, normalizeQuestionReferences, normalizeQuestionGeoRefs, normalizeQuestionTags, persistAgentProposedQuestion, sessionContextFromPolicySession } from './agentQuestionProposals.mjs';
 import { assertNoSecretShape } from './redaction.mjs';
 import { SUBMITTED_RESULT_STATUSES, canonicalAnswerUserKvPrefix, submitRequestUserKvPrefix } from './agentSubmitQueue.mjs';
 import { ADMIN_METRICS_SUBMIT_ENTRY_LIMIT, CE_AGENT_ACCESS_SKILL_VERSION } from './httpConstants.mjs';
 import { sessionAgentOrigin, firstValue, json, safeAnswerString } from './httpInput.mjs';
-import { listHandoffKvRecordsByPrefix } from './adminMetrics.mjs';
+import { listKvRecordsByPrefix } from './kvReadHelpers.mjs';
 
 export function questionIsLocked(question = {}) {
   const visibility = lower(question.visibility);
@@ -25,6 +27,7 @@ export function publicAgentQuestion(question = {}, { session = {} } = {}) {
   const unavailable = questionIsUnavailable(question);
   const prompt = locked || unavailable ? '' : safeString(question.questionText || question.prompt || question.title);
   const questionType = safeString(question.questionType || question.type || 'freeform') || 'freeform';
+  const limit = questionType === 'multichoice' ? selectionLimit(question) : null;
   const options = !locked && !unavailable && Array.isArray(question.options) ? question.options.map(safeString).filter(Boolean) : [];
   const references = locked || unavailable ? [] : normalizeQuestionReferences(question.references);
   const geoRefs =
@@ -52,9 +55,12 @@ export function publicAgentQuestion(question = {}, { session = {} } = {}) {
     ...(questionType === 'rating' && !locked && !unavailable
       ? { scale: { ...(normalizeRatingScale(question) || DEFAULT_RATING_SCALE), step: ratingStepFor(question) } } : {}),
     ...(questionType === 'quadratic' ? { voiceCredits: question.voiceCredits ?? 99 } : {}),
-    ...(questionType === 'multichoice' && question.singleSelect === true ? { singleSelect: true } : {}),
+    ...(limit === 1 ? { singleSelect: true } : {}),
+    ...(limit > 1 ? { maxSelections: limit } : {}),
     tags,
-    answerable: Boolean(questionId && prompt && !locked && !unavailable),
+    authoredTags: locked || unavailable ? [] : questionTagLabels(question.authoredTags ?? question.tags ?? question.questionTags),
+    answerable: Boolean(questionId && prompt && !locked && !unavailable &&
+      (questionType !== 'multichoice' || options.length >= 2)),
     locked,
     payloadUnavailable: unavailable,
     proposed: question.proposed === true,
@@ -139,7 +145,7 @@ export function submitRecordAnswerForAgent(record = {}) {
   };
 }
 
-export async function loadAgentQuestionAnswerState({ env = {}, context = {}, questions = [] } = {}) {
+export async function loadAgentQuestionAnswerState({ env = {}, context = {}, questions = [], hydrate } = {}) {
   const telegramUserId = safeString(context.storageContext?.user?.telegramUserId);
   const questionByRef = new Map();
   const sessionSlugs = new Set();
@@ -169,30 +175,46 @@ export async function loadAgentQuestionAnswerState({ env = {}, context = {}, que
   const indexedRecordGroups = await Promise.all(
     [...sessionSlugs].flatMap((sessionSlug) => indexes.map(async ([prefixOf, statuses]) => {
       const prefix = prefixOf({ sessionSlug, telegramUserId });
-      const listed = prefix ? await listHandoffKvRecordsByPrefix(env, prefix, { limit: ADMIN_METRICS_SUBMIT_ENTRY_LIMIT }) : [];
-      return listed.filter(record => statuses.has(safeString(record.status)));
+      if (!prefix) return [];
+      // Never report an older revision as current when its replacement
+      // could be in an unread page or a listed row that failed to load.
+      const records = await listKvRecordsByPrefix(env, prefix, {
+        limit: ADMIN_METRICS_SUBMIT_ENTRY_LIMIT + 1,
+        parseJson: parseIndexedAnswer,
+      });
+      if (records.length > ADMIN_METRICS_SUBMIT_ENTRY_LIMIT) throw authorityError('agent_progress_incomplete', 503);
+      return records.filter(record => statuses.has(safeString(record.status)));
     })),
   );
   const records = selectCurrentSubmittedAnswers(indexedRecordGroups.flat().filter(record =>
     safeString(record.telegramUserId) === telegramUserId));
+  if (hydrate) {
+    const needed = records.map(record => questionByRef.get(agentQuestionAnswerRef(record.sessionSlug, record.questionId))).filter(Boolean);
+    for (const question of await hydrate(needed)) questionByRef.set(agentQuestionAnswerRef(question.sessionSlug, question.questionId), question);
+  }
   const answeredByRef = new Map();
+  let answeredCount = 0;
   records.forEach((record) => {
     if (safeString(record.telegramUserId) !== telegramUserId) return;
     if (!submittedStatuses.has(safeString(record.status))) return;
     const ref = agentQuestionAnswerRef(record.sessionSlug, record.questionId);
     if (!questionByRef.has(ref)) return;
+    const myAnswer = submitRecordAnswerForAgent(record);
+    if (isClearedQuadraticAnswer(questionByRef.get(ref), myAnswer.value)) return;
+    const needsReview = answerNeedsReview(questionByRef.get(ref), myAnswer, record.answer?.controlType);
+    if (!needsReview) answeredCount++;
     answeredByRef.set(ref, {
-      answeredByUser: true,
+      answeredByUser: !needsReview,
       answeredAt: safeString(record.createdAt),
-      answerStatus: safeString(record.status),
-      myAnswer: submitRecordAnswerForAgent(record),
+      answerStatus: needsReview ? 'needs_review' : safeString(record.status),
+      myAnswer,
     });
   });
   return {
     source: 'submit_records',
     answeredByRef,
-    answeredCount: answeredByRef.size,
-    unansweredCount: Math.max(0, questionByRef.size - answeredByRef.size),
+    answeredCount,
+    unansweredCount: Math.max(0, questionByRef.size - answeredCount),
   };
 }
 
@@ -324,10 +346,14 @@ export function questionRelevance(
   };
 }
 
-export function rankQuestionsByPreferences(questions = [], input = {}, context = {}) {
+function rankingHints(input) {
   const tagHints = normalizePreferenceTagHints(input);
   const sessionHints = normalizePreferenceSessionHints(input);
-  if (!tagHints.length && !sessionHints.slugs.length && !sessionHints.tags.length) {
+  return tagHints.length || sessionHints.slugs.length || sessionHints.tags.length ? { tagHints, sessionHints } : null;
+}
+
+export function rankQuestionsByPreferences(questions = [], input = {}, context = {}, hints = rankingHints(input)) {
+  if (!hints) {
     return {
       questions,
       relevance: {
@@ -337,6 +363,7 @@ export function rankQuestionsByPreferences(questions = [], input = {}, context =
       },
     };
   }
+  const { tagHints, sessionHints } = hints;
   const ranked = questions.map((question, index) => {
     const relevance = questionRelevance(question, {
       tagHints,
@@ -367,8 +394,8 @@ export function questionsResponseLimit(input = {}) {
   return Math.max(1, Math.min(200, Math.floor(value)));
 }
 
-export async function loadPublicQuestionsForHandoff({ env = {}, context = {}, waitUntil = null, allowCapped = false } = {}) {
-  const loaded = await loadQuestionsForSession(env, context.session.sessionSlug, { waitUntil });
+export async function loadPublicQuestionsForHandoff({ env = {}, context = {}, waitUntil = null, allowCapped = false, deferPlainQuestions = false } = {}) {
+  const loaded = await loadQuestionsForSession(env, context.session.sessionSlug, { waitUntil, deferPlainQuestions });
   if (loaded.ok === false || loaded.complete === false && !(allowCapped && loaded.reason === 'agent_proposals_capped')) {
     throw authorityError('agent_questions_incomplete', 503);
   }
@@ -381,24 +408,42 @@ export async function loadPublicQuestionsForHandoff({ env = {}, context = {}, wa
     skippedMalformed += normalized.skippedMalformed;
     if (normalized.question) questions.push(normalized.question);
   });
-  return {
-    loaded: withPublicSkippedMalformed(loaded, skippedMalformed),
-    questions,
+  const result = { loaded: withPublicSkippedMalformed(loaded, skippedMalformed), questions };
+  const index = loaded.pageIndex;
+  if (!index) return result;
+  const pending = new Set(index.rows.map(row => row.questionId));
+  const hydrated = new Map();
+  result.questions = [...index.rows, ...questions.filter(question => !pending.has(question.questionId))];
+  result.hydrate = async rows => {
+    const ids = [...new Set(rows.map(row => row.questionId).filter(id => pending.has(id) && !hydrated.has(id)))];
+    if (ids.length) {
+      const read = await index.read(ids);
+      if (!read.complete) throw authorityError('agent_questions_incomplete', 503);
+      for (const raw of read.questions) {
+        const { question } = safePublicAgentQuestion(raw, { session: context.session });
+        if (question) hydrated.set(question.questionId, question);
+      }
+      if (ids.some(id => !hydrated.has(id))) throw authorityError('agent_questions_incomplete', 503);
+    }
+    return rows.map(row => hydrated.get(row.questionId) || row);
   };
+  return result;
 }
 
 export async function handleQuestionsRequest({ env = {}, context = {}, input = {}, waitUntil = null } = {}) {
-  const { loaded, questions } = await loadPublicQuestionsForHandoff({
+  const hints = rankingHints(input);
+  const { loaded, questions, hydrate } = await loadPublicQuestionsForHandoff({
     env,
     context,
     waitUntil,
     allowCapped: true,
+    deferPlainQuestions: !hints,
   });
-  const ranked = rankQuestionsByPreferences(questions, input, context);
+  const ranked = rankQuestionsByPreferences(questions, input, context, hints);
   const answerState = await loadAgentQuestionAnswerState({
     env,
     context,
-    questions: ranked.questions,
+    questions: ranked.questions, hydrate,
   });
   const rankedWithAnswerState = applyAgentQuestionAnswerState(ranked.questions, answerState, context);
   const requestedQuestionId = safeString(input.questionId);
@@ -426,7 +471,7 @@ export async function handleQuestionsRequest({ env = {}, context = {}, input = {
     },
     skillVersion: CE_AGENT_ACCESS_SKILL_VERSION,
     skillUpdateAvailable: flag.updateAvailable === true,
-    questions: page.items,
+    questions: hydrate ? applyAgentQuestionAnswerState(await hydrate(page.items), answerState, context) : page.items,
     nextCursor: page.nextCursor,
     hasMore: page.hasMore,
     total: page.total,
@@ -516,16 +561,42 @@ export function geoRefsForCreatedQuestion(question = {}, input = {}) {
 }
 
 export function singleSelectForCreatedQuestion(question = {}) {
-  const type = lower(question.questionType || question.type);
   const mode = lower(question.selectionMode || question.selectMode || question.select_mode);
-  return (
-    question.singleSelect === true ||
-    question.singleChoice === true ||
-    question.oneSelectionOnly === true ||
-    mode === 'single' ||
-    type === 'single_choice' ||
-    type === 'single-choice'
-  );
+  return questionSelectionLimit(question) === 1 || mode === 'single';
+}
+
+// Stored legacy questions tolerate bad fields. Reject new definitions if
+// that tolerant normalization would silently change the requested ballot.
+function invalidCreationFields(question, fields) {
+  if (!fields.questionType) return 'question_type_invalid';
+  if (fields.questionType === 'multichoice') {
+    const raw = question.options || question.answerOptions || question.choices || question.answers;
+    if (!Array.isArray(raw) || raw.length !== fields.options.length) return 'question_options_invalid';
+  }
+  if (fields.questionType === 'rating') {
+    const raw = question.scale ?? question.ratingScale ?? question.rating_scale ?? question;
+    if (typeof raw !== 'object' || Array.isArray(raw)) return 'question_scale_invalid';
+    const min = Number(raw.min ?? raw.minimum ?? fields.scale.min);
+    const max = Number(raw.max ?? raw.maximum ?? fields.scale.max);
+    const step = Number(raw.step ?? fields.scale.step);
+    if (min !== fields.scale.min || max !== fields.scale.max || step !== fields.scale.step) return 'question_scale_invalid';
+  }
+  return '';
+}
+
+export function createdQuestionBallot(question) {
+  const explicitType = question.questionType || question.type || question.kind || question.responseType;
+  const fields = agentQuestionFields(question, explicitType ? '' : 'binary');
+  const reason = invalidCreationFields(question, fields);
+  if (reason) return { ok: false, reason };
+  return proposedBallot({
+    questionType: fields.questionType,
+    options: fields.questionType === 'quadratic' ? question.options : fields.options,
+    voiceCredits: fields.voiceCredits,
+    ratingScale: fields.scale,
+    singleSelect: singleSelectForCreatedQuestion(question),
+    maxSelections: question.maxSelections,
+  });
 }
 
 export async function handleCreateQuestionsRequest({ env = {}, context = {}, input = {} } = {}) {
@@ -568,22 +639,19 @@ export async function handleCreateQuestionsRequest({ env = {}, context = {}, inp
     ]);
     let saved = null;
     try {
+      const ballot = createdQuestionBallot(question);
+      if (!ballot.ok) {
+        skipped.push({ prompt, reason: ballot.reason });
+        continue;
+      }
       saved = await persistAgentProposedQuestion({
         env,
         normalized: context.storageContext,
         sessionSlug: context.session.sessionSlug,
         prompt,
-        questionType: question.questionType || question.type || 'binary',
-        options: question.options,
-        voiceCredits: question.voiceCredits ?? 99,
-        ratingScale: question.ratingScale ||
-          question.rating_scale || {
-            min: question.min,
-            max: question.max,
-            step: question.step,
-          },
-        singleSelect: singleSelectForCreatedQuestion(question),
+        ...ballot.fields,
         tags,
+        authoredTags: question.tags ?? [],
         references,
         geoRefs,
         sessionContext:
@@ -618,6 +686,7 @@ export async function handleCreateQuestionsRequest({ env = {}, context = {}, inp
       prompt: saved.record.prompt,
       questionType: saved.record.questionType,
       ...(saved.record.singleSelect === true ? { singleSelect: true } : {}),
+      ...(saved.record.maxSelections ? { maxSelections: saved.record.maxSelections } : {}),
       tags: saved.record.tags,
       references: saved.record.references || [],
       geoRefs: saved.record.geoRefs || [],

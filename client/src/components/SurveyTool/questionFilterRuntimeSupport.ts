@@ -28,6 +28,7 @@ export type QuestionFilterSessionProps = UnknownRecord & {
   sessionSlug?: unknown;
   sessionSlugPinned?: boolean;
   ensureLightSbtUniverse?: unknown;
+  setHolderLookupPending?: (pending: boolean) => void;
   storageKeyPrefix?: unknown;
 };
 export type QuestionFilterAiRequestOptions = {

@@ -35,26 +35,26 @@ describe('surveyToolSingleQuestionMetadataController', () => {
   it('recovers single-question metadata from a timed-out pending fetch', async () => {
     const payload = { id: 'q1', prompt: 'Recovered prompt' };
 
-    await expect(
-      fetchSingleQuestionMetadataCandidates({
-        initialQuestionData: null,
+    jest.useFakeTimers();
+    try {
+      const result = fetchSingleQuestionMetadataCandidates({
         effectiveSingleSlug: 'edge',
         fetchCandidateSlugs: ['edge'],
         fetchTimeoutMs: 5,
         fetchTimeoutRecoveryMs: 50,
-        getQuestionData: async () =>
-          new Promise((resolve) => {
-            setTimeout(() => resolve(payload), 15);
-          }),
-        pickBetterQuestionPayload: (_current, next) => next,
-        isMaskedQuestionPayload: () => false,
-      }),
-    ).resolves.toEqual({
-      questionData: payload,
-      effectiveSingleSlug: 'edge',
-      fetchedAny: true,
-      timedOutFetchCount: 1,
-    });
+        getQuestionData: () => new Promise((resolve) => setTimeout(() => resolve(payload), 15)),
+      });
+      await jest.advanceTimersByTimeAsync(5);
+      await jest.advanceTimersByTimeAsync(10);
+      await expect(result).resolves.toEqual({
+        questionData: payload,
+        effectiveSingleSlug: 'edge',
+        fetchedAny: true,
+        timedOutFetchCount: 1,
+      });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('normalizes question metadata before cache write-through', () => {

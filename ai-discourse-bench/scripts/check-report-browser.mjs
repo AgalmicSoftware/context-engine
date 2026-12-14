@@ -59,6 +59,7 @@ const errors = [];
 const checks = [];
 try {
   const page = await browser.newPage();
+  page.setDefaultTimeout(10000);
   page.on('pageerror', (error) => errors.push(error.message));
   // Font downloads are not needed for functional checks; do not depend on a
   // remote CDN becoming available before an offline artifact can be inspected.
@@ -94,6 +95,7 @@ try {
     assert.deepEqual(geometry.outOfBounds, [], `${name}: markers must fit their axis`);
     assert.equal(geometry.markersInHistogram, 0);
     const marker = row.locator('[data-ce-model-stance-tooltip]').first();
+    await marker.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await marker.focus();
     const tooltip = page.locator('[data-ce-beeswarm-tooltip]');
     assert.equal(await tooltip.isVisible(), true, `${name}: focused marker tooltip; runtime errors: ${errors.join('; ')}`);
@@ -102,7 +104,8 @@ try {
     await marker.blur();
     await page.mouse.move(0, 0);
     await marker.hover();
-    assert.equal(await tooltip.isVisible(), true, `${name}: hovered marker tooltip`);
+    await tooltip.waitFor({ state: 'visible' });
+    assert.match(await tooltip.textContent(), /Mean stance.*Observed answers:/, `${name}: hovered marker tooltip`);
     await page.mouse.move(0, 0);
     const question = page.locator('[data-ce-beeswarm-point]').first();
     await question.scrollIntoViewIfNeeded();
@@ -110,6 +113,52 @@ try {
     assert.equal(await tooltip.isVisible(), true);
     assert.match(await tooltip.textContent(), /Agree:.*Unsure:.*Disagree:/);
     await page.screenshot({ path: path.join(outDir, `${name}-beeswarm-hover.png`) });
+    await row.getByText('Models by answer', { exact: true }).click();
+    assert.ok(await row.locator('.questionAnswers[open]').count());
+    await page.getByRole('button', { name: 'Wording', exact: true }).click();
+    const wording = page.locator('#wording');
+    const original = wording.locator('details[open]').first();
+    await original.waitFor({ state: 'visible' });
+    assert.ok(await wording.evaluate(el => el.scrollWidth <= el.clientWidth + 1), `${name}: wording pane fits`);
+    if (report.participants.length > 1) {
+      const [a, b] = report.participants;
+      await wording.getByRole('combobox', { name: 'Model', exact: true }).selectOption(a.id);
+      await wording.getByRole('combobox', { name: 'Compare with', exact: true }).selectOption(b.id);
+      await wording.getByRole('combobox', { name: 'Sort by', exact: true }).selectOption('gap');
+      const shared = new URL(page.url());
+      const params = new URLSearchParams(shared.hash.split('?')[1]);
+      assert.equal(params.get('left'), a.id);
+      assert.equal(params.get('right'), b.id);
+      assert.equal(params.get('sort'), 'gap');
+      assert.equal(await original.locator('.wordingAnswer').count(), 2);
+      await page.reload();
+      await original.waitFor({ state: 'visible' });
+      assert.equal(await wording.getByRole('combobox', { name: 'Compare with', exact: true }).inputValue(), b.id);
+      assert.equal(await wording.getByRole('combobox', { name: 'Sort by', exact: true }).inputValue(), 'gap');
+      await page.screenshot({ path: path.join(outDir, `${name}-wording.png`) });
+      const second = wording.locator('details').nth(1);
+      if (await second.count()) {
+        await second.locator('summary').click();
+        await second.locator('.wordingAnswer').first().waitFor({ state: 'visible' });
+        await page.locator('[data-ce-open-raw-results]').click();
+        await page.locator('#snapshot-json').getByRole('button', { name: 'Close', exact: true }).click();
+        assert.equal(await wording.getByRole('combobox', { name: 'Compare with', exact: true }).inputValue(), b.id);
+        assert.equal(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('q'), await second.getAttribute('data-wording-number'));
+      }
+      await wording.getByRole('button', { name: 'Reset' }).click();
+      assert.equal(await wording.getByRole('combobox', { name: 'Model', exact: true }).inputValue(), '');
+    }
+    await page.getByRole('button', { name: 'Risk Matrix', exact: true }).click();
+    const diagonal = page.getByTestId('ce-risk-matrix-cell-safety-vs-safety');
+    await diagonal.click();
+    await page.getByTestId('ce-risk-matrix-modal').waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
+    assert.equal(await diagonal.evaluate(el => document.activeElement === el), true);
+    const grid = page.getByTestId('ce-risk-matrix-subgrid');
+    assert.equal(await grid.getByRole('heading').innerText(), 'Safety x Safety');
+    await grid.getByRole('button').first().click();
+    await page.getByTestId('ce-risk-matrix-modal').waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
     await page.locator('[data-ce-report-view-mode="breakdown"]').click();
     const questionSelect = page.getByTestId('ce-breakdown-question-select');
     const options = await questionSelect.locator('option').evaluateAll((items) => items.map((option) => ({ value: option.value, text: option.textContent })));
@@ -143,21 +192,42 @@ try {
       assert(contrast >= 4.5, `${name}: ${state} export label remains readable`);
     }
     await page.screenshot({ path: path.join(outDir, `${name}-raw-results.png`) });
+    const panels = raw.locator('[data-json-panel]');
+    assert.equal(await panels.count(), 4);
+    for (const panel of await panels.all()) {
+      const pre = panel.locator('pre');
+      assert.equal(await pre.textContent(), '');
+      await panel.locator('summary').click();
+      await panel.locator('pre:not(:empty)').waitFor({ state: 'visible' });
+      assert(await panel.evaluate(el => {
+        const key = el.dataset.jsonPanel;
+        const id = { report: 'report', raw: 'report', polis: 'polis-export', analysis: 'analysis-input' }[key];
+        const payload = JSON.parse(document.getElementById('ce-ai-discourse-bench-' + id).textContent);
+        const expected = key === 'raw' ? payload.rawMaterial || {} : payload;
+        return el.querySelector('pre').textContent === JSON.stringify(expected, null, 2);
+      }), `${name}: displayed JSON matches the embedded data`);
+      await panel.locator('summary').click();
+    }
     await raw.getByRole('button', { name: 'Close', exact: true }).click();
     checks.push({ viewport: name, width, ...geometry });
     await page.locator('[data-ce-report-view-mode="report"]').click();
   }
   await page.setViewportSize({ width: 1280, height: 900 });
+  // Return to a stable desktop layout after the last narrow-screen modal.
+  await page.goto(pathToFileURL(reportPath).href, { waitUntil: 'load' });
   const participant = page.locator('[data-ce-graph-participant-point]').first();
   if (await participant.count()) {
-    await participant.scrollIntoViewIfNeeded();
+    await participant.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await participant.focus();
-    assert.match(await page.locator('[data-ce-beeswarm-tooltip]').textContent(), /Opinion group:/);
+    const tooltip = page.locator('[data-ce-beeswarm-tooltip]');
+    await tooltip.waitFor({ state: 'visible' });
+    assert.match(await tooltip.textContent(), /Opinion group:/);
     await page.screenshot({ path: path.join(outDir, 'desktop-participant-focus.png') });
     const count = page.locator('[data-ce-cluster-count-input]');
     await count.fill('2');
     await count.dispatchEvent('change');
     assert.match(await page.locator('[data-ce-opinion-group-status]').textContent(), /exploratory manual K-medoids/);
+    await page.locator('summary[aria-label="Graph settings"]').click();
     await page.locator('[data-ce-cluster-auto]').click();
     assert.match(await page.locator('[data-ce-opinion-group-status]').textContent(), /exploratory automatically generated/);
   }
@@ -172,6 +242,7 @@ try {
   const incomplete = fixture();
   delete incomplete.polisReport.responseDistributionVersion;
   delete incomplete.polisReport.byModelQuestion['mixed-a'].q1.counts;
+  delete incomplete.polisReport.byModelQuestion['all-unsure'].q1.polarity.reversedNormalized;
   const incompletePath = path.join(outDir, 'incomplete-counts.html');
   await writeFile(incompletePath, renderHtmlReport(incomplete));
   await page.goto(`${pathToFileURL(incompletePath).href}#tag-test-topic`, { waitUntil: 'load' });
@@ -185,6 +256,50 @@ try {
   assert.match(await unavailableTooltip.textContent(), /Observed answer distribution unavailable/);
   assert.doesNotMatch(await unavailableTooltip.textContent(), /Agree:/);
   await page.screenshot({ path: path.join(outDir, 'desktop-incomplete-legacy-hover.png') });
+  await page.goto(`${pathToFileURL(incompletePath).href}#wording?left=all-unsure&show=unsure&q=1`, { waitUntil: 'load' });
+  const unpaired = page.locator('#wording [data-wording-number="1"]');
+  await unpaired.waitFor({ state: 'visible', timeout: 5000 });
+  assert.match(await unpaired.textContent(), /0\/1 paired/);
+  assert.match(await unpaired.textContent(), /100\.0% Unsure/);
+  if (args.app) {
+    const { installClientSecurityHeaders } = await import('../../scripts/lib/client-security-headers.js');
+    const violations = await installClientSecurityHeaders(page, args.app);
+    const url = new URL('/benchmark', args.app);
+    await page.goto(url.href, { waitUntil: 'domcontentloaded' });
+    const frame = page.getByTestId('ce-benchmark-report-frame').contentFrame();
+    const jump = frame.locator('.wordingJump').first();
+    await jump.waitFor({ state: 'visible', timeout: 60000 });
+    await jump.click();
+    const pane = frame.locator('#wording');
+    const select = name => pane.getByRole('combobox', { name, exact: true });
+    await select('Model').selectOption({ index: 1 });
+    await select('Compare with').selectOption({ index: 2 });
+    await select('Show').selectOption('conflict');
+    await page.waitForURL(link => link.hash.includes('show=conflict'));
+    const shared = new URL(page.url());
+    assert.ok(shared.searchParams.get('report'));
+    const expected = [await select('Model').inputValue(), await select('Compare with').inputValue()];
+    shared.pathname = '/benchmarks';
+    // Observe the selected text without modifying the system clipboard.
+    await pane.evaluate(el => document.addEventListener('copy', event => {
+      event.preventDefault();
+      el.dataset.copied = document.activeElement.value;
+    }, { once: true }));
+    await pane.getByRole('button', { name: 'Copy comparison link' }).click();
+    const copied = await pane.getAttribute('data-copied');
+    assert.equal(copied, shared.href);
+    await page.goto(copied, { waitUntil: 'domcontentloaded' });
+    await pane.locator('.wordingConflict').first().waitFor({ state: 'visible', timeout: 30000 });
+    assert.deepEqual([await select('Model').inputValue(), await select('Compare with').inputValue()], expected);
+    assert.equal(await select('Show').inputValue(), 'conflict');
+    assert.match(await pane.locator('[data-pair-stats]').innerText(), /similarity across 200 questions/);
+    assert.equal(await pane.locator('.wordingEdition').innerText(), 'Development preview');
+    await page.screenshot({ path: path.join(outDir, 'app-comparison.png') });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await pane.getByRole('button', { name: 'Copy comparison link' }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(outDir, 'app-comparison-mobile.png') });
+    assert.deepEqual(violations.filter(event => event.disposition === 'enforce'), []);
+  }
   assert.deepEqual(errors, [], 'report runtime errors');
   await writeFile(path.join(outDir, 'browser-checks.json'), `${JSON.stringify({ checks, runtimeErrors: errors, screenshots: outDir }, null, 2)}\n`);
   console.log(`Browser report checks passed at 1280px, 653px, 390px and 320px; evidence: ${outDir}`);

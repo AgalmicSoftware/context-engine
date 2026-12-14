@@ -2,13 +2,12 @@ import {
   resolveSessionSurveyAvailability,
   type MainSiteRouteCapabilityContext,
 } from './mainSiteRouteCapabilityRuntime';
-
-jest.mock('../../utilities/survey/workerCanonicalCacheIdentity', () => ({
-  resolveWorkerCanonicalCacheIdentity: jest.fn(() => ({ key: 'this-worker' })),
-  workerCanonicalCacheIdentityMatches: jest.fn(
-    (node: { identity?: string } | null, expected: { key: string }) => node?.identity === expected.key,
-  ),
-}));
+import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
+import {
+  resolveWorkerCanonicalCacheIdentity,
+  withWorkerCanonicalCacheIdentity,
+  WORKER_CANONICAL_CACHE_SCOPE_KEY,
+} from '../../utilities/survey/workerCanonicalCacheIdentity';
 
 type Input = Parameters<typeof resolveSessionSurveyAvailability>[0];
 const contextFor = (cacheScope: string) => ({ cacheScope }) as MainSiteRouteCapabilityContext;
@@ -45,13 +44,22 @@ describe('resolveSessionSurveyAvailability', () => {
   });
 
   it("reads a Worker session's cache only when that Worker wrote it", () => {
-    const worker = { context: contextFor('worker') };
-    expect(resolve({ ...worker, cache: cacheOf({ worker: { identity: 'this-worker', surveys: {} } }) })).toBe('none');
-    expect(resolve({ ...worker, cache: cacheOf({ worker: { identity: 'other-worker', surveys: {} } }) })).toBe(
-      'unknown',
-    );
-    expect(resolve({ ...worker, cache: cacheOf({ worker: { identity: 'other-worker', surveys: { s1: {} } } }) })).toBe(
-      'unknown',
-    );
+    const sessionConfig = {
+      slug: 'meadow',
+      sessionId: `0x${'1'.repeat(32)}`,
+      corsWorkerUrl: 'https://worker.example',
+      sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+    };
+    const worker = { sessionConfig, context: contextFor(WORKER_CANONICAL_CACHE_SCOPE_KEY) };
+    const cacheFor = (config: typeof sessionConfig, surveys: Record<string, unknown>) => {
+      const identity = resolveWorkerCanonicalCacheIdentity({ sessionConfig: config, sessionSlug: config.slug });
+      return cacheOf({ [WORKER_CANONICAL_CACHE_SCOPE_KEY]: withWorkerCanonicalCacheIdentity({ surveys }, identity) });
+    };
+    const otherWorker = { ...sessionConfig, corsWorkerUrl: 'https://other.example' };
+    expect(resolve({ ...worker, cache: cacheFor(sessionConfig, {}) })).toBe('none');
+    expect(resolve({ ...worker, cache: cacheFor(sessionConfig, { s1: {} }) })).toBe('some');
+    expect(resolve({ ...worker, cache: cacheFor(otherWorker, {}) })).toBe('unknown');
+    expect(resolve({ ...worker, cache: cacheFor(otherWorker, { s1: {} }) })).toBe('unknown');
+    expect(resolve({ ...worker, cache: cacheOf({ worker: { surveys: { s1: {} } } }) })).toBe('unknown');
   });
 });

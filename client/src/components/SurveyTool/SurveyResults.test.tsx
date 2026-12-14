@@ -291,9 +291,13 @@ describe('countQuestionModeResponses', () => {
     expect(countQuestionModeResponses(aggregatorByQuestion, questionLookup)).toBe(1);
   });
 
-  it('keeps blank responses for non-freeform question types', () => {
+  it('excludes a blank binary response and keeps live and locked responses', () => {
     const aggregatorByQuestion = {
-      q2: [{ response: { answer: { value: '   ' } } }, { response: { answer: { value: 'Agree' } } }],
+      q2: [
+        { response: { answer: { value: '   ' } } },
+        { response: { answer: { value: 'Agree' } } },
+        { response: { answer: { value: '*', encrypted: true } } },
+      ],
     };
     const questionLookup = {
       q2: { type: 'binary' },
@@ -326,12 +330,13 @@ describe('hasAnyCountableSurveyAnswer', () => {
     expect(hasAnyCountableSurveyAnswer(parsedSurveyResponse, questionLookup)).toBe(true);
   });
 
-  it('treats answers as countable when question metadata is unavailable', () => {
+  it('distinguishes blank values from a real zero even when question metadata is unavailable', () => {
     const parsedSurveyResponse = {
       responses: [{ questionID: 'q1', answer: { value: '   ' } }],
     };
 
-    expect(hasAnyCountableSurveyAnswer(parsedSurveyResponse, {})).toBe(true);
+    expect(hasAnyCountableSurveyAnswer(parsedSurveyResponse, {})).toBe(false);
+    expect(hasAnyCountableSurveyAnswer({ responses: [{ questionID: 'q1', answer: { value: 0 } }] }, {})).toBe(true);
   });
 });
 

@@ -73,7 +73,6 @@ import BeeswarmPlot from '../Shared/BeeswarmPlot/BeeswarmPlot';
 import { buildSbtDetailPath } from '../../utilities/sbt/sbtDetailPath';
 import { buildWorkerGroupsPath } from '../../utilities/worker/workerGroupRoutes';
 import SBTFilter from '../SBTs/SBTFilter';
-import { POLIS_DEMO_DATA_AUTOLOAD_SLUGS } from '../../variables/appConfig.js';
 import demoSessions from '../../variables/demo/demo_sessions.json';
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
 import { writeGlobalSessionSelection } from '../../utilities/session/globalSessionState';
@@ -579,9 +578,8 @@ describe('CommunityTab helpers', () => {
     expect(collectNodeText(content)).toContain('1 of 2 sessions1Centralized0Decentralized');
   });
 
-  it.each([false, true])('shows only the Stats counters while the lower panels are hidden (demo: %s)', (demo) => {
-    const instance = new CommunityTab({ activeSessionSlug: 'cloud' });
-    instance._shouldUseDemoBeeswarmData = jest.fn(() => demo);
+  it.each(['cloud', 'demo'])('shows only the Stats counters for %s', (activeSessionSlug) => {
+    const instance = new CommunityTab({ activeSessionSlug });
     const tree = instance.render();
     const counters = collectTreeNodes(tree, (node) => node.type === 'button' && node.props?.['data-ce-count']);
     expect(counters.map((node) => node.props['data-testid'])).toEqual([
@@ -624,55 +622,6 @@ describe('CommunityTab helpers', () => {
       const [body] = collectTreeNodes(tree, (node) => node.type === ModalBody);
       expect(collectTreeNodes(body, (node) => node.type === CommunitySessionDialog)).toHaveLength(1);
     }
-  });
-
-  it('names selected sessions and uses an all-session label for combined scope', () => {
-    writeGlobalSessionSelection({ selectedSessionScope: 'list', selectedSessionSlugs: ['alpha', 'beta'] });
-    jest.spyOn(chainGateway, 'getSessionConfigBySlug').mockReturnValue(null);
-    jest.spyOn(chainGateway, 'getDemoSessionConfigBySlug').mockReturnValue(null);
-    const instance = new CommunityTab({
-      activeSessionSlug: 'alpha',
-      sessionConfig: { slug: 'unrelated', sessionName: 'Wrong name' },
-    });
-    instance._getSelectedSessionSlugs = jest.fn(() => ['alpha', 'beta']);
-    instance._shouldUseDemoBeeswarmData = jest.fn(() => false);
-    instance._beeswarmPoints = [{ questionId: 'q1', total: 1 }];
-    expect(instance._communityScopeLabel()).toBe('Sessions: alpha, beta');
-    instance._isUniverseEnabled = jest.fn(() => true);
-    expect(instance._communityScopeLabel()).toBe('All sessions');
-  });
-
-  it('reuses the scope label until its session inputs change', () => {
-    writeGlobalSessionSelection({ selectedSessionScope: 'active', primarySessionSlug: 'alpha' });
-    const configLookup = jest.spyOn(chainGateway, 'getSessionConfigBySlug').mockReturnValue(null);
-    jest.spyOn(chainGateway, 'getDemoSessionConfigBySlug').mockReturnValue(null);
-    const instance = new CommunityTab({ activeSessionSlug: 'alpha' });
-    instance._getSelectedSessionSlugs = jest.fn(() => ['alpha']);
-
-    expect(instance._communityScopeLabel()).toBe('Session: alpha');
-    expect(instance._communityScopeLabel()).toBe('Session: alpha');
-    expect(instance._getSelectedSessionSlugs).toHaveBeenCalledTimes(1);
-    expect(configLookup).toHaveBeenCalledTimes(1);
-
-    // A refreshed session catalog (registry or Worker records changed) recomputes it.
-    instance.state.sessions = [...instance.state.sessions];
-    configLookup.mockReturnValue({ slug: 'alpha', sessionName: 'Alpha forum' });
-    expect(instance._communityScopeLabel()).toBe('Session: Alpha forum (alpha)');
-    expect(instance._getSelectedSessionSlugs).toHaveBeenCalledTimes(2);
-  });
-
-  it('labels bundled demo fallback separately from the selected live session', () => {
-    const instance = new CommunityTab({ activeSessionSlug: 'cloud' });
-    instance._shouldUseDemoBeeswarmData = jest.fn(() => false);
-    instance._beeswarmPoints = [{ questionId: 'demo-question', total: 0 }];
-    instance._isZeroResponseBundledDemoPointSet = jest.fn(() => true);
-    instance._buildDemoBeeswarmPoints = jest.fn(() => [{ questionId: 'demo-question', total: 10 }]);
-    instance._sessionDisplayName = jest.fn((slug) => slug);
-    expect(instance._getQuestionSwarmView()).toEqual({
-      points: [{ questionId: 'demo-question', total: 10 }],
-      scopeLabel: 'Demo session: demo',
-      isDemoFallback: true,
-    });
   });
 
   it('keeps /session/debate as its explicit slug', () => {
@@ -754,7 +703,6 @@ describe('CommunityTab helpers', () => {
     instance.state = { ...instance.state, initialLoadDone: true, initialLoadSelectionKey: 'the one before' };
     expect(instance._computeFallbackPollDelayMs()).toBe(15000);
     jest.spyOn(instance, '_iterScopeCaches').mockReturnValue([]);
-    jest.spyOn(instance, '_buildCommunityBeeswarmPoints').mockReturnValue([]);
     const check = jest.spyOn(instance, 'checkIfInitialLoadDone').mockResolvedValue(false);
     const poll = jest.spyOn(instance, '_scheduleNextStatsPoll').mockImplementation(() => {});
     // The first cycle of the new selection checks at once.
@@ -871,7 +819,6 @@ describe('CommunityTab helpers', () => {
         isSurveyCacheReady: true,
       }),
     );
-    jest.spyOn(instance, '_shouldUseDemoBeeswarmData').mockReturnValue(false);
 
     await instance._runStatsRefreshCycle({ force: true, markLoading: false });
 
@@ -905,7 +852,6 @@ describe('CommunityTab helpers', () => {
         isSurveyCacheReady: true,
       }),
     );
-    jest.spyOn(instance, '_shouldUseDemoBeeswarmData').mockReturnValue(false);
     jest.spyOn(instance, 'checkIfInitialLoadDone').mockResolvedValue(true);
     const queueRefresh = jest.spyOn(instance, '_queueCacheDrivenRefresh').mockImplementation(() => {});
     jest.useFakeTimers();
@@ -1039,7 +985,7 @@ describe('CommunityTab helpers', () => {
     expect(entry.workerGroupsStatus).toBe('unavailable');
   });
 
-  it('counts every Questions table row while the plot remains binary-only', async () => {
+  it('counts Questions without building a cross-session plot on refresh', async () => {
     const instance = attachMutableSetState(new CommunityTab({ activeSessionSlug: 'edge' }));
     const entries = ['edge', 'other'].map((slug) => ({
       slug,
@@ -1052,14 +998,23 @@ describe('CommunityTab helpers', () => {
           repeated: { type: 'binary', prompt: 'Binary prompt' },
           text: { type: 'freeform', prompt: 'Text prompt' },
         },
+        questionResponses: {
+          repeated: { '0xabc': { type: 'binary', answer: { value: slug === 'edge' ? 'Agree' : 'Disagree' } } },
+        },
       },
     }));
+    const buildPlot = jest.spyOn(instance, '_beeswarmPointsFromEntries');
     jest.spyOn(instance, '_iterScopeCaches').mockReturnValue(entries);
     jest.spyOn(instance, 'checkIfInitialLoadDone').mockResolvedValue(true);
     await instance._runStatsRefreshCycle({ force: true });
     expect(instance._getQuestionDetailsRows(entries)).toHaveLength(4);
     expect(instance.state.stats.find(({ label }) => label === 'Questions').count).toBe(4);
-    expect(instance._beeswarmPoints).toHaveLength(1);
+    await instance._runStatsRefreshCycle({ force: false });
+    expect(buildPlot).not.toHaveBeenCalled();
+    expect(instance._questionsSessionView(entries[0]).points).toMatchObject([
+      { questionId: 'repeated', agrees: 1, disagrees: 0 },
+    ]);
+    expect(buildPlot).toHaveBeenCalledTimes(1);
   });
 
   it('keeps zero counts pending until this selection is ready and never flashes prior counts', async () => {
@@ -1132,7 +1087,6 @@ describe('CommunityTab helpers', () => {
       surveysList: [],
       sbtsCreatedCount: 0,
     }));
-    jest.spyOn(instance, '_buildCommunityBeeswarmPoints').mockReturnValue([]);
     jest.spyOn(instance, 'checkIfInitialLoadDone').mockResolvedValue(true);
 
     // While its listings are being read the three tiles say loading: never a zero that was not read.
@@ -1186,7 +1140,6 @@ describe('CommunityTab helpers', () => {
       surveysList: [],
       sbtsCreatedCount: 0,
     }));
-    jest.spyOn(instance, '_buildCommunityBeeswarmPoints').mockReturnValue([]);
     jest.spyOn(instance, 'checkIfInitialLoadDone').mockResolvedValue(true);
     await instance._runStatsRefreshCycle({ force: true });
     await settleListingCounts(instance);
@@ -1222,7 +1175,6 @@ describe('CommunityTab helpers', () => {
       surveysList: [],
       sbtsCreatedCount: 0,
     }));
-    jest.spyOn(instance, '_buildCommunityBeeswarmPoints').mockReturnValue([]);
     jest.spyOn(instance, 'checkIfInitialLoadDone').mockResolvedValue(true);
     await instance._runStatsRefreshCycle({ force: true });
     await settleListingCounts(instance);
@@ -1258,7 +1210,6 @@ describe('CommunityTab helpers', () => {
         surveysCache: {},
       },
     ]);
-    jest.spyOn(instance, '_buildCommunityBeeswarmPoints').mockReturnValue([]);
     await instance._runStatsRefreshCycle({ force: true });
     await settleListingCounts(instance);
     expect(collectNodeText(tile('questions'))).toBe('4Questions');
@@ -1290,7 +1241,6 @@ describe('CommunityTab helpers', () => {
     );
     jest.spyOn(instance, '_iterScopeCaches').mockReturnValue([entry('one'), entry('slow')]);
     jest.spyOn(instance, '_queueCacheDrivenRefresh').mockImplementation(() => {});
-    jest.spyOn(instance, '_buildCommunityBeeswarmPoints').mockReturnValue([]);
     jest.spyOn(instance, 'checkIfInitialLoadDone').mockResolvedValue(false);
     jest.useFakeTimers();
     try {
@@ -1341,7 +1291,6 @@ describe('CommunityTab helpers', () => {
         surveysCache: {},
       },
     ]);
-    jest.spyOn(instance, '_buildCommunityBeeswarmPoints').mockReturnValue([]);
     const check = jest.spyOn(instance, 'checkIfInitialLoadDone').mockReturnValue(new Promise(() => {}));
     try {
       void instance._refreshCommunityStats({ force: true });
@@ -1463,7 +1412,6 @@ describe('CommunityTab helpers', () => {
         isSurveyCacheReady: true,
       }),
     );
-    jest.spyOn(instance, '_shouldUseDemoBeeswarmData').mockReturnValue(false);
 
     await instance._runStatsRefreshCycle({ force: true, markLoading: false });
 
@@ -1586,120 +1534,14 @@ describe('CommunityTab helpers', () => {
     expect(blockSpy).not.toHaveBeenCalled();
   });
 
-  it('uses demo beeswarm data for auto-demo sessions in list scope when caches are empty', () => {
-    const priorUrl = window.location.href;
-    try {
-      localStorage.setItem('ce:sessionScanScope', 'list');
-      localStorage.setItem('ce:sessionScanSlugs', JSON.stringify(['demo-sh']));
-      window.history.replaceState({}, '', '/session/demo');
-
-      const instance = new CommunityTab({ activeSessionSlug: null });
-      instance._beeswarmPoints = [{ questionId: 'stale', label: 'Stale point', total: 1 }];
-      const points = instance._buildCommunityBeeswarmPoints([]);
-      const tree = instance.renderQuestionSwarm();
-      const [plotNode] = collectTreeNodes(tree, (node) => node?.type === BeeswarmPlot);
-      const headings = collectTreeNodes(tree, (node) => node?.type === 'h2');
-      const demoDataset = polisReportModule.getPolisDemoDatasetForSlug('demo');
-      const expectedDemoLabels = (Array.isArray(demoDataset?.comments) ? demoDataset.comments : [])
-        .filter((comment) => {
-          const type = String(comment?.type || 'binary')
-            .trim()
-            .toLowerCase();
-          return type === 'binary';
-        })
-        .map((comment) => String(comment?.commentBody || '').trim())
-        .filter(Boolean);
-
-      expect(points).toHaveLength(expectedDemoLabels.length);
-      expect(points[0]).toEqual(
-        expect.objectContaining({
-          questionId: expect.any(String),
-          label: expectedDemoLabels[0],
-          total: expect.any(Number),
-        }),
-      );
-      expect(plotNode.props.points).toHaveLength(expectedDemoLabels.length);
-      expect(plotNode.props.domain).toEqual([0, 1]);
-      expect(plotNode.props.showIdleSummary).toBe(false);
-      expect(plotNode.props.points[0]).toEqual(
-        expect.objectContaining({
-          label: expectedDemoLabels[0],
-        }),
-      );
-      expect(headings).toHaveLength(0);
-    } finally {
-      localStorage.removeItem('ce:sessionScanScope');
-      window.history.replaceState({}, '', priorUrl);
-    }
-  });
-
-  it('uses the default demo report votes for an auto-demo alias so the default session keeps its real cluster', () => {
-    const priorUrl = window.location.href;
-    try {
-      writeGlobalSessionSelection({ selectedSessionScope: 'active', primarySessionSlug: 'demo-sh' });
-      globalThis.CE_SESSION_SCAN_SCOPE = 'active';
-      window.history.replaceState({}, '', '/session/demo-sh');
-
-      const instance = new CommunityTab({ activeSessionSlug: null });
-      const points = instance._getQuestionSwarmPoints();
-
-      expect(instance._shouldUseDemoBeeswarmData()).toBe(true);
-      expect(points).toHaveLength(30);
-      expect(points.every((point) => point.total > 0)).toBe(true);
-      expect(points.some((point) => point.agrees > 0 && point.disagrees > 0)).toBe(true);
-      expect(Math.min(...points.map((point) => point.value))).toBeGreaterThanOrEqual(0);
-      expect(Math.max(...points.map((point) => point.value))).toBeLessThanOrEqual(1);
-      expect(new Set(points.map((point) => point.value.toFixed(3))).size).toBeGreaterThan(10);
-    } finally {
-      window.history.replaceState({}, '', priorUrl);
-    }
-  });
-
-  it('hydrates an exact zero-response copy of the bundled demo questions without changing real session data', () => {
-    const demoDataset = polisReportModule.getPolisDemoDatasetForSlug('demo');
-    const zeroResponseDemoPoints = demoDataset.comments
-      .filter((comment) => !comment.type || comment.type === 'binary')
-      .map((comment) => ({
-        questionId: comment.commentId,
-        label: comment.commentBody,
-        agrees: 0,
-        disagrees: 0,
-        unsure: 0,
-        total: 0,
-        value: 0,
-      }));
-    const instance = new CommunityTab({ activeSessionSlug: 'edge' });
-    instance._beeswarmPoints = zeroResponseDemoPoints;
-
-    const points = instance._getQuestionSwarmPoints();
-
+  it('uses demo votes for an empty demo session but never for an unrelated one', () => {
+    const instance = new CommunityTab({});
+    const entry = { questionsCache: {}, surveysCache: {} };
+    const { points } = instance._questionsSessionView({ ...entry, slug: 'demo-sh' });
     expect(points).toHaveLength(30);
     expect(points.every((point) => point.total > 0)).toBe(true);
     expect(points.some((point) => point.agrees > 0 && point.disagrees > 0)).toBe(true);
-
-    instance._beeswarmPoints = [
-      { questionId: 'real-q1', label: 'Real prompt', agrees: 0, disagrees: 0, total: 0, value: 0 },
-    ];
-    expect(instance._getQuestionSwarmPoints()).toEqual(instance._beeswarmPoints);
-  });
-
-  it('only auto-enables community demo beeswarm data when demo is in the global auto-demo list', () => {
-    const priorUrl = window.location.href;
-    const priorDemoSlugs = [...POLIS_DEMO_DATA_AUTOLOAD_SLUGS];
-    try {
-      POLIS_DEMO_DATA_AUTOLOAD_SLUGS.splice(0, POLIS_DEMO_DATA_AUTOLOAD_SLUGS.length);
-      localStorage.setItem('ce:sessionScanScope', 'list');
-      window.history.replaceState({}, '', '/session/demo');
-
-      const instance = new CommunityTab({ activeSessionSlug: null });
-
-      expect(instance._shouldUseDemoBeeswarmData()).toBe(false);
-      expect(instance._buildCommunityBeeswarmPoints([])).toEqual([]);
-    } finally {
-      POLIS_DEMO_DATA_AUTOLOAD_SLUGS.splice(0, POLIS_DEMO_DATA_AUTOLOAD_SLUGS.length, ...priorDemoSlugs);
-      localStorage.removeItem('ce:sessionScanScope');
-      window.history.replaceState({}, '', priorUrl);
-    }
+    expect(instance._questionsSessionView({ ...entry, slug: 'edge' }).points).toEqual([]);
   });
 
   it('treats demo comments with missing types as binary for backwards compatibility', () => {
@@ -1735,7 +1577,7 @@ describe('CommunityTab helpers', () => {
 
     try {
       const instance = new CommunityTab({ activeSessionSlug: null });
-      const points = instance._buildDemoBeeswarmPoints();
+      const points = instance._buildDemoBeeswarmPoints('demo');
 
       expect(points).toHaveLength(1);
       expect(points[0]).toEqual(
@@ -1756,7 +1598,7 @@ describe('CommunityTab helpers', () => {
 
   it('includes unsure votes in community beeswarm point totals', () => {
     const instance = new CommunityTab({ activeSessionSlug: null });
-    const points = instance._buildCommunityBeeswarmPoints([
+    const points = instance._beeswarmPointsFromEntries([
       {
         slug: 'edge',
         questionsCache: {
@@ -1834,39 +1676,6 @@ describe('CommunityTab helpers', () => {
     expect(toggleNode).toBeFalsy();
     expect(panelNode).toBeFalsy();
     expect(leaderboardToggleNode).toBeFalsy();
-  });
-
-  it('renders leaderboard hide filters behind a cog panel', () => {
-    const instance = new CommunityTab({ activeSessionSlug: 'demo' });
-    instance.state = {
-      ...instance.state,
-      showLeaderboardControls: true,
-      hideSimulatedUsers: true,
-      hideHumanUsers: false,
-    };
-
-    const tree = instance.renderLeaderboardControls();
-    const [toggleNode] = collectTreeNodes(
-      tree,
-      (node) => node?.props?.['data-testid'] === 'ce-community-leaderboard-controls-toggle',
-    );
-    const [panelNode] = collectTreeNodes(
-      tree,
-      (node) => node?.props?.['data-testid'] === 'ce-community-leaderboard-controls-panel',
-    );
-    const [hideSimulatedNode] = collectTreeNodes(
-      tree,
-      (node) => node?.props?.['data-testid'] === 'ce-community-hide-simulated-users',
-    );
-    const [hideUsersNode] = collectTreeNodes(
-      tree,
-      (node) => node?.props?.['data-testid'] === 'ce-community-hide-users',
-    );
-
-    expect(toggleNode).toBeTruthy();
-    expect(panelNode).toBeTruthy();
-    expect(hideSimulatedNode.props.checked).toBe(true);
-    expect(hideUsersNode.props.checked).toBe(false);
   });
 
   it('renders the community modal as centered and scrollable when open', () => {
@@ -1966,11 +1775,6 @@ describe('CommunityTab helpers', () => {
         '_blank',
         'noopener,noreferrer',
       );
-
-      instance.handleUserClick({ username: '0xabc' });
-      instance.handleUserClick({ username: 'ada' });
-      expect(openSpy).toHaveBeenNthCalledWith(2, '/ce/u/0xabc', '_blank', 'noopener,noreferrer');
-      expect(openSpy).toHaveBeenNthCalledWith(3, '/ce/su/ada', '_blank', 'noopener,noreferrer');
     } finally {
       openSpy.mockRestore();
       if (previousPublicUrl === undefined) {
@@ -2618,92 +2422,6 @@ describe('CommunityTab helpers', () => {
     expect(instance._shouldCountSbt({ sbtAddress: featuredAddr, sbtInfo: { unlisted: true } }, 'rxc')).toBe(false);
 
     expect(instance._shouldCountSbt({ sbtAddress: '0xdef', sbtInfo: {} }, 'rxc')).toBe(true);
-  });
-
-  it('dedupes leaderboard users by username while preserving simulated-user precedence', () => {
-    const instance = new CommunityTab({});
-    instance.state = {
-      ...instance.state,
-      uniqueUsers: ['Franklin', '0xbbb', '0xbbb'],
-      hideSimulatedUsers: false,
-      hideHumanUsers: false,
-    };
-
-    const leaderboard = instance.getMemoizedLeaderboardData();
-    const franklinRows = leaderboard.filter((row) => row.username === 'Franklin');
-    const humanRows = leaderboard.filter((row) => row.username === '0xbbb');
-
-    expect(franklinRows).toHaveLength(1);
-    expect(franklinRows[0].name).toBe('Benjamin Franklin');
-    expect(humanRows).toHaveLength(1);
-  });
-
-  it('renders simulated leaderboard users with local historical avatars or blockie fallbacks instead of remote photos', () => {
-    const instance = new CommunityTab({});
-    instance.state = {
-      ...instance.state,
-      uniqueUsers: [],
-      hideSimulatedUsers: false,
-      hideHumanUsers: true,
-    };
-
-    const tree = instance.renderLeaderboard();
-    const avatarNodes = collectTreeNodes(tree, (node) => node?.type === 'img');
-
-    expect(avatarNodes.length).toBeGreaterThan(0);
-    expect(avatarNodes[0].props.src).toMatch(/^\/historical-avatars\/|^data:image\/png;base64,/);
-  });
-
-  it('keeps leaderboard ordering sorted by display name', () => {
-    const instance = new CommunityTab({});
-    instance.state = {
-      ...instance.state,
-      uniqueUsers: ['0xccc', '0xaaa', '0xbbb'],
-      hideSimulatedUsers: true,
-      hideHumanUsers: false,
-    };
-
-    const leaderboard = instance.getMemoizedLeaderboardData();
-    expect(leaderboard.map((row) => row.username)).toEqual(['0xaaa', '0xbbb', '0xccc']);
-  });
-
-  it('reuses memoized leaderboard list when render inputs are unchanged', () => {
-    const instance = new CommunityTab({});
-    instance.state = {
-      ...instance.state,
-      uniqueUsers: ['0xaaa', '0xbbb'],
-      hideSimulatedUsers: true,
-      hideHumanUsers: false,
-    };
-
-    const first = instance.getMemoizedLeaderboardData();
-    const second = instance.getMemoizedLeaderboardData();
-    expect(second).toBe(first);
-
-    instance.state = {
-      ...instance.state,
-      uniqueUsers: ['0xaaa', '0xbbb', '0xccc'],
-    };
-    const third = instance.getMemoizedLeaderboardData();
-    expect(third).not.toBe(first);
-  });
-
-  it('recomputes leaderboard memo when uniqueUsers mutates in place', () => {
-    const instance = new CommunityTab({});
-    const uniqueUsers = ['0xaaa', '0xbbb'];
-    instance.state = {
-      ...instance.state,
-      uniqueUsers,
-      hideSimulatedUsers: true,
-      hideHumanUsers: false,
-    };
-
-    const first = instance.getMemoizedLeaderboardData();
-    uniqueUsers[1] = '0xccc';
-    const second = instance.getMemoizedLeaderboardData();
-
-    expect(second).not.toBe(first);
-    expect(second.map((row) => row.username)).toEqual(['0xaaa', '0xccc']);
   });
 
   it('builds stable cache signatures and detects top-level cache shape changes', async () => {
@@ -3447,12 +3165,10 @@ describe('CommunityTab helpers', () => {
       expect(instance.state.uniqueUsers).toEqual(['0xbbb']);
       expect(instance.state.stats.find(({ label }) => label === 'Questions').count).toBe(1);
       const latestSignature = instance._latestCacheSignature;
-      const latestPoints = instance._beeswarmPoints;
       releaseOldHydration();
       await oldRefresh;
       expect(instance.state.uniqueUsers).toEqual(['0xbbb']);
       expect(instance._latestCacheSignature).toBe(latestSignature);
-      expect(instance._beeswarmPoints).toBe(latestPoints);
       // The current refresh is done; only its readiness check is still out, and holds no later refresh.
       await currentRefresh;
       expect(instance._statsRefreshInFlight).toBe(false);

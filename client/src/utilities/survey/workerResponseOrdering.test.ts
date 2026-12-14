@@ -1,4 +1,4 @@
-import { getSubmittedWorkerResponseRecency } from './workerResponseRecency';
+import { indexSubmittedWorkerResponses } from './workerResponseRecency';
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../session/sessionModeProfile';
 import { resolveWorkerCanonicalCacheIdentity, withWorkerCanonicalCacheIdentity } from './workerCanonicalCacheIdentity';
 import { loadWorkerResponses, mergeWorkerQuestionResponses, mergeWorkerUserResponses } from './workerResponseHydration';
@@ -208,7 +208,7 @@ it('leaves failed legacy rereads retryable rather than marking old refs consumed
 it('keeps fractional local time for older receipts without per-question metadata', () => {
   const now = jest.spyOn(Date, 'now').mockReturnValue(late * 1000);
   try {
-    expect(getSubmittedWorkerResponseRecency({ workerCanonicalSubmission: true }, 'q')).toEqual({
+    expect(indexSubmittedWorkerResponses({ workerCanonicalSubmission: true })('q')).toEqual({
       ts: late,
       storageRefId: '',
     });

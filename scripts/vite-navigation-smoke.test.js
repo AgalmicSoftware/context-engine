@@ -40,6 +40,8 @@ test('default navigation smoke covers session setup, Docs, its legacy contracts 
   assert.equal(DEFAULT_ROUTE_PROBES['/new'], probeSessionSetup);
   assert.deepEqual(DEFAULT_ROUTE_TEXT['/session/new'], ['New session']);
   assert.equal(DEFAULT_ROUTE_PROBES['/benchmarks'], probeBenchmarkReportFrame);
+  assert.ok(findMissingExpectedText('Loading Session...', DEFAULT_ROUTE_TEXT['/session/demo']).length > 0);
+  assert.deepEqual(findMissingExpectedText('Demo Session Groups Join or Create Results View', DEFAULT_ROUTE_TEXT['/session/demo']), []);
   assert.ok(DEFAULT_ROUTES.includes('/session/demo/questions'));
   assert.deepEqual(DEFAULT_ROUTE_TEXT['/session/demo/questions'], ['Questions', 'Results', 'Existential risk from AI justifies extraordinary precautions.']);
   assert.ok(DEFAULT_ROUTES.includes('/docs'));
@@ -150,6 +152,9 @@ test('demo Worker smoke fixtures are local-only and match exact storage-list res
     ),
     false,
   );
+  const docsUrl = 'https://ce-demo-sh-481bb6cd0a81.agalmic.workers.dev/storage/list?resource=docsContext';
+  assert.equal(isDemoStorageListFixtureRequest(`${docsUrl}&role=context`), true);
+  assert.equal(isDemoStorageListFixtureRequest(`${docsUrl}&role=other`), false);
   assert.equal(
     isDemoStorageListFixtureRequest('https://other-worker.example/storage/list?resource=questions'),
     false,
@@ -196,6 +201,17 @@ test('local demo presence fixtures cover queryless reads and keep interview read
     const handlers = [];
     await installDemoWorkerFixtureRoutes({ route: async (pattern, handler) => handlers.push({ pattern, handler }) },
       'http://127.0.0.1:4173', route);
+    const capabilities = handlers.find(({ pattern }) => typeof pattern === 'function' && pattern(new URL(`${origin}/capabilities?slug=demo`)));
+    assert(capabilities);
+    assert.equal(capabilities.pattern(new URL(`${origin}/capabilities?slug=other`)), false);
+    for (const method of ['GET', 'POST']) {
+      const result = await capabilities.handler({
+        request: () => ({ method: () => method }),
+        fulfill: ({ json }) => json.type,
+        fallback: () => 'fallback',
+      });
+      assert.equal(result, method === 'GET' ? 'ce_worker_capabilities' : 'fallback');
+    }
     const presence = handlers.find(({ pattern }) => typeof pattern === 'function' && pattern(new URL(`${origin}/resource-presence`)));
     assert(presence, `${route} isolates the queryless resource-presence request`);
     assert(presence.pattern(new URL(`${origin}/resource-presence?session=demo`)));
@@ -434,6 +450,18 @@ test('runRouteProbe normalizes reported failures and fails closed on probe error
     ['results did not hydrate'],
   );
   assert.deepEqual(await runRouteProbe(page, null, context), []);
+});
+
+test('the benchmark probe fails when the title loads but the Wording control stays inert', async () => {
+  let clicked = false;
+  const frame = {
+    getByText: () => ({ waitFor: async () => {} }),
+    locator: () => ({ click: async () => { clicked = true; } }),
+    getByRole: () => ({ waitFor: async () => { throw new Error('Model selector did not appear'); } }),
+  };
+  const failures = await probeBenchmarkReportFrame({ getByTestId: () => ({ contentFrame: () => frame }) });
+  assert.equal(clicked, true);
+  assert.match(failures[0], /Model selector did not appear/);
 });
 
 test('demo results probe dismisses first-run onboarding before clicking covered controls', async () => {

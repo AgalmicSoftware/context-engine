@@ -1,8 +1,32 @@
+import { readPileScopedQuestionResponses } from './surveyPileBaselineSync';
 import { ensureQuestionsNet, mergeQuestionResponses } from './surveyToolCacheState.js';
 import { normalizeQuestionIdKey } from './surveyToolSignatures.js';
 import { buildPileResponseCounts, loadPileScopeCacheSnapshot } from './surveyPileScopeCacheData';
 
 describe('surveyPileScopeCacheData', () => {
+  it.each([{ scopeSlugs: ['latest', 'older'] }, { scopeSlugs: ['older', 'latest'] }])(
+    'keeps the same latest response in live and saved pile snapshots %j',
+    async ({ scopeSlugs }) => {
+      const readQuestionsCache = (slug: string) => ({
+        worker: {
+          questionResponses: { Q: { '0xABC': { answer: { value: slug === 'latest' ? '' : 'Agree' } } } },
+          questionResponsesMeta: { q: { '0xabc': { ts: slug === 'latest' ? 2 : 1, storageRefId: slug } } },
+        },
+      });
+      const options = { scopeSlugs, networkIdStr: 'worker', mergeQuestionResponses };
+      const current = await loadPileScopeCacheSnapshot({
+        ...options,
+        readQuestionsCacheAsync: async (slug) => readQuestionsCache(slug),
+        ensureQuestionsNet,
+        getHighlightedQuestionIdsSet: () => new Set(),
+        getBlockedQuestionIdsSet: () => new Set(),
+        normalizeQuestionIdKey,
+      });
+      const saved = readPileScopedQuestionResponses({ ...options, readQuestionsCache });
+      expect([current.allResponses, saved]).toEqual(Array(2).fill({ q: { '0xabc': { answer: { value: '' } } } }));
+    },
+  );
+
   it('loads and merges pile scope caches while honoring blocked ids and question dedupe', async () => {
     const readQuestionsCacheAsync = jest.fn(async (scopeSlug) => {
       if (scopeSlug === 'edge') {

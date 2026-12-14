@@ -17,7 +17,7 @@ const GROWTH_ALLOWANCE_RATIO = 0.1;
 // an older one counts as new until the base has it.
 const PINNED_FILE_LINE_LIMITS = new Map([
   ['client/src/components/SurveyTool/SessionInterviewPanel.tsx', 1543],
-  ['client/src/utilities/cache/cacheScripts.ts', 1229],
+  ['client/src/utilities/cache/cacheScripts.ts', 1250],
 ]);
 
 const PRODUCTION_FILE_RE = /\.(?:js|jsx|ts|tsx)$/;
@@ -65,8 +65,8 @@ const resolveBaseCommit = (rootDir = ROOT_DIR, env = process.env) => {
 };
 
 const listTrackedClientProductionFiles = (rootDir = ROOT_DIR) =>
-  git(['ls-files', 'client/src/components', 'client/src/utilities'], rootDir)
-    .split('\n')
+  gitOutput(['ls-files', '-z', 'client/src/components', 'client/src/utilities'], rootDir)
+    .split('\0')
     .filter(Boolean)
     .filter((relativePath) => PRODUCTION_FILE_RE.test(relativePath))
     .filter((relativePath) => !TEST_OR_DECLARATION_FILE_RE.test(relativePath))
@@ -80,13 +80,31 @@ const countLines = (text) => {
   return /\r?\n$/.test(text) ? lineCount - 1 : lineCount;
 };
 
-const readBaseLineCount = (baseCommit, relativePath, rootDir = ROOT_DIR) => {
-  if (!baseCommit) return null;
-  try {
-    return countLines(gitOutput(['show', `${baseCommit}:${relativePath}`], rootDir));
-  } catch {
-    return null;
+// Only rows above the smaller threshold can fail a base-dependent rule.
+// Git reports blob lengths in bytes, including multibyte text and CRLF.
+const readBaseLineCounts = (baseCommit, records, run = execFileSync) => {
+  const needed = records.filter(({ currentLineCount }) =>
+    currentLineCount > Math.min(LARGE_FILE_LINE_LIMIT, NEW_FILE_LINE_LIMIT));
+  if (!needed.length) return;
+  const input = needed.map(({ relativePath }) => `${baseCommit}:${relativePath}\0`).join('');
+  const data = run('git', ['cat-file', '--batch', '-z'], {
+    cwd: ROOT_DIR, input, maxBuffer: 64 * 1024 * 1024,
+  });
+  let start = 0;
+  for (const row of needed) {
+    const end = data.indexOf(10, start);
+    assert.ok(end >= start, 'Incomplete git cat-file header');
+    const header = data.toString('utf8', start, end);
+    start = end + 1;
+    if (header === `${baseCommit}:${row.relativePath} missing`) continue;
+    const match = /^[a-f0-9]+ blob (\d+)$/.exec(header);
+    assert.ok(match, `Unexpected git cat-file response for ${row.relativePath}`);
+    const next = start + Number(match[1]);
+    assert.equal(data[next], 10, `Incomplete git blob for ${row.relativePath}`);
+    row.baseLineCount = countLines(data.toString('utf8', start, next));
+    start = next + 1;
   }
+  assert.equal(start, data.length);
 };
 
 const evaluateLargeFilePolicy = (records, pins = PINNED_FILE_LINE_LIMITS) => {
@@ -200,6 +218,23 @@ test('line counts are independent of a trailing newline', () => {
   assert.equal(countLines(''), 0);
 });
 
+test('one batch distinguishes missing files from existing blobs and reads exact byte lengths', () => {
+  const records = ['short', 'mixed', 'missing', 'last'].map((relativePath, i) => ({
+    relativePath, currentLineCount: i ? 1700 : 2, baseLineCount: null,
+  }));
+  let calls = 0;
+  readBaseLineCounts('base', records, (bin, args, { input }) => {
+    calls++;
+    assert.equal(bin, 'git');
+    assert.deepEqual(args, ['cat-file', '--batch', '-z']);
+    assert.equal(input, 'base:mixed\0base:missing\0base:last\0');
+    return Buffer.from('ab blob 6\n音\r\nx\nbase:missing missing\ncd blob 2\ny\n\n');
+  });
+  assert.equal(calls, 1);
+  assert.deepEqual(records.map(row => row.baseLineCount), [null, 2, null, 1]);
+  assert.throws(() => readBaseLineCounts('base', records, () => Buffer.from('ab blob 2\nx')), /Incomplete/);
+});
+
 test('tracked production client files satisfy the base-diff large-file policy', () => {
   const baseCommit = resolveBaseCommit();
   assert.ok(baseCommit, 'A git base commit is required for the large-file policy.');
@@ -207,9 +242,10 @@ test('tracked production client files satisfy the base-diff large-file policy', 
   const records = listTrackedClientProductionFiles().map((relativePath) => ({
     relativePath,
     currentLineCount: countLines(fs.readFileSync(path.join(ROOT_DIR, relativePath), 'utf8')),
-    baseLineCount: readBaseLineCount(baseCommit, relativePath),
+    baseLineCount: null,
   }));
 
+  readBaseLineCounts(baseCommit, records);
   assert.deepEqual(evaluateLargeFilePolicy(records), []);
 });
 

@@ -56,7 +56,9 @@ export function useContextGroups({
       .then((groups) => {
         if (current) setLoaded({ owner, groups: groups.map(({ groupId, label }) => ({ groupId, label })) });
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (current) setLoaded({ owner, groups: NO_GROUPS });
+      });
     return () => {
       current = false;
     };

@@ -4,7 +4,6 @@ import {
   buildSurveyResultsBookmarkedSurveyIdsPatch,
   buildSurveyResultsBooleanTogglePatch,
   buildSurveyResultsCommittedFilterStatePatch,
-  buildSurveyResultsCsvFileNamePatch,
   buildSurveyResultsDemoAtlasOpenPatch,
   buildSurveyResultsDemoAtlasNodePatch,
   buildSurveyResultsDemoViewSelectPatch,
@@ -50,15 +49,12 @@ import {
 } from './surveyResultsHelpers.js';
 
 describe('surveyResultsHelpers state patches', () => {
-  it('builds alert, CSV filename, and export type patches', () => {
+  it('builds alert and export type patches', () => {
     expect(buildSurveyResultsAlertMessagePatch('No data')).toEqual({
       alertMessage: 'No data',
     });
     expect(buildSurveyResultsAlertMessagePatch(null)).toEqual({
       alertMessage: '',
-    });
-    expect(buildSurveyResultsCsvFileNamePatch('answers.csv')).toEqual({
-      csvFileName: 'answers.csv',
     });
     expect(buildSurveyResultsExportTypePatch('csv-questions')).toEqual({
       exportType: 'csv-questions',
@@ -133,6 +129,12 @@ describe('surveyResultsHelpers state patches', () => {
       demoResultsViewMode: 'raw',
       demoResultsAtlasNodeId: null,
       surveyId: '',
+      responses: [],
+      aggregateQuestionResponses: {},
+      sbtFilteredResponses: [],
+      sbtFilteredAggregatorQuestionResponses: {},
+      surveyTitle: '',
+      surveyDocumentURLs: [],
     });
     expect(
       buildSurveyResultsViewModeResetPatch({
@@ -153,6 +155,8 @@ describe('surveyResultsHelpers state patches', () => {
       demoResultsViewMode: 'raw',
       demoResultsAtlasNodeId: null,
       surveyId: '0xsurvey',
+      sbtFilteredResponses: [],
+      sbtFilteredAggregatorQuestionResponses: {},
     });
     expect(buildSurveyResultsSurveyIdPropChangePatch('0xnext')).toEqual({
       surveyId: '0xnext',
@@ -526,92 +530,72 @@ describe('surveyResultsHelpers state patches', () => {
       filteredQuestionsCount: 2,
       sbtFilteredAggregatorQuestionResponses: {
         q1: [{ responder: '0x4', response: { answer: { value: 'filtered' } } }],
+        q2: [],
       },
       filteredResponsesCount: 1,
     });
 
     expect(
       buildSurveyResultsQuestionFilterPatch({
-        filteredQuestions: [{ id: 'q1' }, { id: 'q2' }],
-        isSurveyAggregate: true,
-        sourceMap: {
-          q1: [{ responder: '0xAAA' }, { responder: '0xaaa' }],
-          q2: [{ responder: '0xBBB' }],
-        },
-        totalResponsesCount: 1,
-      }),
-    ).toEqual({
-      filteredQuestionsCount: 2,
-      sbtFilteredAggregatorQuestionResponses: {
-        q1: [{ responder: '0xAAA' }, { responder: '0xaaa' }],
-        q2: [{ responder: '0xBBB' }],
-      },
-      filteredResponsesCount: 1,
-    });
-
-    expect(
-      buildSurveyResultsQuestionFilterPatch({
-        filteredQuestions: [{ id: 'q1' }, { id: 'q2' }],
-        isSurveyIndividuals: true,
+        filteredQuestions: [{ id: 'Q2' }],
         sourceMap,
         totalResponsesCount: 5,
       }),
-    ).toEqual({
-      filteredQuestionsCount: 2,
+    ).toMatchObject({
+      filteredQuestionsCount: 1,
+      sbtFilteredAggregatorQuestionResponses: { q2: sourceMap.q2 },
     });
   });
 
-  it('builds filtered response patch plans by view mode', () => {
-    expect(
-      buildSurveyResultsFilteredResponsesPatchPlan({
-        filteredResponses: [{ responder: '0x1' }],
-        surveyViewMode: 'individuals',
-        viewMode: 'survey',
-      }),
-    ).toEqual({
-      patch: {
-        sbtFilteredResponses: [{ responder: '0x1' }],
+  it('builds both survey views from a responder filter, preserving unanswered questions on clear', () => {
+    const response = { questionID: 'q1', answer: { value: 'Yes' } };
+    const responses = [{ responder: '0xabc', response: { responses: [response] } }];
+    const byQuestion = { q1: [{ responder: '0xabc', response }] };
+    const aggregateQuestionResponses = { ...byQuestion, q2: [] };
+    for (const surveyViewMode of ['individuals', 'aggregate']) {
+      const source = { viewMode: 'survey', surveyViewMode, responses, aggregateQuestionResponses };
+      const individual = surveyViewMode === 'individuals';
+      const filtered = buildSurveyResultsFilteredResponsesPatchPlan({
+        ...source,
+        filteredResponses: individual ? [...responses] : byQuestion,
+      });
+      expect(filtered.patch).toMatchObject({
+        sbtFilteredResponses: responses,
+        sbtFilteredAggregatorQuestionResponses: byQuestion,
         filteredResponsesCount: 1,
-      },
-      status: 'apply',
-    });
+        filteredQuestionsCount: 1,
+      });
+      const clear = buildSurveyResultsFilteredResponsesPatchPlan({
+        ...source,
+        filteredResponses: individual ? responses : aggregateQuestionResponses,
+      });
+      expect(clear.patch).toMatchObject({
+        sbtFilteredResponses: responses,
+        sbtFilteredAggregatorQuestionResponses: aggregateQuestionResponses,
+        filteredResponsesCount: 1,
+        filteredQuestionsCount: 2,
+      });
+    }
+  });
 
+  it('rejects stale callbacks for a different survey presentation', () => {
     expect(
       buildSurveyResultsFilteredResponsesPatchPlan({
-        filteredResponses: null,
+        filteredResponses: {},
         surveyViewMode: 'individuals',
         viewMode: 'survey',
       }),
-    ).toEqual({
-      patch: {
-        sbtFilteredResponses: [],
-        filteredResponsesCount: 0,
-      },
-      status: 'invalid-array',
-    });
-
+    ).toEqual({ patch: null, status: 'invalid-array' });
     expect(
       buildSurveyResultsFilteredResponsesPatchPlan({
-        filteredResponses: {
-          q1: [{ responder: '0xAAA' }, { responder: '0xaaa' }],
-          q2: [],
-          q3: [{ responder: '0xBBB' }],
-        },
+        filteredResponses: [],
         surveyViewMode: 'aggregate',
-        totalResponsesCount: 5,
         viewMode: 'survey',
       }),
-    ).toEqual({
-      patch: {
-        sbtFilteredAggregatorQuestionResponses: {
-          q1: [{ responder: '0xAAA' }, { responder: '0xaaa' }],
-          q3: [{ responder: '0xBBB' }],
-        },
-        filteredResponsesCount: 2,
-      },
-      status: 'apply',
-    });
+    ).toEqual({ patch: null, status: 'invalid-aggregator' });
+  });
 
+  it('builds standalone filtered response patch plans', () => {
     expect(
       buildSurveyResultsFilteredResponsesPatchPlan({
         filteredResponses: {

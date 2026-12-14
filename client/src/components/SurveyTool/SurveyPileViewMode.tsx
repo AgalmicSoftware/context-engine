@@ -33,7 +33,9 @@ import styles from './SurveyTool.module.scss';
 import QuestionFilter from './QuestionFilter';
 import LazyFallback from '../Shared/LazyFallback';
 import BinaryChoiceInput from './BinaryChoiceInput';
-import MultichoiceQuestionInput, { choiceKindLabel } from './MultichoiceQuestionInput';
+import MultichoiceQuestionInput from './MultichoiceQuestionInput';
+import { choiceKindLabel } from './surveyToolResponseState';
+import { selectionLimit } from '../../../../shared/questions/answerValue.mjs';
 import AnswerTooLongNotice from './AnswerTooLongNotice';
 import { extractSingleQuestionOptionsFromCandidate } from './singleQuestionResponseHelpers.js';
 import SurveyAudioFieldInput from './SurveyAudioFieldInput';
@@ -204,7 +206,6 @@ import {
   getHighlightedQuestionIdsSet,
   getNormalizedUiRatingValue,
   hasCacheHydratedFlag,
-  isSingleSelectMultichoice,
   isSurveyToolFilterStateActive,
   mergeQuestionResponses,
   normalizeMultichoiceValue,
@@ -543,16 +544,6 @@ export const createPileViewRuntimeStrategy = (): SurveyQuestionsRuntimeStrategy 
   },
 });
 
-function mergeQuestionResponsesForPile(target?: PileQuestionResponsesMap, source?: unknown): PileQuestionResponsesMap;
-function mergeQuestionResponsesForPile(target: Record<string, unknown>, source?: unknown): Record<string, unknown>;
-function mergeQuestionResponsesForPile(
-  target: Record<string, unknown> = {},
-  source: unknown = {},
-): Record<string, unknown> {
-  mergeQuestionResponses(target, source && typeof source === 'object' ? (source as Record<string, unknown>) : {});
-  return target;
-}
-
 const doesQuestionProgressMatchSlugForPile = (progressSlugValue: unknown, currentSlug: string): boolean =>
   doesQuestionProgressMatchSlug(String(progressSlugValue || ''), currentSlug);
 
@@ -657,6 +648,7 @@ function buildWarmPileSeedState(engine: PileViewModeEngine, propsIn: PileInputPr
     const hlSet = new Set<string>();
     const allQuestions: PileQuestionRecord[] = [];
     const allResponses: PileQuestionResponsesMap = {};
+    const versions = {};
     scopeSlugs.forEach((scopeSlug) => {
       const questionsCache = readQuestionsCacheRef(scopeSlug) || {};
       const networkCache = questionsCache?.[networkID] || {};
@@ -664,7 +656,12 @@ function buildWarmPileSeedState(engine: PileViewModeEngine, propsIn: PileInputPr
       getHighlightedQuestionIdsSet(scopeSlug).forEach((questionId) => {
         hlSet.add(String(questionId || '').toLowerCase());
       });
-      mergeQuestionResponsesForPile(allResponses, networkCache.questionResponses || {});
+      mergeQuestionResponses(
+        allResponses,
+        networkCache.questionResponses || {},
+        versions,
+        networkCache.questionResponsesMeta,
+      );
       Object.keys(networkCache.questions || {}).forEach((questionId) => {
         const question = networkCache.questions?.[questionId];
         if (isPendingQuestionMetadataPlaceholder(question)) return;
@@ -758,21 +755,21 @@ const normalizePileQuestionInputType = (question: PileQuestionInput | null | und
   return type;
 };
 
-const isPollSingleSelectQuestion = (question: PileQuestionInput | null | undefined): boolean => {
+const pileSelectionLimit = (question: PileQuestionInput | null | undefined): number | null => {
+  const limit = selectionLimit(question ?? {});
   if (
+    limit !== null ||
     String(question?.type || '')
       .trim()
       .toLowerCase() !== 'poll'
   )
-    return false;
-  return question?.singleSelect !== false && question?.singleChoice !== false;
+    return limit;
+  // Legacy polls take one choice unless the author explicitly allowed several.
+  return question?.singleSelect === false || question?.singleChoice === false ? null : 1;
 };
 
-// "Pick one" or "Pick any" for a card that shows choices, which its prompt ends with; otherwise ''.
-const pileChoiceKind = (question: Parameters<typeof isSingleSelectMultichoice>[0]): string =>
-  normalizePileQuestionInputType(question) === 'multichoice'
-    ? choiceKindLabel(isSingleSelectMultichoice(question) || isPollSingleSelectQuestion(question))
-    : '';
+const pileChoiceKind = (question: PileQuestionInput | null | undefined): string =>
+  normalizePileQuestionInputType(question) === 'multichoice' ? choiceKindLabel(pileSelectionLimit(question)) : '';
 
 const buildQuestionOptionsDigest = (engine: PileViewModeEngine, options: unknown) => {
   if (!Array.isArray(options) || options.length === 0) return '0:0';
@@ -2279,7 +2276,7 @@ const checkCacheAgainstBaseline = (engine: PileViewModeEngine) => {
     scopeSlugs,
     networkIdStr: networkID,
     readQuestionsCache,
-    mergeQuestionResponses: mergeQuestionResponsesForPile,
+    mergeQuestionResponses,
   });
   const baselineConsistencyPlan = buildPileBaselineConsistencyPlan({
     baseline: engine.state.editBaseline,
@@ -2365,7 +2362,7 @@ const loadAndSortQuestions = async (engine: PileViewModeEngine) => {
       readQuestionsCacheAsync,
       ensureQuestionsNet,
       getHighlightedQuestionIdsSet,
-      mergeQuestionResponses: mergeQuestionResponsesForPile,
+      mergeQuestionResponses,
       getBlockedQuestionIdsSet,
       normalizeQuestionIdKey,
     });
@@ -3040,12 +3037,12 @@ const getPileFilterQuestionResponses = (engine: PileViewModeEngine) => {
   if (!networkID) return {};
 
   try {
-    const mergedResponses: PileQuestionResponsesMap = {};
-    scopeSlugs.forEach((scopeSlug) => {
-      const questionsCache = readQuestionsCacheRef(scopeSlug) || {};
-      mergeQuestionResponsesForPile(mergedResponses, questionsCache?.[networkID]?.questionResponses || {});
+    return readPileScopedQuestionResponses({
+      scopeSlugs,
+      networkIdStr: networkID,
+      readQuestionsCache: readQuestionsCacheRef,
+      mergeQuestionResponses,
     });
-    return mergedResponses;
   } catch (e) {
     surveyLog.warn('SurveyTool: fallback', e);
     return {};
@@ -3096,10 +3093,11 @@ const handleFilter = (engine: PileViewModeEngine, filteredQsOrCombined: unknown,
   const responseCountsCacheKey = `${scopeSignature}|${networkID}|${Number(engine.props.questionResponsesNonce || 0)}`;
   try {
     if (networkID) {
-      scopeSlugs.forEach((scopeSlug) => {
-        const qObj = readQuestionsCacheRef(scopeSlug) || {};
-        const qNet = qObj?.[networkID] || {};
-        mergeQuestionResponsesForPile(allResponses, qNet?.questionResponses || {});
+      allResponses = readPileScopedQuestionResponses({
+        scopeSlugs,
+        networkIdStr: networkID,
+        readQuestionsCache: readQuestionsCacheRef,
+        mergeQuestionResponses,
       });
       const responseCountsPlan = buildPileResponseCountsCachePlan({
         cacheKey: responseCountsCacheKey,
@@ -3229,7 +3227,7 @@ const renderPileResponseInput = (
       const unticksSingleChoice =
         !pileAnswerIsGiven(value) &&
         normalizePileQuestionInputType(question) === 'multichoice' &&
-        (isSingleSelectMultichoice(question) || isPollSingleSelectQuestion(question));
+        pileSelectionLimit(question) === 1;
       if (
         repeatedPress &&
         (engine._pileAdvancedIntoQuestionId === questionId ||
@@ -3334,14 +3332,13 @@ const renderPileResponseInput = (
     }
     case 'multichoice': {
       const options = engine.getQuestionOptionsForInput(question);
-      const isSingleSelect = isSingleSelectMultichoice(question) || isPollSingleSelectQuestion(question);
       const selectedValues = normalizeMultichoiceValue(answer.value);
       return (
         <MultichoiceQuestionInput
           questionId={question.id}
           options={options}
           selectedValues={selectedValues}
-          isSingleSelect={isSingleSelect}
+          maxSelections={pileSelectionLimit(question)}
           disabled={engine.state.isSubmitting}
           onChange={updateAnswer}
           kindInPrompt
@@ -3757,7 +3754,7 @@ const renderPileViewMode = (engine: PileViewModeEngine) => {
       ? engine.state.allQuestionsForFilter
       : fallbackQuestionPool;
   const { hiddenMaskedQuestionIds } = engine.getMemoizedMaskedQuestionVisibility(hiddenMaskSource, false);
-
+  const activeSessionSlug = getActiveSessionSlugFromProps(engine.props);
   const slug = resolveEffectiveSlug(engine.props);
   const firstBoot = !hasCacheHydratedFlag(engine.props);
   const recentRateLimit = engine.isRecentRateLimit();
@@ -4194,7 +4191,7 @@ const renderPileViewMode = (engine: PileViewModeEngine) => {
       ) : null}
 
       {showCreate && (
-        <div className={styles.pileFullControls} ref={engine.createSectionRef}>
+        <div key={activeSessionSlug} className={styles.pileFullControls} ref={engine.createSectionRef}>
           <React.Suspense fallback={<LazyFallback label={tr('Loading Question Authoring...')} minHeight="160px" />}>
             <LazyPileCreateQuestionsAndSurveys {...engine.props} hideSurveyQuestionToggleUntilAuthoring={true} />
           </React.Suspense>
@@ -4218,8 +4215,8 @@ const renderPileViewMode = (engine: PileViewModeEngine) => {
         currentSurveyIdForUrl={null}
         provider={engine.props.provider}
         network={engine.props.network}
-        sessionSlug={resolveEffectiveSlug(engine.props)}
-        activeSessionSlug={getActiveSessionSlugFromProps(engine.props)}
+        sessionSlug={slug}
+        activeSessionSlug={activeSessionSlug}
         sessionConfig={engine.props.sessionConfig}
         ensureLightSbtUniverse={engine.props.ensureLightSbtUniverse}
         defaultFilterState={engine.props.defaultFilterState}

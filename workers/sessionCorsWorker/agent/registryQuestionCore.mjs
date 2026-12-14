@@ -20,7 +20,7 @@ export const DEFAULT_RPC_TIMEOUT_MS = 5_000;
 
 export const DEFAULT_PAYLOAD_FETCH_TIMEOUT_MS = 2_500;
 
-export const QUESTION_CACHE_PREFIX = 'telegram:questions:v7:';
+export const QUESTION_CACHE_PREFIX = 'telegram:questions:v8:';
 
 export const questionMemoryCache = new Map();
 

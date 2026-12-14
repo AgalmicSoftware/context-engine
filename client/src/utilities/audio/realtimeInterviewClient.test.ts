@@ -582,3 +582,49 @@ describe('Realtime conversation ordering', () => {
     ]);
   });
 });
+
+describe('another way to connect', () => {
+  it('trades the offer through the given connector instead of a session Worker', async () => {
+    const h = harness('realtime');
+    const connect = jest.fn(async (_offer: { sdp: string; instructions: string; signal: AbortSignal }) => ({
+      sdp: 'v=0\r\no=direct\r\n',
+      protocol: 'realtime' as const,
+    }));
+    const session = await startSessionRealtimeInterview({ ...h.options, workerUrl: '', sessionSlug: '', connect });
+    expect(h.options.fetchImpl).not.toHaveBeenCalled();
+    expect(connect).toHaveBeenCalledWith({
+      sdp: 'v=0\r\no=offer\r\n',
+      instructions: 'Ask one question.',
+      signal: expect.any(AbortSignal),
+    });
+    expect(h.peer.setRemoteDescription.mock.calls).toEqual([[{ type: 'answer', sdp: 'v=0\r\no=direct\r\n' }]]);
+    // The connector's protocol decides the opening, as the Worker's header does.
+    expect(JSON.parse(h.channel.send.mock.calls.at(-1)![0]).type).toBe('response.create');
+    await session.stop();
+  });
+
+  it('still needs a Worker address when nothing else connects', async () => {
+    const h = harness();
+    await expect(startSessionRealtimeInterview({ ...h.options, workerUrl: '' })).rejects.toThrow(/Worker URL/);
+  });
+
+  it('lets a listener answer events on the channel and take over the ones it handles', async () => {
+    const h = harness();
+    const onEvent = jest.fn((event: Record<string, unknown>, send: (message: unknown) => boolean) => {
+      if (event.type !== 'error') return false;
+      send({ type: 'noted', code: (event.error as { code?: string }).code });
+      return true;
+    });
+    const session = await startSessionRealtimeInterview({ ...h.options, onEvent });
+    h.channel.send.mockClear();
+    h.channel.emit({ type: 'error', error: { code: 'benign' } });
+    expect(JSON.parse(h.channel.send.mock.calls[0][0])).toEqual({ type: 'noted', code: 'benign' });
+    expect(h.options.onError).not.toHaveBeenCalled();
+    // An event it leaves alone keeps its usual handling.
+    h.channel.emit({ type: 'session.output_transcript.delta', event_id: 'e1', delta: 'Hello.', start_ms: 1 });
+    expect(session.getTranscript()).toBe('Interviewer: Hello.');
+    h.channel.emit({ type: 'session.closed' });
+    expect(h.options.onError).toHaveBeenCalled();
+    await session.stop();
+  });
+});

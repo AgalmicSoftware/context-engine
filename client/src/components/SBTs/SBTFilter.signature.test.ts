@@ -81,6 +81,38 @@ describe('SBTFilter signature guards', () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
+  it('reapplies combined filtering when only a cached answer changes', async () => {
+    let value = 'Agree';
+    jest
+      .mocked(cachePeekFixture(cacheScripts).peekCacheSync)
+      .mockImplementation((namespace) =>
+        namespace === 'questionsCache'
+          ? { 84532: { questionResponses: { q1: { '0xa': { answer: { value } } } } } }
+          : {},
+      );
+    const onFilter = jest.fn();
+    const subject = createSubject(
+      {
+        mode: 'creatorAndResponder',
+        items: [{ id: 'q1', creator: '0xa' }],
+        questionResponsesNonce: 1,
+        onFilter,
+      },
+      { onlyVerifiedHumans: true },
+    );
+    await subject.runApplyFilter('first');
+    expect(onFilter.mock.calls[0][0].filteredResponsesByQuestion.q1[0].response.answer.value).toBe('Agree');
+
+    value = 'Unsure';
+    const previous = subject.props;
+    subject.props = { ...previous, questionResponsesNonce: 2 };
+    const scheduled = jest.spyOn(subject, 'scheduleApplyFilter').mockImplementation(() => {});
+    subject.componentDidUpdate(previous, subject.state);
+    expect(scheduled).toHaveBeenCalledTimes(1);
+    await subject.runApplyFilter('second');
+    expect(onFilter.mock.calls[1][0].filteredResponsesByQuestion.q1[0].response.answer.value).toBe('Unsure');
+  });
+
   it('reapplies when array item identities change at equal item counts', async () => {
     const onFilter = jest.fn();
     const subject = createSubject(
@@ -518,7 +550,7 @@ describe('SBTFilter signature guards', () => {
     expect(onFilter).toHaveBeenCalledWith(['casesensitivevalue'], expect.any(Object));
   });
 
-  it('reruns active filtering when network becomes available after a no-network pass', async () => {
+  it('withholds an active filter until the network becomes available', async () => {
     const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     jest.mocked(cachePeekFixture(cacheScripts).peekCacheSync).mockImplementation((namespace) => {
       if (namespace !== 'sbtCache') return {};
@@ -551,16 +583,13 @@ describe('SBTFilter signature guards', () => {
 
     try {
       await subject.runApplyFilter('no-network');
-      expect(onFilter).toHaveBeenCalledWith(['0xa', '0xb'], expect.any(Object));
+      expect(onFilter).not.toHaveBeenCalled();
       expect(consoleErrorSpy).toHaveBeenCalledWith('[sbt]', 'Network ID is undefined in SBTFilter. Cannot proceed.');
 
-      onFilter.mockClear();
-      subject.props = {
-        ...subject.props,
-        network: { id: 84532 },
-      };
-
-      await subject.runApplyFilter('network-ready');
+      const previous = subject.props;
+      subject.props = { ...previous, network: { id: 84532 } };
+      subject.componentDidUpdate(previous, subject.state);
+      await Promise.resolve();
 
       expect(onFilter).toHaveBeenCalledTimes(1);
       expect(onFilter).toHaveBeenCalledWith(['0xa'], expect.any(Object));

@@ -1,11 +1,16 @@
 import React from 'react';
-import { fireEvent, screen } from '@testing-library/react';
+import { compareAnswers } from '../../../../ai-discourse-bench/src/answer-comparison.mjs';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { downloadSessionResultsHtmlReport } from '../../utilities/sessionResultsExport';
 import { resolveSurveyResultsToggleKnobStyle } from './SurveyResults';
 import {
   OP_NETWORK,
   RESPONDER_ONE,
   RESPONDER_TWO,
   SURVEY_ID,
+  WALLET_ACCOUNT,
+  getDownloadReportButton,
+  openHtmlReportModal,
   cacheStore,
   cacheStoreKey,
   clickExportDownload,
@@ -21,12 +26,16 @@ import {
   waitForHydratedResponseCount,
 } from './SurveyResults.exportControlsHarness';
 
+// Jest transforms ESM to CommonJS. The model runner's unused provenance module reads import.meta.
+jest.mock('../../../../ai-discourse-bench/src/provenance.mjs', () => ({}));
+
 const mockSbtFilter = jest.fn((..._args: any[]) => null);
 jest.mock('../SBTs/SBTFilter', () => (props: any) => {
   mockSbtFilter(props);
   return null;
 });
-jest.mock('./QuestionFilter', () => () => null);
+const mockQuestionFilter = jest.fn((..._args: any[]) => null);
+jest.mock('./QuestionFilter', () => (props: any) => mockQuestionFilter(props));
 jest.mock('../../utilities/sessionResultsExport', () => {
   const actual = jest.requireActual<typeof import('../../utilities/sessionResultsExport')>(
     '../../utilities/sessionResultsExport',
@@ -91,6 +100,7 @@ jest.mock('../MainContent/RiskMatrix', () => ({
 beforeEach(() => {
   resetSurveyResultsExportControlsHarness();
   mockSbtFilter.mockClear();
+  mockQuestionFilter.mockClear();
   mockPolisReport.mockClear();
   mockSingleQuestionResponse.mockClear();
   mockDemoAnalysisWorkspace.mockClear();
@@ -102,6 +112,67 @@ describe('SurveyResults data export controls', () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
+
+  it.each(
+    (['questions', 'survey'] as const).flatMap((viewMode) =>
+      [
+        { type: 'quadratic', previous: [1, -1], blank: [0, 0] },
+        { type: 'multichoice', previous: ['A'], blank: [] },
+        { type: 'binary', previous: 'Agree', blank: '' },
+        { type: 'rating', previous: 4, blank: '' },
+        { type: 'freeform', previous: 'Answer', blank: '' },
+      ].map((entry) => ({ viewMode, ...entry })),
+    ),
+  )(
+    'keeps cleared $type ballots out of the $viewMode UI and downloaded report',
+    async ({ viewMode, type, previous, blank }) => {
+      const old = { questionID: 'q1', type, timestamp: 1, answer: { value: previous } };
+      const clear = { questionID: 'q1', type, timestamp: 2, answer: { value: blank } };
+      const zero = { questionID: 'q2', answer: { value: 0 } };
+      seedQuestionsCache({
+        slug: 'vote',
+        questions: {
+          q1: {
+            id: 'q1',
+            type,
+            ...(['quadratic', 'multichoice'].includes(type) ? { options: ['A', 'B'] } : {}),
+            prompt: 'Preference?',
+          },
+          q2: { id: 'q2', type: 'rating', scale: { min: 0, max: 10 }, prompt: 'Rate it' },
+        },
+        questionResponses: { q1: { [RESPONDER_ONE]: clear, [RESPONDER_TWO]: clear }, q2: { [RESPONDER_TWO]: zero } },
+      });
+      cacheStore.set(cacheStoreKey('surveysCache', 'vote'), {
+        [OP_NETWORK.id]: {
+          surveys: { [SURVEY_ID]: { questionIDs: ['q1', 'q2'], title: 'Test survey' } },
+          surveyResponses: {
+            [SURVEY_ID]: {
+              [RESPONDER_ONE]: { responses: [old, clear] },
+              [RESPONDER_TWO]: { responses: [clear, zero] },
+            },
+          },
+        },
+      });
+      mountSurveyResults({
+        network: OP_NETWORK,
+        account: WALLET_ACCOUNT,
+        loginComplete: true,
+        sessionSlug: 'vote',
+        viewMode,
+        surveyId: viewMode === 'survey' ? SURVEY_ID : '',
+      });
+      await waitForHydratedResponseCount(1);
+      await openHtmlReportModal();
+      fireEvent.click(getDownloadReportButton());
+      await waitFor(() => expect(downloadSessionResultsHtmlReport).toHaveBeenCalledTimes(1));
+      const html = jest.mocked(downloadSessionResultsHtmlReport).mock.calls[0][0];
+      const report = new DOMParser().parseFromString(html, 'text/html');
+      const count = (id: string) => report.getElementById('question-' + id)?.closest('tr')?.cells[2].textContent;
+      expect(count('q1')).toBe('0');
+      expect(count('q2')).toBe('1');
+      expect(report.querySelector('.ce-report-stats')?.textContent).toMatch(/Responses1\s*Participants1/);
+    },
+  );
 
   it('exports survey-response CSV from current individual payloads with metadata fallbacks and latest-row dedupe', async () => {
     // port note: the responder-object direct-state branch is internal-only after survey
@@ -697,5 +768,177 @@ describe('SurveyResults data export controls', () => {
     }
 
     expect(screen.queryByText('Invalid export type selected.')).toBeNull();
+  });
+});
+
+describe('filtered Results downloads', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const people = Array.from({ length: 6 }, (_, i) => '0x' + String(i + 1).repeat(40));
+  const selected = people.slice(0, 5);
+  const q1 = { id: 'q1', prompt: 'Should we proceed?', type: 'binary' };
+  const q2 = {
+    id: 'q2',
+    prompt: 'Which projects?',
+    type: 'quadratic',
+    options: ['Parks', 'Transit'],
+    voiceCredits: 25,
+  };
+  const mount = async () => {
+    const survey = Object.fromEntries(
+      people.map((responder, index) => [
+        responder,
+        {
+          timeStamp: 1700000000 + index,
+          responses: [
+            { questionID: 'q1', answer: { value: index === 5 ? 'Disagree' : 'Agree' } },
+            { questionId: 'q2', answer: { value: [2, -1] } },
+            ...(index === 5 ? [{ questionID: 'q3', answer: { value: 'Excluded' } }] : []),
+          ],
+        },
+      ]),
+    );
+    cacheStore.set(cacheStoreKey('surveysCache', 'demo'), {
+      '11155420': {
+        surveys: { [SURVEY_ID]: { questionIDs: ['q1', 'q2', 'q3'], title: 'Demo Survey' } },
+        surveyResponses: { [SURVEY_ID]: survey },
+        surveyResponsesLatestBlock: { [SURVEY_ID]: 1 },
+        surveysLatestBlock: 1,
+      },
+    });
+    seedQuestionsCache({
+      questions: { q1, q2, q3: { id: 'q3', type: 'freeform', prompt: 'Other ideas?' } },
+      questionResponses: { q1: { [RESPONDER_ONE]: { questionID: 'q1', answer: { value: 'Unsure' } } } },
+      slug: 'demo',
+    });
+    const view = mountSurveyResults({
+      network: OP_NETWORK,
+      sessionSlug: 'demo',
+      surveyId: SURVEY_ID,
+      viewMode: 'survey',
+    });
+    await waitForHydratedResponseCount(6);
+    return view;
+  };
+  const toggle = () =>
+    fireEvent.click(screen.getByRole('switch', { name: 'Toggle between individual and aggregate view' }));
+  const filter = () => mockSbtFilter.mock.calls[mockSbtFilter.mock.calls.length - 1][0];
+  const download = async (label: string) => {
+    openExportArea();
+    selectExportType(label);
+    const capture = installBrowserDownloadCapture();
+    try {
+      clickExportDownload();
+      expect(capture.blobs).toHaveLength(1);
+    } finally {
+      capture.restore();
+    }
+    return readBlobText(capture.blobs[0]);
+  };
+  const json = async () => JSON.parse(await download('JSON: Questions + Responses'));
+  const visible = (address: string) => document.querySelector('a[href^="/u/' + address + '"]');
+
+  it.each(['individuals', 'aggregate'])(
+    'keeps the %s selection through toggling, comparing, and clearing',
+    async (mode) => {
+      await mount();
+      if (mode === 'aggregate') toggle();
+      const { items, onFilter } = filter();
+      const kept = Array.isArray(items) ? items.slice(0, 5) : { q1: items.q1.slice(0, 5), q2: items.q2.slice(0, 5) };
+      act(() => onFilter(kept, { selectedSBTGroupsResponder: ['selected'] }));
+      for (let pass = 0; pass < 2; pass++) {
+        if (pass) toggle();
+        const exported = await json();
+        const comparison = compareAnswers({
+          answersFile: {
+            kind: 'ai_discourse_bench_answers',
+            questions: [q1],
+            rows: [{ questionId: 'q1', modelId: 'm', answer: 'Agree', repeatIndex: 1 }],
+          },
+          resultsExport: exported,
+          bootstrapSamples: 10,
+        });
+        expect(comparison.people).toBe(5);
+        expect(exported.counts).toEqual({
+          totalQuestions: 3,
+          filteredQuestions: 2,
+          totalResponses: 6,
+          filteredResponses: 5,
+        });
+        expect(exported.filteredQuestions.map(({ id }: any) => id)).toEqual(['q1', 'q2']);
+        expect(exported.filteredResponses.map(({ responder }: any) => responder)).toEqual(selected);
+        expect(exported.filteredResponses[0]).toMatchObject({
+          surveyId: SURVEY_ID,
+          response: {
+            timeStamp: 1700000000,
+            responses: [{ answer: { value: 'Agree' } }, { answer: { value: [2, -1] } }],
+          },
+        });
+        expect(Object.keys(exported.filteredQuestionResponses)).toEqual(['q1', 'q2']);
+        for (const key of ['q1', 'q2']) {
+          expect(exported.filteredQuestionResponses[key].map(({ responder }: any) => responder)).toEqual(selected);
+        }
+        expect(exported.filteredQuestionResponses.q2[0].response.answer.value).toEqual([2, -1]);
+        expect(document.querySelector('.filterSummaryText')).toHaveTextContent(
+          /Questions: 3.*Filtered: 2.*Responses: 6.*Filtered: 5/,
+        );
+        if (exported.surveyViewMode === 'individuals') expect(visible(people[5])).toBeNull();
+        const csv = await download('CSV: Questions + Responses');
+        expect(csv.split('\n')).toHaveLength(11);
+        expect(csv).toContain('"[2,-1]"');
+        expect(csv).not.toContain(people[5]);
+        expect(csv).not.toContain('"q3"');
+      }
+      act(() => filter().onFilter(filter().items, {}));
+      toggle();
+      const cleared = await json();
+      expect(cleared.counts).toMatchObject({ filteredResponses: 6, filteredQuestions: 3 });
+      expect(cleared.filteredResponses).toHaveLength(6);
+      expect(cleared.filteredQuestionResponses.q3).toHaveLength(1);
+      if (mode === 'individuals') expect(visible(people[5])).not.toBeNull();
+    },
+  );
+
+  it('keeps only selected question and respondent pairs and exports no stale rows for no matches', async () => {
+    await mount();
+    toggle();
+    act(() => filter().onFilter({ q1: filter().items.q1.slice(0, 1), q2: filter().items.q2.slice(1, 2) }, {}));
+    toggle();
+    const selectedPairs = await json();
+    expect(selectedPairs.filteredResponses).toMatchObject([
+      { responder: people[0], response: { responses: [{ questionID: 'q1' }] } },
+      { responder: people[1], response: { responses: [{ questionId: 'q2' }] } },
+    ]);
+    act(() => filter().onFilter([], {}));
+    toggle();
+    expect(await json()).toMatchObject({
+      filteredResponses: [],
+      filteredQuestionResponses: {},
+      filteredQuestions: [],
+      counts: { filteredQuestions: 0, filteredResponses: 0 },
+    });
+  });
+
+  it('drops the previous survey on the standalone questions route with a question-only filter', async () => {
+    const view = await mount();
+    const before = window.location.href;
+    try {
+      view.rerenderSurveyResults({ viewMode: 'questions', surveyId: '' });
+      window.history.replaceState({}, '', '/questions/results');
+      fireEvent(window, new PopStateEvent('popstate'));
+      await waitForHydratedResponseCount(1);
+      const current = mockQuestionFilter.mock.calls[mockQuestionFilter.mock.calls.length - 1][0];
+      act(() => current.onFilter([q1], { questionTypes: ['binary'] }));
+      const exported = await json();
+      expect(exported.viewMode).toBe('questions');
+      expect(exported.filteredResponses).toEqual([]);
+      expect(exported.surveyTitle).toBe('');
+      expect(exported.filteredQuestions.map(({ id }: any) => id)).toEqual(['q1']);
+      expect(exported.filteredQuestionResponses.q1[0].response.answer.value).toBe('Unsure');
+    } finally {
+      window.history.replaceState({}, '', before);
+    }
   });
 });

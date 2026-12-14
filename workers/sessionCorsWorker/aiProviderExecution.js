@@ -102,6 +102,7 @@ const claudeOutputConfig = ({ model, effort, responseFormat }) => {
 
 export const proxyAnthropic = async ({
   payload,
+  signal,
   secrets,
   config,
   baseHeaders,
@@ -153,6 +154,7 @@ export const proxyAnthropic = async ({
   if (outputConfig) body.output_config = outputConfig;
 
   const response = await fetchImpl(constants?.anthropicUrl || ANTHROPIC_URL, {
+    ...(signal ? { signal } : {}),
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -190,6 +192,7 @@ export const proxyAnthropic = async ({
 
 export const proxyOpenAI = async ({
   payload,
+  signal,
   secrets,
   config,
   baseHeaders,
@@ -273,6 +276,7 @@ export const proxyOpenAI = async ({
       ? (constants?.openAiResponsesUrl || OPENAI_RESPONSES_URL)
       : (constants?.openAiChatUrl || OPENAI_CHAT_URL),
     {
+      ...(signal ? { signal } : {}),
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
       body: JSON.stringify(body),
@@ -300,6 +304,7 @@ export const proxyOpenAI = async ({
 
 export const proxyOpenRouter = async ({
   payload,
+  signal,
   secrets,
   config,
   baseHeaders,
@@ -358,6 +363,7 @@ export const proxyOpenRouter = async ({
   if (title) headers['X-Title'] = title;
 
   const response = await fetchImpl(constants?.openRouterChatUrl || OPENROUTER_CHAT_URL, {
+    ...(signal ? { signal } : {}),
     method: 'POST',
     headers,
     body: JSON.stringify(body),
@@ -449,6 +455,7 @@ export const proxyWorkersAi = async ({ payload, config, env, baseHeaders, deps }
 
 export const proxyCustomRPC = async ({
   payload,
+  signal,
   secrets,
   config,
   baseHeaders,
@@ -545,6 +552,7 @@ export const proxyCustomRPC = async ({
     return json({ error: 'Custom provider outbound checks are unavailable.' }, 503, baseHeaders);
   }
   const response = await safeFetch(rpcUrl, {
+    ...(signal ? { signal } : {}),
     outboundUrlPolicy: STRICT_HTTPS_NO_CREDENTIALS_POLICY,
     method: 'POST',
     headers,

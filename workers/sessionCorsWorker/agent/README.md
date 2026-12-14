@@ -97,7 +97,14 @@ one of an invocation's 1,000 KV operations, so a salon of 80 people answering 30
 questions stays well under it. A stored answer can be half a megabyte, so a read
 that Cloudflare refuses for passing its 25 MB reply limit is read again in halves.
 
+Question lists read current metadata first. Plain hosted pages load just the
+requested bodies when their order and eligibility are known. Other lists use
+bounded reads to preserve ranking, filtering and the interpretation of older rows.
+A storage error during a progress read makes the result incomplete.
+
 `/preferences` saves drafts unless an explicitly authorized submit is requested.
+If storage becomes unavailable during a batch, check the `submitted` and
+`skipped` entries even on HTTP 503. Retry the remaining retryable entries.
 The coordinator retains an answer head per session, principal and question.
 Resubmitting its current content reuses the same request; changing content claims
 the next revision, including when changing back to a previous answer. Claims
@@ -110,14 +117,31 @@ success. A durable alarm repairs it at least one second after the last attempt,
 without sleeping in the session lock. Reads consult the journal while KV is
 pending. Draft and submission timestamps are server-owned, and invalid payloads
 are rejected before admission. Optional registry submissions use `AGENT_RESPONSE_QUEUE` only
-when `agentHttp.asyncSubmitEnabled` is enabled. Queue work rechecks current
-source credentials, gates and config before new effects; known outcomes can be
-persisted after revocation. A known queued success remains successful when its
-KV projection is delayed and a persistence-only repair message has been accepted;
-that repair waits at least one second and cannot repeat external effects.
-Unknown broadcasts require reconciliation. KV is
-not a distributed transaction lock and these operations do not promise exactly
-once execution.
+when `agentHttp.asyncSubmitEnabled` is enabled. The coordinator reserves a
+generation before dispatch. The reservation does not count as an answer.
+Acknowledgement projects a queued receipt unless the consumer has already
+advanced the request. A lost acknowledgement can redeliver the same generation.
+Replaying a queued request repairs missing or superseded progress entries.
+Draft-edit metrics are best effort.
+
+When a corrected type, rating scale, choice list or allocation constraint invalidates
+a saved answer, questions return `answerStatus: "needs_review"` and
+`answeredByUser: false`. The original answer stays in history and the current
+group results exclude it until a valid response replaces it. A queued answer
+is checked again before upload. For a nonzero quadratic ballot, the stored
+allocation label also identifies the option order. Legacy ballots without
+that label can be checked only against the current numeric rules.
+
+Queue work rechecks current credentials, gates and config before new effects.
+Direct and queued submissions share the same broadcast order for each answer.
+The coordinator records the newest settled revision and serializes transaction
+preparation and broadcast per wallet. A retry after a busy wallet or temporary
+read failure can reuse the previous upload for that request. A delayed upload cannot send an older answer
+after a later one has settled. A later edit that was only queued does not
+displace a submitted answer. Journaled results survive delayed KV writes.
+The coordinator alarm repairs projections. Recovery messages persist known
+outcomes without repeating the submission. Unknown broadcasts require
+reconciliation. An acknowledgement alone does not prove on-chain confirmation.
 
 Optional Wrangler queue configuration (use an operator-created queue name):
 
@@ -139,6 +163,9 @@ and vote supplies the returned `statement_version`; a question edit invalidates
 that version and requires a fresh read. Saved research retains the exact
 statement wording and answer schema it used. Later edits or selection changes
 do not rewrite those records, and exports still filter current access.
+Vote export pages cover both Agent and human events. Follow the returned
+cursor to continue, with up to 200 events per page. An incomplete scan or a
+missing listed record makes the export retryable.
 
 Text AI uses the session's saved provider key, selected models and existing AI
 request policy, with bounded requests, rate limits and concurrency. There is no

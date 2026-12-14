@@ -19,7 +19,7 @@ import {
 } from './contextLibrary.mjs';
 import { createKnownSessions } from './knownSessions.mjs';
 import { createInterviewPrefill } from './interviewPrefill.mjs';
-import { latestAnswersByQuestion, respondersWithAnswers, summarizeQuestion } from './results.mjs';
+import { isNewerHostedAnswer, latestAnswersByQuestion, respondersWithAnswers, summarizeQuestion, validValue } from './results.mjs';
 import { listSessionSbts } from './sbtClaims.mjs';
 import { buildSessionWebUrl, GROUP_ID_RE, normalizeSessionSlug, normalizeWorkerOrigin, parseSessionLink } from './sessionLinks.mjs';
 import { SESSION_NAME_RULE } from './sessionNameRule.mjs';
@@ -33,7 +33,8 @@ import {
 import { chooseAnalysisCardAnswers } from '../../shared/analysisCardAnswers.mjs';
 import { parseAnalysisCardFigure } from '../../shared/analysisCardPicture.mjs';
 import { buildUserAnalysisCardPrompt, buildUserAnalysisPrompt } from '../../shared/userAnalysisPrompts.mjs';
-import { getVoiceCredits, validateQuadraticAllocation } from '../../shared/questions/quadraticAllocation.mjs';
+import { agentQuestionFields } from '../../shared/questions/questionFields.mjs';
+import { getVoiceCredits } from '../../shared/questions/quadraticAllocation.mjs';
 import {
   WORKER_GROUP_READ_CODE_FEATURE, WORKER_GROUP_READ_PROOF_V2_FEATURE, buildWorkerGroupReadCodeInvite, createWorkerGroupPasswordKeys,
   formatWorkerGroupReadInvite, hashOneUseSecret, parseGroupInviteToken,
@@ -78,17 +79,20 @@ const RESULTS_READ_DEADLINE_MS = 40_000;
 const partialResultsNext = ({ cap, read, capped, overMax, listStop, unread, questionsComplete }) => {
   const plural = (count, one) => `${count} ${one}${count === 1 ? '' : 's'}`;
   const reasons = [];
-  if (capped) {
-    reasons.push(cap < MAX_RESULT_RECORDS
-      ? `Only the newest ${cap} answer records were counted, because you passed maxRecords ${cap}. Call get_results again without maxRecords ${overMax
-        ? `to count the newest ${MAX_RESULT_RECORDS}, the most one call reads; this session has more.` : 'for the whole session.'}`
-      : `This session has more than ${MAX_RESULT_RECORDS} answer records, the most one call reads, so only the newest ${MAX_RESULT_RECORDS} were counted.`);
+  // A bounded prefix may be in arrival order. Recency is only known inside the listed set.
+  if (capped && (overMax || listStop)) {
+    if (cap < MAX_RESULT_RECORDS) {
+      reasons.push(`Only the most recent ${cap} of the listed records were selected because you passed maxRecords ${cap}.`);
+    }
+    if (overMax) reasons.push(`This call reached its limit at the first ${MAX_RESULT_RECORDS} listed records. Answers or later edits may be missing.`);
+  } else if (capped) {
+    reasons.push(`Only the newest ${cap} answer records were counted, because you passed maxRecords ${cap}. Call get_results again without maxRecords for the whole session.`);
   }
   if (listStop === 'scan') {
     reasons.push('Reading the session’s answers from the chain did not finish in this call, so some answers were not counted. Call get_results again: each call continues where the last stopped.');
   } else if (listStop) {
     const limit = listStop === 'deadline' ? ` at its ${RESULTS_LIST_DEADLINE_MS / 1000}-second limit` : '';
-    reasons.push(`Listing the session’s answers stopped${limit} after ${plural(read, 'record')}, so older answers were not counted. Call get_results again in a minute.`);
+    reasons.push(`Listing the session’s answers stopped${limit} after ${plural(read, 'record')}, so some answers or later edits may be missing. Call get_results again in a minute.`);
   }
   if (unread) reasons.push(`${plural(unread, 'answer record')} could not be read and ${unread === 1 ? 'was' : 'were'} left out. Call get_results again in a minute to read ${unread === 1 ? 'it' : 'them'}.`);
   if (!questionsComplete) reasons.push('Some questions could not be read, so they are missing here. Call get_results again shortly.');
@@ -202,9 +206,9 @@ const publicImportance = (payload) => {
  */
 export const analysisCardQuestions = (questions, mine) => questions.flatMap((question) => {
   const payload = isRecord(mine.get(question.id)?.payload) ? mine.get(question.id).payload : {};
-  const answer = publicAnswerValue(payload.answer);
-  if (answer == null) return [];
-  if (question.type === 'quadratic' && validateQuadraticAllocation(answer, question)) return [];
+  if (publicAnswerValue(payload.answer) == null) return [];
+  const answer = validValue(question, { payload });
+  if (answer === undefined) return [];
   const importance = publicImportance(payload);
   const additionalComment = publicComment(payload);
   return [{
@@ -283,35 +287,36 @@ const cleanScale = (record) => {
   return out;
 };
 
+const storedQuestionType = payload => text(payload?.questionType) || text(payload?.type);
+
 /** Copies a stored question into plain, checked values; everything downstream uses this copy. */
 const sanitizeQuestion = (payload, id) => {
-  const scale = cleanScale(payload.scale);
-  const ratingScale = cleanScale(payload.ratingScale);
-  const credits = finiteNumber(payload.voiceCredits);
-  const question = {
-    id,
-    type: payload.type,
-    prompt: payload.prompt,
+  // Keep unknown types unsupported. Never turn a future answer format into free text.
+  const type = storedQuestionType(payload);
+  const fields = agentQuestionFields({
     ...cleanScale(payload),
-    ...(Array.isArray(payload.options) ? { options: stringOptions(payload) } : {}),
-    ...(payload.singleSelect === true ? { singleSelect: true } : {}),
-    ...(payload.oneSelectionOnly === true ? { oneSelectionOnly: true } : {}),
-    ...(payload.singleChoice === true ? { singleChoice: true } : {}),
-    ...(Number.isSafeInteger(payload.maxSelections) ? { maxSelections: payload.maxSelections } : {}),
-    ...(credits !== undefined ? { voiceCredits: credits } : {}),
-    ...(Object.keys(scale).length ? { scale } : {}),
-    ...(Object.keys(ratingScale).length ? { ratingScale } : {}),
-    ...(isLockedQuestion(payload) ? { locked: true } : {}),
+    type,
+    options: payload.options || payload.answerOptions || payload.choices || payload.answers,
+    singleSelect: payload.singleSelect,
+    oneSelectionOnly: payload.oneSelectionOnly,
+    singleChoice: payload.singleChoice,
+    maxSelections: payload.maxSelections,
+    voiceCredits: finiteNumber(payload.voiceCredits),
+    scale: cleanScale(payload.scale),
+    ratingScale: cleanScale(payload.ratingScale ?? payload.rating_scale),
+  }, type);
+  const locked = isLockedQuestion(payload);
+  if (!locked && (fields.type === 'multichoice' || fields.type === 'quadratic') && !fields.options.length) {
+    throw new Error('Choice question has no valid options.');
+  }
+  return {
+    id,
+    ...fields,
+    prompt: payload.prompt,
+    ...(locked ? { locked: true } : {}),
     ...(payload.participant?.kind === 'agent' ? { participant: { kind: 'agent' } } : {}),
   };
-  ratingScaleFor(question); // throws here, inside the caller's per-record guard, if anything is still wrong
-  return question;
 };
-
-/** Picks the canonical version per question id like the web client does. */
-const chooseQuestionVersion = (versions) => versions.reduce(
-  (chosen, candidate) => isPreferredStorageVersion(candidate, chosen) ? candidate : chosen, null,
-);
 
 const describeQuestion = (question, myAnswer) => {
   const options = stringOptions(question);
@@ -321,6 +326,7 @@ const describeQuestion = (question, myAnswer) => {
     prompt: question.prompt,
     ...(question.type === 'multichoice' || question.type === 'quadratic' ? { options } : {}),
     ...(question.type === 'multichoice' ? { singleSelect: isSingleSelect(question) } : {}),
+    ...(question.type === 'multichoice' && !isSingleSelect(question) && question.maxSelections > 1 ? { maxSelections: question.maxSelections } : {}),
     ...(question.type === 'quadratic' ? { voiceCredits: question.voiceCredits ?? 99 } : {}),
     ...(question.type === 'rating' ? { scale: ratingScaleFor(question) } : {}),
     ...(question.highlighted ? { highlighted: true } : {}),
@@ -565,12 +571,6 @@ const contextRefusal = (error, { olderLink = false } = {}) => {
   return error;
 };
 
-// While a lookup of earlier answers is still running, it can only fill in
-// questions shown as unanswered; with every question answered here it has
-// nothing left to add. An unread answer still may be newer, so it keeps the note.
-const lookupMoot = (questions, mine) =>
-  mine.pending && !mine.unread && questions.length > 0 && questions.every((question) => mine.has(question.id));
-
 // A locked question is named as locked only when this reader's own list holds it, so the reply
 // tells them nothing the list did not; any other id gets the same words whether or not it exists.
 const unknownQuestionError = (questionId, loaded) => {
@@ -598,7 +598,7 @@ const progressNotes = (questions, mine) => ({
   ...(questions.complete === false ? { questionsComplete: false } : {}),
   ...(questions.unread ? { unreadQuestions: questions.unread } : {}),
   ...(mine.unread ? { unreadMyAnswers: mine.unread } : {}),
-  ...(mine.complete === false && !lookupMoot(questions, mine)
+  ...(mine.complete === false
     ? { myAnswersComplete: false, note: mine.pending
       ? 'Your earlier answers are still being looked up, so some you gave may show as unanswered; call again in a minute to see them.'
       : 'Some answers could not be read or the scan is unfinished; the answers shown may be incomplete.' }
@@ -877,6 +877,9 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       // Any earlier entry, here or for this session under another link, rules it out.
       const first = fresh.keyCreatedWithState === true && !isRecord(fresh.sessions[key]) &&
         !Object.values(fresh.sessions).some((entry) => isRecord(entry) && entry.sessionId === ctx.client.sessionId);
+      // The shortcut lasts only for the first scan interval in this process.
+      // A restart must also reconcile profiles written by older MCP versions.
+      if (first && !ctx.registry) ctx.localOnlyUntil = now() + OWN_ANSWER_SCAN_MAX_AGE_MS;
       fresh.sessions[key] = {
         ...previous,
         ...(first ? { noEarlierAnswers: true } : {}),
@@ -941,10 +944,24 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       const entry = fresh.sessions[sessionKey(ctx.info)];
       if (!isRecord(entry) || entry.sessionId !== ctx.client.sessionId) return;
       entry.answers = isRecord(entry.answers) ? entry.answers : {};
-      answered.forEach(({ questionId, record, answeredAt, chainOrder, requestId }) => {
-        entry.answers[questionId] = { value: record.answer.value, comment: record.additional.value, answeredAt,
-          ...(ctx.registry && chainOrder ? chainOrder : {}) };
-        if (requestId && entry.pendingUploads?.[questionId]?.requestId === requestId) delete entry.pendingUploads[questionId];
+      answered.forEach(({ questionId, record, answeredAt, storageId, chainOrder, requestId }) => {
+        const currentRequest = requestId && entry.pendingUploads?.[questionId]?.requestId === requestId;
+        if (currentRequest) delete entry.pendingUploads[questionId];
+        // Two hosts can receive their receipts in reverse order. Compare inside
+        // the state lock, using the same timestamp and id as hosted Results.
+        const prior = entry.answers[questionId];
+        if (!ctx.registry && prior) {
+          // Legacy Workers returned only an id. A superseded request cannot
+          // replace a saved answer using the client time it happened to arrive.
+          const newer = answeredAt ? isNewerHostedAnswer({ createdAt: answeredAt, storageId },
+            { createdAt: text(prior.answeredAt), storageId: prior.storageId }) : currentRequest;
+          if (!newer) return;
+        }
+        entry.answers[questionId] = {
+          type: record.type, value: record.answer.value, comment: record.additional.value,
+          importance: record.importance, conviction: record.conviction,
+          answeredAt: answeredAt || new Date(now()).toISOString(),
+          ...(storageId ? { storageId } : {}), ...(ctx.registry && chainOrder ? chainOrder : {}) };
       });
     });
 
@@ -1134,7 +1151,7 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
     const deadline = now() + deadlineMs;
     await readBatches(ctx, storageIds, deadline, stopped);
     const payloads = await mapLimit(storageIds, READ_CONCURRENCY, async (storageId) => {
-      if (!ctx.records.has(storageId) && (now() >= deadline || stopped())) return undefined;
+      if (!storageId || (!ctx.records.has(storageId) && (now() >= deadline || stopped()))) return undefined;
       return readCached(ctx, storageId).catch(() => undefined);
     });
     const unread = payloads.filter(payload => payload === undefined).length;
@@ -1149,7 +1166,7 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       const all = [];
       for (const row of result.items) {
         try {
-          if (!isRecord(row.payload) || typeof row.payload.type !== 'string') continue;
+          if (!isRecord(row.payload) || !storedQuestionType(row.payload)) continue;
           const payload = isLockedQuestion(row.payload) ? { ...row.payload, prompt: '[encrypted]', locked: true } : row.payload;
           if (typeof payload.prompt !== 'string') continue;
           all.push({ ...sanitizeQuestion(payload, row.id), highlighted: highlighted.has(row.id), createdAt: row.createdAt,
@@ -1163,49 +1180,52 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       questions.complete = result.complete;
       return questions;
     }
-    const { items, complete } = await ctx.client.listAll('questions', { maxItems: MAX_QUESTIONS, signal });
+    const { items, complete, stopped } = await ctx.client.listAll('questions', { maxItems: MAX_QUESTIONS, signal });
     const hidden = new Set(items.filter((item) => item.hidden === true).map((item) => text(item.metadata?.resourceId).toLowerCase()));
     const blocked = idList(sessionConfig.BLOCKED_QUESTION_IDS);
-    const rows = items.filter((item) => item.hidden !== true && text(item.storageRef?.id) &&
+    const rows = items.filter((item) => item.hidden !== true &&
       !hidden.has(text(item.metadata?.resourceId).toLowerCase()) && !blocked.has(text(item.metadata?.resourceId).toLowerCase()));
-    const { payloads, complete: readComplete, unread } = await readMany(ctx, rows.map((item) => text(item.storageRef.id)));
+    const { payloads, complete: readComplete, unread } = await readMany(ctx, rows.map((item) => text(item.storageRef?.id)));
     const highlighted = idList(sessionConfig.HIGHLIGHTED_QUESTION_IDS);
+    // An unread revision may supersede a readable question. Only an incomplete
+    // listing or a missing resource id makes every question uncertain.
+    const unavailable = new Set();
     const versions = new Map();
     rows.forEach((item, index) => {
-      // One malformed record must not hide the others.
-      try {
-        const payload = payloads[index];
-        if (!isRecord(payload) || typeof payload.prompt !== 'string' || typeof payload.type !== 'string') return;
-        // Same rule as the web client: the slug must match; a session id, when present, too.
-        if (text(payload.sessionSlug) !== ctx.info.slug) return;
-        if (text(payload.sessionId) && normalizeSessionIdHex(text(payload.sessionId)) !== ctx.client.sessionId) return;
-        const id = (text(payload.id) || text(item.metadata?.resourceId)).toLowerCase();
-        if (!id || hidden.has(id) || blocked.has(id)) return;
-        const question = sanitizeQuestion(payload, id);
-        const list = versions.get(id) || [];
-        list.push({
-          payload: question,
-          createdAt: text(item.metadata?.createdAt),
-          createdAtMs: Date.parse(text(item.metadata?.createdAt)) || 0,
-          storageRefId: text(item.storageRef.id),
-          uploadAuthority: item.metadata?.uploadAuthority,
-        });
-        versions.set(id, list);
-      } catch {
-        // skip the record
-      }
-    });
-    const all = [...versions.entries()].map(([id, list]) => {
-      const chosen = chooseQuestionVersion(list);
-      return {
-        ...chosen.payload,
-        id,
-        prompt: chosen.payload.prompt,
-        createdAt: chosen.createdAt,
-        highlighted: highlighted.has(id),
-        authoredByAgent: chosen.payload?.participant?.kind === 'agent',
+      const payload = payloads[index];
+      const id = text(item.metadata?.resourceId).toLowerCase() || text(payload?.id).toLowerCase();
+      if (payload === undefined) unavailable.add(id);
+      if (!id || hidden.has(id) || blocked.has(id)) return;
+      const candidate = {
+        payload,
+        createdAt: text(item.metadata?.createdAt),
+        createdAtMs: Date.parse(text(item.metadata?.createdAt)) || 0,
+        storageRefId: text(item.storageRef?.id),
+        uploadAuthority: item.metadata?.uploadAuthority,
       };
+      if (isPreferredStorageVersion(candidate, versions.get(id))) versions.set(id, candidate);
     });
+
+    // Choose by listing metadata before interpreting the payload. If the
+    // winning correction is malformed, never fall back to a previous version.
+    const all = [];
+    for (const [id, { payload, createdAt }] of versions) {
+      if (unavailable.has(id)) continue;
+      try {
+        const valid = isRecord(payload) && typeof payload.prompt === 'string' && storedQuestionType(payload)
+          && (!text(payload.id) || text(payload.id).toLowerCase() === id)
+          && text(payload.sessionSlug) === ctx.info.slug
+          && (!text(payload.sessionId) || normalizeSessionIdHex(text(payload.sessionId)) === ctx.client.sessionId);
+        if (!valid) continue;
+        const question = sanitizeQuestion(payload, id);
+        all.push({
+          ...question, createdAt, highlighted: highlighted.has(id),
+          authoredByAgent: question.participant?.kind === 'agent',
+        });
+      } catch {
+        /* One readable but malformed record must not mark the catalog unreadable. */
+      }
+    }
     all.sort((left, right) => {
       if (left.highlighted !== right.highlighted) return left.highlighted ? -1 : 1;
       return left.createdAt < right.createdAt ? -1 : left.createdAt > right.createdAt ? 1 : 0;
@@ -1214,7 +1234,12 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
     const questions = all.filter((question) => !isLockedQuestion(question));
     questions.locked = all.length - questions.length;
     questions.lockedIds = new Set(all.filter((question) => isLockedQuestion(question)).map((question) => question.id));
-    questions.complete = complete && readComplete;
+    questions.complete = complete && readComplete && !unavailable.size;
+    if (!complete || unavailable.has('')) {
+      questions.versionError = stopped === 'max'
+        ? `The question list exceeded its ${MAX_QUESTIONS}-record limit. The current revision cannot be verified. Retry after the session owner reduces the list.`
+        : 'The complete question list could not be read just now. Retry in about a minute to verify the current revision.';
+    }
     questions.unread = unread;
     return questions;
   };
@@ -1226,6 +1251,9 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       storageId: text(item.storageRef.id),
       createdAt: text(item.metadata?.createdAt) || text(item.storageRef?.createdAt),
       responder: text(item.metadata?.responder),
+      // A Worker-stamped id identifies the revision even if its body timed
+      // out. Keep its order so a prior answer cannot reappear as current.
+      ...(payloads[index] === undefined ? { unreadQuestionId: text(item.metadata?.questionId) } : {}),
       payload: payloads[index],
     }));
     entries.complete = complete;
@@ -1249,13 +1277,6 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       const answers = new Map();
       latest.forEach((byResponder, id) => { if (byResponder.has(wallet.address.toLowerCase())) answers.set(id, byResponder.get(wallet.address.toLowerCase())); });
       ctx.ownScan = { at: now(), sessionId: ctx.client.sessionId, windowKey: ctx.registry.windowKey, answers, complete, chainOrders, unread: unreadAnswers };
-      return ctx.ownScan;
-    }
-    // A new agent's own answers are all in its local record, unless an upload's reply was lost.
-    const local = sessionState(ctx);
-    if (local.noEarlierAnswers === true && local.sessionId === ctx.client.sessionId && !ctx.localRecordLost &&
-      !(isRecord(local.pendingUploads) && Object.keys(local.pendingUploads).length)) {
-      ctx.ownScan = { at: now(), sessionId: ctx.client.sessionId, answers: new Map(), complete: true, unread: 0 };
       return ctx.ownScan;
     }
     const { items, complete: listed } = await ctx.client.listAll('responses', {
@@ -1313,13 +1334,24 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
     // A reader has no account in the session, so no answers of its own.
     if (ctx.readOnly) return Object.assign(new Map(), { complete: true, unread: 0 });
     await ensureReady(ctx);
-    const scan = await awaitOwnScan(ctx);
+    // The state file can change under a second host. Never cache a synthetic
+    // empty scan: a browser handoff, key reset or pending upload ends the shortcut.
+    const fresh = await readAgentState(config.stateDir).catch(error => {
+      // A successful upload can outlive a failed state-file write. The Worker
+      // is still available to reconcile the history in that case.
+      if (ctx.localRecordLost) return { sessions: {} };
+      throw error;
+    });
+    const saved = fresh.sessions[sessionKey(ctx.info)];
+    const entry = saved?.sessionId === ctx.client.sessionId ? saved : {};
+    const localOnly = ctx.localOnlyUntil > now() && fresh.keyCreatedWithState === true && entry.noEarlierAnswers === true &&
+      !ctx.localRecordLost && !ctx.ownScan && !Object.keys(entry.pendingUploads || {}).length;
+    const scan = localOnly ? { answers: new Map(), complete: true, unread: 0 } : await awaitOwnScan(ctx);
     const mine = new Map(scan.answers);
     let complete = scan.complete;
     const blocks = new Map();
     // Add answers this agent recorded locally since the scan (or that it did not reach).
-    await loadState();
-    const local = sessionState(ctx).sessionId === ctx.client.sessionId && isRecord(sessionState(ctx).answers) ? sessionState(ctx).answers : {};
+    const local = isRecord(entry.answers) ? entry.answers : {};
     for (const [questionId, answer] of Object.entries(local)) {
       if (!isRecord(answer)) continue;
       // An incomplete registry scan cannot establish whether a saved plaintext
@@ -1328,7 +1360,8 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       const known = mine.get(questionId);
       const chainOrder = scan.chainOrders?.get(questionId);
       if (ctx.registry && chainOrder && compareChainOrder(answer, chainOrder) < 0) continue;
-      const newer = ctx.registry ? !known || compareChainOrder(answer, known) > 0 : !known || text(answer.answeredAt) > known.createdAt;
+      const newer = ctx.registry ? !known || compareChainOrder(answer, known) > 0
+        : isNewerHostedAnswer({ createdAt: text(answer.answeredAt), storageId: answer.storageId }, known);
       // A remembered answer whose block a reorganization replaced was never answered.
       if (!newer) continue;
       const replaced = ctx.registry ? await ctx.registry.replacedWrite(answer, blocks) : false;
@@ -1337,19 +1370,27 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
         mine.set(questionId, {
           createdAt: text(answer.answeredAt),
           ...(ctx.registry ? { blockNumber: answer.blockNumber, transactionIndex: answer.transactionIndex, logIndex: answer.logIndex } : {}),
-          payload: { answer: { value: answer.value }, additional: { value: answer.comment } },
+          payload: {
+            type: answer.type, answer: { value: answer.value }, additional: { value: answer.comment },
+            importance: answer.importance, conviction: answer.conviction,
+          },
         });
       }
     }
-    // A cleared answer (the web client uploads '') leaves the question unanswered.
-    [...mine.entries()].forEach(([questionId, entry]) => {
-      const value = entry?.payload?.answer?.value;
-      if (value === '' || value === null || value === undefined || (Array.isArray(value) && !value.length)) mine.delete(questionId);
-    });
     mine.complete = complete;
     mine.unread = scan.unread;
     if (scan.pending) mine.pending = true;
     return mine;
+  };
+
+  const loadProgress = async (ctx) => {
+    const [questions, mine] = await Promise.all([loadQuestions(ctx), loadMyAnswers(ctx)]);
+    // Only the latest revision can count. Recheck it against the current
+    // question without mutating history or reviving an earlier answer.
+    for (const question of questions) {
+      if (validValue(question, mine.get(question.id)) === undefined) mine.delete(question.id);
+    }
+    return [questions, mine];
   };
 
   const sessionSummary = (ctx, sessionConfig) => ({
@@ -1686,7 +1727,7 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
     async getSession({ session } = {}) {
       const ctx = await resolveSession(session, { reader: true });
       const sessionConfig = await ensureReady(ctx);
-      const [questions, mine] = await Promise.all([loadQuestions(ctx), loadMyAnswers(ctx)]);
+      const [questions, mine] = await loadProgress(ctx);
       const endsAt = text(sessionConfig.sessionEndsAt);
       const sessionSbts = listSessionSbts(sessionConfig);
       const instructions = instructionsOf(sessionConfig);
@@ -1714,7 +1755,7 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       const max = Math.min(Math.max(Math.trunc(Number(limit)) || MAX_LISTED_QUESTIONS, 1), MAX_LISTED_QUESTIONS);
       const start = Math.max(Math.trunc(Number(offset)) || 0, 0);
       const ctx = await resolveSession(session, { reader: true });
-      const [questions, mine] = await Promise.all([loadQuestions(ctx), loadMyAnswers(ctx)]);
+      const [questions, mine] = await loadProgress(ctx);
       // A reader has answered nothing, so every question is listed whatever the filter.
       const matching = questions.filter((question) =>
         ctx.readOnly || filter === 'all' ? true : filter === 'answered' ? mine.has(question.id) : !mine.has(question.id),
@@ -1727,7 +1768,7 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
         ...progressNotes(questions, mine),
         ...pageNotes(matching.length, start, max, ctx.readOnly ? 'all' : filter),
         // An empty unanswered list must not read as "nothing answered yet".
-        ...(filter === 'unanswered' && !matching.length && questions.length ? {
+        ...(filter === 'unanswered' && !matching.length && questions.length && questions.complete !== false && mine.complete !== false ? {
           next: `You have answered all ${questions.length} questions. To see your answers, call list_questions with filter "answered"; answering again replaces an answer, so send one only to change it.`,
         } : {}),
         questions: matching.slice(start, start + max).map((question) => describeQuestion(question, mine.get(question.id))),
@@ -1773,6 +1814,10 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
           continue;
         }
         seen.add(questionId);
+        if (loaded.versionError) {
+          results.push({ questionId, ok: false, error: loaded.versionError });
+          continue;
+        }
         const question = questions.get(questionId);
         if (!question) {
           // One this agent added moments ago: the list has not caught up, and the id is right.
@@ -1829,7 +1874,8 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
           checkpoint();
           const storageRef = await ctx.client.upload({ resource: 'responses', data, requestId, signal });
           if (text(storageRef?.id)) cacheRecord(ctx, text(storageRef.id), built.record);
-          answered.push({ questionId, requestId, record: built.record, answeredAt: text(storageRef?.createdAt) || new Date(now()).toISOString() });
+          answered.push({ questionId, requestId, record: built.record, storageId: text(storageRef?.id),
+            answeredAt: text(storageRef?.createdAt) });
           results.push({ questionId, ok: true, answer: built.record.answer.value });
         } catch (error) {
           // The upload may have been stored without its reply: look up own answers afresh.
@@ -2102,7 +2148,14 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
         }
         const listed = result.items
           .filter((item) => text(item.storageRef?.id))
-          .sort((left, right) => (text(left.metadata?.createdAt) < text(right.metadata?.createdAt) ? 1 : -1));
+          .sort((left, right) => {
+          const a = text(left.metadata?.createdAt);
+          const b = text(right.metadata?.createdAt);
+          if (a !== b) return a < b ? 1 : -1;
+          const leftId = text(left.storageRef.id);
+          const rightId = text(right.storageRef.id);
+          return leftId === rightId ? 0 : leftId < rightId ? 1 : -1;
+        });
         entries = await toEntries(ctx, listed.slice(0, cap), { deadlineMs: Math.max(0, started + RESULTS_READ_DEADLINE_MS - now()) });
         complete = result.complete;
         listedCount = listed.length;
@@ -2156,6 +2209,14 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       }
       checkpoint();
       const made = await ctx.client.createSignInCode();
+      // The browser can now edit this account's answers. Invalidate the
+      // shortcut for every host using this key, including alternate links.
+      await saveState(fresh => {
+        for (const entry of Object.values(fresh.sessions)) {
+          if (entry?.sessionId === ctx.client.sessionId) delete entry.noEarlierAnswers;
+        }
+      });
+      ctx.ownScan = null;
       return {
         session: ctx.info.slug,
         made: true,
@@ -2262,8 +2323,6 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
     async makeAnalysisCard({ session, pictures = true } = {}) {
       const ctx = await resolveSession(session);
       if (ctx.registry) throw new Error('Analysis cards are made only in sessions on a Session Worker.');
-      // A card made before this call is not the one show_analysis_card would show after it, whatever comes of it.
-      ctx.madeCard = null;
       const sessionConfig = await ensureReady(ctx);
       const base = { session: ctx.info.slug, account: wallet.address };
       const features = (await ctx.client.readFeatures()) || [];
@@ -2279,9 +2338,14 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
         if (note) return { ...base, made: false, note };
         throw error;
       }
-      const [questions, mine] = await Promise.all([loadQuestions(ctx), loadMyAnswers(ctx)]);
+      const [questions, mine] = await loadProgress(ctx);
       // Until the lookup ends, an answer remembered here may since have been replaced, or encrypted, elsewhere.
       if (mine.pending) return { ...base, made: false, note: 'Your earlier answers are still being looked up. Call make_analysis_card again in a minute.' };
+      if (mine.complete === false || questions.complete === false) {
+        return { ...base, made: false, note: 'Some questions or answers could not be read. Your previous card is unchanged. Call make_analysis_card again in a minute.' };
+      }
+      // Once generation starts, only the new card may be offered for publication.
+      ctx.madeCard = null;
       const answered = analysisCardQuestions(questions, mine);
       if (!answered.length) {
         return { ...base, made: false, note: 'Your account has no answers in this session that a card can be made from: only answers stored unencrypted count. Answer some questions first.' };

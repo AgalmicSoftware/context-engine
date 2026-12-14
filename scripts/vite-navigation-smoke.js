@@ -31,7 +31,7 @@ const DEFAULT_ROUTES = Object.freeze([
 ]);
 const DEFAULT_ROUTE_TEXT = Object.freeze({
   '/session/new': ['New session'],
-  '/session/demo': ['Session'],
+  '/session/demo': ['Demo Session', 'Groups', 'Results'],
   '/session/demo/questions': ['Questions', 'Results', 'Existential risk from AI justifies extraordinary precautions.'],
   '/session/pe4': ['Groups', 'Results'],
   '/admin': ['Session Admin'],
@@ -59,6 +59,7 @@ const DEMO_READY_WORKER_SOURCE_SLUG = 'demo-sh';
 const DEMO_READY_WORKER_CONFIG = demoSessions[DEMO_READY_WORKER_SOURCE_SLUG] || {};
 const DEMO_READY_WORKER_ORIGIN = normalizeBaseUrl(DEMO_READY_WORKER_CONFIG.corsWorkerUrl || '');
 const DEMO_STORAGE_LIST_FIXTURE_RESOURCES = new Set(['questions', 'responses', 'surveys']);
+const LOCAL_WORKER_CAPABILITIES = { type: 'ce_worker_capabilities', version: 1, apiVersion: 1, bundle: null, features: [] };
 const LOCAL_SMOKE_IMAGE_URLS = new Set([
   'https://www.cosmos-institute.org/media/logo.svg',
   'https://cosmosaccessmemory.b-cdn.net/1777891088662-oaript.png',
@@ -82,7 +83,8 @@ function isDemoStorageListFixtureRequest(requestUrl = '') {
     return (
       url.origin === DEMO_READY_WORKER_ORIGIN &&
       url.pathname === '/storage/list' &&
-      DEMO_STORAGE_LIST_FIXTURE_RESOURCES.has(url.searchParams.get('resource') || '')
+      (DEMO_STORAGE_LIST_FIXTURE_RESOURCES.has(url.searchParams.get('resource') || '') ||
+        (url.searchParams.get('resource') === 'docsContext' && url.searchParams.get('role') === 'context'))
     );
   } catch (_error) {
     return false;
@@ -140,7 +142,7 @@ async function installLocalSmokeFixtureRoutes(page, baseUrl, route = '') {
       }
     }
     if (request.method() === 'GET' && request.url() === 'https://demo-worker-030226.agalmic.workers.dev/capabilities?slug=') {
-      return requestRoute.fulfill({ json: { type: 'ce_worker_capabilities', version: 1, apiVersion: 1, bundle: null, features: [] } });
+      return requestRoute.fulfill({ json: LOCAL_WORKER_CAPABILITIES });
     }
     if (request.method() === 'GET' && LOCAL_SMOKE_IMAGE_URLS.has(request.url())) {
       return requestRoute.fulfill({ contentType: 'image/png', path: path.join(__dirname, '../client/public/favicon-32x32.png') });
@@ -224,6 +226,13 @@ async function installDemoWorkerFixtureRoutes(page, baseUrl, route) {
   });
 
   if (String(route || '').startsWith('/session/demo')) {
+    await page.route(
+      (url) => url.origin === DEMO_READY_WORKER_ORIGIN && url.pathname === '/capabilities' &&
+        url.searchParams.get('slug') === DEMO_READY_WORKER_SESSION_SLUG,
+      (requestRoute) => requestRoute.request().method() === 'GET'
+        ? requestRoute.fulfill({ json: LOCAL_WORKER_CAPABILITIES })
+        : requestRoute.fallback(),
+    );
     // Presence reads omit the query when the Worker already owns the session.
     // Match the exact path in both forms without touching writes or other Workers.
     await page.route(
@@ -404,13 +413,13 @@ async function probeSessionSetup(page, { timeoutMs } = {}) {
 
 async function probeBenchmarkReportFrame(page, { timeoutMs } = {}) {
   try {
-    await page
-      .frameLocator('[data-testid="ce-benchmark-report-frame"]')
-      .getByText('AI Opinions Benchmark', { exact: false })
-      .waitFor({ timeout: timeoutMs });
+    const frame = page.getByTestId('ce-benchmark-report-frame').contentFrame();
+    await frame.getByText('AI Opinions Benchmark', { exact: false }).waitFor({ timeout: timeoutMs });
+    await frame.locator('[data-ce-report-view-mode="wording"]').click({ timeout: timeoutMs });
+    await frame.getByRole('combobox', { name: 'Model', exact: true }).waitFor({ state: 'visible', timeout: timeoutMs });
     return [];
   } catch (error) {
-    return [`benchmark report iframe did not render expected title: ${error?.message || error}`];
+    return [`benchmark report did not open the Wording controls: ${error?.message || error}`];
   }
 }
 
@@ -437,6 +446,17 @@ async function probeDefaultPublicPreview(page, { timeoutMs, baseUrl, route } = {
     const nodes = document.head.querySelectorAll(selector);
     return nodes.length === 1 && nodes[0].getAttribute('content') === content;
   }), expected, { timeout: timeoutMs });
+  const badges = page.getByTestId('ce-about-practice-summary');
+  await badges.waitFor({ state: 'attached', timeout: timeoutMs });
+  const badge = badges.locator('img[src*="agent-village-badge"]');
+  await badge.scrollIntoViewIfNeeded({ timeout: timeoutMs });
+  const width = await badge.evaluate(async image => {
+    await image.decode();
+    return image.naturalWidth;
+  });
+  if (width > 160 || await badges.locator('img[src*="agent-village-wrapped/attachments/header.jpg"]').count()) {
+    throw new Error('Recognition must use the small Agent Village thumbnail');
+  }
   return [];
 }
 
@@ -497,7 +517,20 @@ async function inspectRoute(browser, baseUrl, route, options = {}) {
     timeout: options.timeoutMs || 30000,
   });
   await page.waitForSelector('#root', { state: 'attached', timeout: options.timeoutMs || 15000 });
-  await page.waitForTimeout(options.settleMs || 2500);
+  const expectedText = options.expectedText?.[route] || DEFAULT_ROUTE_TEXT[route] || [];
+  if (options.settleMs || !expectedText.length) await page.waitForTimeout(options.settleMs || 2500);
+  if (expectedText.length) {
+    // A mounted app shell can still be waiting for the session and its questions.
+    try {
+      await page.waitForFunction((labels) => {
+        const text = (document.body?.innerText || '').replace(/\s+/g, ' ').toLowerCase();
+        return labels.every((label) => text.includes(String(label).toLowerCase()));
+      }, expectedText, { timeout: options.timeoutMs || 15000 });
+    } catch (error) {
+      if (error.name !== 'TimeoutError') throw error;
+      // Take the final snapshot below so the report names each missing label.
+    }
+  }
   const routeProbeFailures = await runRouteProbe(page, options.routeProbe, {
     baseUrl,
     route,
@@ -592,7 +625,6 @@ async function inspectRoute(browser, baseUrl, route, options = {}) {
     .filter((request) => !isAllowedFailedRequest(request.url, baseUrl));
   const unexpectedConsoleIssues = consoleIssues
     .filter((issue) => !isAllowedConsoleIssue(issue));
-  const expectedText = options.expectedText?.[route] || DEFAULT_ROUTE_TEXT[route] || [];
   const missingText = findMissingExpectedText(bodyText, expectedText);
 
   return {

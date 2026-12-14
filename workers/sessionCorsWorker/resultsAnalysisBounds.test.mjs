@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SessionWriteCoordinator } from './sessionWriteCoordinator.js';
-import { answerSlices, generateResultsAnalysisDraft, loadWorkerCanonicalResultsAnalysisSource, maybeTriggerAutomaticResultsAnalysis, readResultsAnalysisAdminStatus, runQueuedAutomaticResultsAnalysisJob } from './resultsAnalysisGeneration.js';
-import { buildIndexKey, buildPayloadKey, readStoredCloudflarePayloadsBulk } from './storageRouteExecution.js';
+import { RESULTS_ANALYSIS_MAX_DRAFT_CHARS, SessionWriteCoordinator } from './sessionWriteCoordinator.js';
+import { answerSlices, generateResultsAnalysisDraft, loadAdminSnapshotResultsAnalysisSource, loadWorkerCanonicalResultsAnalysisSource, maybeTriggerAutomaticResultsAnalysis, readResultsAnalysisAdminStatus, runQueuedAutomaticResultsAnalysisJob } from './resultsAnalysisGeneration.js';
+import { buildIndexKey, buildPayloadKey, readStoredCloudflarePayloadsBulk, storageIndexPutOptions } from './storageRouteExecution.js';
 import { RESULTS_ANALYSIS_SCAN_LIMITS, RESULTS_BUILD_PAYLOAD_BYTES } from './storageScanBudget.js';
 import { countResultsScanRows } from './resultsScanRowCount.js';
 import { isStoredVersionsDiagnostics } from '../../shared/sessionDiagnostics.mjs';
@@ -106,10 +106,13 @@ test('committed responses cannot bypass the canonical snapshot row budget', asyn
 
 const readableHistory = (count = 3) => {
   const values = new Map();
+  const stamps = new Map();
   let operations = 0;
   const put = (resource, id, payload, metadata = {}) => {
     const fullMetadata = { id, resource, contentType: 'application/json', createdAt: '2026-09-17T00:00:00.000Z', ...metadata };
-    values.set(buildIndexKey({ slug: 'session-a', resource, id }), JSON.stringify(fullMetadata));
+    const key = buildIndexKey({ slug: 'session-a', resource, id });
+    values.set(key, JSON.stringify(fullMetadata));
+    if (fullMetadata.answerQuestionId) stamps.set(key, storageIndexPutOptions(fullMetadata));
     values.set(buildPayloadKey({ slug: 'session-a', id }), JSON.stringify({ metadata: fullMetadata, payloadBase64url: Buffer.from(JSON.stringify(payload)).toString('base64url') }));
   };
   const identity = { sessionSlug: 'session-a', sessionId: config.sessionId };
@@ -129,7 +132,7 @@ const readableHistory = (count = 3) => {
       const keys = [...values.keys()].filter((key) => key.startsWith(prefix)).sort();
       const offset = Number(cursor || 0);
       const end = Math.min(offset + limit, keys.length);
-      return { keys: keys.slice(offset, end).map((name) => ({ name })), list_complete: end === keys.length, cursor: String(end) };
+      return { keys: keys.slice(offset, end).map((name) => ({ name, ...stamps.get(name) })), list_complete: end === keys.length, cursor: String(end) };
     },
   };
   return { index, put, identity, get operations() { return operations; } };
@@ -223,6 +226,188 @@ test('stored answers larger than a build reads fail cleanly, naming that limit',
   assert.equal(source.ok, false);
   assert.equal(source.limit, 'payloadBytes');
   assert.match(source.error, /research material included, are larger than the 32 MiB an AI build reads at once\. No report was made/);
+});
+
+const analysisFixture = (history, generateAnalysisArtifact) => {
+  const env = { CE_STORAGE_INDEX_KV: history.index };
+  const values = new Map();
+  const storage = {
+    get: async (key) => structuredClone(values.get(key)),
+    put: async (key, value) => values.set(key, structuredClone(value)),
+    delete: async (key) => values.delete(key),
+    transaction: async (run) => run(storage),
+  };
+  const coordinator = new SessionWriteCoordinator({ storage }, env, {
+    runResultsAnalysisAutoJob: (args) => runQueuedAutomaticResultsAnalysisJob({
+      ...args, deps: { ...args.deps, getSessionConfig: async () => config, generateAnalysisArtifact },
+    }),
+  });
+  const generate = (requestId) => generateResultsAnalysisDraft({
+    env, config, slug: 'session-a', body: { requestId, refresh: true, source: { kind: 'worker-canonical' } },
+    deps: {
+      generateAnalysisArtifact,
+      reserveCoordinatedResultsAnalysis: ({ reservation }) => coordinator.reserveResultsAnalysis(reservation),
+      finalizeCoordinatedResultsAnalysis: ({ finalization }) => coordinator.finalizeResultsAnalysis(finalization),
+    },
+  });
+  return { coordinator, env, generate };
+};
+
+test('AI Views applies imported choice and scale constraints before counting participants or calling the model', async () => {
+  const options = ['A', 'B', 'C'];
+  const scale = { min: 1, max: 5, step: 2 };
+  for (const [fields, answers, expected] of [
+    [{ type: 'multichoice', options, maxSelections: 1 }, [['A'], ['B'], ['A', 'B']], ['A', 'B']],
+    [{ type: 'multichoice', options, maxSelections: '1' }, [['A'], ['B'], ['A', 'B']], ['A', 'B']],
+    [{ questionType: 'single_select', choices: options }, [['A'], ['B'], ['C'], ['A', 'B']], options],
+    [{ type: 'rating', scale }, [1, 3, 4], ['1', '3']],
+    [{ type: 'linear_scale', rating_scale: scale }, [1, 3, 4], ['1', '3']],
+    [{ type: 'number', ratingScale: scale }, [1, 3, 4], ['1', '3']],
+  ]) {
+    const history = readableHistory(0);
+    const slug = history.identity.sessionSlug;
+    const question = { ...history.identity, questionId: 'q1', prompt: 'Choose', ...fields };
+    history.put('questions', 'qmeta', question);
+    const responses = answers.map((answer, i) => {
+      const responder = `0x${String(i + 1).padStart(40, '0')}`;
+      const row = { ...history.identity, questionId: 'q1', answer, responder };
+      history.put('responses', `resp${i}`, row, { responder });
+      return row;
+    });
+    const calls = [];
+    const { env, coordinator } = analysisFixture(history, async ({ source }) => {
+      calls.push(source.aiSnapshot.responses.map(({ answer }) => answer).sort());
+      return { ok: true, value: { breakdown: { summary: { overview: 'A synthesis.' } } } };
+    });
+    const stored = await loadWorkerCanonicalResultsAnalysisSource({ env, slug, config });
+    const admin = await loadAdminSnapshotResultsAnalysisSource({ slug, config, body: { source: {
+      snapshot: { ...history.identity, questions: [question], responses },
+    } } });
+    for (const source of [stored, admin]) {
+      assert.equal(source.counts.participantCount, expected.length, JSON.stringify(fields));
+      assert.deepEqual(source.aiSnapshot.responses.map(({ answer }) => answer).sort(), expected);
+    }
+    assert.deepEqual(stored.participantDigests, admin.participantDigests);
+    await coordinator.enqueueResultsAnalysisAutoJob({ slug, requestId: 'auto-upload:resp2' });
+    const result = await coordinator.runQueuedResultsAnalysisAutoJob();
+    assert.equal(result.status, expected.length === 3 ? 200 : 422);
+    assert.deepEqual(calls, expected.length === 3 ? [expected] : []);
+  }
+});
+
+test('AI Views checks guaranteed overflow after reuse and still checks actual output at the ceiling', async () => {
+  const history = readableHistory(0);
+  let calls = 0;
+  let overview = 'A synthesis.';
+  const { coordinator, generate } = analysisFixture(history, async () => {
+    calls++;
+    return { ok: true, value: { breakdown: { summary: { overview } } } };
+  });
+  // Keep identities, timestamps and request ID lengths fixed, so every
+  // added ASCII character increases the stored draft by exactly one.
+  const people = 1200;
+  const write = (extraChars) => {
+    for (let i = 0; i < people; i++) {
+      const extra = Math.floor(extraChars / people) + Number(i < extraChars % people);
+      history.put('responses', `answer-${i}`, {
+        ...history.identity, questionId: 'q1', answer: 'x'.repeat(3200 + extra),
+      }, { responder: `person-${i}` });
+    }
+  };
+  write(0);
+  assert.equal((await generate('a')).ok, true);
+  const before = await coordinator.readResultsAnalysisDraft();
+  const room = RESULTS_ANALYSIS_MAX_DRAFT_CHARS - JSON.stringify(before).length;
+  assert.ok(room > 0);
+  write(room);
+  calls = 0;
+  const fits = await generate('b');
+  assert.equal(fits.ok, true, fits.error);
+  assert.equal(calls, 1);
+  const stored = await coordinator.readResultsAnalysisDraft();
+  assert.equal(JSON.stringify(stored).length, RESULTS_ANALYSIS_MAX_DRAFT_CHARS);
+
+  overview += ' Another sentence.';
+  const overAfterGeneration = await generate('c');
+  assert.equal(overAfterGeneration.status, 413);
+  assert.equal(calls, 2, 'only the actual output makes this draft too large');
+
+  // The snapshot alone still fits. Its participant watermark and required
+  // fields already push the draft over the limit before any model output.
+  const minimum = JSON.stringify({ ...stored, artifact: {} }).length;
+  const roomBeforeGeneration = room + RESULTS_ANALYSIS_MAX_DRAFT_CHARS - minimum;
+  for (const [requestId, offset] of [['d', -1], ['e', 0], ['f', 1], ['g', 1000]]) {
+    write(roomBeforeGeneration + offset);
+    calls = 0;
+    const result = await generate(requestId);
+    if (offset <= 0) {
+      assert.equal(calls, 1, 'an empty artifact could still fit');
+      assert.equal(result.status, 413, 'the real output did not fit');
+      continue;
+    }
+    assert.equal(result.status, 413);
+    assert.equal(result.retryable, false);
+    assert.match(result.error, /before generation/);
+    assert.equal(calls, 0);
+    const state = await coordinator.readResultsAnalysisStatus();
+    assert.equal(state.active, null);
+    assert.equal(state.lastFailure.status, 413);
+    assert.equal(state.lastGood.draftId, fits.draft.draftId);
+  }
+  assert.equal((await generate('b')).draft.draftId, fits.draft.draftId, 'a completed request is still reusable');
+  assert.equal(calls, 0);
+});
+
+test('an indexed queued answer costs one row at the exact limit and does not pause automatic jobs', async () => {
+  const history = readableHistory(RESULTS_ANALYSIS_SCAN_LIMITS.rows - 1);
+  const slug = 'session-a';
+  let calls = 0;
+  const { coordinator, env } = analysisFixture(history, async () => {
+    calls++;
+    return { ok: true, value: { breakdown: { summary: { overview: 'A synthesis.' } } } };
+  });
+  const revision = (id, createdAt, answer) => {
+    const metadata = { id, createdAt, resource: 'responses', responder: `0x${'1'.padStart(40, '0')}`, answerQuestionId: 'q1', answerSessionId: config.sessionId };
+    const payload = { ...history.identity, questionId: 'q1', answer };
+    history.put('responses', id, payload, metadata);
+    return { metadata, payload };
+  };
+  const old = revision('response-0000', '2026-09-17T00:00:00.000Z', 'Old');
+  const updated = revision('replacement', '2026-09-17T00:01:00.000Z', 'Updated');
+  const manual = await loadWorkerCanonicalResultsAnalysisSource({ env, slug, config });
+  assert.equal(manual.ok, true, manual.error);
+  assert.ok(manual.snapshot.responses.some(({ answer }) => answer === 'Updated'));
+  const latestOnly = await loadWorkerCanonicalResultsAnalysisSource({ env, slug, config, committedResponses: [updated] });
+  assert.deepEqual(latestOnly.snapshot, manual.snapshot);
+  for (const entry of [old, updated]) {
+    await coordinator.enqueueResultsAnalysisAutoJob({ slug, requestId: `auto-upload:${entry.metadata.id}`, committedResponses: [entry] });
+  }
+  const result = await coordinator.runQueuedResultsAnalysisAutoJob();
+  assert.equal(result.ok, true, result.error);
+  assert.equal(calls, 1);
+  assert.deepEqual(result.draft.snapshot, manual.snapshot);
+  await coordinator.enqueueResultsAnalysisAutoJob({ slug, requestId: 'auto-upload:next' });
+  const next = await coordinator.runQueuedResultsAnalysisAutoJob();
+  assert.equal(next.reason, 'threshold_not_met');
+  assert.equal(calls, 1);
+
+  const fresh = { ...updated, metadata: { ...updated.metadata, id: 'new-revision', createdAt: '2026-10-01T00:00:00Z' } };
+  const over = await loadWorkerCanonicalResultsAnalysisSource({ env, slug, config, committedResponses: [fresh] });
+  assert.equal(over.limit, 'rows', 'a new revision of the same answer is a distinct stored version');
+});
+
+test('a new queued revision fills a lagging listing until the full stored answer is visible', async () => {
+  const history = readableHistory();
+  const metadata = { id: 'new-revision', responder: `0x${'1'.padStart(40, '0')}`, createdAt: '2026-10-01T00:00:00Z' };
+  const payload = { ...history.identity, questionId: 'q1', answer: 'Updated' };
+  const load = () => loadWorkerCanonicalResultsAnalysisSource({
+    env: { CE_STORAGE_INDEX_KV: history.index }, slug: 'session-a', config, committedResponses: [{ metadata, payload }],
+  });
+  const before = await load();
+  assert.deepEqual(before.snapshot.responses.map(({ answer }) => answer).sort(), ['Updated', 'View 1', 'View 2']);
+  history.put('responses', metadata.id, { ...payload, answer: 'Updated in full' }, metadata);
+  const after = await load();
+  assert.deepEqual(after.snapshot.responses.map(({ answer }) => answer).sort(), ['Updated in full', 'View 1', 'View 2']);
 });
 
 test('automatic analysis reuses one complete source and one scan budget through generation', async () => {
@@ -363,6 +548,58 @@ test('unreadable latest answer metadata cannot silently select the participant o
   }
 });
 
+test('missing latest payload blocks generation and keeps the last good draft until the read recovers', async () => {
+  const slug = 'session-a';
+  for (const storage of [{}, { CE_STORAGE_R2: { get: async () => null } }]) {
+    const history = readableHistory();
+    const stamp = { responder: '0x' + '1'.padStart(40, '0'), questionId: 'q1', sessionId: config.sessionId };
+    const { get, list } = history.index;
+    // As on upload, the listing lets the first pass leave the older answer unread.
+    history.index.list = async (options) => {
+      const page = await list(options);
+      for (const item of page.keys) {
+        if (/:(newest|response-0000)$/.test(item.name)) item.metadata = { ...stamp, createdAt: JSON.parse(await get(item.name)).createdAt };
+      }
+      return page;
+    };
+    const env = { ...storage, CE_STORAGE_INDEX_KV: history.index };
+    const values = new Map();
+    const durable = { get: async (key) => structuredClone(values.get(key)), put: async (key, value) => values.set(key, structuredClone(value)),
+      delete: async (key) => values.delete(key), transaction: async (callback) => callback(durable) };
+    const coordinator = new SessionWriteCoordinator({ storage: durable }, env);
+    env.CE_SESSION_COORDINATOR = { idFromName: (name) => name, get: () => ({ fetch: (url, init) => coordinator.fetch(new Request(url, init)) }) };
+    const calls = [];
+    const build = (requestId) => generateResultsAnalysisDraft({ env, slug, config, body: { requestId, refresh: true },
+      deps: { generateAnalysisArtifact: async ({ source }) => {
+        calls.push(source.aiSnapshot.responses.map((row) => row.answer));
+        return { ok: true, value: { breakdown: { summary: { overview: 'Saved.' } } } };
+      } },
+    });
+    const initial = await build('initial');
+    assert.equal(initial.ok, true);
+    history.put('responses', 'newest', { ...history.identity, questionId: 'q1', answer: 'Updated answer' },
+      { ...stamp, createdAt: '2026-09-18T00:00:00.000Z' });
+    for (const id of ['newest', 'qmeta']) {
+      const missing = buildPayloadKey({ slug, id });
+      history.index.get = async (key) => {
+        const result = await get(key);
+        if (Array.isArray(key) && result.has(missing)) result.set(missing, null);
+        return key === missing ? null : result;
+      };
+      const blocked = await build('refresh');
+      assert.equal(blocked.status, 503);
+      assert.equal(calls.length, 1);
+      const { state } = await readResultsAnalysisAdminStatus({ env, slug, config });
+      assert.equal(state.lastGood.draftId, initial.draft.draftId);
+    }
+    history.index.get = get;
+    assert.equal((await build('refresh')).ok, true);
+    assert.equal(calls.length, 2);
+    assert.ok(calls[1].includes('Updated answer'));
+    assert.ok(!calls[1].includes('View 0'));
+  }
+});
+
 // With R2 bound, a payload R2 lacks is read from KV, where it was kept before.
 test('a failed answer read fails the snapshot rather than dropping the answer', async () => {
   for (const storage of [{}, { CE_STORAGE_R2: { get: async () => null } }]) {
@@ -412,4 +649,137 @@ test('queued analysis fails closed without the coordinator config authority', as
   const result = await runQueuedAutomaticResultsAnalysisJob({ env: {}, slug: 'session-a', job: { slug: 'session-a' }, deps: {} });
   assert.equal(result.ok, false);
   assert.equal(result.status, 503);
+});
+
+for (const type of ['multichoice', 'quadratic']) {
+  for (const count of [24, 25]) test(`queued analysis preserves all ${count} ${type} options during index lag`, async () => {
+    const history = readableHistory(3);
+    const slug = history.identity.sessionSlug;
+    const options = Array.from({ length: count }, (_, i) => 'choice' + (i + 1));
+    history.put('questions', 'qmeta2', { ...history.identity, id: 'q2', prompt: 'Choose', type, options }, { resourceId: 'q2' });
+    const metadata = { resource: 'responses', id: 'fresh', responder: '0x' + '7'.repeat(40), createdAt: '2026-10-01T00:00:00Z' };
+    const value = type === 'quadratic' ? options.map((_, i) => Number(i === count - 1)) : options;
+    const payload = { ...history.identity, questionID: 'q2', answer: { value } };
+    const calls = [];
+    const { coordinator, env } = analysisFixture(history, async ({ source }) => {
+      calls.push(source);
+      return { ok: true, value: { breakdown: { summary: { overview: 'Synthesis.' } } } };
+    });
+    const queued = await coordinator.enqueueResultsAnalysisAutoJob({
+      slug, requestId: 'auto-upload:fresh', committedResponses: [{ metadata, payload }],
+    });
+    assert.equal(queued.queued, true);
+    assert.equal((await coordinator.runQueuedResultsAnalysisAutoJob()).ok, true);
+    history.put('responses', metadata.id, payload, metadata);
+    const manual = await loadWorkerCanonicalResultsAnalysisSource({ env, slug, config });
+    const selection = source => source.aiSnapshot.responses.find(row => row.questionId === 'q2')?.answer;
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].counts.participantCount, 4);
+    assert.ok(selection(manual).includes(options.at(-1)));
+    assert.equal(selection(calls[0]), selection(manual));
+  });
+}
+
+test('analysis excludes a superseded response whose original type conflicts with the corrected question', async () => {
+  const history = readableHistory(3);
+  const slug = history.identity.sessionSlug;
+  history.put('questions', 'qmeta2', { ...history.identity, id: 'q2', prompt: 'Choose', type: 'binary' }, { resourceId: 'q2' });
+  const metadata = { resource: 'responses', id: 'fresh', responder: '0x' + '7'.repeat(40), createdAt: '2026-10-01T00:00:00Z' };
+  const payload = { ...history.identity, questionID: 'q2', type: 'freeform', answer: { value: 'yes' } };
+  history.put('responses', 'older', { ...payload, type: 'binary', answer: { value: 'Disagree' } }, { responder: metadata.responder });
+  const calls = [];
+  const { coordinator, env } = analysisFixture(history, async ({ source }) => {
+    calls.push(source);
+    return { ok: true, value: { breakdown: { summary: { overview: 'Synthesis.' } } } };
+  });
+  const queued = await coordinator.enqueueResultsAnalysisAutoJob({
+    slug, requestId: 'auto-upload:fresh', committedResponses: [{ metadata, payload }],
+  });
+  assert.equal(queued.queued, true);
+  assert.equal((await coordinator.runQueuedResultsAnalysisAutoJob()).ok, true);
+  history.put('responses', metadata.id, payload, metadata);
+  const load = () => loadWorkerCanonicalResultsAnalysisSource({ env, slug, config });
+  const manual = await load();
+  assert.equal(calls.length, 1);
+  for (const source of [calls[0], manual]) {
+    assert.equal(source.counts.participantCount, 3);
+    assert.equal(source.aiSnapshot.responses.some(row => row.questionId === 'q2'), false);
+  }
+  history.put('responses', 'correction', { ...payload, type: 'boolean' }, { responder: metadata.responder, createdAt: '2026-10-02T00:00:00Z' });
+  assert.equal((await load()).aiSnapshot.responses.find(row => row.questionId === 'q2').answer, 'Agree');
+});
+
+test('the automatic snapshot retains a long answer exactly as the indexed source does', async () => {
+  const history = readableHistory(3);
+  const slug = history.identity.sessionSlug;
+  const metadata = { resource: 'responses', id: 'fresh', responder: '0x' + '7'.repeat(40), createdAt: '2026-10-01T00:00:00Z' };
+  const payload = { ...history.identity, questionID: 'q1', type: 'freeform', answer: { value: 'Text'.repeat(850) } };
+  const calls = [];
+  const { coordinator, env } = analysisFixture(history, async ({ source }) => {
+    calls.push(source);
+    return { ok: true, value: { breakdown: { summary: { overview: 'Synthesis.' } } } };
+  });
+  const queued = await coordinator.enqueueResultsAnalysisAutoJob({
+    slug, requestId: 'auto-upload:fresh', committedResponses: [{ metadata, payload }],
+  });
+  assert.equal(queued.queued, true);
+  assert.equal((await coordinator.runQueuedResultsAnalysisAutoJob()).ok, true);
+  history.put('responses', metadata.id, payload, metadata);
+  const indexed = await loadWorkerCanonicalResultsAnalysisSource({ env, slug, config });
+  const answers = source => source.snapshot.responses.map(row => row.answer);
+  assert.ok(answers(calls[0]).includes(payload.answer.value));
+  assert.deepEqual(answers(calls[0]), answers(indexed));
+});
+
+for (const large of [false, true]) test(`automatic builds never publish a partial burst during index lag (large=${large})`, async () => {
+  const history = readableHistory(0);
+  const slug = history.identity.sessionSlug;
+  const seen = [];
+  const { coordinator } = analysisFixture(history, async ({ source }) => {
+    seen.push(source.counts.participantCount);
+    return { ok: true, value: { breakdown: { summary: { overview: 'Synthesis.' } } } };
+  });
+  let time = Date.now();
+  coordinator.now = () => time;
+  const entries = Array.from({ length: 13 }, (_, i) => ({
+    metadata: { id: 'burst-' + i, responder: '0x' + String(i + 1).padStart(40, '0'), createdAt: '2026-10-01T00:00:00Z' },
+    payload: { ...history.identity, questionID: 'q1', type: 'freeform', answer: 'Answer ' + i + (large ? 'x'.repeat(3950) : '') },
+  }));
+  for (const entry of entries) {
+    const result = await coordinator.enqueueResultsAnalysisAutoJob({
+      slug, requestId: 'auto-upload:' + entry.metadata.id, committedResponses: [entry],
+    });
+    assert.equal(result.queued, true);
+  }
+  const run = await coordinator.runQueuedResultsAnalysisAutoJob();
+  if (large) {
+    assert.deepEqual(seen, [], 'do not bill for a report with missing participants');
+    assert.equal(run.status, 503);
+    for (const { metadata, payload } of entries) history.put('responses', metadata.id, payload, metadata);
+    time += 60_000;
+    assert.equal((await coordinator.runQueuedResultsAnalysisAutoJob()).ok, true);
+  } else assert.equal(run.ok, true);
+  assert.deepEqual(seen, [13]);
+});
+
+for (const resource of ['questions', 'responses']) test(`AI builds refuse a ${resource} index page with misfiled or missing rows`, async () => {
+  const history = readableHistory();
+  const slug = history.identity.sessionSlug;
+  const originalId = resource === 'questions' ? 'qmeta' : 'response-0000';
+  const latest = buildIndexKey({ slug, resource, id: 'latest' });
+  const original = buildIndexKey({ slug, resource, id: originalId });
+  history.put(resource, 'latest', { ...history.identity, questionId: 'q1', type: 'text', prompt: 'Updated?', answer: 'Updated.' },
+    { createdAt: '2026-10-01T00:00:00Z', responder: '0x' + '1'.padStart(40, '0') });
+  const { get, list } = history.index;
+  const read = () => loadWorkerCanonicalResultsAnalysisSource({ env: { CE_STORAGE_INDEX_KV: history.index }, slug, config });
+  assert.equal((await read()).ok, true);
+  history.index.get = async keys => {
+    const rows = await get(keys);
+    if (rows?.has?.(latest)) rows.set(latest, await get(original));
+    return rows;
+  };
+  assert.equal((await read()).status, 503, 'another revision cannot stand in for the listed id');
+  history.index.get = get;
+  history.index.list = async options => latest.startsWith(options.prefix) ? { list_complete: true } : list(options);
+  assert.equal((await read()).status, 503, 'a malformed page does not mean this session is empty');
 });

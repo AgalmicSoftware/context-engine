@@ -4,6 +4,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faFilter, faTimes } from '@fortawesome/free-solid-svg-icons';
 
 import SBTFilter from '../SBTs/SBTFilter';
+import { buildSbtFilterStateSignature, hasActiveSbtFilterState } from '../SBTs/sbtFilterSelectionHelpers';
 import QuestionFilter from './QuestionFilter';
 import type { QuestionFilterHandle } from './QuestionFilter';
 import SurveyResultsExportControls from './SurveyResultsExportControls';
@@ -69,7 +70,59 @@ type SurveyResultsFilterExportControlsProps = SurveyResultsFilterExportControlsC
   viewMode: unknown;
 };
 
-export const renderSurveyResultsFilterExportControls = ({
+export const renderSurveyResultsFilterExportControls = (props: SurveyResultsFilterExportControlsProps) => (
+  <FilterExportControls
+    key={JSON.stringify([props.viewMode, props.sessionSlug ?? props.activeSessionSlug, props.currentSurveyIdForUrl])}
+    {...props}
+  />
+);
+
+const FilterExportControls = (props: SurveyResultsFilterExportControlsProps) => {
+  const [lookupPending, setHolderLookupPending] = React.useState(false);
+  const [resolvedSelection, setResolvedSelection] = React.useState('');
+  const aiOverrideActive =
+    props.viewMode === 'questions' &&
+    typeof props.filterState?.aiFilter === 'string' &&
+    props.filterState.aiFilter.trim() !== '' &&
+    props.filterState?.aiCombine !== true;
+  const sbtFilter = aiOverrideActive ? null : props.filterState.sbtFilter;
+  const currentSelection = hasActiveSbtFilterState(sbtFilter) ? buildSbtFilterStateSignature(sbtFilter) : '';
+  // Discard a previous selection on external changes, even when switching back to it later.
+  React.useLayoutEffect(() => {
+    if (resolvedSelection && resolvedSelection !== currentSelection) setResolvedSelection('');
+  }, [currentSelection, resolvedSelection]);
+  // Saved selections must wait from the very first render, before the lazy Questions filter mounts.
+  const holderLookupPending =
+    lookupPending || (!!currentSelection && (!props.isQuestionCacheReady || resolvedSelection !== currentSelection));
+  return renderControls({
+    ...props,
+    holderLookupPending,
+    setHolderLookupPending,
+    onSbtFilter: (...args) => {
+      setResolvedSelection(buildSbtFilterStateSignature(args[1]));
+      props.onSbtFilter(...args);
+    },
+    onQuestionFilter: (...args) => {
+      const [payload, filterState] = args;
+      // A question-only callback cannot prove which responders were selected.
+      const { filteredQuestions, filteredResponsesByQuestion } = (payload || {}) as {
+        filteredQuestions?: unknown;
+        filteredResponsesByQuestion?: unknown;
+      };
+      const combined =
+        Array.isArray(filteredQuestions) &&
+        filteredResponsesByQuestion &&
+        typeof filteredResponsesByQuestion === 'object' &&
+        !Array.isArray(filteredResponsesByQuestion);
+      setResolvedSelection(combined ? buildSbtFilterStateSignature(filterState?.sbtFilter) : '');
+      props.onQuestionFilter(...args);
+    },
+  });
+};
+
+const renderControls = ({
+  holderLookupPending,
+  setHolderLookupPending,
   activeSessionSlug,
   aggregateQuestionResponses,
   currentSurveyIdForUrl,
@@ -109,7 +162,10 @@ export const renderSurveyResultsFilterExportControls = ({
   styleMap,
   surveyViewMode,
   viewMode,
-}: SurveyResultsFilterExportControlsProps): React.ReactElement => (
+}: SurveyResultsFilterExportControlsProps & {
+  holderLookupPending: boolean;
+  setHolderLookupPending: (pending: boolean) => void;
+}): React.ReactElement => (
   <>
     <div className={styleMap.exportAndFilterContainer}>
       <div className={styleMap.filterBox}>
@@ -123,41 +179,22 @@ export const renderSurveyResultsFilterExportControls = ({
           <Label className={styleMap.filterBoxLabel}>{/* Filter Questions & Responses: */}</Label>
         )}
 
-        {viewMode === 'survey' && surveyViewMode === 'aggregate' && (
+        {viewMode === 'survey' && (
           <SBTFilter
-            items={aggregateQuestionResponses}
+            items={surveyViewMode === 'individuals' ? responses : aggregateQuestionResponses}
             mode="responder"
             provider={provider}
             network={network}
             onFilter={onSbtFilter}
+            setHolderLookupPending={setHolderLookupPending}
             setFilterLoading={onSetFilterLoading}
             autoExpand={false}
             buttonSurface="light"
             hideLoadingOverlay={true}
             externalSBTFilterState={filterState.sbtFilter}
             isQuestionCacheReady={isQuestionCacheReady}
-            isSBTCacheReady={isSBTCacheReady}
-            sbtCacheRevision={sbtCacheRevision}
-            sessionSlug={sessionSlug ?? activeSessionSlug}
-            activeSessionSlug={activeSessionSlug}
-            sessionConfig={sessionConfig}
-            ensureLightSbtUniverse={ensureLightSbtUniverse}
-          />
-        )}
-        {viewMode === 'survey' && surveyViewMode === 'individuals' && (
-          <SBTFilter
-            items={responses}
-            mode="responder"
-            provider={provider}
-            network={network}
-            onFilter={onSbtFilter}
-            setFilterLoading={onSetFilterLoading}
-            autoExpand={false}
-            buttonSurface="light"
-            hideLoadingOverlay={true}
-            externalSBTFilterState={filterState.sbtFilter}
-            isQuestionCacheReady={isQuestionCacheReady}
-            isSBTCacheReady={isSBTCacheReady}
+            // Survey Results discards responder callbacks until the question cache is ready.
+            isSBTCacheReady={isSBTCacheReady && isQuestionCacheReady}
             sbtCacheRevision={sbtCacheRevision}
             sessionSlug={sessionSlug ?? activeSessionSlug}
             activeSessionSlug={activeSessionSlug}
@@ -192,6 +229,7 @@ export const renderSurveyResultsFilterExportControls = ({
               onCountUpdate={onQuestionFilterCountUpdate}
               filterState={filterState}
               setFilterLoading={onSetFilterLoading}
+              setHolderLookupPending={setHolderLookupPending}
               creatorAndResponderMode={true}
               currentViewModeForUrl={currentViewModeForUrl}
               currentSurveyIdForUrl={currentSurveyIdForUrl}
@@ -211,16 +249,18 @@ export const renderSurveyResultsFilterExportControls = ({
         )}
       </div>
 
-      <SurveyResultsExportControls
-        exportAreaOpen={exportControlsDisplay.exportAreaOpen}
-        exportOptions={exportControlsDisplay.exportOptions}
-        exportTypeLabel={exportControlsDisplay.exportTypeLabel}
-        onDownload={onDownload}
-        onExportHtmlReport={onExportHtmlReport}
-        onExportTypeChange={onExportTypeChange}
-        onToggleExportArea={onToggleExportArea}
-        styleMap={styleMap}
-      />
+      {!holderLookupPending && (
+        <SurveyResultsExportControls
+          exportAreaOpen={exportControlsDisplay.exportAreaOpen}
+          exportOptions={exportControlsDisplay.exportOptions}
+          exportTypeLabel={exportControlsDisplay.exportTypeLabel}
+          onDownload={onDownload}
+          onExportHtmlReport={onExportHtmlReport}
+          onExportTypeChange={onExportTypeChange}
+          onToggleExportArea={onToggleExportArea}
+          styleMap={styleMap}
+        />
+      )}
     </div>
   </>
 );

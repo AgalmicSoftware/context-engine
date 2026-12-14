@@ -1,4 +1,8 @@
-import { getSubmittedWorkerResponseRecency, isWorkerResponseNewer } from '../../utilities/survey/workerResponseRecency';
+import {
+  indexSubmittedWorkerResponses,
+  isWorkerResponseNewer,
+  prepareWorkerResponseCache,
+} from '../../utilities/survey/workerResponseRecency';
 import { ethers } from 'ethers';
 import { updateCacheAtomic } from '../../utilities/cache/cacheScripts.js';
 import {
@@ -157,6 +161,8 @@ export async function writeSubmittedResponsesToLocalCaches(
       }
       const nextCache = ensureQuestionsNet(cacheSeed, netIdStr);
       const net = nextCache[netIdStr];
+      const readRecency = netIdStr === WORKER_CANONICAL_CACHE_SCOPE_KEY ? indexSubmittedWorkerResponses(receipt) : null;
+      if (readRecency) prepareWorkerResponseCache(net);
       if (!net.questions || typeof net.questions !== 'object') net.questions = {};
       if (!net.questionResponses || typeof net.questionResponses !== 'object') net.questionResponses = {};
       if (!net.questionResponsesMeta || typeof net.questionResponsesMeta !== 'object') net.questionResponsesMeta = {};
@@ -171,8 +177,7 @@ export async function writeSubmittedResponsesToLocalCaches(
         if (!net.questionResponsesMeta[questionId] || typeof net.questionResponsesMeta[questionId] !== 'object') {
           net.questionResponsesMeta[questionId] = {};
         }
-        const workerRecency =
-          netIdStr === WORKER_CANONICAL_CACHE_SCOPE_KEY ? getSubmittedWorkerResponseRecency(receipt, questionId) : null;
+        const workerRecency = readRecency?.(questionId);
         const questionRecency = workerRecency
           ? { bn: 0, txi: 0, li: 0, transactionHash: '', ...workerRecency }
           : recencyMeta;
@@ -240,7 +245,6 @@ export async function writeSubmittedResponsesToLocalCaches(
       }
       const nextCache = ensureSurveysNet(cacheSeed, netIdStr);
       const net = nextCache[netIdStr];
-      if (!net.surveys || typeof net.surveys !== 'object') net.surveys = {};
       if (!net.surveyResponses || typeof net.surveyResponses !== 'object') net.surveyResponses = {};
       if (!net.surveyResponses[surveyIdLower] || typeof net.surveyResponses[surveyIdLower] !== 'object') {
         net.surveyResponses[surveyIdLower] = {};
@@ -250,32 +254,10 @@ export async function writeSubmittedResponsesToLocalCaches(
         return nextCache;
       }
 
+      // Respondents submit changed rows only. Survey membership and order come from published metadata.
       const mergedResponse = mergeSurveyResponsePayloads(existingResponse, deepClone(surveyResponse));
       net.surveyResponses[surveyIdLower][responderLower] = stampResponsePayloadWithMeta(mergedResponse, recencyMeta);
 
-      const prevSurvey =
-        net.surveys[surveyIdLower] && typeof net.surveys[surveyIdLower] === 'object' ? net.surveys[surveyIdLower] : {};
-      const mergedResponses = Array.isArray(net.surveyResponses[surveyIdLower][responderLower]?.responses)
-        ? net.surveyResponses[surveyIdLower][responderLower].responses
-        : [];
-      const mergedQuestionIds = mergedResponses
-        .map((row: unknown) => {
-          const rowRecord = row && typeof row === 'object' ? (row as UnknownRecord) : {};
-          return normalizeQuestionIdKey(rowRecord.questionID || rowRecord.questionId);
-        })
-        .filter(Boolean);
-      net.surveys[surveyIdLower] = {
-        ...prevSurvey,
-        id: surveyIdLower,
-        surveyID: surveyIdLower,
-        ...(typeof surveyResponse?.surveyTitle === 'string' && surveyResponse.surveyTitle.trim()
-          ? { title: surveyResponse.surveyTitle }
-          : {}),
-        ...(typeof surveyResponse?.sessionName === 'string' && surveyResponse.sessionName.trim()
-          ? { sessionName: surveyResponse.sessionName }
-          : {}),
-        ...(mergedQuestionIds.length > 0 ? { questionIDs: mergedQuestionIds } : {}),
-      };
       surveyCacheWritten = true;
       if (expectedWorkerTarget.identity) {
         nextCache[netIdStr] = withWorkerCanonicalCacheIdentity(

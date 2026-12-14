@@ -6,7 +6,8 @@ import styles from '../setup/SessionSetup.module.scss';
 import ContextSourcesPanel from '../setup/ContextSourcesPanel';
 import SetupSessionAgent from '../setup/SetupSessionAgent';
 import { useContextGroups } from '../../../utilities/docLibrary/useContextGroups';
-import { templateContextFiles, type ContextSource } from '../../../utilities/docLibrary/contextSources';
+import { useSessionContextSources } from '../../../utilities/docLibrary/useSessionContextSources';
+import { templateContextFiles } from '../../../utilities/docLibrary/contextSources';
 import { SessionTemplateActions, SetupQuestionsPublisher } from '../setup/SessionTemplateTools';
 import { sessionTemplateFromDraft } from '@ce-shared/sessionTemplate.mjs';
 import {
@@ -203,32 +204,40 @@ const SessionSettingsPage = ({
   const [steps, setSteps] = useState<StepView[]>([]);
   const [txUrl, setTxUrl] = useState('');
   // A failed Worker sync after an on-chain save, kept for a retry.
-  const [retrySync, setRetrySync] = useState<OnChainWorkerSync | null>(null);
-  // The session's files, listed by name in an exported template.
-  const [contextSources, setContextSources] = useState<ContextSource[]>([]);
+  const [retrySync, setRetrySync] = useState<{ sync: OnChainWorkerSync; fields: string[] } | null>(null);
+  // Templates and the collapsible Context panel share one quiet metadata read.
+  const contextSources = useSessionContextSources({
+    sessionSlug,
+    sessionConfig: saved,
+    account,
+    quiet: true,
+    offersAdding: openSections.context,
+    enabled: isSessionAdmin(saved, account) && (capabilities.isWorkerCanonical || onChain),
+  });
   // The groups a Session Agent audience can name.
   const groups = useContextGroups({ sessionSlug, sessionConfig: saved, account, enabled: !onChain });
 
-  // A fresh copy replaces the "before" every edit is compared with. Unless
-  // the edits were just saved, the admin's edits are kept on top of it.
-  const adopt = useCallback((fresh: Record<string, unknown> | null, keepEdits: boolean) => {
+  const adopt = useCallback((fresh: Record<string, unknown> | null, submitted?: SetupDraft, limitsFailed = false) => {
     const base = savedRef.current;
     savedRef.current = fresh;
     setSaved(fresh);
-    setDraft((prev) => (keepEdits ? rebaseSessionSettingsDraft(prev, base, fresh) : buildSessionSettingsDraft(fresh)));
+    setDraft((prev) => rebaseSessionSettingsDraft(prev, base, fresh, submitted, limitsFailed));
   }, []);
 
   // The Worker's own copy is the "before" for a Worker-hosted session. A copy
   // that arrives after the page moved to another session is dropped.
+  const latestRead = useRef(0);
+  const mounted = useRef(false);
   const refresh = useCallback(
-    async (keepEdits = true, stale: () => boolean = () => false) => {
-      if (!capabilities.isWorkerCanonical || !workerOrigin) return null;
+    async (submitted?: SetupDraft, limitsFailed = false) => {
+      if (!capabilities.isWorkerCanonical || !workerOrigin || !mounted.current) return;
+      const read = ++latestRead.current;
       const bootstrap = await fetchWorkerCanonicalSessionBootstrap({
         sessionSlug,
         workerQueryValue: workerOrigin,
         ...(fetchImpl ? { fetchImpl } : {}),
       });
-      if (stale()) return null;
+      if (!mounted.current || read !== latestRead.current) return;
       upsertWorkerCanonicalSessionBootstrap({
         slug: bootstrap.sessionSlug,
         sessionIdHex: bootstrap.sessionId,
@@ -236,19 +245,21 @@ const SessionSettingsPage = ({
         configRevision: bootstrap.configRevision,
         config: bootstrap.config,
       });
-      adopt(bootstrap.config, keepEdits);
-      return bootstrap.config;
+      adopt(bootstrap.config, submitted, limitsFailed);
     },
     [adopt, capabilities.isWorkerCanonical, fetchImpl, sessionSlug, workerOrigin],
   );
 
   useEffect(() => {
-    let stale = false;
-    refresh(true, () => stale).catch(() => {
-      if (!stale) setStatus(tr('Couldn’t load the latest settings from the Session Worker.'));
+    mounted.current = true;
+    const load = refresh();
+    const read = latestRead.current;
+    load.catch(() => {
+      if (mounted.current && read === latestRead.current)
+        setStatus(tr('Couldn’t load the latest settings from the Session Worker.'));
     });
     return () => {
-      stale = true;
+      mounted.current = false;
     };
   }, [refresh]);
 
@@ -363,7 +374,7 @@ const SessionSettingsPage = ({
 
   // An on-chain session's config arrives through the registry cache.
   useEffect(() => {
-    if (onChain && sessionConfig && !sameJson(sessionConfig, savedRef.current)) adopt(sessionConfig, true);
+    if (onChain && sessionConfig && !sameJson(sessionConfig, savedRef.current)) adopt(sessionConfig);
   }, [adopt, onChain, sessionConfig]);
 
   const conflicts = useMemo(() => listSessionModeConflicts(draft.sessionModeProfile), [draft.sessionModeProfile]);
@@ -417,7 +428,8 @@ const SessionSettingsPage = ({
 
   // The page's limits (the AI one) merge through set-limits, so a limit
   // changed since this page loaded stays.
-  const saveToWorker = async ({ limits, ...patch }: Record<string, unknown>) => {
+  const saveToWorker = async ({ patch: { limits, ...patch }, after }: SessionSettingsSave) => {
+    const startedAt = latestRead.current;
     setStatus(tr('Saving…'));
     const limitsError = await saveSessionSettings({
       workerOrigin,
@@ -429,14 +441,20 @@ const SessionSettingsPage = ({
       provider,
       chainId: Number(network?.id || 1) || 1,
     });
+    if (!mounted.current || latestRead.current !== startedAt) return;
     const outcome = limitsError
       ? tr('Other settings saved. The AI limit wasn’t: {error}', { error: limitsError })
       : tr('Settings saved.');
+    // On a partial save the unsaved AI limit stays as typed, ready to save again.
+    const reload = refresh(draft, !!limitsError);
+    const read = latestRead.current;
     try {
-      // On a partial save the unsaved AI limit stays as typed, ready to save again.
-      await refresh(!!limitsError);
-      setStatus(outcome);
+      await reload;
+      if (mounted.current && read === latestRead.current) setStatus(outcome);
     } catch (error) {
+      if (!mounted.current || read !== latestRead.current) return;
+      // The write was acknowledged. Rebase edits made during it against the fields that actually saved.
+      adopt(limitsError ? { ...after, limits: saved?.limits } : after, draft, !!limitsError);
       const reason = error instanceof Error && error.message ? error.message : tr('reload the page');
       setStatus(`${outcome} ${tr('Reloading them failed: {reason}', { reason })}`);
     }
@@ -446,14 +464,16 @@ const SessionSettingsPage = ({
     setSteps((prev) => prev.map((entry) => (entry.step === step ? { step, state, detail } : entry)));
 
   const saveOnChain = async ({ patch, after }: SessionSettingsSave) => {
+    // Keep the last retry until another registry write succeeds. Use today's values for
+    // unsynced fields in case one of them was edited again.
+    const fields = [...new Set([...(retrySync?.fields || []), ...Object.keys(patch)])];
     setTxUrl('');
-    setRetrySync(null);
     setSteps(ON_CHAIN_SAVE_STEPS.map((step) => ({ step, state: 'waiting' })));
     setStatus(tr('Saving on chain…'));
     const result = await saveOnChainSessionSettings({
       before: saved || {},
       after,
-      patch,
+      patch: Object.fromEntries(fields.map((key) => [key, after[key]])),
       sessionSlug,
       account,
       provider,
@@ -461,9 +481,9 @@ const SessionSettingsPage = ({
       authorityMode: capabilities.authorityMode,
       onStep: showStep,
     });
-    adopt(result.nextConfig, false);
+    adopt(result.nextConfig, draft);
     setTxUrl(buildTxExplorerUrl(result.txHash, facts.registryChainId));
-    if (result.workerError) setRetrySync(result.workerSync);
+    setRetrySync(result.workerError && result.workerSync ? { sync: result.workerSync, fields } : null);
     setStatus(
       result.workerError
         ? tr('Saved on chain. The Session Worker didn’t sync: {error}', { error: result.workerError })
@@ -477,7 +497,7 @@ const SessionSettingsPage = ({
     setSaving(true);
     showStep('worker', 'running');
     try {
-      await syncOnChainSessionWorker(retrySync);
+      await syncOnChainSessionWorker(retrySync.sync);
       showStep('worker', 'done');
       setRetrySync(null);
       setStatus(tr('Saved on chain. The Session Worker is synced now.'));
@@ -495,7 +515,7 @@ const SessionSettingsPage = ({
     if (saving || !result || !Object.keys(result.patch).length || conflicts.length || chainBlocker) return;
     setSaving(true);
     try {
-      await (onChain ? saveOnChain(result) : saveToWorker(result.patch));
+      await (onChain ? saveOnChain(result) : saveToWorker(result));
     } catch (error) {
       const message = error instanceof Error ? error.message : tr('Saving failed.');
       setStatus(describeWorkerModeError(message, draft.sessionModeProfile) || message);
@@ -504,7 +524,7 @@ const SessionSettingsPage = ({
     }
   };
 
-  const importTemplate = (template: Record<string, unknown>, named: string[] = []) => {
+  const buildImportedSettingsDraft = (template: Record<string, unknown>, named: string[] = []) => {
     const { draft: next, keptHosting } = applyTemplateToSessionSettingsDraft(draft, template);
     // An on-chain session's questions are published from its session page.
     if (onChain) next.questions = draft.questions;
@@ -516,6 +536,11 @@ const SessionSettingsPage = ({
     if (workerHasAnalysisCard && !onChain && named.includes('analysisCardEnabled')) {
       next.analysisCardEnabled = template.analysisCardEnabled === true;
     }
+    return { next, keptHosting };
+  };
+
+  const importTemplate = (template: Record<string, unknown>, named: string[] = []) => {
+    const { next, keptHosting } = buildImportedSettingsDraft(template, named);
     setDraft(next);
     setStatus(
       keptHosting
@@ -529,10 +554,25 @@ const SessionSettingsPage = ({
       <h1 className={styles.pageTitle}>{tr('Session settings')}</h1>
       {editable && isSessionAdmin(saved, account) ? (
         <SessionTemplateActions
+          exportBlocker={
+            contextSources.loading ? (
+              tr('Loading files and links…')
+            ) : contextSources.error && !contextSources.signInNeeded ? (
+              <>
+                {contextSources.error}{' '}
+                <button type="button" className={styles.button} onClick={contextSources.reload}>
+                  {tr('Retry')}
+                </button>
+              </>
+            ) : null
+          }
+          exportNote={contextSources.signInNeeded ? contextSources.error : ''}
+          previewDraft={draft}
+          previewNextDraft={(template, named) => buildImportedSettingsDraft(template, named).next}
           buildTemplate={() =>
             sessionTemplateFromDraft({
               ...draft,
-              contextFiles: templateContextFiles(contextSources),
+              contextFiles: templateContextFiles(contextSources.sources),
             })
           }
           onImport={importTemplate}
@@ -682,7 +722,9 @@ const SessionSettingsPage = ({
                   sessionSlug={sessionSlug}
                   sessionConfig={saved}
                   account={account}
-                  onSourcesChange={setContextSources}
+                  list={contextSources}
+                  groups={groups}
+                  showSignIn
                 />
               </>
             }
@@ -819,6 +861,7 @@ const SessionSettingsPage = ({
             onToggle={() => setOpenSections((prev) => ({ ...prev, ai: !prev.ai }))}
             lockedReason={onChain || workerMergesAi(saved) ? '' : AI_LOCKED_REASON}
             dailyLimit={!onChain && workerCountsAiLimit}
+            workerHosted={!onChain}
             workersAi={!onChain && workerRunsWorkersAi}
             analysisCard={
               !onChain && workerHasAnalysisCard ? (

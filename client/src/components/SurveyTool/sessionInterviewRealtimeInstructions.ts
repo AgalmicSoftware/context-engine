@@ -60,7 +60,9 @@ const questionRow = (question: InterviewQuestion, index: number, ids: boolean, s
       : question.type === 'multichoice'
         ? question.singleSelect
           ? 'choose one'
-          : 'choose one or more'
+          : question.maxSelections
+            ? `choose up to ${question.maxSelections}`
+            : 'choose one or more'
         : question.type === 'quadratic'
           ? `quadratic; ${question.voiceCredits ?? 99} voice credits`
           : statement

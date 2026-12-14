@@ -6,6 +6,7 @@ import type { SurveyQuestionsRuntimeEngine } from './surveyQuestionsTypes';
 // Saved consent displayed by the real pile interview and submitted through its callbacks.
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import * as savedAnswersLoader from './sessionInterviewSavedAnswers';
+import * as sessionCapabilities from '../../utilities/session/sessionCapabilityProjection';
 import * as workerHydration from '../../utilities/survey/workerResponseHydration';
 import * as cacheScripts from '../../utilities/cache/cacheScripts.js';
 import * as contractScriptsModule from '../../utilities/web3/chainGateway.js';
@@ -250,7 +251,7 @@ const mockOwnAnswerListing = (available: boolean) => {
     jest.spyOn(savedAnswersLoader, 'loadSessionInterviewSavedAnswers').mockResolvedValue(null);
     return;
   }
-  jest.spyOn(workerHydration, 'isWorkerCanonicalSessionConfig').mockReturnValue(true);
+  jest.spyOn(sessionCapabilities, 'isWorkerCanonicalSessionConfig').mockReturnValue(true);
   jest.spyOn(workerHydration, 'loadWorkerResponses').mockImplementation(async () => {
     await ownRead;
     return [{ questionId: 'q1', responder: A, timestamp: 1000, storageRefId: 'ref-a', response: savedNamedAi }];

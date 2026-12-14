@@ -171,3 +171,60 @@ test('listKvRecordsByPrefix supports caller-specific JSON decoding', async () =>
   assert.deepEqual(records, [{ decoded: true, key: 'record:encoded' }]);
   assert.deepEqual(parseCalls, [{ value: 'encoded', fallback: null }]);
 });
+
+test('activity ranks every page before limiting and hydrates only matching finalists', async () => {
+  const { listAgentActivity, buildAgentActivityMetadata } = await import('./agentActivity.mjs');
+  const prefix = 'telegram:proposed-question:sample:';
+  const rows = Array.from({ length: 1001 }, (_, i) => ({
+    questionId: String(i).padStart(4, '0'), sessionSlug: 'sample',
+    createdAt: new Date(1700000000000 + i * 1000).toISOString(),
+    createdByTelegramUserId: i === 0 || i >= 999 ? 'viewer' : 'another', prompt: 'A proposal',
+  }));
+  const kv = new MemoryKv(rows.map(row => [prefix + row.questionId, JSON.stringify(row)]));
+  const read = (includeContent) => listAgentActivity({
+    env: { AGENT_ACTION_KV: kv }, telegramUserId: 'viewer', sessionSlugs: ['sample'], includeContent, limit: 1,
+  });
+  const list = kv.list.bind(kv);
+  kv.list = async options => {
+    const page = await list(options);
+    for (const entry of page.keys) {
+      const row = JSON.parse(kv.store.get(entry.name));
+      entry.metadata = buildAgentActivityMetadata({ type: 'proposed_question', ...row, telegramUserId: row.createdByTelegramUserId });
+    }
+    return page;
+  };
+  assert.equal((await read(false))[0]?.questionId, '1000');
+  assert.deepEqual(kv.getCalls, []);
+  assert.equal((await read(true))[0]?.content.prompt, 'A proposal');
+  assert.deepEqual(kv.getCalls, [[prefix + '1000']]);
+  kv.list = list;
+  kv.getCalls.length = 0;
+  assert.equal((await read(true))[0]?.questionId, '1000');
+  assert.equal(kv.getCalls.length, 11);
+  // A terminal cursor failure is not a complete history.
+  kv.list = async () => ({ keys: [], list_complete: false });
+  await assert.rejects(read(false), /cursor/);
+});
+
+test('activity falls back for incomplete metadata and rechecks ownership on content reads', async () => {
+  const { listAgentActivity } = await import('./agentActivity.mjs');
+  const prefix = 'telegram:proposed-question:sample:';
+  const kv = new MemoryKv(['a', 'b', 'c'].map(id => [prefix + id, JSON.stringify({
+    questionId: id, sessionSlug: 'sample', createdAt: '2026-01-01T00:00:00Z',
+    createdByTelegramUserId: id === 'a' ? 'another' : 'viewer',
+  })]));
+  const list = kv.list.bind(kv);
+  kv.list = async options => {
+    const page = await list(options);
+    for (const entry of page.keys) {
+      entry.metadata = { v: 1, t: 'proposed_question', sg: 'sample', c: '2026-01-01T00:00:00Z', questionId: entry.name.at(-1) };
+      if (entry.name !== prefix + 'b') entry.metadata.u = 'viewer';
+    }
+    return page;
+  };
+  const read = () => listAgentActivity({ env: { AGENT_ACTION_KV: kv }, telegramUserId: 'viewer',
+    sessionSlugs: ['sample'], includeContent: true, limit: 2 });
+  assert.deepEqual((await read()).map(item => item.questionId), ['b', 'c']);
+  kv.rejectList = true;
+  await assert.rejects(read(), /list failed/);
+});

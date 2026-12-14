@@ -121,12 +121,16 @@ describe('Worker analysis-validation parity', () => {
     expect(result).toMatchObject({ count: 3, texts: ['42', '0', 'false'] });
   });
 
-  it('enforces maxSelections', () => {
+  it.each([2, '2'])('enforces and labels maxSelections %j', (maxSelections) => {
     const result = summarize(
       [row('multichoice', ['Bus', 'Garden', 'Lighting'], 'three'), row('multichoice', ['Bus', 'Garden'], 'two')],
-      { type: 'multichoice', options: ['Bus', 'Garden', 'Lighting'], maxSelections: 2 },
+      { type: 'multichoice', options: ['Bus', 'Garden', 'Lighting'], maxSelections },
     );
-    expect(result).toMatchObject({ count: 1, options: [{ count: 1 }, { count: 1 }, { count: 0 }] });
+    expect(result).toMatchObject({
+      choiceKind: 'up to 2',
+      count: 1,
+      options: [{ count: 1 }, { count: 1 }, { count: 0 }],
+    });
   });
 
   it.each([{ ratingScale: { min: 1, max: 5 } }, { scale: { minimum: 1, maximum: 5 } }, { min: 1, max: 5 }])(

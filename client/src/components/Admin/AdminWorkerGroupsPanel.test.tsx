@@ -65,6 +65,95 @@ describe('AdminWorkerGroupsPanel', () => {
     expect(screen.queryByText('worker_group_admin_request_failed')).not.toBeInTheDocument();
   });
 
+  it('retains drafts and the group list through equivalent config and callback updates', async () => {
+    const list = jest.fn(async () => ({ data: { ok: true, sessionId: SESSION_ID, sessionSlug: 'alpha', groups: [] } }));
+    const panel = () => (
+      <AdminWorkerGroupsPanel
+        canAdminWorker
+        autoLoad
+        sessionId={SESSION_ID}
+        sessionSlug="alpha"
+        workerUrl="https://session-worker.example"
+        sessionConfig={{ defaultGroupTags: ['reviewers'] }}
+        postSignedRequest={() => list()}
+      />
+    );
+    const { rerender } = render(panel());
+    await act(async () => undefined);
+    const label = screen.getByTestId('ce-admin-worker-group-create-label');
+    fireEvent.change(label, { target: { value: 'Unfinished' } });
+    await act(async () => rerender(panel()));
+    expect(label).toHaveValue('Unfinished');
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the next group draft typed during a create request', async () => {
+    const postSignedRequest = jest.fn().mockResolvedValue({
+      data: {
+        ok: true,
+        sessionId: SESSION_ID,
+        sessionSlug: 'alpha',
+        group: {
+          groupId: 'salon',
+          sessionSlug: 'alpha',
+          label: 'Salon',
+          joinMode: 'open',
+          memberVisibility: 'session',
+        },
+      },
+    });
+    render(
+      <AdminWorkerGroupsPanel
+        canAdminWorker
+        sessionId={SESSION_ID}
+        sessionSlug="alpha"
+        workerUrl="https://session-worker.example"
+        postSignedRequest={postSignedRequest}
+      />,
+    );
+    const label = screen.getByTestId('ce-admin-worker-group-create-label');
+    fireEvent.change(label, { target: { value: 'Salon' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Group' }));
+    fireEvent.change(label, { target: { value: 'Next group' } });
+    await screen.findByText('Group created.');
+    expect(label).toHaveValue('Next group');
+  });
+
+  it('keeps group edits typed during a save', async () => {
+    const group = {
+      groupId: 'salon',
+      sessionSlug: 'alpha',
+      label: 'Salon',
+      joinMode: 'open',
+      memberVisibility: 'session',
+    };
+    const postSignedRequest = jest.fn(async ({ action, body }) => ({
+      data: {
+        ok: true,
+        sessionId: SESSION_ID,
+        sessionSlug: 'alpha',
+        ...(action === 'groups/list' ? { groups: [group] } : { group: { ...group, label: body.group.label } }),
+      },
+    }));
+    render(
+      <AdminWorkerGroupsPanel
+        canAdminWorker
+        autoLoad
+        sessionId={SESSION_ID}
+        sessionSlug="alpha"
+        workerUrl="https://session-worker.example"
+        postSignedRequest={postSignedRequest}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Salon' }));
+    const label = screen.getByTestId('ce-admin-worker-group-edit-label');
+    fireEvent.change(label, { target: { value: 'Saved' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save group' }));
+    fireEvent.change(label, { target: { value: 'Still editing' } });
+    await screen.findByText('Group updated.');
+    expect(screen.getByTestId('ce-admin-worker-group-edit-label')).toHaveValue('Still editing');
+  });
+
   it('starts a new group open to anyone who can see the session', async () => {
     const postSignedRequest = jest.fn().mockResolvedValue({
       ok: true,
@@ -302,11 +391,14 @@ describe('AdminWorkerGroupsPanel', () => {
       expect(postSignedRequest).toHaveBeenCalledWith(expect.objectContaining({ action: 'groups/add-member' })),
     );
     expect(await screen.findByText('Member added.')).toBeInTheDocument();
+    const memberAddress = screen.getByTestId('ce-admin-worker-group-member-address');
+    fireEvent.change(memberAddress, { target: { value: 'Next member' } });
     fireEvent.click(screen.getByRole('button', { name: `Remove ${ADDRESS}` }));
     await waitFor(() =>
       expect(postSignedRequest).toHaveBeenCalledWith(expect.objectContaining({ action: 'groups/remove-member' })),
     );
     expect(await screen.findByText('Member removed.')).toBeInTheDocument();
+    expect(memberAddress).toHaveValue('Next member');
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete Session reviewers' }));
     await waitFor(() =>
@@ -357,6 +449,17 @@ describe('AdminWorkerGroupsPanel', () => {
       );
       return postSignedRequest;
     };
+
+    it('preserves the next address while saving an admin', async () => {
+      setup();
+      fireEvent.click(await screen.findByRole('button', { name: 'Admins of Reviewers' }));
+      const input = screen.getByLabelText('Admin address for Reviewers');
+      fireEvent.change(input, { target: { value: OTHER } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add admin to Reviewers' }));
+      fireEvent.change(input, { target: { value: '0x123' } });
+      await screen.findByText('Admin added.');
+      expect(input).toHaveValue('0x123');
+    });
 
     it('adds and removes them, keeping at least one', async () => {
       const postSignedRequest = setup();
@@ -636,6 +739,73 @@ describe('AdminWorkerGroupsPanel', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save group' }));
       expect(await screen.findByText('Group updated.')).toBeInTheDocument();
     });
+  });
+
+  it.each(['last', 'first', 'page', 'error', 'revisit'])('ignores superseded member replies (%s)', async (order) => {
+    const groups = ['red', 'blue'].map((groupId) => ({
+      groupId,
+      label: groupId,
+      sessionSlug: 'alpha',
+      joinMode: 'admin_add',
+      memberVisibility: 'members',
+    }));
+    const reply = (index: number, value: string, nextCursor = '') => ({
+      data: {
+        ok: true,
+        sessionId: SESSION_ID,
+        sessionSlug: 'alpha',
+        group: groups[index],
+        nextCursor,
+        members: [{ sessionSlug: 'alpha', principalKey: value, principal: { kind: 'telegram', principalId: value } }],
+      },
+    });
+    let resolveOld: (value: unknown) => void = () => {};
+    let rejectOld: (value: unknown) => void = () => {};
+    let resolveNew: (value: unknown) => void = () => {};
+    const postSignedRequest = jest.fn().mockResolvedValueOnce({
+      data: { ok: true, sessionId: SESSION_ID, sessionSlug: 'alpha', groups },
+    });
+    if (order === 'page') postSignedRequest.mockResolvedValueOnce(reply(0, 'telegram:101', 'page-2'));
+    postSignedRequest.mockReturnValueOnce(
+      new Promise((resolve, reject) => {
+        resolveOld = resolve;
+        rejectOld = reject;
+      }),
+    );
+    if (order === 'revisit') postSignedRequest.mockResolvedValueOnce(reply(1, 'telegram:301'));
+    postSignedRequest.mockReturnValueOnce(new Promise((resolve) => (resolveNew = resolve)));
+    render(
+      <AdminWorkerGroupsPanel
+        canAdminWorker
+        sessionId={SESSION_ID}
+        sessionSlug="alpha"
+        workerUrl="https://session-worker.example"
+        postSignedRequest={postSignedRequest}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage red members' }));
+    if (order === 'page') {
+      fireEvent.click(await screen.findByRole('button', { name: 'Load more members' }));
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Manage blue members' }));
+    expect(screen.queryByText('telegram:101')).toBeNull();
+    if (order === 'revisit') fireEvent.click(screen.getByRole('button', { name: 'Manage red members' }));
+    const stale = () =>
+      order === 'error' ? rejectOld(new Error('List failed.')) : resolveOld(reply(0, 'telegram:102', 'page-3'));
+    if (order === 'first') {
+      await act(async () => stale());
+      expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
+    }
+    await act(async () => resolveNew(reply(order === 'revisit' ? 0 : 1, 'telegram:201')));
+    const settled = screen.getByTestId('ce-admin-worker-groups').textContent;
+    if (order !== 'first') await act(async () => stale());
+    expect(screen.getByTestId('ce-admin-worker-groups').textContent).toBe(settled);
+    expect(screen.getByText(order === 'revisit' ? 'Members of red' : 'Members of blue')).toBeInTheDocument();
+    expect(screen.getByText('telegram:201')).toBeInTheDocument();
+    expect(screen.queryByText('telegram:102')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Load more members' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add member' })).toBeEnabled();
   });
 
   it('loads additional signed member pages without presenting the first page as complete', async () => {

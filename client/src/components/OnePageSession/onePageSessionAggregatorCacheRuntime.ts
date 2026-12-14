@@ -8,7 +8,6 @@ import {
   resolveWorkerCanonicalCacheIdentity,
   type WorkerCanonicalCacheIdentity,
   workerCanonicalCacheIdentityMatches,
-  withWorkerCanonicalCacheIdentity,
 } from '../../utilities/survey/workerCanonicalCacheIdentity';
 import { hasSimulatedDemoResponses } from '../../utilities/demo/demoFixtureSessionSlugs';
 import { getLoadedDemoSessionFixtures } from '../SurveyTool/demoSessionFixtureLoader';
@@ -37,7 +36,6 @@ type OnePageSessionAggregatorCacheBuildParams = {
   readQuestionsCache: (slug: string) => any;
   resolveQuestionPool: (displaySlug: string, questionSourceSlug: string) => Array<Record<string, unknown>>;
   workerCacheIdentity: WorkerCanonicalCacheIdentity | null;
-  writeQuestionsCache: (slug: string, cache: unknown) => void;
 };
 
 export type OnePageSessionAggregatorCacheBuildResult = {
@@ -250,7 +248,6 @@ export const buildOnePageSessionAggregatorCacheResult = ({
   readQuestionsCache,
   resolveQuestionPool,
   workerCacheIdentity,
-  writeQuestionsCache,
 }: OnePageSessionAggregatorCacheBuildParams): OnePageSessionAggregatorCacheBuildResult => {
   const useDemoFallback = shouldUseBuiltInDemoAggregatorFallback(displaySlug, questionSourceSlug);
   const fixtureRows = useDemoFallback ? buildDemoFixtureAggregatorRows(displaySlug, questionSourceSlug) : null;
@@ -325,19 +322,13 @@ export const buildOnePageSessionAggregatorCacheResult = ({
       ].join(':'),
     );
 
-    const { map, dirty } = buildAggregatorFromLocalCache(networkNodeForAggregation, {
+    const { map } = buildAggregatorFromLocalCache(networkNodeForAggregation, {
       hiddenQuestionIds,
       parseMemo,
       sessionSlug: slug,
     });
     // Regression guard: fixture rows are display-only; live rows must win same-responder collisions without persistence.
     mergeAggregatorResultRows(aggregateMap, map, { sourceWinsResponderCollisions: !!fixtureRows });
-    if (dirty) {
-      if (workerCacheIdentity) {
-        questionsCache[cacheScope] = withWorkerCanonicalCacheIdentity(networkNode, workerCacheIdentity);
-      }
-      writeQuestionsCache(slug, questionsCache);
-    }
   }
 
   if (!sawCandidateCache && !fixtureRows) return emptyResult('empty-cache');

@@ -3,10 +3,10 @@ import { resolveCanonicalWorkerSessionIdHex } from '../sessionConfigMutation.js'
 import { readAuthorizationEpoch } from '../authorizationScopeFreshness.js';
 import { buildAuthTokenJti, persistAuthTokenRecord, revokeAuthTokenRecord } from '../authTokenClaims.js';
 import { signToken } from '../tokenSigning.js';
-import { executeCoordinatedSessionConfigMutation, withCoordinatedFaucetWalletTurn } from '../sessionWriteCoordinator.js';
+import { executeCoordinatedSessionConfigMutation, withCoordinatedFaucetWalletTurn, withCoordinatedWalletTurn } from '../sessionWriteCoordinator.js';
 import { readCoordinatedWorkerGroupMemberships } from '../workerGroups.js';
 import { resolveSessionAiModel } from '../aiRequestPolicy.js';
-import { authorityError, agentHttpEnabled, validateCredentialAuthority, validateMemberSource } from './authority.mjs';
+import { authorityError, inactiveCredentialError, agentHttpEnabled, validateCredentialAuthority, validateMemberSource } from './authority.mjs';
 import { proxyOpenAI, proxyAnthropic, proxyOpenRouter } from '../aiProviderExecution.js';
 import { boundedAgentFetch } from './transport.mjs';
 import { createAgentPagination } from './pagination.mjs';
@@ -37,7 +37,7 @@ export const createAgentServices = ({ env, agentEnv, deps }) => {
         readAuthorizationEpoch(next.config) !== ctx.authzEpoch || !agentHttpEnabled(next.config)) throw authorityError('agent_authority_changed', 409);
     if (ctx.auth?.delegation) {
       const loaded = await loadAgentCredentialHash({ env: agentEnv, tokenHash: ctx.auth.delegation.tokenHash, now: new Date(ctx.now()).toISOString() });
-      if (!loaded.ok) throw authorityError('agent_credential_source_inactive', 401);
+      if (!loaded.ok) throw inactiveCredentialError(loaded);
       await validateCredentialAuthority({ env: agentEnv, record: loaded.record, validateSourceJwt: async (payload) => {
         if (checkedSources.has(payload.jti)) return;
         await validateMemberSource({ env, context: ctx, payload, deps });
@@ -60,8 +60,8 @@ export const createAgentServices = ({ env, agentEnv, deps }) => {
   const submitJournal = async (operation, record) => {
     if (record.sessionId !== ctx.sessionId || record.sessionSlug !== ctx.slug || record.workerOrigin !== ctx.origin) throw authorityError('submit_outcome_identity_mismatch');
     const result = await callSessionConfigCoordinator({ env, slug: ctx.slug, path: `agent-submit/${operation}`, record,
-      ...(['begin', 'claim'].includes(operation) ? { expectedAuthority: expectedAuthority() } : {}) });
-    if (!result.ok) return { ok: false, retryable: true, reason: result.body?.reason || 'submit_coordinator_unavailable' };
+      ...(['begin', 'claim', 'broadcast', 'queue-reserve', 'queue-admit', 'queue-broadcast'].includes(operation) ? { expectedAuthority: expectedAuthority() } : {}) });
+    if (!result.ok) return { ok: false, retryable: result.body?.retryable !== false, reason: result.body?.reason || 'submit_coordinator_unavailable' };
     return result.body;
   };
   return Object.freeze({
@@ -73,8 +73,11 @@ export const createAgentServices = ({ env, agentEnv, deps }) => {
       return result.body || { ok: false, status: 503, reason: 'wrapped_coordinator_unavailable', retryable: true };
     },
     claimAnswerSubmission: record => submitJournal('claim', record),
+    claimSubmitBroadcast: record => submitJournal('broadcast', record),
+    withSubmissionWalletTurn: send => withCoordinatedWalletTurn({ env, wallet: ctx.address, waitMs: 0 }, send),
     readSubmitRecord: record => submitJournal('read', record),
     readAnswerHead: record => submitJournal('head', record),
+    queuedSubmit: (operation, record) => submitJournal('queue-' + operation, record),
     async persistSubmitIntent(record) {
       await current();
       return submitJournal('begin', record);
@@ -112,7 +115,24 @@ export const createAgentServices = ({ env, agentEnv, deps }) => {
       return readCoordinatedWorkerGroupMemberships({ env, slug: ctx.slug, sessionId: ctx.sessionId,
         principal: { kind: 'evm_address', address: ctx.address } });
     },
-    async storage(path, { method = 'GET', body, headers = {} } = {}) {
+    // A read-only snapshot covers a single catalog pass. The storage route
+    // still checks each object's policy. Uploads always re-check current().
+    async questionReader() {
+      const { config } = await current();
+      if (!ctx.address) throw authorityError('agent_credential_required', 401);
+      const read = (path, body) => {
+        const url = new URL(path, ctx.origin);
+        if (url.origin !== ctx.origin || !['/storage/read', '/storage/list', '/storage/read-batch'].includes(url.pathname)) {
+          throw authorityError('agent_storage_route_denied');
+        }
+        const method = body ? 'POST' : 'GET';
+        const request = new Request(url, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
+        return deps.storageRoute({ path: url.pathname, method, request, env, config, slug: ctx.slug, agentQuestionList: true,
+          uploaderAddress: ctx.address, authScopes: ctx.scopes, agentKey: agentKey(), expectedAuthority: expectedAuthority(), baseHeaders: {} });
+      };
+      return read;
+    },
+    async storage(path, { method = 'GET', body, headers = {}, hostedAnswerAtMs } = {}) {
       const { config } = await current();
       if (!ctx.address) throw authorityError('agent_credential_required', 401);
       const url = new URL(path, ctx.origin);
@@ -133,7 +153,7 @@ export const createAgentServices = ({ env, agentEnv, deps }) => {
       return deps.storageRoute({ path: url.pathname, method, request, env, config: ctx.config, slug: ctx.slug,
         uploaderAddress: ctx.address, authScopes: ctx.scopes, agentKey: agentKey(), expectedAuthority: expectedAuthority(), baseHeaders: {},
         // Agent answers are checked against the question read for them (onChainResponses.mjs).
-        answersChecked: url.pathname === '/storage/upload' && checkedAnswers });
+        hostedAnswerAtMs, answersChecked: url.pathname === '/storage/upload' && checkedAnswers });
     },
     async faucet() {
       const { config } = await current();

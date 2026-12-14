@@ -153,6 +153,13 @@ describe('surveyResultsExportPlans', () => {
 
     expect(
       buildSurveyResultsExportDownloadPlan({
+        fileContent: '"questionID","prompt"\r\n',
+        generationPlan: csvGenerationPlan,
+      }).status,
+    ).toBe('empty');
+
+    expect(
+      buildSurveyResultsExportDownloadPlan({
         fileContent: '"questionID","prompt","type","tags","options"',
         generationPlan: csvGenerationPlan,
       }),
@@ -230,7 +237,7 @@ describe('surveyResultsExportPlans', () => {
       '',
     ]);
     expect(column('singleSelect')).toEqual(['', '', 'true', 'false', '']);
-    expect(column('maxSelections')).toEqual(['', '', '', '3', '']);
+    expect(column('maxSelections')).toEqual(['', '', '1', '3', '']);
   });
 
   it('round-trips punctuation inside option names and selected answers', () => {
@@ -255,6 +262,60 @@ describe('surveyResultsExportPlans', () => {
       expect(JSON.parse(cells[individuals ? 4 : 3])).toEqual(options);
       expect(JSON.parse(cells[6])).toEqual(options);
     }
+  });
+
+  it('uses the displayed question bucket even when the payload names another question', () => {
+    const csv = buildSurveyResultsResponsesCsvExport({
+      networkQuestions: { asked: { prompt: 'Asked here', type: 'binary' }, other: { prompt: 'Different question' } },
+      aggregatorQuestionResponses: {
+        asked: [{ responder: { walletAddress: '0xa' }, response: { questionID: 'other', answer: { value: 'Agree' } } }],
+        other: [{ responder: '0xa', response: { questionID: 'other', answer: { value: 'Disagree' } } }],
+      },
+    });
+    expect(csv.split('\n')).toHaveLength(3);
+    expect(csv).toContain('"asked","Asked here","binary","","0xa"');
+    expect(csv).toContain('"Disagree"');
+  });
+
+  it.each([true, false])(
+    'keeps the latest withdrawal when the original answer timestamp stayed behind (individual=%s)',
+    (individual) => {
+      const old = { questionID: 'q1', answer: { value: 'Old text' }, timestamp: 100 };
+      const edit = { questionID: 'q1', answer: { value: '' }, additional: { value: 'Still useful' }, timestamp: 90 };
+      const csv = buildSurveyResultsResponsesCsvExport(
+        individual
+          ? {
+              viewMode: 'survey',
+              surveyViewMode: 'individuals',
+              filteredResponses: [{ responder: '0xa', response: { timestamp: 300, responses: [old, edit] } }],
+            }
+          : {
+              aggregatorQuestionResponses: {
+                q1: [
+                  { responder: '0xA', response: old, timestamp: 200 },
+                  { responder: '0xa', response: edit, timestamp: 300 },
+                ],
+              },
+            },
+      );
+      expect(csv).not.toContain('Old text');
+      expect(csv).toContain('Still useful');
+      expect(csv.split('\n')).toHaveLength(2);
+    },
+  );
+
+  it('keeps exporting the remaining answers when a stored timestamp is outside the date range', () => {
+    const csv = buildSurveyResultsResponsesCsvExport({
+      aggregatorQuestionResponses: {
+        q: [
+          { responder: 'first', response: { timestamp: 1e20, answer: { value: 'Missing date' } } },
+          { responder: 'second', response: { timestamp: '1700000000.25', answer: { value: 'Known date' } } },
+        ],
+      },
+    });
+    expect(csv).toContain('Missing date');
+    expect(csv).toContain('Known date');
+    expect(csv).toContain('2023-11-14T22:13:20.250Z');
   });
 
   it('builds survey-individual response CSV with latest-row dedupe', () => {

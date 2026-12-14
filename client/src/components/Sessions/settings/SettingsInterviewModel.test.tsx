@@ -49,6 +49,7 @@ describe('Session settings interview voice model', () => {
   const openParticipation = async () => {
     await screen.findByTestId('ce-settings-worker-release');
     fireEvent.click(screen.getByTestId(`${E2E_TESTIDS.SETUP_MORE_PREFIX}participation`));
+    fireEvent.click(screen.getByRole('button', { name: 'Interview settings' }));
   };
   const options = () =>
     Array.from((screen.getByLabelText('Interview voice model') as HTMLSelectElement).options).map(

@@ -73,6 +73,7 @@ type ReadProviderLike = {
 };
 
 type AsyncCacheSlot<T> = {
+  forced?: boolean;
   value: T | null;
   promise: Promise<T> | null;
   ts: number;
@@ -451,11 +452,10 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
       const slot = cacheMap[key] || (cacheMap[key] = { value: null, promise: null, ts: 0 });
 
       const now = Date.now();
+      if (slot.promise && (!force || slot.forced)) return slot.promise;
       if (!force && now - slot.ts < BLOCK_CACHE_MS && slot.value !== null) {
         return slot.value;
       }
-
-      if (slot.promise) return slot.promise;
 
       if (shouldLog('rpc', 'log')) {
         // i18n-ignore: log label
@@ -475,30 +475,31 @@ export function createContractHelperMethods(deps: ContractHelperDeps): ContractH
         (typeof groupKeyOrCfg === 'string' && groupKeyOrCfg) ||
         (groupKeyOrCfg && typeof groupKeyOrCfg === 'object' && groupKeyOrCfg.slug) ||
         null;
-      slot.promise = callWithRetry(() => provider.getBlockNumber!(), 'getBlockNumber', {
+      // Share the handled result, including its fallback, with every caller.
+      // A forced refresh supersedes an ordinary read already in progress.
+      const read = callWithRetry(() => provider.getBlockNumber!(), 'getBlockNumber', {
         op: 'getBlockNumber',
         chainId: chId || null,
         groupKey,
-      });
-
-      return slot.promise
+      })
         .then((bn: number) => {
-          slot.value = bn;
-          slot.promise = null;
-          slot.ts = Date.now();
+          if (slot.promise === read) {
+            slot.value = bn;
+            slot.ts = Date.now();
+          }
           return bn;
         })
         .catch((error: unknown) => {
-          const prev = slot.value;
-          slot.promise = null;
-          if (prev !== null && prev !== undefined) {
-            slot.ts = Date.now();
-            return prev;
-          }
-          slot.value = null;
-          slot.ts = 0;
+          if (slot.promise === read) slot.ts = 0;
+          if (slot.value != null) return slot.value;
           throw error;
+        })
+        .finally(() => {
+          if (slot.promise === read) slot.promise = null;
         });
+      slot.forced = force;
+      slot.promise = read;
+      return read;
     },
 
     async getGasPrice(groupKeyOrCfg: GroupKeyOrCfg = null): Promise<ethers.BigNumber> {

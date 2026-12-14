@@ -8,6 +8,7 @@ type WriteMethods = ThisType<SurveyWriteContext> & Record<string, (...args: neve
 import { resolveSessionCapabilityProjection } from '../session/sessionCapabilityProjection';
 import { resolveWorkerCanonicalSessionIdHex } from '../session/sessionWorkerDiscovery';
 import { readStoredAnswersUploadProblem } from '../survey/answerSizeBudget';
+import { recoverTerminalSnapshot } from '../../../../shared/questions/surveySnapshot.mjs';
 import { mergeSurveyResponseSnapshot } from '../survey/surveyResponseSnapshot';
 import { tr } from '../i18n/translate';
 
@@ -558,9 +559,17 @@ export const createContractScriptsSurveyWriteMethods = <
         throw new Error('submitResponses: survey response ID/hash mismatch.');
       }
 
-      // Optional preflight
+      // Each pointer is assigned by array position. Check the pairing before
+      // paying for uploads or saving any Worker answer under the wrong ID.
+      if (!Array.isArray(questionResponses) || questionResponses.length !== hashedQuestionIds.length) {
+        throw new Error('submitResponses: question IDs and answers must match in length.');
+      }
       hashedQuestionIds.forEach((id: string, i: number) => {
         assertNonZeroBytes32(id, `submitResponses: questionIds[${i}]`);
+        const rowId = questionResponses[i]?.questionID ?? questionResponses[i]?.questionId;
+        if (rowId != null && ensureHash(String(rowId)).toLowerCase() !== String(id).toLowerCase()) {
+          throw new Error(`submitResponses: questionIds[${i}] does not match the answer.`);
+        }
       });
       if (!utils.isHexString(hashedSurveyId, 32)) {
         throw new Error('submitResponses: surveyId is not a bytes32.');
@@ -651,13 +660,14 @@ export const createContractScriptsSurveyWriteMethods = <
         try {
           // The pointer first: a save landing between these reads is then seen as a change.
           const pointer = await readSurveyPointer();
-          const stored = await this.getSurveyResponse('none', userAddress, hashedSurveyId, cfg, {
-            throwOnError: true,
-            rawPayload: true,
-            forceArweaveFetch: true,
-            blockTag: 'latest',
+          const raw = { throwOnError: true, rawPayload: true, forceArweaveFetch: true, blockTag: 'latest' } as const;
+          const stored = await this.getSurveyResponse('none', userAddress, hashedSurveyId, cfg, raw);
+          const snapshot = await recoverTerminalSnapshot(stored, questionResponses, {
+            readSurvey: () =>
+              this.getSurveyDataById('none', hashedSurveyId, cfg, { throwOnFailure: true, skipDecrypt: true }),
+            readAnswer: (id) => this.getResponse('none', userAddress, id, cfg, raw),
           });
-          surveyResponse = mergeSurveyResponseSnapshot(stored, submittedSurveyResponse, questionResponses);
+          surveyResponse = mergeSurveyResponseSnapshot(snapshot, submittedSurveyResponse, questionResponses);
           mergedFromPointer = pointer;
         } catch (cause: unknown) {
           throw Object.assign(
@@ -757,13 +767,15 @@ export const createContractScriptsSurveyWriteMethods = <
         const lanes = new Map<string, number[]>();
         questionResponses.forEach((_response, index) => {
           const key = String(hashedQuestionIds[index]).toLowerCase();
-          lanes.set(key, [...(lanes.get(key) || []), index]);
+          const lane = lanes.get(key);
+          if (lane) lane.push(index);
+          else lanes.set(key, [index]);
         });
-        const queue = Array.from(lanes.values());
+        const queue = lanes.values();
         const uploads: Array<PayloadPointerUpload | undefined> = new Array(questionResponses.length);
         const progress: { stored: number; failure?: { error: unknown } } = { stored: 0 };
         const worker = async () => {
-          for (let lane = queue.shift(); lane && !progress.failure; lane = queue.shift()) {
+          for (const lane of queue) {
             for (const index of lane) {
               if (progress.failure) return;
               try {
@@ -773,13 +785,19 @@ export const createContractScriptsSurveyWriteMethods = <
                 return;
               }
               progress.stored += 1;
-              options.onProgress?.(progress.stored, questionResponses.length);
+              // A view closing cannot undo a completed upload. Keep the
+              // receipt and wait for all in-flight writes before returning.
+              try {
+                options.onProgress?.(progress.stored, questionResponses.length);
+              } catch (error) {
+                contractsLog.warn?.('Unable to report answer upload progress.', error);
+              }
             }
           }
         };
         const concurrency = workerCanonicalStorage ? WORKER_ANSWER_UPLOAD_CONCURRENCY : 1;
         // Every upload in flight settles before this Submit ends, so a retry never races one of them.
-        await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
+        await Promise.all(Array.from({ length: Math.min(concurrency, lanes.size) }, worker));
         if (progress.failure) {
           const { error } = progress.failure;
           // A Worker-stored answer is saved on its own. Name the answers stored before the

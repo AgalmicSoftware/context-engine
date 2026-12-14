@@ -26,6 +26,8 @@ describe('routeConfig', () => {
     expect(isStaticNonCacheRoute('/posts')).toBe(true);
     expect(isStaticNonCacheRoute('/posts/')).toBe(true);
     expect(isStaticNonCacheRoute('/posts/first-post')).toBe(true);
+    expect(isStaticNonCacheRoute('/benchmark')).toBe(true);
+    expect(isStaticNonCacheRoute('/benchmark/')).toBe(true);
     expect(isStaticNonCacheRoute('/benchmarks')).toBe(true);
     expect(isStaticNonCacheRoute('/benchmarks/')).toBe(true);
     expect(isStaticNonCacheRoute('/surveys')).toBe(false);

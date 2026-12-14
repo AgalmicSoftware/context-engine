@@ -59,6 +59,7 @@ export const SurveyResultsFreeformSummaryDisplay = ({
       {displayedResponses.map((item, index) => (
         <div key={`freeform-${item.responder || ''}-${index}`} className={styles.surveyResultsFreeformAnswer}>
           {typeof item.value === 'string' ? item.value : JSON.stringify(item.value)}
+          {item.conviction !== undefined && <div>{tr('Conviction: {value}', { value: item.conviction })}</div>}
           {item.additional && (
             <div className={styles.surveyResultsFreeformAdditionalComment}>
               <em>{tr('Comment:')}</em> {item.additional}

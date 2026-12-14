@@ -1,6 +1,8 @@
 import { SESSION_SECRETS_AUTHORITY_KEY } from './sessionSecretsAuthority.js';
 import { assertAgentBackupTargetEmpty } from './agent/backup.mjs';
 import { ANSWER_STORE_COORDINATOR } from './answerStoreBinding.js';
+import { hasStoredAnswer } from './answerStore.js';
+import { getKvStorageIndexBinding } from './storageKvBindings.js';
 import { BACKUP_IMPORT_TTL_MS, BACKUP_IMPORT_ACTIVE_KEY, backupImportIndex, backupImportStagePrefix, backupImportJournalKey, journalBackupImportWrite, readActiveBackupImport, cleanupCompletedBackupImport, readCompletedBackupImport } from './sessionBackupLifecycle.js';
 import { verifyBackupPage } from './sessionBackupAuthentication.js';
 import { recoveryKeyFingerprint } from '../shared/recoveryKey.mjs';
@@ -10,7 +12,7 @@ import { resolveCanonicalWorkerSessionIdHex } from './sessionConfigMutation.js';
 import { isEncryptedSessionSecretsEnvelope } from '../shared/sessionSecretsEnvelope.mjs';
 import { coordinateWorkerGroupBackup } from './workerGroups.js';
 import { canOptOut, sessionAgentOptOutKey, sessionAgentUnattributedKey } from './sessionAgentOptOuts.js';
-import { isSessionAgentHistoryBackup, restoreSessionAgentHistory } from './sessionAgentHistory.js';
+import { isSessionAgentHistoryBackup, restoreSessionAgentHistory, restoreHistorySegment, SESSION_AGENT_HISTORY_LIMITS } from './sessionAgentHistory.js';
 import { isSessionNamesBackup, restoreSessionNames } from './sessionNames.js';
 import { AGENT_LINKED_MARK, agentLinkedMarkKey, isAgentLinksBackup, restoreAgentLinks } from './agentSignInStore.js';
 import { base64urlToBytes, bytesToBase64url } from './storageEnvelopeEncryption.js';
@@ -28,6 +30,9 @@ const digest = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('S
 const hashPattern = /^[a-f0-9]{64}$/;
 // The storage resources a backup carries.
 export const BACKUP_RESOURCES = new Set(['docsContext', 'questions', 'surveys', 'responses', 'generatedArtifacts', 'media', 'images']);
+// Legacy archives can contain a chunked coordinator larger than an upload.
+// New exports page long chat histories separately.
+export const MAX_BACKUP_COORDINATOR_BYTES = 32 * 1024 * 1024;
 const temporary = { expirationTtl: 7 * 86400 };
 const workerUrlFields = ['corsWorkerUrl', 'corsWorkerURL', 'CorsWorkerURL', 'workerUrl',
   'sessionCorsWorkerUrl', 'sessionWorkerUrl', 'sessionWorkerURL', 'workerURL'];
@@ -40,7 +45,7 @@ const workerOrigin = (value) => {
   } catch { return ''; }
 };
 
-const assertEmptyTarget = async ({ coordinator, current, slug, page, index, budget }) => {
+const assertEmptyTarget = async ({ coordinator, current, slug, page, budget }) => {
   const nonempty = () => fail('Restore requires an empty target session. Abandon any unfinished restore before starting again.', 409, 'backup_target_not_empty');
   if (current || await coordinator.state.storage.get('session-lit-authorization-signer-v1') || await coordinator.state.storage.get(SESSION_SECRETS_AUTHORITY_KEY)) nonempty();
   const groupKv = budget.wrap(coordinator.env.GROUP_KV);
@@ -49,6 +54,10 @@ const assertEmptyTarget = async ({ coordinator, current, slug, page, index, budg
   for (const suffix of ['config', 'secrets']) {
     if (await groupKv.get(`session:${normalizeWorkerSessionSlug(slug)}:${suffix}`) != null) nonempty();
   }
+  // Check both stores directly. A routed list may stop at its scan limit
+  // with nothing but tombstones and an unconsumed cursor.
+  if (await hasStoredAnswer(coordinator.state.storage)) nonempty();
+  const index = budget.wrap(getKvStorageIndexBinding(coordinator.env));
   for (const kind of ['ce-storage', 'ce-storage-payload', 'ce-storage-owner', 'ce-storage-hidden']) {
     const rows = await index.list({ prefix: `${kind}:${slug}:`, limit: 1 });
     if (!Array.isArray(rows.keys)) fail('Restore storage could not be checked.', 503);
@@ -89,7 +98,8 @@ const validateSnapshot = ({ snapshot, manifest, normalizeConfig, normalizeSessio
     if (people !== undefined && (!Array.isArray(people) || !people.every((address) => canOptOut(address) && address === address.toLowerCase()) ||
         new Set(people).size !== people.length)) fail('Invalid backup Session Agent opt-outs.');
   }
-  if (snapshot.sessionAgentHistory !== undefined && !isSessionAgentHistoryBackup(snapshot.sessionAgentHistory)) {
+  if ((snapshot.sessionAgentHistory !== undefined && !isSessionAgentHistoryBackup(snapshot.sessionAgentHistory)) ||
+      (manifest.historyCount && snapshot.sessionAgentHistory?.length)) {
     fail('Invalid backup Session Agent chats.');
   }
   if (snapshot.sessionNames !== undefined && !isSessionNamesBackup(snapshot.sessionNames)) fail('Invalid backup names.');
@@ -99,7 +109,9 @@ const validateSnapshot = ({ snapshot, manifest, normalizeConfig, normalizeSessio
 const validatePage = (page, slug) => {
   const m = page?.manifest;
   // Version 2 says the session keeps its answers in its coordinator; a Worker that cannot refuses the archive.
-  if (!object(m) || m.type !== 'ce_session_backup' || m.sessionSlug !== slug ||
+  if (!object(m) ||
+      (m.historyCount !== undefined && (!Number.isSafeInteger(m.historyCount) || m.historyCount < 1 || m.historyCount > SESSION_AGENT_HISTORY_LIMITS.stored)) ||
+      m.type !== 'ce_session_backup' || m.sessionSlug !== slug ||
       !(m.version === 1 ? m.answerStore === undefined : m.version === 2 && m.answerStore === ANSWER_STORE_COORDINATOR) ||
       resolveCanonicalWorkerSessionIdHex({ sessionId: m.sessionId }) !== m.sessionId || !hashPattern.test(m.kekFingerprint || '') ||
       (m.previousKekFingerprint !== undefined && !hashPattern.test(m.previousKekFingerprint)) ||
@@ -111,7 +123,9 @@ const validatePage = (page, slug) => {
   }
   for (const entry of page.entries) {
     if (!object(entry)) fail('Invalid backup entry.');
-    if (entry.kind === 'record') {
+    if (entry.kind === 'history') {
+      if (!m.historyCount || !isSessionAgentHistoryBackup(entry.entries) || !entry.entries.length) fail('Invalid backup chat segment.');
+    } else if (entry.kind === 'record') {
       if (!BACKUP_RESOURCES.has(entry.resource) || !isSafeCloudflareStorageRefId(entry.id) || !object(entry.metadata) ||
           entry.metadata.id !== entry.id || entry.metadata.resource !== entry.resource ||
           entry.key !== buildIndexKey({ slug, resource: entry.resource, id: entry.id })) fail('Invalid backup metadata key.');
@@ -176,7 +190,7 @@ export const importCoordinatorBackupPage = async (coordinator, payload, validato
   // Only 0.8.0 progress lacks a destination, and it started on this Worker.
   if (active && !active.progress.workerUrl) active.progress.workerUrl = destination;
   if (active && active.progress.workerUrl !== destination) fail('Restore Worker origin cannot change between pages.', 409);
-  if (active && (active.archiveId !== page.archiveId || active.progress.abandoning)) fail('Another backup restore is in progress. Check restore status to abandon it.', 409, 'backup_restore_in_progress');
+  if (active && (active.archiveId !== page.archiveId || active.progress.abandoning)) fail('Another backup restore is in progress. Check restore status.', 409, 'backup_restore_in_progress');
   const pageHash = await sha256Hex(JSON.stringify(page));
   const receiptKey = `${stateKey}:page:${page.pageNumber}`;
   const complete = async (progress) => {
@@ -187,6 +201,11 @@ export const importCoordinatorBackupPage = async (coordinator, payload, validato
       restore: done ? null : { archiveId: page.archiveId, inProgress: true, canAbandon: false, cleaning: true } });
   };
   if (active?.progress.committedAuthority) {
+    // A reselected archive starts at page zero. The same importer can finish
+    // via status without resending any of the already committed data.
+    if (active.progress.actor === expectedAuthority.actor && page.pageNumber < active.progress.pageNumber) {
+      fail('This backup is committed. Check restore status to finish cleanup.', 409, 'backup_restore_committed');
+    }
     if (active.progress.actor !== expectedAuthority.actor || active.progress.pageNumber !== page.pageNumber || active.progress.pageHash !== pageHash) {
       fail('Resume completion with the final unchanged backup page.', 409);
     }
@@ -209,7 +228,7 @@ export const importCoordinatorBackupPage = async (coordinator, payload, validato
   const chunkKey = (id, n, target = '') => `${root}chunk:${target || 'storage'}:${id}:${n}`;
   let progress = active?.progress;
   if (!progress) {
-    await assertEmptyTarget({ coordinator, current, slug, page, index, budget });
+    await assertEmptyTarget({ coordinator, current, slug, page, budget });
     if (page.pageNumber !== 0 || !page.coordinator) fail('Import must begin with the first backup page.', 409);
     progress = { actor: expectedAuthority.actor, workerUrl: destination, pageNumber: 0, nextEntry: 0, pageHash, manifest: { ...manifest, counts: undefined, complete: undefined },
       counts: { written: 0, skipped: 0, conflicts: 0 }, conflicts: [], observed: { records: 0, payloads: 0, owners: 0, hidden: 0, bytes: 0 },
@@ -286,6 +305,21 @@ export const importCoordinatorBackupPage = async (coordinator, payload, validato
     const cost = headerForBudget && headerForBudget.nextChunk + 1 === headerForBudget.chunkCount ? headerForBudget.chunkCount + 16 : 4;
     if (budget.remaining < cost + 16) return pending();
     const updates = [];
+    if (entry.kind === 'history') {
+      const previous = progress.historyCount || 0;
+      if (!progress.snapshotReady || previous + entry.entries.length > manifest.historyCount ||
+          (previous && entry.entries.at(-1).id >= progress.historyBefore)) fail('Unexpected backup chat segment.');
+      progress.historyCount = previous + entry.entries.length;
+      progress.historyBefore = entry.entries[0].id;
+      progress.counts.written += entry.entries.length;
+      progress.nextEntry = i + 1;
+      await storage.transaction(async (transaction) => {
+        await restoreHistorySegment(transaction, entry.entries, previous,
+          (key) => journalBackupImportWrite(transaction, page.archiveId, 'durable', key));
+        await transaction.put(stateKey, progress);
+      });
+      continue;
+    }
     if (entry.kind === 'owner' || entry.kind === 'hidden') {
       await write(index, entry.key, entry.value, true);
       progress.observed[entry.kind === 'owner' ? 'owners' : 'hidden'] += 1;
@@ -304,7 +338,8 @@ export const importCoordinatorBackupPage = async (coordinator, payload, validato
     } else if (entry.kind === 'payload') {
       if (await storage.get(descriptorKey(entry.id, entry.target))) fail('Duplicate backup payload id.');
       if (entry.chunkCount > STORAGE_EXPORT_PAGE_LIMITS.operations - 64) fail('This payload exceeds the bounded restore assembly limit.', 413);
-      if (entry.size > resolveMaxUploadBytes({ env })) fail('The backup payload exceeds this target’s configured upload limit.', 413);
+      if (entry.target === 'coordinator' && entry.size > Math.max(MAX_BACKUP_COORDINATOR_BYTES, resolveMaxUploadBytes({ env }))) fail('Coordinator data exceeds the restore limit.', 413);
+      if (!entry.target && entry.size > resolveMaxUploadBytes({ env })) fail('The backup payload exceeds this target’s configured upload limit.', 413);
       const { metadata } = entry;
       const header = { id: entry.id, size: entry.size, sha256: entry.sha256, chunkCount: entry.chunkCount, ...(entry.target ? { target: entry.target } : {}) };
       if (metadata) await stage(`${root}metadata:${entry.id}`, JSON.stringify(metadata));
@@ -399,7 +434,7 @@ export const importCoordinatorBackupPage = async (coordinator, payload, validato
     await storage.put(stateKey, progress);
   }
   if (manifest.complete) {
-    if (!progress.snapshotReady || progress.pendingPayloads || progress.pendingRecords || !same(progress.observed, manifest.counts)) fail('The backup is incomplete; its records or chunks are missing.', 409);
+    if (progress.historyCount !== manifest.historyCount || !progress.snapshotReady || progress.pendingPayloads || progress.pendingRecords || !same(progress.observed, manifest.counts)) fail('The backup is incomplete; its records or chunks are missing.', 409);
     const snapshotHeader = progress.chunkedSnapshot ? await storage.get(descriptorKey('coordinator', 'coordinator')) : null;
     if (budget.remaining < (snapshotHeader?.chunkCount || 1) + 32) return pending();
     const snapshot = progress.chunkedSnapshot

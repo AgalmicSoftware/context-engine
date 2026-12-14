@@ -1,3 +1,5 @@
+import { isSingleSelect } from '../../../../shared/questions/answerValue.mjs';
+import { tr } from '../../utilities/i18n/translate';
 import { createLogger } from 'utilities/logging.js';
 import { normalizeRatingValue, RATING_MAX, RATING_MIN } from '../../utilities/survey/ratingValue.js';
 import { normalizeQuestionIdKey } from './surveyToolSignatures.js';
@@ -457,15 +459,11 @@ export const normalizeMultichoiceValue = (value: unknown): unknown[] => {
   return [value];
 };
 
-/**
- * Whether a multiple choice question's answer may hold one pick only, as answers are checked when stored: a
- * single-select flag, or a limit of one. Results use it to say "Pick one" or "Pick any" beside a question.
- */
-export const takesOnePick = (question: UnknownRecord | null | undefined): boolean =>
-  !!(question?.singleSelect || question?.oneSelectionOnly || question?.singleChoice) ||
-  Number(question?.maxSelections) === 1;
+export const takesOnePick = (question: UnknownRecord | null | undefined): boolean => isSingleSelect(question ?? {});
 
-export const isSingleSelectMultichoice = (question: MultichoiceQuestion | null | undefined): boolean => {
-  if (!question || question.type !== 'multichoice') return false;
-  return !!(question.singleSelect || question.oneSelectionOnly || question.singleChoice);
-};
+export const isSingleSelectMultichoice = (question: MultichoiceQuestion | null | undefined): boolean =>
+  question?.type === 'multichoice' && takesOnePick(question);
+
+/** The same limit appears in the prompt, the checkbox group’s accessible name and the results. */
+export const choiceKindLabel = (limit: number | null): string =>
+  limit === 1 ? tr('Pick one') : limit === null ? tr('Pick any') : tr('up to {count}', { count: limit });

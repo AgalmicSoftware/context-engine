@@ -60,6 +60,8 @@ describe('MainSite route table', () => {
     ['/sponsor', 'sponsor', {}],
     ['/posts', 'posts', {}],
     ['/posts/first-post', 'posts', {}],
+    ['/benchmark', 'benchmarks', {}],
+    ['/benchmark/', 'benchmarks', {}],
     ['/benchmarks', 'benchmarks', {}],
     ['/benchmarks/', 'benchmarks', {}],
     ['/docs', 'docs', { canonicalPath: undefined }],

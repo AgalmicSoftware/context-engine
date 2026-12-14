@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { isWorkerCanonicalSessionConfig } from '../../utilities/survey/workerResponseHydration';
+import { isWorkerCanonicalSessionConfig } from '../../utilities/session/sessionCapabilityProjection';
 import { resolveWorkerResponseHydrationRun } from '../../utilities/survey/workerResponseHydrationRuntime';
 import type { WorkerResponseLoadProgress } from '../../utilities/survey/workerResponseHydration';
-import { WORKER_CANONICAL_CACHE_SCOPE_KEY } from '../../utilities/survey/workerCanonicalCacheIdentity';
+import {
+  readScopedCacheNode,
+  WORKER_CANONICAL_CACHE_SCOPE_KEY,
+} from '../../utilities/survey/workerCanonicalCacheIdentity';
 import { peekCacheSync } from '../../utilities/cache/cacheScripts.js';
-import { readSurveyToolScopedCacheNode } from '../SurveyTool/surveyToolWorkerCacheIsolation';
 import { displayLocale, tr } from '../../utilities/i18n/translate';
 
 export const SAVED_ANSWERS_SLOW_MS = 20_000;
@@ -19,7 +21,7 @@ export const isSavedAnswersRoute = (path: string): boolean => {
 };
 
 const readWorkerAnswersNode = (sessionConfig: unknown, sessionSlug: string) =>
-  readSurveyToolScopedCacheNode({
+  readScopedCacheNode({
     cache: peekCacheSync('questionsCache', sessionSlug, { clone: false }),
     cacheScope: WORKER_CANONICAL_CACHE_SCOPE_KEY,
     sessionConfig,
@@ -27,12 +29,8 @@ const readWorkerAnswersNode = (sessionConfig: unknown, sessionSlug: string) =>
   });
 
 /** How much of the session's answer list has been read, as Results counts it; null before the first rows land. */
-export const readSavedAnswersProgress = (
-  sessionConfig: unknown,
-  sessionSlug: string,
-): WorkerResponseLoadProgress | null => {
-  const progress = readWorkerAnswersNode(sessionConfig, sessionSlug)?.workerResponseLoadProgress as
-    WorkerResponseLoadProgress | undefined;
+const readSavedAnswersProgress = (node: Record<string, unknown> | null): WorkerResponseLoadProgress | null => {
+  const progress = node?.workerResponseLoadProgress as WorkerResponseLoadProgress | undefined;
   return progress && Number.isFinite(progress.loaded) && Number.isFinite(progress.listed) ? progress : null;
 };
 
@@ -55,18 +53,18 @@ const savedAnswersProgressValues = (progress: WorkerResponseLoadProgress | null)
       }
     : null;
 
-/** True once `active` has held for `ms`; false again as soon as it stops. */
-const useHeldFor = (active: boolean, ms: number): boolean => {
-  const [held, setHeld] = useState(false);
+/** Each session and reader gets its own loading interval. */
+const useSlowLoad = (key: string | null): boolean => {
+  const [slowKey, setSlowKey] = useState<string | null>(null);
   useEffect(() => {
-    if (!active) return undefined;
-    const timer = setTimeout(() => setHeld(true), ms);
+    if (key === null) return;
+    const timer = setTimeout(() => setSlowKey(key), SAVED_ANSWERS_SLOW_MS);
     return () => {
       clearTimeout(timer);
-      setHeld(false);
+      setSlowKey(null);
     };
-  }, [active, ms]);
-  return active && held;
+  }, [key]);
+  return key !== null && key === slowKey;
 };
 
 /**
@@ -90,29 +88,22 @@ export default function SavedAnswersNotice({
   partialRuns?: Record<string, boolean>;
 }) {
   // A private session's shell loads no answers; the page reads the session again once the person is let in.
-  const workerSession =
-    isWorkerCanonicalSessionConfig(sessionConfig) && !(sessionConfig as { privateSession?: unknown })?.privateSession;
-  let partial = false;
-  if (workerSession && partialRuns) {
+  let runKey: string | null = null;
+  if (signedIn && !answersReady && !answersFailed && !(sessionConfig as { privateSession?: unknown })?.privateSession) {
     try {
       const run = resolveWorkerResponseHydrationRun({ sessionConfig, sessionSlug });
-      partial = !!run && !!partialRuns[run.key];
+      if (run && !partialRuns?.[run.key]) runKey = run.key;
     } catch {
-      partial = false;
+      // Session discovery can be in flight before the Worker identity is known.
+      if (isWorkerCanonicalSessionConfig(sessionConfig)) runKey = sessionSlug;
     }
   }
-  // A partial load has its own notice and never becomes ready; a failed one, the form's message with its retry.
-  const loading =
-    workerSession &&
-    signedIn &&
-    !answersReady &&
-    !partial &&
-    !answersFailed &&
-    !savedAnswersLoadFailed(sessionConfig, sessionSlug);
-  const slow = useHeldFor(loading, SAVED_ANSWERS_SLOW_MS);
+  const node = runKey === null ? null : readWorkerAnswersNode(sessionConfig, sessionSlug);
+  const loading = runKey !== null && node?.workerResponseHydrationStatus !== 'failed';
+  const slow = useSlowLoad(loading ? runKey : null);
   if (!loading) return null;
   // Read on each render: the page renders again as each batch of answers lands.
-  const read = savedAnswersProgressValues(readSavedAnswersProgress(sessionConfig, sessionSlug));
+  const read = savedAnswersProgressValues(readSavedAnswersProgress(node));
   let text = read
     ? tr('Loading your saved answers... ({loaded} of {listed} session answers read)', read)
     : tr('Loading your saved answers...');

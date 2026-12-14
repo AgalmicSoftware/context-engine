@@ -1,6 +1,14 @@
 import { peekCacheSync } from '../../utilities/cache/cacheScripts.js';
 import { mergeSbtActivityCacheEntryCounts } from '../../utilities/sbt/sbtActivityCacheEntry.js';
 import {
+  claimsWorkerCanonicalAuthority,
+  resolveSessionCapabilityProjection,
+} from '../../utilities/session/sessionCapabilityProjection';
+import {
+  readScopedCacheNode,
+  WORKER_CANONICAL_CACHE_SCOPE_KEY,
+} from '../../utilities/survey/workerCanonicalCacheIdentity';
+import {
   asSelectedSbtEntry,
   buildSbtFilterStateSignature,
   normalizeIncomingFilterState,
@@ -448,8 +456,21 @@ export const readSbtFilterQuestionsNetBucketBySlug = (
   slug: unknown,
   netKey: unknown,
   readCache?: SbtFilterCacheReader,
-): SbtFilterQuestionNetBucket =>
-  asQuestionNetBucket(asCacheObject(readSbtFilterQuestionsCacheBySlug(slug, readCache))[String(netKey || '')]);
+  sessionConfig?: unknown,
+): SbtFilterQuestionNetBucket => {
+  const projection = resolveSessionCapabilityProjection(sessionConfig);
+  const isWorkerCanonical =
+    claimsWorkerCanonicalAuthority(sessionConfig) || (projection.profileValid && projection.isWorkerCanonical);
+  const cacheScope = isWorkerCanonical ? WORKER_CANONICAL_CACHE_SCOPE_KEY : String(netKey || '');
+  return asQuestionNetBucket(
+    readScopedCacheNode({
+      cache: readSbtFilterQuestionsCacheBySlug(slug, readCache),
+      cacheScope,
+      sessionConfig,
+      sessionSlug: String(slug || '').trim(),
+    }),
+  );
+};
 
 export const getCachedSbtFilterQuestionEntry = (
   questionNetCache: SbtFilterQuestionNetBucket,
@@ -467,11 +488,15 @@ export function unifySbtFilterAggregatorWithAllLocalQuestions<T>(
   mode: unknown,
   slug: unknown,
   readCache?: SbtFilterCacheReader,
+  sessionConfig?: unknown,
 ): T {
   const netKey = String(networkID || '');
-  if (!netKey) return baseItems;
+  const projection = resolveSessionCapabilityProjection(sessionConfig);
+  const isWorkerCanonical =
+    claimsWorkerCanonicalAuthority(sessionConfig) || (projection.profileValid && projection.isWorkerCanonical);
+  if (!netKey && !isWorkerCanonical) return baseItems;
 
-  const questionNetCache = readSbtFilterQuestionsNetBucketBySlug(slug, netKey, readCache);
+  const questionNetCache = readSbtFilterQuestionsNetBucketBySlug(slug, netKey, readCache, sessionConfig);
   return mergeKnownQuestionsIntoFilterItems(baseItems, questionNetCache, mode);
 }
 

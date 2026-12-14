@@ -8,7 +8,7 @@ import { ethers } from 'ethers';
 import { fixture, sessionId, origin } from './agentTestFixture.mjs';
 import { issueAgentCredential, revokeAgentCredentialHash } from './agent/agentCredentials.mjs';
 import { deriveManagedDemoAccount } from './agent/managedAccounts.mjs';
-import { buildQueuedSubmitRecord, enqueueAgentSubmitRecord, processAgentSubmitQueueBatch, queueAgentSubmitRecord, AGENT_SUBMIT_QUEUE_MESSAGE_TYPE } from './agent/agentSubmitQueue.mjs';
+import { buildQueuedSubmitRecord, enqueueAgentSubmitRecord, processAgentSubmitQueueBatch, persistAgentSubmitRecord, AGENT_SUBMIT_QUEUE_MESSAGE_TYPE } from './agent/agentSubmitQueue.mjs';
 const questionId = '0x' + '2'.repeat(64);
 const pointer = Buffer.alloc(32, 3).toString('base64url');
 
@@ -43,7 +43,10 @@ async function queuedFixture({ uncertain = false, uploadFailure = false } = {}) 
     const record = buildQueuedSubmitRecord({ session: {}, baseRecord: { requestId: id, idempotencyKey: id, sessionId, sessionSlug: 'fixture',
       workerOrigin: origin, sourceCredentialHash: credential.tokenHash, principalId: principal.principalId, accountAddress: account.accountAddress,
       authzEpoch: 1, telegramUserId: principal.principalId, questionId, onChainAnswer: { value: 'Agree', questionType: 'binary' }, answer: { value: 'Agree' } } });
-    assert.equal((await queueAgentSubmitRecord({ env: f.agentEnv, record })).ok, true);
+    // Simulate a pre-coordinator delivery still in the queue after a rollout.
+    record.queueGeneration = crypto.randomUUID();
+    assert.equal((await persistAgentSubmitRecord({ env: f.agentEnv, record })).ok, true);
+    assert.equal((await enqueueAgentSubmitRecord({ env: f.agentEnv, record })).ok, true);
     return messages.at(-1);
   }
   async function deliver(body, attempts = 1) {
@@ -122,4 +125,39 @@ test('an unexpected queue failure retries instead of acknowledging an unprocesse
   assert.equal(retried.result.ok, true, JSON.stringify(retried));
   assert.equal(retried.acked, 1);
   assert.deepEqual(q.counts(), { uploads: 1, broadcasts: 1 });
+});
+
+test('journal-backed queue delivery terminates after max attempts instead of dropping silently on read failure', async () => {
+  const q = await queuedFixture();
+  const body = await q.enqueue('journal-read-exhaustion');
+  const journalBody = { ...body, record: { ...body.record, queueJournal: true, answerRevision: 1 } };
+  q.f.agentEnv.AGENT_SERVICES = {
+    ...q.f.agentEnv.AGENT_SERVICES,
+    readSubmitRecord: async () => ({ ok: false, reason: 'submit_journal_unavailable' }),
+  };
+  let readOverrideActive = true;
+  const origServices = q.f.env.SESSION_WRITE_COORDINATOR;
+  q.f.env.SESSION_WRITE_COORDINATOR = {
+    idFromName: (name) => origServices.idFromName(name),
+    get: (id) => ({
+      fetch: async (url, init) => {
+        if (readOverrideActive && String(url).includes('/agent-submit-journal')) {
+          const parsed = JSON.parse(init.body);
+          if (parsed.operation === 'read') {
+            return Response.json({ ok: false, reason: 'submit_journal_unavailable' }, { status: 503 });
+          }
+        }
+        return origServices.get(id).fetch(url, init);
+      },
+    }),
+  };
+  const first = await q.deliver(journalBody, 1);
+  assert.equal(first.acked, 0);
+  assert.equal(first.result.results[0].retryable, true);
+
+  const exhausted = await q.deliver(journalBody, 4);
+  assert.equal(exhausted.result.results[0].retryable, false, JSON.stringify(exhausted));
+  assert.equal(exhausted.result.results[0].onChain?.retryExhausted, true, JSON.stringify(exhausted));
+  assert.equal(exhausted.acked, 1);
+  readOverrideActive = false;
 });

@@ -1,3 +1,4 @@
+import { transitionQueuedSubmission, withPreviousUpload } from './queuedSubmissionJournal.mjs';
 import { answerRevisionIdentity } from './opaqueActions.mjs';
 import { resolveCanonicalWorkerSessionIdHex } from '../sessionConfigMutation.js';
 import { assertExpectedSessionAuthority } from '../sessionConfigAuthority.js';
@@ -6,6 +7,7 @@ import { persistAgentSubmitRecord } from './agentSubmitQueue.mjs';
 import { sha256Hex, stableJson } from './runtimePrimitives.mjs';
 
 const PROJECTION_PREFIX = 'ce-agent-submit-projection:';
+const BROADCAST_TURN_MS = 60_000;
 const answerHeadKey = async record => `ce-agent-answer-head:${record.sessionId}:${await sha256Hex(stableJson([record.principalId, record.questionId]))}`;
 
 const reply = (body, status = 200) => Response.json(body, { status });
@@ -31,7 +33,56 @@ async function scheduleProjectionRepair(coordinator) {
   if (!current || current <= Number(coordinator.now()) || current > nextAt) await coordinator.state.storage.setAlarm(nextAt);
 }
 
-async function projectOutcome(coordinator, key, stored) {
+// Direct and queued registry submissions share one broadcast turn. The
+// current edit can change during upload, so check here, just before RPC.
+async function claimBroadcast(coordinator, record, existing) {
+  const attempt = record.onChain?.submissionAttemptId;
+  if (!attempt || existing?.onChain?.reason !== 'submission_in_progress' ||
+      existing.onChain.submissionAttemptId !== attempt || existing.queueGeneration !== record.queueGeneration ||
+      existing.answerRevision !== record.answerRevision) {
+    return reply({ ok: false, reason: 'submit_attempt_superseded', retryable: false });
+  }
+  const storage = coordinator.state.storage;
+  const key = await answerHeadKey(record);
+  const head = await storage.get(key);
+  if (!head || !(record.answerRevision > 0 && record.answerRevision <= head.revision)) {
+    return reply({ ok: false, reason: 'submit_revision_missing', retryable: true });
+  }
+  if (head.highestSettledRevision > record.answerRevision) {
+    return reply({ ok: false, reason: 'superseded_by_newer_answer', retryable: false });
+  }
+  const nowMs = Number(coordinator.now()) || Date.now();
+  const activeBroadcast = head.broadcastAttempt && Number(head.broadcastExpiresAt) > nowMs;
+  if (activeBroadcast && head.broadcastAttempt !== attempt) {
+    return reply({ ok: false, reason: 'submit_writer_busy', retryable: true });
+  }
+  await storage.put(key, { ...head, broadcastAttempt: attempt, broadcastExpiresAt: nowMs + BROADCAST_TURN_MS });
+  return reply({ ok: true });
+}
+
+function releaseBroadcast(key, head, record) {
+  if (!head) return;
+  const attempt = record.onChain?.submissionAttemptId;
+  const releaseLease = Boolean(attempt && head.broadcastAttempt === attempt);
+  const settled = record.onChain?.reason !== 'submission_in_progress' &&
+    (record.status === 'direct_submitted' || record.onChain?.reconciliationRequired === true);
+  const settledRevision = settled && Number.isSafeInteger(record.answerRevision)
+    ? Math.max(head.highestSettledRevision || 0, record.answerRevision)
+    : (head.highestSettledRevision || 0);
+  const advanceSettled = settledRevision > (head.highestSettledRevision || 0);
+  if (!releaseLease && !advanceSettled) return;
+  const next = { ...head };
+  if (releaseLease) {
+    delete next.broadcastAttempt;
+    delete next.broadcastExpiresAt;
+  }
+  if (advanceSettled) {
+    next.highestSettledRevision = settledRevision;
+  }
+  return { key, value: next };
+}
+
+async function projectOutcome(coordinator, key, stored, updateHead) {
   const record = journalRecord(stored);
   const projectionKey = `${PROJECTION_PREFIX}${record.sessionId}:${record.requestId}`;
   const digest = await sha256Hex(stableJson(record));
@@ -44,6 +95,7 @@ async function projectOutcome(coordinator, key, stored) {
   // partial projection is disposable; it must never turn a saved effect into a
   // failed submission, or be retried within KV's one-write-per-key interval.
   await coordinator.state.storage.transaction(async storage => {
+    if (updateHead) await storage.put(updateHead.key, updateHead.value);
     await storage.put(key, { ...record, kvProjection: pending });
     await storage.put(projectionKey, { key, notBeforeMs });
   });
@@ -117,12 +169,23 @@ export const dispatchAgentSubmissionJournal = (coordinator, operation, payload) 
     assertExpectedSessionAuthority(authority, payload.expectedAuthority, payload.slug);
     const revision = (head?.revision || 0) + 1;
     if (!Number.isSafeInteger(revision)) return reply({ ok: false, reason: 'submit_revision_exhausted' }, 409);
-    const next = { revision, contentDigest: record.contentDigest, ...await answerRevisionIdentity({ ...record, revision }) };
+    const nowMs = Number(coordinator.now()) || Date.now();
+    const keepBroadcast = head?.broadcastAttempt && Number(head?.broadcastExpiresAt) > nowMs;
+    const next = { ...(head?.highestSettledRevision && { highestSettledRevision: head.highestSettledRevision }),
+      ...(keepBroadcast && { broadcastAttempt: head.broadcastAttempt, broadcastExpiresAt: head.broadcastExpiresAt }),
+      revision, contentDigest: record.contentDigest, ...await answerRevisionIdentity({ ...record, revision }) };
+    // Hosted readers rank by storage creation time. Assign it here, in revision
+    // order, before either request can reach storage. A replay returns this
+    // same head, including when two different claims shared a clock tick.
+    if (authority.config?.sessionModeProfile?.authority?.mode === 'worker_canonical') {
+      next.hostedAnswerAtMs = Math.max(Number(coordinator.now()), (head?.hostedAnswerAtMs || 0) + 1);
+    }
     await coordinator.state.storage.put(key, next);
     return reply({ ok: true, head: next });
   }
-  if (!['begin', 'finish', 'read'].includes(operation) || !record || !/^[A-Za-z0-9_-]{1,160}$/.test(record.requestId || '') ||
-      !record.idempotencyKey || record.sessionSlug !== payload.slug || (operation !== 'read' && !record.onChain?.submissionAttemptId)) {
+  const queued = operation.startsWith('queue-') && record?.queueJournal === true;
+  if ((!queued && !['begin', 'broadcast', 'finish', 'read'].includes(operation)) || !record || !/^[A-Za-z0-9_-]{1,160}$/.test(record.requestId || '') ||
+      !record.idempotencyKey || record.sessionSlug !== payload.slug || (!queued && operation !== 'read' && !record.onChain?.submissionAttemptId)) {
     return reply({ ok: false, reason: 'submit_journal_record_invalid' }, 400);
   }
   const authority = await coordinator.readSessionConfigAuthority(payload.slug);
@@ -131,6 +194,31 @@ export const dispatchAgentSubmissionJournal = (coordinator, operation, payload) 
   const stored = await coordinator.state.storage.get(key);
   const existing = journalRecord(stored);
   if (existing && !sameRequest(existing, record)) return reply({ ok: false, reason: 'submit_journal_request_mismatch' }, 409);
+  if (operation === 'broadcast' || operation === 'queue-broadcast') {
+    assertExpectedSessionAuthority(authority, payload.expectedAuthority, payload.slug);
+    return claimBroadcast(coordinator, record, existing);
+  }
+  if (queued) {
+    if (['queue-reserve', 'queue-admit'].includes(operation)) {
+      assertExpectedSessionAuthority(authority, payload.expectedAuthority, payload.slug);
+    }
+    const headKey = await answerHeadKey(record);
+    const storage = coordinator.state.storage;
+    const head = await storage.get(headKey);
+    const result = await transitionQueuedSubmission({
+      operation, record, existing, head,
+      save: next => storage.transaction(async tx => {
+        await tx.put(key, next);
+        await tx.delete(PROJECTION_PREFIX + record.sessionId + ':' + record.requestId);
+      }),
+      project: next => projectOutcome(coordinator, key, next, releaseBroadcast(headKey, head, next)),
+      repair: async next => {
+        const kv = createAgentStorage({ kv: coordinator.env.GROUP_KV, sessionId: next.sessionId, cursorSecret: coordinator.env.TOKEN_HMAC_SECRET });
+        await persistAgentSubmitRecord({ env: { AGENT_ACTION_KV: kv }, record: next, repairQueuedIndexes: true });
+      },
+    });
+    return reply(result);
+  }
   let next = record;
   let replayed = false;
   if (operation === 'read') {
@@ -143,16 +231,16 @@ export const dispatchAgentSubmissionJournal = (coordinator, operation, payload) 
     } else if (existing?.status === 'direct_submit_in_progress') {
       // Hosted receipt replay is safe, but must reuse the first admitted bytes.
       next = existing;
-    } else if (existing) next = { ...record, createdAt: existing.createdAt, draftProvenance: existing.draftProvenance, responsePayload: existing.responsePayload,
-      onChain: { ...record.onChain, ...(existing.onChain?.storageId ? { storageId: existing.onChain.storageId, storageRef: existing.onChain.storageRef } : {}) } };
+    } else if (existing) next = withPreviousUpload({ ...record, createdAt: existing.createdAt,
+      draftProvenance: existing.draftProvenance, responsePayload: existing.responsePayload }, existing);
   } else {
     if (!existing) return reply({ ok: false, reason: 'submit_intent_missing' }, 409);
     if (!['direct_submitted', 'direct_submit_failed', 'direct_submit_reconciliation_required'].includes(record.status)) return reply({ ok: false, reason: 'submit_journal_outcome_invalid' }, 400);
     if (existing.status === 'direct_submitted' || record.onChain.safeToRetry === true &&
         existing.onChain?.submissionAttemptId !== record.onChain.submissionAttemptId) {
       next = existing; replayed = true;
-    } else next = { ...record, createdAt: existing.createdAt, draftProvenance: existing.draftProvenance, responsePayload: existing.responsePayload,
-      onChain: { ...record.onChain, ...(existing.onChain?.storageId && !record.onChain?.storageId ? { storageId: existing.onChain.storageId, storageRef: existing.onChain.storageRef } : {}) } };
+    } else next = withPreviousUpload({ ...record, createdAt: existing.createdAt,
+      draftProvenance: existing.draftProvenance, responsePayload: existing.responsePayload }, existing);
   }
   if (operation === 'begin' && !replayed) {
     next = { ...next, admissionComplete: true };
@@ -162,7 +250,12 @@ export const dispatchAgentSubmissionJournal = (coordinator, operation, payload) 
     });
   } else if (operation === 'finish' || stored?.kvProjection?.pending) {
     // A changed gate or revision after effects cannot erase an admitted outcome.
-    await projectOutcome(coordinator, key, { ...next, kvProjection: stored?.kvProjection });
+    let updateHead;
+    if (operation === 'finish' && !replayed && ['direct_submit_reconciliation_required', 'direct_submit_in_progress'].includes(existing.status)) {
+      const headKey = await answerHeadKey(existing);
+      updateHead = releaseBroadcast(headKey, await coordinator.state.storage.get(headKey), next);
+    }
+    await projectOutcome(coordinator, key, { ...next, kvProjection: stored?.kvProjection }, updateHead);
   }
   return reply({ ok: true, record: next, replayed, previousOutcome: existing?.onChain || null });
 });

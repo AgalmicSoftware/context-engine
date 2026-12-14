@@ -137,6 +137,7 @@ const AgentQuestionPile = ({
         options={activeQuestion.options}
         selectedValues={selectedMultichoiceValues(answer)}
         isSingleSelect={activeQuestion.singleSelect === true}
+        maxSelections={activeQuestion.maxSelections}
         disabled={isSubmitting}
         onChange={(values) => updateAnswer(questionId, { values })}
       />

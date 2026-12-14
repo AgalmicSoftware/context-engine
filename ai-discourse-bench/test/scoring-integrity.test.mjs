@@ -491,3 +491,10 @@ test('ordinary preview validation does not impose a release repeat ceiling', () 
   });
   assert.deepEqual(errors, []);
 });
+
+test('a run can omit confidence or declare zero, but may not use booleans, blanks or arrays', () => {
+  const errors = validateRuns({ runs: [null, 0, '0', false, '', []].map((confidence, index) => ({
+    modelId: 'model-a', questionId: 'q1', polarity: 'canonical', repeatIndex: index + 1, normalizedAnswer: 'Agree', confidence,
+  })) });
+  assert.equal(errors.filter(error => error.includes('confidence')).length, 3);
+});

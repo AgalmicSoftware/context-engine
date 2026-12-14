@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { runWithConcurrency } from './debateAtlasBuild.js';
 import assert from 'node:assert/strict';
 import { SessionWriteCoordinator } from './sessionWriteCoordinator.js';
 import { dispatchResultsAnalysisArtifactRequest } from './resultsAnalysisArtifactDispatch.js';
@@ -10,6 +11,7 @@ import {
   buildPayloadKey,
 } from './storageRouteExecution.js';
 import {
+  analysisEligibility,
   buildResultsAnalysisStatusBody,
   callResultsAnalysisProvider,
   evaluateResultsAnalysisViewerEligibility,
@@ -480,7 +482,8 @@ test('the stored answer beats its shortened copy in the queue', async () => {
   const { committedResponses } = coordinator.sanitizeResultsAnalysisAutoJob({
     slug: 'session-a',
     requestId: 'auto-upload:r1',
-    committedResponses: [{ metadata: { id: 'r1', ...metadata }, payload }],
+    // A queued copy written by an older Worker may still be shorter.
+    committedResponses: [{ metadata: { id: 'r1', ...metadata }, payload: { ...payload, answer: payload.answer.slice(0, 2000) } }],
   });
   assert.equal(committedResponses[0].payload.answer.length, 2000);
   const source = await loadWorkerCanonicalResultsAnalysisSource({ env, slug: 'session-a', config: publicConfig, committedResponses });
@@ -897,11 +900,115 @@ test('AI input prioritizes answered questions before the question cap while wate
   assert.equal(source.ok, true);
   assert.equal(source.counts.totalQuestionCount, 81);
   assert.equal(source.counts.aiInputQuestionCount, 80);
+  assert.equal(source.counts.aiInputQuestionsWithEvidence, 1);
+  assert.equal(source.aiSnapshot.counts.questionsWithEvidence, 1);
   assert.equal(source.aiSnapshot.questions.some((question) => question.id === 'q081'), true);
   assert.equal(source.aiSnapshot.responses.length, 420);
   assert.equal(source.aiSnapshot.counts.participants, 420);
   assert.equal(source.counts.aiInputParticipantCount, 420);
   assert.equal(source.participantDigests.length, 430);
+});
+
+test('question cap keeps a shared question at either end of hash order and preserves its citations', async () => {
+  for (const count of [79, 80, 81]) {
+    for (const shared of ['0', 'f']) {
+      const sharedId = '0x' + shared.repeat(64);
+      const questions = Array.from({ length: count }, (_, i) => ({
+        id: i ? '0x' + i.toString(16).padStart(64, '0') : sharedId, type: 'freeform', prompt: 'Question ' + i,
+      }));
+      const responses = questions.flatMap(({ id }, i) => Array.from({ length: i ? 1 : 100 }, (_, n) => ({
+        questionId: id, participantId: i ? 'other' : 'person-' + n, answer: i ? 'Other' : 'View ' + n,
+      })));
+      const load = () => loadAdminSnapshotResultsAnalysisSource({
+        body: { source: { kind: 'admin-snapshot', snapshot: { sessionSlug: 'session-a', sessionId, questions, responses } } },
+        slug: 'session-a', config,
+      });
+      const source = await load();
+      const { aiSnapshot, snapshot } = source;
+      assert.equal(analysisEligibility(source).eligible, true);
+      assert.deepEqual(aiSnapshot.counts, {
+        participants: 101, questions: Math.min(count, 80), responses: Math.min(count, 80) + 99,
+        questionsWithEvidence: Math.min(count, 80), totalParticipants: 101, totalQuestions: count, totalResponses: count + 99,
+      });
+      const views = aiSnapshot.responses.filter((row) => row.questionId === sharedId);
+      assert.equal(views.length, 100);
+      const citations = new Map(snapshot.responses.filter((row) => row.questionId === sharedId)
+        .map((row) => [row.participantId, row.answer]));
+      for (const row of views) assert.equal(citations.get(row.participantId), row.answer);
+      responses.reverse();
+      questions.reverse();
+      assert.deepEqual((await load()).aiSnapshot, aiSnapshot);
+    }
+  }
+});
+
+test('two answers per question precede wider participation across concentrated cohorts', async () => {
+  for (const [details, guests, sharedId] of [[79, 300, 'zz'], [80, 350, 'aa'], [79, 200, 'aa']]) {
+    const questions = Array.from({ length: details }, (_, index) => ({
+      id: `q${index}`, prompt: `Detail ${index}`, type: 'text',
+    }));
+    const responses = questions.flatMap(({ id }) => Array.from({ length: 6 }, (_, i) => ({
+      questionId: id, participantId: `regular-${i}`, answer: 'Panel view',
+    })));
+    questions.push({ id: sharedId, prompt: 'Shared question', type: 'text' });
+    for (let i = 0; i < guests; i++) responses.push({ questionId: sharedId, participantId: `guest-${i}`, answer: 'Guest view' });
+    const load = () => loadAdminSnapshotResultsAnalysisSource({
+      slug: 'session-a', config,
+      body: { source: { kind: 'admin-snapshot', snapshot: { sessionSlug: 'session-a', sessionId, questions, responses } } },
+    });
+    const { aiSnapshot, snapshot } = await load();
+    const reached = Math.min(guests, 420 - 2 * 79);
+    assert.equal(snapshot.responses.length, 6 * details + guests);
+    assert.equal(aiSnapshot.counts.totalParticipants, guests + 6);
+    assert.equal(aiSnapshot.counts.participants, reached + 6);
+    assert.equal(aiSnapshot.counts.questionsWithEvidence, 80);
+    assert.equal(aiSnapshot.responses.length, 420);
+    const people = new Map();
+    for (const { questionId, participantId } of aiSnapshot.responses) {
+      if (!people.has(questionId)) people.set(questionId, new Set());
+      people.get(questionId).add(participantId);
+    }
+    assert.equal(people.get(sharedId).size, reached);
+    for (const respondents of people.values()) assert.ok(respondents.size >= 2);
+    questions.reverse();
+    responses.reverse();
+    assert.deepEqual((await load()).aiSnapshot, aiSnapshot);
+  }
+});
+
+test('AI input balances the full grid, keeps the snapshot and sends each prompt only once', async () => {
+  const questions = Array.from({ length: 30 }, (_, i) => ({
+    questionId: `q${i}`, prompt: `Question ${i}? ${'a'.repeat(1150)}`, type: 'freeform',
+  }));
+  const responses = questions.flatMap(({ questionId }) => Array.from({ length: 80 }, (_, i) => ({
+    questionId, participantId: `participant-${i}`, answer: `Answer ${i}`,
+  })));
+  const load = () => loadAdminSnapshotResultsAnalysisSource({
+    body: { source: { kind: 'admin-snapshot', snapshot: { sessionSlug: 'session-a', sessionId, questions, responses } } },
+    slug: 'session-a', config,
+  });
+  const { aiSnapshot: input, snapshot, counts } = await load();
+  assert.equal(snapshot.responses.length, 2400);
+  assert.equal(counts.aiInputParticipantCount, 80);
+  assert.equal(counts.aiInputQuestionsWithEvidence, 30);
+  assert.equal(input.responses.length, 420);
+  const perPerson = new Map();
+  const perQuestion = new Map();
+  for (const { participantId, questionId } of input.responses) {
+    perPerson.set(participantId, (perPerson.get(participantId) || 0) + 1);
+    perQuestion.set(questionId, (perQuestion.get(questionId) || 0) + 1);
+  }
+  assert.equal(new Set(input.responses.map((row) => row.participantId + '/' + row.questionId)).size, 420);
+  assert.equal([...perPerson.values()].filter((count) => count === 5).length, 60);
+  assert.equal([...perPerson.values()].filter((count) => count === 6).length, 20);
+  assert.ok([...perQuestion.values()].every((count) => count === 14));
+  const prompt = buildResultsAnalysisPrompt({ input });
+  assert.ok(!prompt.includes('questionPrompt'));
+  assert.equal(prompt.split(questions[0].prompt).length, 2);
+  assert.ok(prompt.endsWith(JSON.stringify(input)));
+  responses.reverse();
+  questions.reverse();
+  assert.deepEqual((await load()).aiSnapshot, input);
 });
 
 test('AI input response cap samples round-robin across answered questions and preserves question metadata', async () => {
@@ -1212,7 +1319,8 @@ test('manual generation enforces resultsAnalysis mode, eligibility, and hides wa
     generateAnalysisArtifact: async () => ({ ok: true, value: { breakdown: { summary: { overview: 'ok' } } } }),
   };
   const disabled = await generateResultsAnalysisDraft({
-    env: {}, slug: 'session-a', config: { ...config, resultsAnalysis: { ...config.resultsAnalysis, generationMode: 'automatic' } }, body: sourceBody, deps,
+    env: {}, slug: 'session-a', config: { ...config, resultsAnalysis: { ...config.resultsAnalysis, generationMode: 'automatic' } }, body: sourceBody,
+    deps: { ...deps, readCoordinatedResultsAnalysisStatus: async () => ({ ok: true, state: {} }) },
   });
   assert.equal(disabled.status, 409);
 
@@ -1257,6 +1365,12 @@ test('automatic-only sessions allow explicit admin retry after a prior failure',
     deps: { readCoordinatedResultsAnalysisStatus: async () => ({ ok: true, state: {} }) },
   });
   assert.equal(blocked.status, 409);
+  const unavailable = await generateResultsAnalysisDraft({
+    env: {}, slug: 'session-a', config: automaticOnly, body: sourceBody,
+    deps: { readCoordinatedResultsAnalysisStatus: async () => ({ ok: false, status: 503, error: 'Busy. Retry.' }) },
+  });
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.error, 'Busy. Retry.');
   let reserved = false;
   const retry = await generateResultsAnalysisDraft({
     env: {},
@@ -1365,6 +1479,45 @@ for (const completion of ['not JSON', 'null']) test(`invalid analysis output pau
     generateAnalysisArtifact: async () => ({ ok: true, value: { breakdown: { summary: { overview: 'Recovered' } } } }),
   } });
   assert.equal(manual.ok, true);
+});
+
+test('timed out analysis calls wait for fetch and body cancellation before a slot is reused', async (t) => {
+  let active = 0;
+  let peak = 0;
+  let started = 0;
+  let cancelled = 0;
+  // Simulate a slow abort acknowledgement. The next call must wait for it.
+  const hold = (signal, stop) => {
+    peak = Math.max(peak, ++active);
+    signal?.addEventListener('abort', () => setImmediate(() => {
+      cancelled++;
+      active--;
+      stop(new Error('aborted'));
+    }), { once: true });
+  };
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const deps = {
+    resultsAnalysisProviderTimeoutMs: 1000,
+    getSessionSecrets: async () => ({ openaiKey: 'synthetic' }),
+    fetch: async (_, { signal }) => {
+      if (++started % 2) return new Promise((_, reject) => hold(signal, reject));
+      return new Response(new ReadableStream({ start: (body) => hold(signal, (error) => body.error(error)) }));
+    },
+  };
+  const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
+  const run = runWithConcurrency(Array(12).fill(0), 6, () =>
+    callResultsAnalysisProvider({ env: {}, slug: 'session-a', config, prompt: 'Test', deps }).catch((error) => error.message));
+  for (let batch = 0; batch < 2; batch++) {
+    await nextTurn();
+    assert.equal(started, 6 * (batch + 1));
+    t.mock.timers.tick(1000);
+    await nextTurn();
+  }
+  const results = await run;
+  assert.equal(peak, 6);
+  assert.equal(active, 0);
+  assert.equal(cancelled, 12);
+  assert.deepEqual(results, Array(12).fill('AI results analysis generation timed out.'));
 });
 
 test('Results generation reads a JSON object a model wrapped in a fence or a line of prose', async () => {

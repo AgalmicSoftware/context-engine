@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Input } from 'reactstrap';
 
 import { contextCardsOn, contextFileIsReadByAi, resolveContextFileType } from '@ce-shared/sessionContextSources.mjs';
@@ -133,6 +133,7 @@ export const SetupContextFiles = ({ draft, onChange, pending, groups = [], sessi
                 <span className={styles.hint}>{tr('Added to the session after Create.')}</span>
               ) : (
                 <SetupField
+                  inline
                   id={`ce-setup-context-file-again-${index}`}
                   label={tr('Attach again')}
                   help={ATTACH_AGAIN_HELP}
@@ -146,6 +147,7 @@ export const SetupContextFiles = ({ draft, onChange, pending, groups = [], sessi
                 </SetupField>
               )}
               <SetupField
+                inline
                 id={`ce-setup-context-file-access-${index}`}
                 label={tr('Visible to')}
                 help={FILE_VISIBILITY_HELP}
@@ -268,11 +270,20 @@ export const SetupContextPublisher = ({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const entries = readContextFiles(draft).filter((entry) => pending.files[entry.name]);
+  // The file picker remains editable while earlier uploads are in flight.
+  const byName = new Map(entries.map((entry) => [entry.name, entry]));
+  const latest = useRef({ draft, pending, byName });
+  latest.current = { draft, pending, byName };
   // A retry skips the links already read, so none is added twice.
+  const seen = new Set(readUrls);
   const links = asList(asRecord(draft.sessionContext).links)
     .map((link) => ({ label: text(asRecord(link).label).trim(), url: text(asRecord(link).url).trim() }))
-    .filter((link) => link.url && !readUrls.includes(link.url));
-  if (!entries.length && !(readLinks && links.length)) {
+    .filter(({ url }) => {
+      if (!url || seen.has(url)) return false;
+      seen.add(url);
+      return true;
+    });
+  if (!entries.length && !(workerReads === false && links.length)) {
     // With nothing left to add from here, a session that reads its own links says so once it exists.
     if (!status && created && links.length && (workerReads === true || workerReads === 'unknown')) {
       return (
@@ -300,10 +311,16 @@ export const SetupContextPublisher = ({
   const publish = async () => {
     setBusy(true);
     const problems: string[] = [];
-    const added: string[] = [];
+    const added = new Set<string>();
     const made = new Set(groups.map((group) => group.groupId));
     for (const entry of entries) {
       const chosen = pending.files[entry.name];
+      const current = latest.current;
+      if (
+        current.pending.files[entry.name] !== chosen ||
+        JSON.stringify(current.byName.get(entry.name)) !== JSON.stringify(entry)
+      )
+        continue;
       setStatus(tr('Adding {name}…', { name: entry.name }));
       // A file meant for groups Create didn't make goes to those it made, or stays with admins, never wider.
       const lockedTo = (entry.groupIds || []).filter((groupId) => made.has(groupId));
@@ -314,8 +331,10 @@ export const SetupContextPublisher = ({
         : { adminsOnly: entry.adminsOnly };
       try {
         const id = await uploadContextFile({ file: chosen.file, ...access }, options);
-        added.push(entry.name);
-        pending.set(entry.name, null);
+        if (latest.current.pending.files[entry.name] === chosen) {
+          added.add(entry.name);
+          pending.set(entry.name, null);
+        }
         if (chosen.analyze && isAiRead(chosen.file)) {
           setStatus(tr('The session’s AI is reading {name}…', { name: entry.name }));
           await readContextPdf(id, options).catch((error: unknown) =>
@@ -350,10 +369,16 @@ export const SetupContextPublisher = ({
         }
       }
     }
-    onChange(
-      ['contextFiles'],
-      readContextFiles(draft).filter((entry) => !added.includes(entry.name)),
-    );
+    if (added.size) {
+      const current = latest.current;
+      onChange(
+        ['contextFiles'],
+        readContextFiles(current.draft).filter(
+          ({ name }) =>
+            !added.has(name) || (current.pending.files[name] && current.pending.files[name] !== pending.files[name]),
+        ),
+      );
+    }
     setStatus(problems.length ? problems.join(' ') : tr('Context added to the session.'));
     setBusy(false);
   };

@@ -58,7 +58,7 @@ import { buildReportSnapshot, compareLongitudinalSnapshots } from './longitudina
 
 const usage = `Usage:
   ai-discourse-bench validate --questions <file> --models <file> [--personas <file>]
-  ai-discourse-bench plan-run --questions <file> --models <file> [--out <file>] [--provider mock|local|openrouter] [--mode self|persona] [--persona <id>] [--personas <file>] [--repeats <n>] [--limit-questions <n>]
+  ai-discourse-bench plan-run --questions <file> --models <file> [--max-attempts <n>] [--out <file>] [--provider mock|local|openrouter] [--mode self|persona] [--persona <id>] [--personas <file>] [--repeats <n>] [--limit-questions <n>]
   ai-discourse-bench run --questions <file> --models <file> --out <file> [--provider mock|local|openrouter] [--mode self|persona] [--persona <id>] [--personas <file>] [--repeats <n>] [--concurrency <n>] [--max-attempts <n>] [--resume] [--checkpoint <file.jsonl>]
   ai-discourse-bench answer --questions <Results export or question JSON> --models <file[,file...]> --out <file> [--provider mock|local|openrouter] [--repeats <n>] [--concurrency <n>] [--max-attempts <n>] [--seed <text>] [--limit-questions <n>] [--resume] [--checkpoint <file.jsonl>]
   ai-discourse-bench compare-answers --answers <file> --people <Results export> --out <dir> [--groups <file>] [--min-people <n>] [--bootstrap <n>] [--seed <text>]
@@ -298,6 +298,7 @@ const commandPlanRun = async (args) => {
     : null;
   if (mode === 'persona' && !persona) throw new Error(`Persona ${args.persona || '(missing)'} was not found.`);
   const plan = buildExperimentPlan({
+    maxAttempts: parsePositiveInt(args['max-attempts'], DEFAULT_MAX_ATTEMPTS, '--max-attempts'),
     questionBank: inputs.questionBank,
     modelRoster: inputs.modelRoster,
     mode,

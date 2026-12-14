@@ -385,13 +385,14 @@ describe('QuestionFilter display helpers', () => {
 });
 
 describe('QuestionFilter.getMemoizedQuestionResponseStats', () => {
-  it('excludes only blank freeform responses from responseCount', () => {
+  it('counts a standalone conviction and a locked freeform response but omits a full clear', () => {
     const instance = new QuestionFilter({});
     const relevantResponses = {
       Q1: {
         '0x1': JSON.stringify({ answer: { value: '   ' }, conviction: 2 }),
         '0x2': JSON.stringify({ answer: { value: 'Visible answer' }, conviction: 3 }),
         '0x3': JSON.stringify({ answer: { value: '*', encrypted: true }, conviction: 1 }),
+        '0x4': JSON.stringify({ answer: { value: ' ' }, conviction: null }),
       },
     };
     const mergedQuestions = [{ id: 'q1', type: 'freeform' }];
@@ -400,17 +401,18 @@ describe('QuestionFilter.getMemoizedQuestionResponseStats', () => {
     const q1Stats = stats.get('q1');
 
     expect(q1Stats).toEqual({
-      responseCount: 2,
+      responseCount: 3,
       totalImportance: 6,
     });
   });
 
-  it('counts blank answers for non-freeform question types', () => {
+  it('counts binary responses with independent conviction but skips a fully cleared response', () => {
     const instance = new QuestionFilter({});
     const relevantResponses = {
       q2: {
         '0x1': JSON.stringify({ answer: { value: '   ' }, conviction: 4 }),
         '0x2': JSON.stringify({ answer: { value: 'Agree' }, conviction: 1 }),
+        '0x3': JSON.stringify({ answer: { value: '' }, conviction: null }),
       },
     };
     const mergedQuestions = [{ id: 'q2', type: 'binary' }];
@@ -990,5 +992,59 @@ describe('native Group filter state isolation', () => {
     instance.handleApplyFilters.mockClear();
     instance.componentDidUpdate({ ...instance.props, workerGroupAllowedQuestionIds: ['q1'] }, instance.state);
     expect(instance.handleApplyFilters).not.toHaveBeenCalled();
+  });
+});
+
+describe('SBT filter state resets and AI Top-N override isolation', () => {
+  it('bypasses stale SBT response maps and holder waiting during AI Top-N override, and clears stale maps on chip removal', () => {
+    const onFilter = jest.fn();
+    const sbtGroup = { address: '0x' + 'a'.repeat(40), name: 'Core' };
+    const sbtFilter = { selectedSBTGroupsResponder: [sbtGroup] };
+    const q1 = { id: 'q1', prompt: 'Q1', type: 'binary' };
+    const q2 = { id: 'q2', prompt: 'Q2', type: 'binary' };
+    const instance = new QuestionFilter({
+      resultsMode: true,
+      creatorAndResponderMode: true,
+      onFilter,
+      questions: [q1, q2],
+      sessionConfig: {
+        slug: 'test',
+        sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.TRUSTLESS_PUBLIC_DECENTRALIZED),
+      },
+    });
+    instance.setState = (patch: unknown, done?: () => void) => {
+      const next = typeof patch === 'function' ? patch(instance.state) : patch;
+      if (next) instance.state = { ...instance.state, ...next };
+      done?.();
+    };
+    instance.state = {
+      ...instance.state,
+      mergedQuestions: [q1, q2],
+      sbtFilterLocalState: sbtFilter,
+      pendingSbtFilteredQuestions: [q1],
+      sbtFilteredQuestions: [q1],
+      sbtResponsesByQuestion: { q1: [{ responder: '0x111' }] },
+      resolvedSbtSelection: '',
+      aiFilterApplied: true,
+      aiSearchQuery: 'governance',
+      aiCombineWithOtherFilters: false,
+      aiRankedQuestionIds: ['q2', 'q1'],
+      aiAppliedTopN: 2,
+    };
+
+    // In AI Top-N Override mode, emit the AI-ranked questions array directly instead of waiting on or truncating via disabled SBT maps
+    instance.handleApplyFilters(true);
+    expect(onFilter).toHaveBeenLastCalledWith(
+      [q2, q1],
+      expect.objectContaining({ aiFilter: 'governance', aiCombine: false }),
+    );
+
+    // Removing the last SBT chip resets pendingSbtFilteredQuestions / sbtResponsesByQuestion and reapplies immediately
+    onFilter.mockClear();
+    instance.state = { ...instance.state, aiFilterApplied: false, aiSearchQuery: '' };
+    instance.removeSBTFilterItem({ role: 'responderInclude', sbtAddress: sbtGroup.address });
+    expect(instance.state.sbtResponsesByQuestion).toBeNull();
+    expect(instance.state.pendingSbtFilteredQuestions).toBeNull();
+    expect(onFilter).toHaveBeenLastCalledWith([q1, q2], expect.any(Object));
   });
 });

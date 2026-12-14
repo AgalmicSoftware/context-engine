@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { renderSurveyResultsFilterExportControls } from './SurveyResultsFilterExportControls';
 
@@ -190,6 +190,64 @@ describe('renderSurveyResultsFilterExportControls', () => {
       }),
     );
     expect(onToggleExportArea).toHaveBeenCalledTimes(1);
+  });
+
+  it('withholds the survey export actions until holder lookup succeeds or the filter clears', () => {
+    const props = createProps({ viewMode: 'survey' });
+    render(renderSurveyResultsFilterExportControls(props));
+    const [filter] = mockSbtFilter.mock.calls[0];
+    act(() => filter.setHolderLookupPending(true));
+    expect(screen.queryByRole('button', { name: 'Export Data' })).toBeNull();
+    expect(props.onSbtFilter).not.toHaveBeenCalled();
+    act(() => filter.setHolderLookupPending(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Export Data' }));
+    expect(props.onToggleExportArea).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires a resolved map for the current saved Questions selection, even when returning to an earlier filter', () => {
+    const selected = (hex: string) =>
+      createProps({
+        viewMode: 'questions',
+        filterState: { sbtFilter: { excludedSBTGroupsResponder: [{ address: '0x' + hex.repeat(40) }] } },
+      });
+    const first = selected('a');
+    const { rerender } = render(renderSurveyResultsFilterExportControls(first));
+    const canExport = () => !!screen.queryByRole('button', { name: 'Export Data' });
+    const resolve = (filteredResponsesByQuestion: unknown) =>
+      act(() => {
+        const calls = mockQuestionFilter.mock.calls;
+        calls[calls.length - 1][0].onFilter({ filteredQuestions: [], filteredResponsesByQuestion }, first.filterState);
+      });
+    expect(canExport()).toBe(false);
+    for (const invalid of [undefined, null, []]) {
+      resolve(invalid);
+      expect(canExport()).toBe(false);
+    }
+    resolve({});
+    expect(canExport()).toBe(true);
+    rerender(renderSurveyResultsFilterExportControls(selected('b')));
+    expect(canExport()).toBe(false);
+    rerender(renderSurveyResultsFilterExportControls(first));
+    expect(canExport()).toBe(false);
+    resolve({});
+    expect(canExport()).toBe(true);
+  });
+
+  it('keeps export controls available in Questions view during AI Top-N override even when a disabled SBT selection is saved', () => {
+    render(
+      renderSurveyResultsFilterExportControls(
+        createProps({
+          viewMode: 'questions',
+          filterState: {
+            aiFilter: 'governance',
+            aiTopN: 5,
+            aiCombine: false,
+            sbtFilter: { excludedSBTGroupsResponder: [{ address: '0x' + 'a'.repeat(40) }] },
+          },
+        }),
+      ),
+    );
+    expect(screen.getByRole('button', { name: 'Export Data' })).toBeInTheDocument();
   });
 
   it('uses response rows for individual survey filtering', () => {

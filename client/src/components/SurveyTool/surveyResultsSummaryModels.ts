@@ -1,5 +1,6 @@
-import { isFreeformBlankAnswer } from '../../utilities/survey/freeformAnswerUtils.js';
-import { getSurveyResponseAggregateTimestampMs } from './surveyResultsHelpers.js';
+import { readStoredRating } from '../../../../shared/questions/storedRating.mjs';
+import { getLatestResultRows } from './surveyResultsHelpers.js';
+import { isCountableResultAnswer } from './surveyResultsAnswerActivity';
 import { readSummaryMultichoicePicks } from './singleQuestionResponseHelpers';
 
 type SurveyResultsRecord = Record<string, unknown>;
@@ -23,6 +24,7 @@ export type SurveyResultsSummaryResponseRow = SurveyResultsRecord & {
 
 export type SurveyResultsFreeformDisplayedResponse = {
   additional: string;
+  conviction?: number;
   responder: unknown;
   value: unknown;
 };
@@ -89,22 +91,7 @@ export const resolveSurveyResultsSummaryQuestionType = (
 
 export const getSurveyResultsLatestResponsesByResponder = (
   responses: unknown = [],
-): SurveyResultsSummaryResponseRow[] => {
-  const responseRows = Array.isArray(responses) ? (responses as SurveyResultsSummaryResponseRow[]) : [];
-  const latestByResponder = new Map<string, SurveyResultsSummaryResponseRow>();
-  responseRows.forEach((row, index) => {
-    const responderKey = String(row?.responder || `__row_${index}`)
-      .trim()
-      .toLowerCase();
-    const timestamp = getSurveyResponseAggregateTimestampMs(row?.response, row);
-    const existing = latestByResponder.get(responderKey);
-    const existingTimestamp = getSurveyResponseAggregateTimestampMs(existing?.response, existing);
-    if (!existing || timestamp >= existingTimestamp) {
-      latestByResponder.set(responderKey, row);
-    }
-  });
-  return Array.from(latestByResponder.values());
-};
+): SurveyResultsSummaryResponseRow[] => getLatestResultRows<SurveyResultsSummaryResponseRow>(responses);
 
 export const buildSurveyResultsQuestionTableEntries = ({
   networkQuestions = {},
@@ -120,7 +107,9 @@ export const buildSurveyResultsQuestionTableEntries = ({
     const questionData = networkQuestionRecord[lowerQuestionId] || {};
     return {
       questionId,
-      responsesCount: getSurveyResultsLatestResponsesByResponder(responses).length,
+      responsesCount: getSurveyResultsLatestResponsesByResponder(responses).filter((row) =>
+        isCountableResultAnswer(questionData, row?.response),
+      ).length,
       type: String(questionData.type || ''),
       prompt: String(questionData.prompt || ''),
       sessionSlug: String(questionData.sessionSlug || ''),
@@ -144,6 +133,12 @@ export const buildSurveyResultsQuestionTableEntries = ({
   return entries;
 };
 
+const readFreeformText = (field: SurveyResultsSummaryAnswerField | null | undefined): string => {
+  const value = field && typeof field === 'object' ? (field.value ?? field.text ?? field.answer) : field;
+  if (value == null || value === '*') return '';
+  return typeof value === 'string' ? value : JSON.stringify(value);
+};
+
 export const buildSurveyResultsFreeformSummaryModel = (responses: unknown = []): SurveyResultsFreeformSummaryModel => {
   const latestRows = getSurveyResultsLatestResponsesByResponder(responses);
 
@@ -153,30 +148,18 @@ export const buildSurveyResultsFreeformSummaryModel = (responses: unknown = []):
 
   latestRows.forEach((row) => {
     const parsedResponse = row?.response;
-    if (!parsedResponse || !parsedResponse.answer) {
-      blankCount += 1;
+    if (!parsedResponse || !isCountableResultAnswer({ type: 'freeform' }, parsedResponse, false)) {
+      if (parsedResponse && isCountableResultAnswer({ type: 'freeform' }, parsedResponse)) encryptedCount += 1;
+      else blankCount += 1;
       return;
     }
 
-    if (isFreeformBlankAnswer('freeform', parsedResponse)) {
-      blankCount += 1;
-      return;
-    }
-
-    const isEncryptedPlaceholder = parsedResponse.answer.encrypted === true && parsedResponse.answer.value === '*';
-    if (isEncryptedPlaceholder) {
-      encryptedCount += 1;
-      return;
-    }
-
-    const additionalEncrypted = parsedResponse.additional?.encrypted === true;
-    const rawAdditional = additionalEncrypted ? '' : parsedResponse.additional?.value || '';
-    const safeAdditional = typeof rawAdditional === 'string' ? rawAdditional : JSON.stringify(rawAdditional);
-
+    const conviction = readStoredRating(parsedResponse.conviction ?? parsedResponse.importance);
     displayedResponses.push({
       responder: row?.responder || '',
-      value: parsedResponse.answer.value,
-      additional: safeAdditional,
+      value: readFreeformText(parsedResponse.answer),
+      additional: readFreeformText(parsedResponse.additional),
+      ...(conviction === null ? {} : { conviction }),
     });
   });
 

@@ -26,6 +26,7 @@ import {
   sanitizeDocumentUrls,
   selectManagedNetBucketSnapshot,
 } from './CreateQuestionsAndSurveys.cacheTestUtils';
+import { listenForAppLinks } from '../../utilities/ui/appLinks';
 import { notify } from '../../utilities/ui/notify.js';
 
 describe('CreateQuestionsAndSurveys managed cache reads', () => {
@@ -321,6 +322,7 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
     expect(scopedInstance.loadFromLocalStorage()).toBe(false);
     expect(scopedInstance.state.title).toBe('');
     expect(scopedInstance.updateSurveyHash).not.toHaveBeenCalled();
+    scopedInstance.saveToLocalStorage({ immediate: true });
 
     const unscopedInstance = makeInstance({ activeSessionSlug: '' });
     unscopedInstance.updateSurveyHash = jest.fn();
@@ -533,6 +535,48 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
     }
   });
 
+  it.each(['saved', 'conflict', 'quota'])('checks the last edit on an immediate app link (%s)', (outcome) => {
+    const form = makeInstance({ activeSessionSlug: 'alpha' });
+    form.updateSurveyHash = jest.fn();
+    form.loadBookmarksIntoState = jest.fn();
+    form.updateNeedsNetworkSwitch = jest.fn();
+    const key = buildCreateSurveyDraftStorageKey('alpha');
+    form.componentDidMount();
+    const save = jest.spyOn(Storage.prototype, 'setItem');
+    const scroll = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const stop = listenForAppLinks();
+    const originalUrl = window.location.href;
+    const posts = document.createElement('a');
+    posts.dataset.appLink = '';
+    posts.href = '/posts';
+    document.body.appendChild(posts);
+    // When the app defers to browser navigation, keep jsdom on the page.
+    window.addEventListener('click', (event) => event.preventDefault(), { once: true });
+    try {
+      if (outcome === 'conflict') localStorage.setItem(key, JSON.stringify({ title: 'Other tab' }));
+      if (outcome === 'quota')
+        save.mockImplementation(() => {
+          throw new DOMException('Storage full', 'QuotaExceededError');
+        });
+      form.handleTitleChange({ target: { value: 'Last edit' } });
+      // The route decision cannot wait for React's failed-save notice.
+      form.setState = jest.fn();
+      posts.click();
+      expect(window.location.href).toBe(outcome === 'saved' ? posts.href : originalUrl);
+      expect(form.state.title).toBe('Last edit');
+      expect(JSON.parse(localStorage.getItem(key) || '{}').title).toBe(
+        outcome === 'saved' ? 'Last edit' : outcome === 'conflict' ? 'Other tab' : undefined,
+      );
+    } finally {
+      stop();
+      posts.remove();
+      window.history.replaceState({}, '', originalUrl);
+      scroll.mockRestore();
+      form.componentWillUnmount();
+      save.mockRestore();
+    }
+  });
+
   it('attaches the unload guard only while the authoring form is mounted', () => {
     const instance = makeInstance({ activeSessionSlug: 'alpha' });
     instance.loadFromLocalStorage = jest.fn().mockReturnValue(false);
@@ -550,14 +594,13 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
     expect(unmountedEvent.defaultPrevented).toBe(false);
   });
 
-  it('keeps a scoped save successful when legacy cleanup fails', () => {
+  it('retries a scoped save without trying to remove any other draft', () => {
     const instance = makeInstance({ activeSessionSlug: 'alpha' });
     instance.state = { ...instance.state, title: 'Saved draft', draftSaveFailed: true };
-    const remove = jest.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
-      throw new Error('blocked cleanup');
-    });
+    const remove = jest.spyOn(Storage.prototype, 'removeItem');
     try {
       instance.saveToLocalStorage({ immediate: true });
+      expect(remove).not.toHaveBeenCalled();
       expect(instance.state.draftSaveFailed).toBe(false);
       expect(JSON.parse(localStorage.getItem(buildCreateSurveyDraftStorageKey('alpha')) || '{}').title).toBe(
         'Saved draft',
@@ -793,5 +836,39 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
     expect(instance.state.cacheLoaded).toBe(true);
     expect(instance.state.submitStep).toBe(3);
     jest.useRealTimers();
+  });
+
+  it('persists half-typed tag input on unmount and lets explicit Retry overwrite another tab draft', () => {
+    jest.useFakeTimers();
+    try {
+      const instance = makeInstance({ activeSessionSlug: 'tag-draft' });
+      instance.saveToLocalStorage({ immediate: true });
+
+      instance.handleCurrentTagInputChange(0, 'in-progress-tag');
+      expect(instance._draftSaveTimer).not.toBeNull();
+      instance.componentWillUnmount();
+
+      const saved = JSON.parse(localStorage.getItem(buildCreateSurveyDraftStorageKey('tag-draft')) || '{}');
+      expect(saved.questions?.[0]?.currentTagInputValue).toBe('in-progress-tag');
+
+      const tabTwo = makeInstance({ activeSessionSlug: 'tag-draft' });
+      tabTwo._isMounted = true;
+      tabTwo.saveToLocalStorage({ immediate: true });
+      localStorage.setItem(
+        buildCreateSurveyDraftStorageKey('tag-draft'),
+        JSON.stringify({ _sessionSlug: 'tag-draft', title: 'Other tab draft', questions: [] }),
+      );
+      tabTwo.state = { ...tabTwo.state, title: 'Tab two chosen draft' };
+      tabTwo.saveToLocalStorage({ immediate: true });
+      expect(tabTwo.state.draftSaveFailed).toBe(true);
+
+      tabTwo.saveToLocalStorage({ immediate: true, overwrite: true });
+      expect(tabTwo.state.draftSaveFailed).toBe(false);
+      expect(JSON.parse(localStorage.getItem(buildCreateSurveyDraftStorageKey('tag-draft')) || '{}').title).toBe(
+        'Tab two chosen draft',
+      );
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

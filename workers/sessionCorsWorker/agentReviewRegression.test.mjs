@@ -7,7 +7,7 @@ import { questionMemoryCache } from './agent/registryQuestionCore.mjs';
 import { cacheKey } from './agent/registryQuestionCache.mjs';
 import { deriveManagedDemoAccount } from './agent/managedAccounts.mjs';
 import { issueAgentCredential } from './agent/agentCredentials.mjs';
-import { buildQueuedSubmitRecord, queueAgentSubmitRecord } from './agent/agentSubmitQueue.mjs';
+import { buildQueuedSubmitRecord, enqueueAgentSubmitRecord } from './agent/agentSubmitQueue.mjs';
 import { ethers } from 'ethers';
 import { buildAdminActionBodyHash, buildAdminActionTypedData } from './adminTypedData.mjs';
 import { loadWrappedStatements } from './agent/wrappedStatements.mjs';
@@ -90,7 +90,7 @@ test('grantLostBeforeBroadcast', async () => {
     onChainAnswer: { value: 'Agree', questionType: 'binary' }, answer: { value: 'Agree' },
   } });
   questionMemoryCache.set(cacheKey(`${sessionId}:1:${account.accountAddress}:fixture`), { ok: true, complete: true, cachedAtMs: Date.now(), questions: [{ id: record.questionId, questionId: record.questionId, questionType: 'binary', sessionSlug: 'fixture', visibility: 'public', prompt: 'Fixture public question', storageRef: { backend: 'arweave', id: Buffer.alloc(32, 3).toString('base64url') } }] });
-  await queueAgentSubmitRecord({ env: f.agentEnv, record });
+  await enqueueAgentSubmitRecord({ env: f.agentEnv, record });
   const result = await f.queue({ messages: [{ body: messages[0], attempts: 1, ack() {}, retry() {} }] });
   assert.equal(uploads, 1); assert.equal(broadcasts, 0); assert.ok(checks.includes(false));
   assert.equal(result.results[0].reconciliationRequired, false);

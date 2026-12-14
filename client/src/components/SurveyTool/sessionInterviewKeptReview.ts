@@ -172,9 +172,13 @@ export const readKeptReview = (sessionSlug: string, owner: string, now = Date.no
 /** Keeps a review; `since` is when it was first kept, which its day counts from. */
 export const writeKeptReview = (sessionSlug: string, owner: string, review: KeptInterviewReview, since: number) => {
   try {
-    storage()?.setItem(keyFor(sessionSlug, owner), JSON.stringify({ v: 1, owner, savedAt: since, review }));
+    const store = storage();
+    if (!store) return false;
+    store.setItem(keyFor(sessionSlug, owner), JSON.stringify({ v: 1, owner, savedAt: since, review }));
+    return true;
   } catch {
-    /* Full or disabled storage: the review lives only on this page, as before. */
+    // A later edit, navigation or page hide can retry the save.
+    return false;
   }
 };
 
@@ -195,6 +199,7 @@ export type KeptReviewSource = {
   owner: string;
   restored: RestoredReview | null;
   keptFor: { current: string };
+  flushOnExit: { current: (() => void) | null };
 };
 export const KeptInterviewReviewContext = createContext<KeptReviewSource | null>(null);
 
@@ -219,6 +224,7 @@ export const useKeptInterviewReview = (packet: InterviewPrefillPacket | null, cl
   // Shared with the panel, which adds and removes questions in it as drafts change.
   const [ownEvidenceIds] = useState(() => new Set(initial.ownEvidenceIds));
   const keptFor = useRef(source?.restored?.owner || '');
+  const storedFor = useRef(source?.restored?.owner || '');
   const since = useRef(source?.restored?.since || 0);
   // The parts last given, and the review last kept, so a render that changed nothing does no work.
   const given = useRef<{ parts: KeptParts | false; hidden: unknown }>({ parts: false, hidden: null });
@@ -235,20 +241,25 @@ export const useKeptInterviewReview = (packet: InterviewPrefillPacket | null, cl
     const { review, json } = latest.current;
     if (!sessionSlug) return;
     if (!review) {
-      if (keptFor.current) clearKeptReview(sessionSlug, keptFor.current);
+      if (storedFor.current) clearKeptReview(sessionSlug, storedFor.current);
+      storedFor.current = '';
       setKeptFor('');
       since.current = 0;
       keptJson.current = '';
       return;
     }
-    if (keptFor.current && keptFor.current !== owner) {
-      if (keptFor.current !== 'browser' || owner === 'browser') return;
-      clearKeptReview(sessionSlug, keptFor.current);
-    } else if (keptFor.current === owner && keptJson.current === json) return;
-    setKeptFor(owner);
+    const holder = keptFor.current;
+    const moving = Boolean(holder && holder !== owner);
+    if (moving && (holder !== 'browser' || owner === 'browser')) return;
+    if (storedFor.current === owner && keptJson.current === json) return;
     since.current ||= Date.now();
+    if (!writeKeptReview(sessionSlug, owner, review, since.current)) return;
+    if (storedFor.current && storedFor.current !== owner && storedFor.current === 'browser') {
+      clearKeptReview(sessionSlug, storedFor.current);
+    }
+    storedFor.current = owner;
+    setKeptFor(owner);
     keptJson.current = json;
-    writeKeptReview(sessionSlug, owner, review, since.current);
   };
   const writeRef = useRef(write);
   writeRef.current = write;
@@ -265,8 +276,11 @@ export const useKeptInterviewReview = (packet: InterviewPrefillPacket | null, cl
   useEffect(() => {
     if (sourceRef.current) sourceRef.current.keptFor.current = keptFor.current;
     const flush = () => writeRef.current();
+    const flushOnExit = sourceRef.current?.flushOnExit;
+    if (flushOnExit) flushOnExit.current = flush;
     window.addEventListener('pagehide', flush);
     return () => {
+      if (flushOnExit?.current === flush) flushOnExit.current = null;
       clearTimeout(timer.current);
       window.removeEventListener('pagehide', flush);
     };
@@ -297,6 +311,9 @@ export const useKeptInterviewReview = (packet: InterviewPrefillPacket | null, cl
       hidden,
     };
     latest.current = { review, json: JSON.stringify(review) };
+    if (!keptFor.current && sourceRef.current?.owner) {
+      setKeptFor(sourceRef.current.owner);
+    }
   };
   return { ...initial, ownEvidenceIds, keep };
 };

@@ -21,7 +21,6 @@ import {
 } from '../../../utilities/session/groupCreationPolicy';
 import { SetupCheck, SetupField, SetupHelp, SetupSection, setupFieldClass, setupHelpId } from './SetupPrimitives';
 import SetupContextHtmlField from './SetupContextHtmlField';
-import SetupAgentInstructionsField from './SetupAgentInstructionsField';
 import SetupQuestionTypes from './SetupQuestionTypes';
 import {
   asList,
@@ -92,7 +91,7 @@ export const SetupBasicsSection = ({
   return (
     <SetupSection sectionKey="basics" title={tr('Basics')} alwaysOpen>
       {runsOn}
-      <SetupField id="ce-setup-name" label={tr('Name')} help={NAME_HELP}>
+      <SetupField inline id="ce-setup-name" label={tr('Name')} help={NAME_HELP}>
         <Input
           id="ce-setup-name"
           value={text(draft.sessionName)}
@@ -125,7 +124,7 @@ export const SetupBasicsSection = ({
           // A picture uploaded on /new is kept with the session, too long to show or edit as a link.
           <SetupField
             id="ce-setup-header-image"
-            label={tr('Logo')}
+            label={tr('Image')}
             help={tr(
               "The session's logo, a picture kept with the session, shown at the top left of the session's pages in place of the Context Engine logo, and on its admin page. Remove it to give an image link instead.",
             )}
@@ -145,19 +144,35 @@ export const SetupBasicsSection = ({
         ) : (
           <SetupField
             id="ce-setup-header-image"
-            label={tr('Logo')}
+            label={tr('Image')}
             help={tr(
               "The session's logo, shown at the top left of the session's pages in place of the Context Engine logo, and on its admin page. An https:// image link.",
             )}
           >
-            <Input
-              id="ce-setup-header-image"
-              type="url"
-              value={text(draft.sessionHeader)}
-              aria-describedby={setupHelpId('ce-setup-header-image')}
-              data-testid={E2E_TESTIDS.WIZARD_SESSION_HEADER_URL}
-              onChange={(event) => onChange(['sessionHeader'], event.target.value)}
-            />
+            <div className={styles.headerPicture}>
+              <Input
+                id="ce-setup-header-image"
+                type="url"
+                value={text(draft.sessionHeader)}
+                aria-describedby={setupHelpId('ce-setup-header-image')}
+                data-testid={E2E_TESTIDS.WIZARD_SESSION_HEADER_URL}
+                onChange={(event) => onChange(['sessionHeader'], event.target.value)}
+              />
+              {/^https:\/\/\S+$/i.test(text(draft.sessionHeader).trim()) ? (
+                // The link drawn as session pages draw it; one that doesn't load shows nothing. Keyed by the link,
+                // so a new link gets a fresh try.
+                <img
+                  key={text(draft.sessionHeader).trim()}
+                  className={styles.headerPicturePreview}
+                  src={text(draft.sessionHeader).trim()}
+                  alt=""
+                  data-testid="ce-setup-header-image-preview"
+                  onError={(event) => {
+                    event.currentTarget.hidden = true;
+                  }}
+                />
+              ) : null}
+            </div>
           </SetupField>
         ))}
       <div>
@@ -407,7 +422,7 @@ export const SetupContextSection = ({
   const entries = (
     <>
       {showTitle ? (
-        <SetupField id="ce-setup-context-heading" label={tr('Title')} help={TITLE_HELP}>
+        <SetupField inline id="ce-setup-context-heading" label={tr('Title')} help={TITLE_HELP}>
           <Input
             id="ce-setup-context-heading"
             innerRef={titleRef}
@@ -482,6 +497,7 @@ export const SetupContextSection = ({
           <div key={`link-${index}`} className={styles.listRow} data-testid="ce-setup-context-entry">
             <div className={styles.listRowBody}>
               <SetupField
+                inline
                 id={`ce-setup-context-link-url-${index}`}
                 label={tr('URL {number}', { number: index + 1 })}
                 help={linkUrlHelp}
@@ -499,7 +515,12 @@ export const SetupContextSection = ({
               {link.url && !isHttpsUrl(link.url.trim()) ? (
                 <p className={styles.errorText}>{tr('Use an https:// link.')}</p>
               ) : null}
-              <SetupField id={`ce-setup-context-link-label-${index}`} label={tr('Link label')} help={LINK_LABEL_HELP}>
+              <SetupField
+                inline
+                id={`ce-setup-context-link-label-${index}`}
+                label={tr('Link label')}
+                help={LINK_LABEL_HELP}
+              >
                 <Input
                   id={`ce-setup-context-link-label-${index}`}
                   value={link.label}
@@ -798,6 +819,7 @@ export const SetupGroupsSection = ({
       </Input>
     </SetupField>
     <SetupField
+      inline
       id="ce-setup-group-tags"
       label={tr('Group tags')}
       help={tr('Suggested when someone creates a group. Separate with commas.')}
@@ -918,6 +940,7 @@ export const SetupParticipationSection = ({
         value={draft.interviewMode}
         onChange={(value) => onChange(['interviewMode'], value)}
         onTurnOnInterviews={() => onChange(['interviewModeEnabled'], true)}
+        steeringElsewhere
         draftTextUnavailable={
           !workerHosted ? DRAFT_TEXT_NEEDS_WORKER : draftTextSupported === false ? DRAFT_TEXT_NEEDS_NEWER_WORKER : ''
         }
@@ -944,10 +967,6 @@ export const SetupParticipationSection = ({
             onChange={(event) => onChange(['sessionEndsAt'], event.target.value)}
           />
         </SetupField>
-        <SetupAgentInstructionsField
-          value={text(draft.agentInstructions)}
-          onChange={(value) => onChange(['agentInstructions'], value)}
-        />
         {/* /new only: Settings has its own switch. A box ticked before the Worker changed stays, so it can be unticked. */}
         {mode === 'create' && (manualInputSupported || draft.manualInputEnabled === true) ? (
           <ManualInputChoice id="ce-setup-manual-input" draft={draft} onChange={onChange} />

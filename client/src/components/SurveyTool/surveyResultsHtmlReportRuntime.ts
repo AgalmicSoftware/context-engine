@@ -18,10 +18,9 @@ import {
   readSurveyResultsAnalysisSafeLabel,
 } from './surveyResultsAnalysisDataModel';
 import {
-  buildSurveyResultsHtmlReportParticipantCount,
+  buildSurveyResultsHtmlReportStats,
   buildSurveyResultsHtmlReportAnswersForExport,
   buildSurveyResultsHtmlReportQuestionsForExport,
-  buildSurveyResultsHtmlReportResponseCountsByQuestion,
 } from './surveyResultsHtmlReportDataModel';
 import { buildSurveyResultsHtmlReportSnapshot } from './surveyResultsHtmlReportSnapshotDataModel';
 import {
@@ -211,33 +210,23 @@ export const createSurveyResultsHtmlReportRuntime = ({
     return chainId ? `Chain ${chainId}` : '';
   };
 
-  const getHtmlReportResponseCountsByQuestion = (): Map<string, number> => {
+  const getHtmlReportStats = () => {
     const state = getState();
-    return buildSurveyResultsHtmlReportResponseCountsByQuestion({
+    const stats = buildSurveyResultsHtmlReportStats({
       aggregatorQuestionResponses: state.sbtFilteredAggregatorQuestionResponses,
       filteredResponses: state.sbtFilteredResponses,
       getResponseQuestionId: (answer) => getResponseQuestionId(toRecord(answer) as SurveyResultsResponseRecord),
+      networkQuestions: getNetworkQuestionsForCurrentContext(),
       parseResponse,
       surveyViewMode: state.surveyViewMode,
       viewMode: state.viewMode,
     });
-  };
-
-  const getHtmlReportParticipantCount = (): number => {
-    const state = getState();
-    return buildSurveyResultsHtmlReportParticipantCount({
-      aggregatorQuestionResponses: state.sbtFilteredAggregatorQuestionResponses,
-      filteredResponses: state.sbtFilteredResponses,
-      surveyViewMode: state.surveyViewMode,
-      viewMode: state.viewMode,
-    });
-  };
-
-  const getHtmlReportQuestionsForExport = () =>
-    buildSurveyResultsHtmlReportQuestionsForExport({
+    const questions = buildSurveyResultsHtmlReportQuestionsForExport({
       filteredQuestions: getFilteredQuestionsForExport(),
-      responseCountsByQuestion: getHtmlReportResponseCountsByQuestion(),
+      responseCountsByQuestion: stats.countsByQuestion,
     });
+    return { ...stats, questions };
+  };
 
   const getHtmlReportAnswersForExport = () => {
     const state = getState();
@@ -252,11 +241,6 @@ export const createSurveyResultsHtmlReportRuntime = ({
       surveyViewMode: state.surveyViewMode,
       viewMode: state.viewMode,
     });
-  };
-
-  const getHtmlReportAnalysisQuestions = () => {
-    const encrypted = listAuthorEncryptedQuestionIds(getNetworkQuestionsForCurrentContext());
-    return getHtmlReportQuestionsForExport().filter((question) => !encrypted.has(question.id.toLowerCase()));
   };
 
   const isHtmlReportDemoSession = (): boolean => {
@@ -311,8 +295,10 @@ export const createSurveyResultsHtmlReportRuntime = ({
     const sessionSlug = getEffectiveSlug() || '';
     const sessionName = String(props.sessionName || state.surveyTitle || sessionSlug || 'Session').trim();
     const encrypted = listAuthorEncryptedQuestionIds(getNetworkQuestionsForCurrentContext());
+    const { questions, participantCount } = getHtmlReportStats();
+    const analysisQuestions = questions.filter((question) => !encrypted.has(question.id.toLowerCase()));
     const built = buildSessionResultsAnalysisAiPayload({
-      questions: getHtmlReportAnalysisQuestions(),
+      questions: analysisQuestions,
       responses: buildSurveyResultsAnalysisResponsesForExport({
         aggregatorQuestionResponses: state.sbtFilteredAggregatorQuestionResponses,
         filteredResponses: state.sbtFilteredResponses,
@@ -349,8 +335,8 @@ export const createSurveyResultsHtmlReportRuntime = ({
         },
         networkQuestions: getNetworkQuestionsForCurrentContext(),
         normalizeGateSbtEntries: (gate) => normalizeGateSbtEntries(toRecord(gate) as SurveyResultsGateRecord),
-        participantCount: getHtmlReportParticipantCount(),
-        questions: getHtmlReportAnalysisQuestions(),
+        participantCount,
+        questions: analysisQuestions,
       }),
       session: {
         name: sessionName,
@@ -388,7 +374,7 @@ export const createSurveyResultsHtmlReportRuntime = ({
       analysisArtifact: getHtmlReportAnalysisArtifact(),
       answers: withAnswers ? getHtmlReportAnswersForExport() : [],
       chainId: getHtmlReportChainId(),
-      countsByQuestion: getHtmlReportResponseCountsByQuestion(),
+      ...getHtmlReportStats(),
       exportedAt,
       exporterMetadata: getHtmlReportExporterMetadata(),
       filterState: state.filterState,
@@ -398,8 +384,6 @@ export const createSurveyResultsHtmlReportRuntime = ({
       filteredResponsesCount: state.filteredQuestionsCount == null ? null : state.filteredResponsesCount,
       latestKnownBlock: state.networkLatestBlock,
       networkLabel: getHtmlReportNetworkLabel(),
-      participantCount: getHtmlReportParticipantCount(),
-      questions: getHtmlReportQuestionsForExport(),
       sessionName,
       sessionSlug,
       surveyId: state.surveyId,

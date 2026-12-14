@@ -1,7 +1,6 @@
 import {
   buildWorkerCanonicalCacheRunKey,
   resolveWorkerCanonicalCacheIdentity,
-  workerCanonicalCacheIdentityMatches,
   WORKER_CANONICAL_CACHE_SCOPE_KEY,
   type WorkerCanonicalCacheIdentity,
 } from '../../utilities/survey/workerCanonicalCacheIdentity';
@@ -19,9 +18,6 @@ export type SurveyToolWorkerTargetSignature = {
   key: string;
   valid: boolean;
 };
-
-const isRecord = (value: unknown): value is UnknownRecord =>
-  !!value && typeof value === 'object' && !Array.isArray(value);
 
 export const resolveSurveyToolWorkerTargetSignature = ({
   sessionConfig,
@@ -111,29 +107,7 @@ export const persistSurveyToolCachePatchForCurrentTarget = ({
   return true;
 };
 
-export const readSurveyToolScopedCacheNode = ({
-  cache,
-  cacheScope,
-  sessionConfig,
-  sessionSlug,
-}: {
-  cache?: unknown;
-  cacheScope?: unknown;
-  sessionConfig?: unknown;
-  sessionSlug?: unknown;
-} = {}): UnknownRecord | null => {
-  const scope = String(cacheScope || '');
-  const root = isRecord(cache) ? cache : {};
-  const node = isRecord(root[scope]) ? (root[scope] as UnknownRecord) : null;
-  if (!node || scope !== WORKER_CANONICAL_CACHE_SCOPE_KEY) return node;
-
-  try {
-    const identity = resolveWorkerCanonicalCacheIdentity({ sessionConfig, sessionSlug });
-    return workerCanonicalCacheIdentityMatches(node, identity) ? node : null;
-  } catch {
-    return null;
-  }
-};
+export { readScopedCacheNode as readSurveyToolScopedCacheNode } from '../../utilities/survey/workerCanonicalCacheIdentity';
 
 export const shouldUseSurveyToolChainCacheMissFallback = (cacheScope: unknown): boolean => {
   const scope = String(cacheScope || '');

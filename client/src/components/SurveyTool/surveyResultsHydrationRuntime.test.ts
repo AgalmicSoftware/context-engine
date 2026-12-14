@@ -4,6 +4,8 @@ import {
   type SurveyResultsHydrationInstance,
   type SurveyResultsHydrationPorts,
 } from './surveyResultsHydrationRuntime';
+import { runSurveyResultsQuestionNetworkAsyncReadController } from './surveyResultsQuestionNetworkReadController';
+import { buildSurveyResultsHtmlReportAnswersForExport } from './surveyResultsHtmlReportDataModel';
 import { buildSimulatedDemoResultsNetworkData } from './surveyPolisDemoResultsData';
 import type { SurveyResultsProps, SurveyResultsState } from './SurveyResults';
 
@@ -87,6 +89,38 @@ const createPorts = ({
 };
 
 describe('surveyResultsHydrationRuntime', () => {
+  it.each([{ slugs: ['latest', 'older'] }, { slugs: ['older', 'latest'] }, { slugs: ['latest'] }])(
+    'keeps a newer withdrawal through hydration, counting and export %j',
+    async ({ slugs }) => {
+      const { result } = await runSurveyResultsQuestionNetworkAsyncReadController({
+        netIdStr: '11155420',
+        questionReadSlugs: slugs,
+        ports: {
+          readQuestionBucket: (slug) => ({
+            questions: { q1: { type: 'binary', sessionSlug: 'latest', sessionSlugExplicit: true } },
+            questionResponses: {
+              q1: {
+                participant: JSON.stringify({ answer: { value: slug === 'latest' ? '' : 'Agree' } }),
+              },
+            },
+            questionResponsesMeta: { q1: { participant: { bn: slug === 'latest' ? 200 : 100 } } },
+          }),
+        },
+      });
+      const { ports, patchCalls } = createPorts({ effectiveSlug: slugs[0], questionNetworkData: result });
+      await fetchSurveyResultsQuestionModeResponses({ instance: createInstance(), ports });
+      const { totalResponsesCount, aggregatorQuestionResponses } = patchCalls[0].patch;
+      expect(totalResponsesCount).toBe(0);
+      expect(aggregatorQuestionResponses).toMatchObject({ q1: [{ response: { answer: { value: '' } } }] });
+      expect(
+        buildSurveyResultsHtmlReportAnswersForExport({
+          networkQuestions: result.questions,
+          aggregatorQuestionResponses,
+        }),
+      ).toEqual([]);
+    },
+  );
+
   it('hydrates survey-mode cache once per source signature', async () => {
     const instance = createInstance();
     const state = createState({
@@ -426,4 +460,51 @@ describe('surveyResultsHydrationRuntime', () => {
     ).toBe(false);
     expect(aggregator).not.toHaveProperty(staleQuestionId);
   });
+});
+
+it('discards late cache reads after switching the Results route', async () => {
+  const state = createState({ surveyId: '0xabc', viewMode: 'survey' });
+  const harness = createPorts({ state });
+  const instance = createInstance();
+  const survey = fetchSurveyResultsSurveyModeResponses({
+    instance,
+    ports: {
+      ...harness.ports,
+      readSurveyCache: async () => ({ 11155420: { surveys: { '0xabc': { title: 'Prior survey' } } } }),
+    },
+  });
+  state.viewMode = 'questions';
+  state.surveyId = '';
+  await survey;
+  expect(harness.patchCalls).toEqual([]);
+
+  const questions = fetchSurveyResultsQuestionModeResponses({ instance, ports: harness.ports });
+  state.viewMode = 'survey';
+  state.surveyId = '0xabc';
+  await questions;
+  expect(harness.patchCalls).toEqual([]);
+});
+
+it('does not publish every survey row while an active responder selection is being reapplied', async () => {
+  const state = createState({
+    surveyId: '0xabc',
+    viewMode: 'survey',
+    filterState: { sbtFilter: { selectedSBTGroupsResponder: [{ address: '0x1' }] } },
+  });
+  const surveyCache = {
+    11155420: {
+      surveys: { '0xabc': { questionIDs: ['q1'] } },
+      surveyResponses: { '0xabc': { '0xa': { responses: [{ questionID: 'q1', answer: { value: 'Yes' } }] } } },
+    },
+  };
+  const harness = createPorts({ state, surveyCache });
+  await fetchSurveyResultsSurveyModeResponses({ instance: createInstance(), ports: harness.ports });
+  expect(harness.patchCalls[0].patch).toMatchObject({
+    totalResponsesCount: 1,
+    filteredResponsesCount: 0,
+    filteredQuestionsCount: 0,
+    sbtFilteredResponses: [],
+    sbtFilteredAggregatorQuestionResponses: {},
+  });
+  expect(harness.patchCalls[0].patch.responses).toHaveLength(1);
 });

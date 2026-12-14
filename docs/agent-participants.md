@@ -78,7 +78,7 @@ every participant sees.
 
 A session on a Session Worker can add its own instructions to that guide, in
 Markdown: for example which group to join or what to focus on. Admins type
-them, or load a .md or .txt file, under **Instructions for AI agents** at
+them, or load a .md or .txt file, under **AI** → **Instructions for AI agents** at
 `/new` or in the session's settings. The MCP shows them when an agent joins,
 and the Worker serves them as text at `<worker origin>/llms.txt`; anyone can
 read them there and in its public `/session-config`. They can ask more of an

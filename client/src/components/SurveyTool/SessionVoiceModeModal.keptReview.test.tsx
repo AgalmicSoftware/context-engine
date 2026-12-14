@@ -101,6 +101,34 @@ beforeEach(() => {
   onApplyAnswer.mockReset();
 });
 
+it('saves the last edit when app navigation unmounts the dialog before autosave', async () => {
+  const view = await startReview();
+  fireEvent.change(answer('b2'), { target: { value: 'Disagree' } });
+  view.unmount();
+  render(modal());
+  await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
+  expect(answer('b2')).toHaveValue('Disagree');
+});
+
+it('retries a failed save on page hide before removing the previous browser copy', async () => {
+  const view = await startReview({ account: '', loginComplete: false }, 'browser');
+  const save = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('No space left', 'QuotaExceededError');
+  });
+  try {
+    view.rerender(modal({}, prefillPacket));
+    window.dispatchEvent(new Event('pagehide'));
+    expect(save).toHaveBeenCalled();
+    expect(kept('browser')).toContain('Disagree');
+    expect(kept(`account:${alice}`)).toBeNull();
+  } finally {
+    save.mockRestore();
+  }
+  window.dispatchEvent(new Event('pagehide'));
+  expect(kept(`account:${alice}`)).toContain('Disagree');
+  expect(kept('browser')).toBeNull();
+});
+
 it('brings a review back after a reload, with its edits, though the link has dropped its prefill', async () => {
   const first = await startReview();
   first.unmount();
@@ -256,6 +284,26 @@ it('takes a restored review that moved to an account off the screen when that ac
   view.rerender(modal({ account: '', loginComplete: false }));
   await waitFor(() => expect(screen.queryByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW)).not.toBeInTheDocument());
   expect(kept(`account:${alice}`)).toContain('Disagree');
+  expect(kept('browser')).toBeNull();
+});
+
+it('clears a freshly started account review from the screen on account switch and never flushes it to browser or another wallet before autosave', async () => {
+  const view = render(modal({ account: alice, loginComplete: true }, prefillPacket));
+  await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
+  fireEvent.change(answer('b1'), { target: { value: 'Disagree' } });
+  // Switch directly to bob BEFORE the 300ms autosave timer fires
+  view.rerender(modal({ account: bob, loginComplete: true }));
+  await waitFor(() => expect(screen.queryByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW)).not.toBeInTheDocument());
+  view.unmount();
+  expect(kept(`account:${bob}`)).toBeNull();
+  expect(kept('browser')).toBeNull();
+
+  // Also test signing out and immediately unmounting (flushOnExit) before the 300ms autosave timer fires
+  const view2 = render(modal({ account: alice, loginComplete: true }, prefillPacket));
+  await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
+  fireEvent.change(answer('b1'), { target: { value: 'Disagree' } });
+  view2.rerender(modal({ account: '', loginComplete: false }, prefillPacket));
+  view2.unmount();
   expect(kept('browser')).toBeNull();
 });
 

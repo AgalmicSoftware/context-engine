@@ -10,18 +10,13 @@ import {
   faSpinner,
   faScroll,
   faUsersCog,
-  faChevronDown,
-  faChevronUp,
-  faExclamationTriangle,
-  faCog,
   faLayerGroup,
   faFilter,
 } from '@fortawesome/free-solid-svg-icons';
 import styles from './CommunityTab.module.scss';
 import { renderCommunitySessionFilters } from './renderCommunitySessionFilters';
 import SessionTestEthBadge from '../Shared/SessionTestEthBadge';
-import historicalFigures from '../../variables/demo/historical_figure_users.json';
-import { Modal, ModalHeader, ModalBody, Collapse } from 'reactstrap';
+import { Modal, ModalHeader, ModalBody } from 'reactstrap';
 import { getShortenedAddress } from 'utilities/ui/displayHelpers.js';
 import { canonicalizeSessionSlug as normalizeSessionSlug } from '../../utilities/session/sessionSlug.js';
 import contractScripts, {
@@ -32,7 +27,7 @@ import contractScripts, {
   getSessionLists,
 } from '../../utilities/web3/chainGateway.js';
 import SBTFilter from '../SBTs/SBTFilter';
-import BeeswarmPlot, { type BeeswarmPoint } from '../Shared/BeeswarmPlot/BeeswarmPlot';
+import type { BeeswarmPoint } from '../Shared/BeeswarmPlot/BeeswarmPlot';
 import {
   CommunityGroupsSession,
   CommunityQuestionsSession,
@@ -43,20 +38,15 @@ import {
   type CommunityQuestionsState,
 } from './CommunitySessionDialogs';
 import { loadCommunityWorkerQuestions, type CommunityWorkerQuestions } from './communityWorkerQuestions';
-import { isWorkerCanonicalSessionConfig } from '../../utilities/survey/workerResponseHydration';
+import { isWorkerCanonicalSessionConfig } from '../../utilities/session/sessionCapabilityProjection';
 import { coerceSbtMintEndSeconds } from '../SBTs/sbtListCardModelHelpers';
 import { getSbtDisplayName } from '../../utilities/sbt/sbtDisplayNames';
 import { buildWorkerGroupsPath } from '../../utilities/worker/workerGroupRoutes';
 import { buildSbtDetailPath } from '../../utilities/sbt/sbtDetailPath';
-import CETooltip from '../Shared/CETooltip';
 import GlobalSessionSelector from '../Shared/GlobalSessionSelector';
 import { buildSettingsSessionHref } from '../Account/loginSettingsRouteHelpers';
 
 import { generateBlockieDataUrl } from 'utilities/ui/blockieAvatars.js';
-import {
-  getHistoricalFigureAvatarOrBlockie,
-  getHistoricalFigureBlockie,
-} from 'utilities/ui/historicalFigureAvatars.js';
 import { createLogger } from 'utilities/logging.js';
 import { peekCacheSync, readCache, subscribeCacheUpdates } from '../../utilities/cache/cacheScripts.js';
 import { createCacheUpdateCoalescer } from '../../utilities/cache/cacheUpdateCoalescer.js';
@@ -64,7 +54,6 @@ import { measureSync } from '../../utilities/ui/uiPerfStats.js';
 import { buildPublicRoute } from '../../utilities/ui/publicUrl.js';
 import { openInApp } from '../../utilities/ui/appLinks';
 import { computeQuestionDivisiveness } from '../../utilities/survey/consensusMath.js';
-import { readSessionScanScope, readSessionScanSlugs } from '../../utilities/session/sessionScanScope.js';
 import {
   GLOBAL_SESSION_SELECTION_UPDATED_EVENT,
   readStoredGlobalSessionSelection,
@@ -117,7 +106,6 @@ import {
 import { tr, trPlural } from '../../utilities/i18n/translate';
 
 const uiLog = createLogger('ui');
-const COMMUNITY_BEESWARM_FALLBACK_DEMO_SLUG = 'demo';
 const SESSION_FILTER_SUMMARY_ID = 'ce-community-session-filter-summary';
 // A session's listing counts are read again after five minutes, in the background.
 const WORKER_LISTING_COUNTS_TTL_MS = 5 * 60000;
@@ -236,9 +224,6 @@ export class CommunityTab extends Component<any, any> {
       showModal: false,
       modalType: null,
       modalTitle: '',
-      showMoreLeaderboard: false,
-      hideSimulatedUsers: false,
-      hideHumanUsers: false,
       sbtsCreatedCount: 0,
       loadingSbtsCreated: true,
       uniqueUsers: [],
@@ -267,7 +252,6 @@ export class CommunityTab extends Component<any, any> {
       workerGroupsState: 'none',
       initialLoadDone: false,
       initialLoadSelectionKey: this._statsSelectionKey(),
-      showLeaderboardControls: false,
       sessions: [],
       showSessionFilters: false,
       sessionFilters: createCommunitySessionFilters(),
@@ -280,7 +264,6 @@ export class CommunityTab extends Component<any, any> {
     this._holdersHydrationPromise = null;
     this._cacheRefIds = new WeakMap();
     this._nextCacheRefId = 1;
-    this._scopeLabelMemo = null;
     this._latestCacheSignature = '';
     this._latestCoarseCacheSignature = '';
     this._statsPollTimer = null;
@@ -297,19 +280,10 @@ export class CommunityTab extends Component<any, any> {
     this._statsCacheRefreshCoalescer = null;
     this._visibilityListenerBound = null;
     this._isUnmounted = false;
-    this._beeswarmPoints = [];
     this._workerGroupCountCache = new Map<string, CommunityWorkerGroupCountCacheEntry>();
     this._workerListingCounts = new Map();
     this._workerGroupCountCacheRevisions = new Map<string, number>();
     this._workerGroupsChangedUnsubscribe = null;
-    this._leaderboardMemo = {
-      uniqueUsersRef: null,
-      uniqueUsersLength: 0,
-      uniqueUsersSignature: '',
-      hideSimulatedUsers: false,
-      hideHumanUsers: false,
-      result: [],
-    };
   }
 
   // === Universe helpers (encapsulated) ===
@@ -409,47 +383,6 @@ export class CommunityTab extends Component<any, any> {
     );
   };
 
-  _sessionName = (slugIn: unknown): string => {
-    const slug = normalizeSessionSlug(slugIn || '');
-    const config = this._sessionConfig(slug);
-    const name = String(config?.sessionName || '').trim();
-    return name || slug || 'General';
-  };
-
-  _sessionDisplayName = (slugIn: unknown): string => {
-    const slug = normalizeSessionSlug(slugIn || '');
-    const name = this._sessionName(slug);
-    const slugLabel = slug || 'General';
-    return name && name.toLowerCase() !== slugLabel.toLowerCase() ? `${name} (${slugLabel})` : slugLabel;
-  };
-
-  // Render calls this every time, and each display name re-reads the session
-  // registry and Worker caches. Recompute only when one of its inputs changes;
-  // the catalog in state changes whenever the registry or Worker records do.
-  _communityScopeLabel = () => {
-    const universe = this._isUniverseEnabled();
-    const key = JSON.stringify([
-      universe,
-      this._readGlobalSelection(),
-      readSessionScanScope(),
-      readSessionScanSlugs(),
-      typeof window !== 'undefined' ? window.location.pathname : '',
-      this.props.activeSessionSlug ?? null,
-      this._getObjectRefId(this.props.sessionConfig),
-      this._getObjectRefId(this.state.sessions),
-    ]);
-    if (this._scopeLabelMemo?.key === key) return this._scopeLabelMemo.label;
-    let label = tr('All sessions');
-    if (!universe) {
-      const slugs = this._getSelectedSessionSlugs();
-      const selected = slugs.length ? slugs : [this._currentSlug()];
-      const names = selected.map(this._sessionDisplayName).join(', ');
-      label = trPlural(selected.length, 'Session: {names}', 'Sessions: {names}', { names });
-    }
-    this._scopeLabelMemo = { key, label };
-    return label;
-  };
-
   _getDefaultSelectedSessionSlugs = () => {
     const availableSlugs = this._getSessionSelectorOptions().map((option: SessionSelectorOption) => option.value);
     const availableSet = new Set<string>(availableSlugs);
@@ -488,12 +421,6 @@ export class CommunityTab extends Component<any, any> {
     }
 
     return this._sortSlugsByKnownOrder(availableSlugs, availableSlugs);
-  };
-
-  toggleLeaderboardControls = () => {
-    this.setState((prevState: Readonly<CommunityTab['state']>) => ({
-      showLeaderboardControls: !prevState.showLeaderboardControls,
-    }));
   };
 
   listAllSlugs = () => {
@@ -1666,8 +1593,6 @@ export class CommunityTab extends Component<any, any> {
       signature = this._buildCacheSignature(scopeEntries);
       this._latestCoarseCacheSignature = coarseSignature;
     }
-    const nextBeeswarmPoints = this._buildCommunityBeeswarmPoints(scopeEntries);
-    this._beeswarmPoints = nextBeeswarmPoints;
 
     if (force || signature !== this._latestCacheSignature) {
       snapshot = this._computeStatsSnapshot(scopeEntries);
@@ -2015,14 +1940,6 @@ export class CommunityTab extends Component<any, any> {
     this._queueCacheDrivenRefresh({ force: false });
   };
 
-  handleUserClick = (user: any) => {
-    if (user.username.startsWith('0x')) {
-      window.open(buildPublicRoute(`/u/${user.username}`), '_blank', 'noopener,noreferrer');
-    } else {
-      window.open(buildPublicRoute(`/su/${user.username}`), '_blank', 'noopener,noreferrer');
-    }
-  };
-
   // --- Updated handleStatClick to initialize filteredUsers ---
   handleStatClick = (stat: any) => {
     const labelKey = String(stat.label || '')
@@ -2071,57 +1988,6 @@ export class CommunityTab extends Component<any, any> {
       modalType: !prevState.showModal ? prevState.modalType : null,
       modalTitle: !prevState.showModal ? prevState.modalTitle : '',
     }));
-  };
-
-  _buildLeaderboardUsersSignature = (users: any = []) =>
-    Array.isArray(users) ? users.map((value: any) => String(value || '')).join('|') : '';
-
-  getMemoizedLeaderboardData = () => {
-    const { uniqueUsers, hideSimulatedUsers, hideHumanUsers } = this.state;
-    const uniqueUsersList = Array.isArray(uniqueUsers) ? uniqueUsers : [];
-    const memo = this._leaderboardMemo || {};
-    const usersSignature = this._buildLeaderboardUsersSignature(uniqueUsersList);
-    if (
-      memo.uniqueUsersRef === uniqueUsersList &&
-      memo.uniqueUsersLength === uniqueUsersList.length &&
-      memo.uniqueUsersSignature === usersSignature &&
-      memo.hideSimulatedUsers === !!hideSimulatedUsers &&
-      memo.hideHumanUsers === !!hideHumanUsers
-    ) {
-      return memo.result || [];
-    }
-
-    const byUsername: any = new Map();
-    if (!hideSimulatedUsers) {
-      historicalFigures.forEach((user: any) => {
-        const username = String(user?.username || '');
-        if (!username || byUsername.has(username)) return;
-        byUsername.set(username, user);
-      });
-    }
-    if (!hideHumanUsers) {
-      uniqueUsersList.forEach((address: any) => {
-        const username = String(address || '');
-        if (!username || byUsername.has(username)) return;
-        byUsername.set(username, {
-          name: username,
-          username,
-        });
-      });
-    }
-
-    const result = Array.from(byUsername.values());
-    result.sort((a: any, b: any) => String(a?.name || '').localeCompare(String(b?.name || '')));
-
-    this._leaderboardMemo = {
-      uniqueUsersRef: uniqueUsersList,
-      uniqueUsersLength: uniqueUsersList.length,
-      uniqueUsersSignature: usersSignature,
-      hideSimulatedUsers: !!hideSimulatedUsers,
-      hideHumanUsers: !!hideHumanUsers,
-      result,
-    };
-    return result;
   };
 
   _parseCachedJson = (value: any) => {
@@ -2186,22 +2052,8 @@ export class CommunityTab extends Component<any, any> {
     });
   };
 
-  _shouldUseDemoBeeswarmData = () => {
-    const scopeEntries = this._iterScopeCaches({ clone: false });
-    if (!Array.isArray(scopeEntries) || scopeEntries.length !== 1) return false;
-    const activeSlug = normalizeSessionSlug(scopeEntries[0]?.slug || this._currentSlug() || '');
-    if (!activeSlug) return false;
-    return (
-      Array.isArray(POLIS_DEMO_DATA_AUTOLOAD_SLUGS) &&
-      POLIS_DEMO_DATA_AUTOLOAD_SLUGS.map((slug: any) => normalizeSessionSlug(slug)).includes(activeSlug)
-    );
-  };
-
-  _buildDemoBeeswarmPoints = (slugOverride: string | null = null) => {
-    const scopeEntries = this._iterScopeCaches({ clone: false });
-    const activeSlug = normalizeSessionSlug(scopeEntries[0]?.slug || this._currentSlug() || '');
-    const requestedSlug = normalizeSessionSlug(slugOverride || activeSlug || COMMUNITY_BEESWARM_FALLBACK_DEMO_SLUG);
-    const dataset = getPolisDemoDatasetForSlug(requestedSlug, {
+  _buildDemoBeeswarmPoints = (slug: string) => {
+    const dataset = getPolisDemoDatasetForSlug(slug, {
       allowFallback: false,
     }) as {
       comments?: unknown[];
@@ -2226,41 +2078,6 @@ export class CommunityTab extends Component<any, any> {
       ratingMatrix,
       results: computeQuestionDivisiveness(ratingMatrix),
     });
-  };
-
-  _isZeroResponseBundledDemoPointSet = (points: any[] = []) => {
-    if (!Array.isArray(points) || points.length === 0) return false;
-    if (points.some((point: any) => Math.max(0, Number(point?.total || 0)) > 0)) return false;
-
-    const dataset = getPolisDemoDatasetForSlug(COMMUNITY_BEESWARM_FALLBACK_DEMO_SLUG, {
-      allowFallback: false,
-    }) as { comments?: unknown[] } | null;
-    const binaryComments = (Array.isArray(dataset?.comments) ? dataset.comments : []).filter((comment: any) => {
-      const type = String(comment?.type || '')
-        .trim()
-        .toLowerCase();
-      return !type || type === 'binary';
-    });
-    if (binaryComments.length !== points.length) return false;
-
-    const expectedIds = new Set(binaryComments.map((comment: any) => String(comment?.commentId || '').toLowerCase()));
-    const pointIds = points.map((point: any) => String(point?.questionId || '').toLowerCase());
-    if (pointIds.every((questionId: string) => questionId && expectedIds.has(questionId))) return true;
-
-    const expectedLabels = new Set(binaryComments.map((comment: any) => String(comment?.commentBody || '').trim()));
-    return points.every((point: any) => {
-      const label = String(point?.label || '').trim();
-      return label && expectedLabels.has(label);
-    });
-  };
-
-  _buildCommunityBeeswarmPoints = (scopeEntriesOverride: any = null) => {
-    if (this._shouldUseDemoBeeswarmData()) {
-      return this._buildDemoBeeswarmPoints();
-    }
-    return this._beeswarmPointsFromEntries(
-      Array.isArray(scopeEntriesOverride) ? scopeEntriesOverride : this._iterScopeCaches({ clone: false }),
-    );
   };
 
   // The agree/disagree questions these sessions' caches hold, placed by how divided their answers are.
@@ -2369,194 +2186,6 @@ export class CommunityTab extends Component<any, any> {
       results: computeQuestionDivisiveness(ratingMatrix),
     });
   };
-
-  renderLeaderboard() {
-    const { showMoreLeaderboard } = this.state;
-    const uniqueLeaderboardData = this.getMemoizedLeaderboardData();
-
-    const topEntries = 4; // Number of entries to show initially
-    const topDisplayed = uniqueLeaderboardData.slice(0, topEntries);
-    const remainingEntries = uniqueLeaderboardData.slice(topEntries);
-
-    // Consistent blockie generator using shared utility and stable lowercase seed
-    const getBlockieUrl = (seedStr: any) => {
-      const seed = String(seedStr || 'contextengine-default-seed').toLowerCase();
-      return generateBlockieDataUrl(seed, 8, 4);
-    };
-    const resolveLeaderboardAvatar = (user: any) => {
-      const username = String(user?.username || '').trim();
-      const isSimulatedUser = username && !username.startsWith('0x');
-      if (isSimulatedUser) {
-        return getHistoricalFigureAvatarOrBlockie(username, {
-          preferBlockie: false,
-          fallbackSeed: user?.name || username,
-        });
-      }
-      return getBlockieUrl(username);
-    };
-    const handleLeaderboardAvatarError = (event: any, user: any) => {
-      const target = event?.currentTarget;
-      const username = String(user?.username || '').trim();
-      if (!target || !username) return;
-      const fallbackSrc = username.startsWith('0x')
-        ? getBlockieUrl(username)
-        : getHistoricalFigureBlockie(username, { fallbackSeed: user?.name || username });
-      if (!fallbackSrc || target.src === fallbackSrc) return;
-      target.src = fallbackSrc;
-    };
-
-    if (uniqueLeaderboardData.length === 0) {
-      return <div className={styles.noUsers}>{tr('None yet!')}</div>;
-    }
-
-    return (
-      <>
-        {topDisplayed.map((user: any, index: any) => {
-          const imgSrc = resolveLeaderboardAvatar(user);
-
-          return (
-            <div key={index} className={styles.leaderboardItem} onClick={() => this.handleUserClick(user)}>
-              {imgSrc ? (
-                <img
-                  src={imgSrc}
-                  alt={user.name}
-                  className={styles.avatar}
-                  onError={(event: any) => handleLeaderboardAvatarError(event, user)}
-                />
-              ) : null}
-              <span className={styles.name}>
-                {user.username.startsWith('0x') && <>{getShortenedAddress(user.name, true)}</>}
-                {!user.username.startsWith('0x') && (
-                  <>
-                    {user.name}
-                    <span className={styles.simBadge} id={`sim-tooltip-${index}`}>
-                      <FontAwesomeIcon icon={faExclamationTriangle} />
-                    </span>
-                    <CETooltip placement="right" target={`sim-tooltip-${index}`}>
-                      {tr('This is a simulated user.')}
-                    </CETooltip>
-                  </>
-                )}
-              </span>
-            </div>
-          );
-        })}
-
-        <Collapse isOpen={showMoreLeaderboard}>
-          {remainingEntries.map((user: any, index: any) => {
-            const imgSrc = resolveLeaderboardAvatar(user);
-
-            return (
-              <div
-                key={index + topEntries} // Ensure unique key
-                className={styles.leaderboardItem}
-                onClick={() => this.handleUserClick(user)}
-              >
-                {imgSrc ? (
-                  <img
-                    src={imgSrc}
-                    alt={user.name}
-                    className={styles.avatar}
-                    onError={(event: any) => handleLeaderboardAvatarError(event, user)}
-                  />
-                ) : null}
-                <span className={styles.name}>
-                  {user.username.startsWith('0x') && <>{getShortenedAddress(user.name, true)}</>}
-                  {!user.username.startsWith('0x') && (
-                    <>
-                      {user.name}
-                      <span
-                        className={styles.simBadge}
-                        id={`sim-tooltip-${index + topEntries}`} // Ensure unique ID
-                      >
-                        <FontAwesomeIcon icon={faExclamationTriangle} />
-                      </span>
-                      <CETooltip
-                        placement="right"
-                        target={`sim-tooltip-${index + topEntries}`} // Ensure unique target
-                      >
-                        {tr('This is a simulated user.')}
-                      </CETooltip>
-                    </>
-                  )}
-                </span>
-              </div>
-            );
-          })}
-        </Collapse>
-
-        {uniqueLeaderboardData.length > topEntries && (
-          <button
-            onClick={() =>
-              this.setState((prevState: Readonly<CommunityTab['state']>) => ({
-                showMoreLeaderboard: !prevState.showMoreLeaderboard,
-              }))
-            }
-            className={styles.showMoreButton}
-          >
-            {showMoreLeaderboard ? (
-              <>
-                {tr('Show Less')} <FontAwesomeIcon icon={faChevronUp} />
-              </>
-            ) : (
-              // MODIFIED: Include count in button text
-              <>
-                {tr('Show More ({count})', { count: remainingEntries.length })} <FontAwesomeIcon icon={faChevronDown} />
-              </>
-            )}
-          </button>
-        )}
-      </>
-    );
-  }
-
-  renderQuestionSwarm(view = this._getQuestionSwarmView()) {
-    const { points, scopeLabel, isDemoFallback } = view;
-    return (
-      <section className={styles.beeswarmSection} data-testid="ce-community-beeswarm-section">
-        {isDemoFallback && (
-          <p className={styles.scopeLabel} data-testid="ce-community-beeswarm-session">
-            {scopeLabel}
-          </p>
-        )}
-        <BeeswarmPlot
-          points={points}
-          className={styles.beeswarmPlot}
-          domain={COMMUNITY_BEESWARM_DOMAIN}
-          height={220}
-          showIdleSummary={false}
-        />
-      </section>
-    );
-  }
-
-  _getQuestionSwarmView = () => {
-    if (this._shouldUseDemoBeeswarmData()) {
-      const scopeEntries = this._iterScopeCaches({ clone: false });
-      const slug = scopeEntries[0]?.slug || this._currentSlug();
-      return {
-        points: this._buildDemoBeeswarmPoints(),
-        scopeLabel: tr('Demo session: {name}', { name: this._sessionDisplayName(slug) }),
-        isDemoFallback: false,
-      };
-    }
-    const points =
-      Array.isArray(this._beeswarmPoints) && this._beeswarmPoints.length > 0
-        ? this._beeswarmPoints
-        : this._buildCommunityBeeswarmPoints();
-    if (this._isZeroResponseBundledDemoPointSet(points)) {
-      return {
-        points: this._buildDemoBeeswarmPoints(COMMUNITY_BEESWARM_FALLBACK_DEMO_SLUG),
-        scopeLabel: tr('Demo session: {name}', {
-          name: this._sessionDisplayName(COMMUNITY_BEESWARM_FALLBACK_DEMO_SLUG),
-        }),
-        isDemoFallback: true,
-      };
-    }
-    return { points, scopeLabel: this._communityScopeLabel(), isDemoFallback: false };
-  };
-
-  _getQuestionSwarmPoints = () => this._getQuestionSwarmView().points;
 
   _getQuestionDetailsRows = (
     scopeEntries: ScopeCacheEntry[] = this._iterScopeCaches({ clone: false }),
@@ -2725,60 +2354,6 @@ export class CommunityTab extends Component<any, any> {
       />
     );
   };
-
-  renderLeaderboardControls() {
-    const { showLeaderboardControls, hideSimulatedUsers, hideHumanUsers } = this.state;
-
-    return (
-      <div className={styles.leaderboardControlsWrap}>
-        <button
-          type="button"
-          className={styles.sessionSelectorToggle}
-          data-ce-control-appearance="frameless"
-          aria-label={tr('Leaderboard filters')}
-          data-testid="ce-community-leaderboard-controls-toggle"
-          onClick={this.toggleLeaderboardControls}
-        >
-          <FontAwesomeIcon icon={faCog} />
-        </button>
-        {showLeaderboardControls ? (
-          <div className={styles.leaderboardControlsPanel} data-testid="ce-community-leaderboard-controls-panel">
-            <div className={styles.leaderboardControlsTitle}>{tr('Filters')}</div>
-            <div className={styles.leaderboardControlsBody}>
-              <label className={styles.leaderboardControlLabel}>
-                <input
-                  type="checkbox"
-                  checked={hideSimulatedUsers}
-                  onChange={() =>
-                    this.setState((prevState: Readonly<CommunityTab['state']>) => ({
-                      hideSimulatedUsers: !prevState.hideSimulatedUsers,
-                    }))
-                  }
-                  className={styles.toggleCheckbox}
-                  data-testid="ce-community-hide-simulated-users"
-                />
-                {tr('Hide Simulated Users')}
-              </label>
-              <label className={styles.leaderboardControlLabel}>
-                <input
-                  type="checkbox"
-                  checked={hideHumanUsers}
-                  onChange={() =>
-                    this.setState((prevState: Readonly<CommunityTab['state']>) => ({
-                      hideHumanUsers: !prevState.hideHumanUsers,
-                    }))
-                  }
-                  className={styles.toggleCheckbox}
-                  data-testid="ce-community-hide-users"
-                />
-                {tr('Hide Users')}
-              </label>
-            </div>
-          </div>
-        ) : null}
-      </div>
-    );
-  }
 
   _setSessionFilter = (key: keyof CommunitySessionFilters, value: string) => {
     this.setState((state: any) => ({ sessionFilters: { ...state.sessionFilters, [key]: value } }));

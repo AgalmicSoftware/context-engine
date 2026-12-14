@@ -180,7 +180,7 @@ export const SetupResultsSection = ({
     >
       {profile ? (
         <>
-          <SetupField id="ce-setup-results-visibility" label={tr('Who sees results')} help={VISIBILITY_HELP}>
+          <SetupField id="ce-setup-results-visibility" inline label={tr('Who sees results')} help={VISIBILITY_HELP}>
             <Input
               id="ce-setup-results-visibility"
               type="select"
@@ -343,6 +343,7 @@ const EnvelopeRules = ({
     <>
       <SetupField
         id="ce-setup-rule-match"
+        inline
         label={tr('Give access when')}
         help={tr('Any rule matches: meeting one rule below is enough. All rules match: a reader must meet every rule.')}
       >
@@ -731,6 +732,7 @@ export const SetupHostingSection = ({
       <SetupConflicts conflicts={conflictsAt(sectionConflicts, ['surfaces'])} />
       <SetupField
         id="ce-setup-export"
+        inline
         label={tr('Export')}
         help={tr('Saved as a preference; downloads follow the session’s access rules.')}
       >

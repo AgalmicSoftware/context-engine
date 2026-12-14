@@ -10,6 +10,7 @@ import {
   linkUrlHelpWhenRead,
   sessionLinksReadChars,
 } from './SetupContentSections';
+import SetupAiPrompts from './SetupAiPrompts';
 import type { SetupDraft, SetupSectionProps } from './setupSectionTypes';
 import { readContextHtmlPage } from '../../OnePageSession/SessionContextHtml';
 
@@ -39,6 +40,9 @@ const Harness = ({
 
 const WorkerParticipation = (props: SetupSectionProps) => <SetupParticipationSection {...props} workerHosted />;
 const ChainParticipation = (props: SetupSectionProps) => <SetupParticipationSection {...props} workerHosted={false} />;
+// The prompts an admin writes sit together under AI.
+const WorkerPrompts = (props: SetupSectionProps) => <SetupAiPrompts {...props} workerHosted />;
+const ChainPrompts = (props: SetupSectionProps) => <SetupAiPrompts {...props} workerHosted={false} />;
 
 describe('setup content sections', () => {
   afterEach(() => {
@@ -50,14 +54,32 @@ describe('setup content sections', () => {
     const kept = 'data:image/webp;base64,a2VwdA==';
     render(<Harness initial={{ sessionHeader: kept }} Section={Basics} />);
     expect(screen.getByRole('img', { name: 'Logo' })).toHaveAttribute('src', kept);
-    expect(screen.queryByRole('textbox', { name: 'Logo' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Image' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Remove picture' }));
     expect(latest.sessionHeader).toBe('');
-    expect(screen.getByLabelText('Logo')).toHaveValue('');
+    expect(screen.getByLabelText('Image')).toHaveValue('');
+  });
+
+  it('previews a logo given as an https link, and nothing for anything else', () => {
+    const Basics = ({ draft, onChange }: SetupSectionProps) => <SetupBasicsSection draft={draft} onChange={onChange} />;
+    render(<Harness initial={{ sessionHeader: '' }} Section={Basics} />);
+    const field = screen.getByLabelText('Image');
+    expect(screen.queryByTestId('ce-setup-header-image-preview')).not.toBeInTheDocument();
+    fireEvent.change(field, { target: { value: 'http://example.org/logo.png' } });
+    expect(screen.queryByTestId('ce-setup-header-image-preview')).not.toBeInTheDocument();
+    fireEvent.change(field, { target: { value: 'https://example.org/logo.png' } });
+    const preview = screen.getByTestId('ce-setup-header-image-preview');
+    expect(preview).toHaveAttribute('src', 'https://example.org/logo.png');
+    expect(preview).toHaveAttribute('alt', '');
+    // A link that doesn't load shows no broken picture; the next link gets a fresh try.
+    fireEvent.error(preview);
+    expect(preview).not.toBeVisible();
+    fireEvent.change(field, { target: { value: 'https://example.org/other.png' } });
+    expect(screen.getByTestId('ce-setup-header-image-preview')).toBeVisible();
   });
 
   it('takes instructions for AI agents on Worker-hosted sessions, saying they add to the site’s guide and are public', () => {
-    const { unmount } = render(<Harness Section={WorkerParticipation} initial={{ interviewModeEnabled: false }} />);
+    const { unmount } = render(<Harness Section={WorkerPrompts} initial={{ interviewModeEnabled: false }} />);
     const field = screen.getByLabelText('Instructions for AI agents');
     expect(field).toHaveAttribute('maxlength', '8000');
     expect(field).toHaveAccessibleDescription(
@@ -68,9 +90,17 @@ describe('setup content sections', () => {
     expect(latest.agentInstructions).toBe('# Taking part\n\nJoin the Reviewers group.');
     unmount();
 
-    render(<Harness Section={ChainParticipation} initial={{ interviewModeEnabled: false, agentInstructions: 'x' }} />);
+    const { unmount: unmount2 } = render(
+      <Harness Section={ChainPrompts} initial={{ interviewModeEnabled: false, agentInstructions: 'x' }} />,
+    );
     expect(screen.queryByLabelText('Instructions for AI agents')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Instructions file')).not.toBeInTheDocument();
+    unmount2();
+
+    // Participation no longer repeats them, nor the steering prompt.
+    render(<Harness Section={WorkerParticipation} initial={{ agentInstructions: 'x' }} />);
+    expect(screen.queryByLabelText('Instructions for AI agents')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Interview steering prompt')).not.toBeInTheDocument();
   });
 
   it('offers AI draft text for admins only on a Session Worker that keeps it, naming why not', () => {
@@ -135,9 +165,7 @@ describe('setup content sections', () => {
   });
 
   it('loads instructions for AI agents from a .md or .txt file into the box, up to 8,000 characters', async () => {
-    render(
-      <Harness Section={WorkerParticipation} initial={{ interviewModeEnabled: false, agentInstructions: 'Earlier' }} />,
-    );
+    render(<Harness Section={WorkerPrompts} initial={{ interviewModeEnabled: false, agentInstructions: 'Earlier' }} />);
     const file = screen.getByLabelText('Instructions file');
     const choose = (contents: string, name: string, type: string) =>
       fireEvent.change(file, { target: { files: [new File([contents], name, { type })] } });
@@ -168,9 +196,7 @@ describe('setup content sections', () => {
     ['in another encoding', [0x63, 0x61, 0x66, 0xe9]],
     ['binary', [0x50, 0x4b, 0x00, 0x03]],
   ])('refuses an instructions file %s and keeps the box as it was', async (_label, bytes) => {
-    render(
-      <Harness Section={WorkerParticipation} initial={{ interviewModeEnabled: false, agentInstructions: 'Earlier' }} />,
-    );
+    render(<Harness Section={WorkerPrompts} initial={{ interviewModeEnabled: false, agentInstructions: 'Earlier' }} />);
     fireEvent.change(screen.getByLabelText('Instructions file'), {
       target: { files: [new File([new Uint8Array(bytes)], 'agents.txt', { type: 'text/plain' })] },
     });
@@ -180,9 +206,7 @@ describe('setup content sections', () => {
 
   it('refuses an oversized or unreadable instructions file, and clears the picker after each try', async () => {
     const reads = jest.spyOn(FileReader.prototype, 'readAsText');
-    render(
-      <Harness Section={WorkerParticipation} initial={{ interviewModeEnabled: false, agentInstructions: 'Earlier' }} />,
-    );
+    render(<Harness Section={WorkerPrompts} initial={{ interviewModeEnabled: false, agentInstructions: 'Earlier' }} />);
     const picker = screen.getByLabelText('Instructions file');
     // A cleared picker fires again when the same file is chosen.
     const clears = jest.fn();

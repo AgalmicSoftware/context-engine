@@ -90,6 +90,7 @@ export const callOpenAiCompatibleChat = async ({
   const requestedMode = structuredOutput;
   let usedMode = cachedAutoMode || structuredOutput;
   let fallback = null;
+  let httpRequests = 0;
 
   const controller = new AbortController();
   const timeoutError = Object.assign(new Error(`${provider} ${model} request timed out after ${timeoutMs}ms`), {
@@ -131,6 +132,7 @@ export const callOpenAiCompatibleChat = async ({
   });
   const request = async (mode) => {
     controller.signal.throwIfAborted();
+    httpRequests += 1;
     const response = await fetchImpl(`${config.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
@@ -172,13 +174,15 @@ export const callOpenAiCompatibleChat = async ({
       responseErrorBody = await readErrorBody(response);
       if (isStructuredOutputCapabilityError(response.status, responseErrorBody)) {
         fallback = { from: 'json_schema', to: 'none', status: response.status, reason: responseErrorBody.slice(0, 500) };
+        // The capability rejection is conclusive even if the plain retry
+        // times out or is rate limited. Other requests may already be in flight.
+        autoCapabilityCache.set(cacheKey, 'none');
         usedMode = 'none';
         response = await request(usedMode);
         responseErrorBody = '';
-        if (response.ok) autoCapabilityCache.set(cacheKey, 'none');
       }
     } else if (response.ok && structuredOutput === 'auto' && usedMode === 'auto') {
-      autoCapabilityCache.set(cacheKey, 'json_schema');
+      if (!autoCapabilityCache.has(cacheKey)) autoCapabilityCache.set(cacheKey, 'json_schema');
       usedMode = 'json_schema';
     }
 
@@ -203,6 +207,7 @@ export const callOpenAiCompatibleChat = async ({
         finishReason: choice?.finish_reason || null,
         usage: data?.usage || null,
         latencyMs: Date.now() - startedAtMs,
+        httpRequests,
         endpoint: config.baseUrl,
         providerRouting: effectiveProviderRouting,
         structuredOutput: {
@@ -215,6 +220,9 @@ export const callOpenAiCompatibleChat = async ({
   };
   try {
     return await Promise.race([complete(), deadline]);
+  } catch (error) {
+    if (error instanceof Error && Object.isExtensible(error)) error.httpRequests = httpRequests;
+    throw error;
   } finally {
     clearTimeout(timeout);
   }

@@ -258,7 +258,7 @@ const makeSetup = async (t, { visibility = 'public_full_if_storage_public', extr
   }
   // The session's AI provider: the analysis, then the card's words. `garble.words` replies for the words are not a card.
   const asked = [];
-  const garble = { words: 0 };
+  const garble = { words: 0, unreadId: '', offsetMs: 0 };
   t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
     const body = JSON.parse(String(init.body || '{}'));
     const prompt = JSON.stringify(body.input ?? body.messages ?? '');
@@ -271,11 +271,21 @@ const makeSetup = async (t, { visibility = 'public_full_if_storage_public', extr
   const stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ce-agent-card-'));
   t.after(() => fs.rm(stateDir, { recursive: true, force: true }));
   const seen = [];
+  const wallet = ethers.Wallet.createRandom();
   const participant = createParticipant({
     config: { stateDir, profile: { displayName: 'Card maker' }, appOrigin: APP_ORIGIN, trustedAppOrigins: [APP_ORIGIN], allowLocalWorkers: false },
-    wallet: ethers.Wallet.createRandom(),
+    wallet,
+    now: () => Date.now() + garble.offsetMs,
     fetchImpl: async (url, init = {}) => {
+      const { pathname, searchParams } = new URL(url);
+      if (garble.unreadId && pathname === '/storage/read' && searchParams.get('id') === garble.unreadId) {
+        return Response.json({ error: 'Temporarily unavailable' }, { status: 503 });
+      }
       const response = await fetchWorker(new Request(url, { method: init.method || 'GET', headers: init.headers, body: init.body }), env);
+      if (garble.unreadId && pathname === '/storage/read-batch') {
+        const { items } = await response.json();
+        return Response.json({ items: items.map(item => item.id === garble.unreadId ? { id: item.id, status: 503 } : item) });
+      }
       seen.push({ path: new URL(url).pathname, headers: JSON.stringify(init.headers || {}), body: String(init.body || ''), reply: await response.clone().text() });
       return response;
     },
@@ -287,7 +297,7 @@ const makeSetup = async (t, { visibility = 'public_full_if_storage_public', extr
       { questionId: 'q-fair', value: 'People who live with a rule should get a say in it.' },
     ] })
     : null;
-  return { env, participant, asked, seen, answered, garble };
+  return { env, participant, asked, seen, answered, garble, wallet };
 };
 
 test('an agent makes its account’s card through the session’s AI, offers it after answering, and shows it only when told', async (t) => {
@@ -376,6 +386,33 @@ test('making a card keeps to the session’s settings and asks no AI where it ca
   assert.equal(limited.asked.length, 2);
 });
 
+test('a missing later answer leaves the previous card intact and spends nothing until the lookup recovers', async t => {
+  const { env, participant, asked, seen, garble, wallet } = await makeSetup(t);
+  const first = await participant.makeAnalysisCard({ pictures: false });
+  assert.equal(first.card.answers.yesNo.text, 'Agree');
+  const token = await login({ env, wallet });
+  const edit = await uploadJson({ env, token, resource: 'responses', data: {
+    sessionId: SESSION_ID, sessionSlug: SLUG, responder: wallet.address, type: 'binary', questionID: 'q-water',
+    answer: { value: 'Disagree' },
+  } });
+  assert.equal(edit.status, 200);
+  garble.unreadId = edit.body.storageRef.id;
+  garble.offsetMs += 10 * 60_000 + 1;
+  asked.length = 0;
+  seen.length = 0;
+  const retry = await participant.makeAnalysisCard();
+  assert.equal(retry.made, false);
+  assert.match(retry.note, /again in a minute/);
+  assert.equal(asked.length, 0);
+  assert.equal(seen.some(call => ['/ai', '/analysis-card/picture'].includes(call.path)), false);
+  assert.equal((await participant.showAnalysisCard({ shown: true })).shown, true);
+  garble.unreadId = '';
+  garble.offsetMs += 60_001;
+  const recovered = await participant.makeAnalysisCard({ pictures: false });
+  assert.equal(recovered.card.answers.yesNo.text, 'Disagree');
+  assert.equal(asked.length, 2);
+});
+
 test('a card is made only from answers stored in the clear, as the page reads them', () => {
   const questions = [
     { id: 'a', type: 'binary', prompt: 'A?' },
@@ -384,6 +421,7 @@ test('a card is made only from answers stored in the clear, as the page reads th
     { id: 'd', type: 'quadratic', prompt: 'D?', options: ['x', 'y'] },
     { id: 'e', type: 'binary', prompt: 'E?' },
     { id: 'f', type: 'binary', prompt: 'F?' },
+    { id: 'g', type: 'quadratic', prompt: 'G?', options: ['x', 'y'] },
   ];
   const mine = new Map([
     ['a', { payload: { answer: { value: 'Agree', encrypted: false }, additional: { value: 'Because.', encrypted: false }, importance: 4 } }],
@@ -392,6 +430,7 @@ test('a card is made only from answers stored in the clear, as the page reads th
     // More credits than the question allows: not a valid answer.
     ['d', { payload: { answer: { value: [10, 10] } } }],
     ['e', { payload: { answer: { value: '*' } } }],
+    ['g', { payload: { answer: { value: [0, 0] } } }],
     ['f', { payload: { answer: { value: 'Disagree' }, additional: { value: 'hidden', encrypted: true } } }],
   ]);
   assert.deepEqual(analysisCardQuestions(questions, mine), [

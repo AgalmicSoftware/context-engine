@@ -8,7 +8,7 @@ import { defaultStrictAllowDemoFallback } from '../worker/workerSessionResolutio
 import { describeWorkerUnavailable, readWorkerCapabilities } from '../worker/workerCapabilities';
 import { UPLOAD_IN_PROGRESS } from '../worker/coordinatorRetry';
 import { toStr } from '../shared/primitives.js';
-import { STORAGE_BACKENDS, normalizeStorageRef } from './storageRefs.js';
+import { STORAGE_BACKENDS, isSafeCloudflareStorageRefId, normalizeStorageRef } from './storageRefs.js';
 import {
   SESSION_STORAGE_PAYLOAD_ACCESS_MODES,
   normalizeSessionStorageConfig,
@@ -521,6 +521,23 @@ export const readSessionStorageBatch = async ({
   );
 };
 
+const isListedResource = (item: unknown, resource: string): boolean => {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+  if (!['questions', 'surveys', 'responses'].includes(resource)) return true;
+  const row = asRecord(item);
+  const metadata = asRecord(row.metadata);
+  if (metadata.resource && metadata.resource !== resource) return false;
+  if (row.hidden === true || metadata.hidden === true)
+    return resource !== 'responses' && typeof metadata.resourceId === 'string' && !!metadata.resourceId.trim();
+  const ref = asRecord(row.storageRef);
+  return (
+    typeof ref.id === 'string' &&
+    isSafeCloudflareStorageRefId(ref.id) &&
+    (!ref.backend || ref.backend === STORAGE_BACKENDS.CLOUDFLARE) &&
+    (!ref.resource || ref.resource === resource)
+  );
+};
+
 export const listSessionStorageRefsPage = async ({
   sessionSlug = '',
   sessionConfig = null,
@@ -537,7 +554,8 @@ export const listSessionStorageRefsPage = async ({
   anonymousOnly,
 }: ListSessionStorageRefsPageOptions = {}): Promise<SessionStorageRefsPage> => {
   const baseUrl = await resolveStorageWorkerUrl({ sessionSlug, sessionConfig, context, workerUrl });
-  const params = new URLSearchParams({ resource: toStr(resource).trim() || 'docsContext' });
+  const listedResource = toStr(resource).trim() || 'docsContext';
+  const params = new URLSearchParams({ resource: listedResource });
   const normalizedCursor = toStr(cursor).trim();
   const normalizedLimit = Math.trunc(Number(limit));
   if (normalizedCursor) params.set('cursor', normalizedCursor);
@@ -559,39 +577,42 @@ export const listSessionStorageRefsPage = async ({
       ...(anonymousOnly ? { anonymousOnly } : {}),
     },
   );
-  const body = (await response.json().catch(() => ({}))) as UnknownRecord;
+  const body = asRecord(await response.json().catch(() => null));
   if (!response.ok)
-    throw new Error((body?.error as string) || tr('Storage list failed ({status}).', { status: response.status }));
-  // 0.6.2 ignores mine=true but already supplies pagination. Only its exact
-  // unscoped shape may use public-cache readiness; partial identity proofs fail closed.
-  if (
-    ownResponses &&
-    !normalizedCursor &&
+    throw new Error((body.error as string) || tr('Storage list failed ({status}).', { status: response.status }));
+
+  // A complete list authorizes cache eviction. Only older unscoped pages can omit listComplete.
+  const { items, cursor: rawCursor, listComplete } = body;
+  const nextCursor = typeof rawCursor === 'string' ? rawCursor.trim() : '';
+  const valid =
     response.status === 200 &&
-    body &&
-    !Object.hasOwn(body, 'responder') &&
-    !Object.hasOwn(body, 'sessionId') &&
-    Array.isArray(body.items) &&
-    typeof body.listComplete === 'boolean' &&
-    (body.listComplete ? body.cursor === null : typeof body.cursor === 'string' && !!body.cursor.trim())
-  )
-    throw new LegacyOwnResponseListingError();
-  if (
-    ownResponses &&
-    (toStr(body.responder).toLowerCase() !== ownResponses.account.toLowerCase() ||
-      toStr(body.sessionId).toLowerCase() !== ownResponses.sessionId.toLowerCase() ||
-      typeof body.listComplete !== 'boolean' ||
-      !Array.isArray(body.items) ||
-      (!body.listComplete && !toStr(body.cursor).trim()) ||
-      (body.listComplete && !!toStr(body.cursor).trim()))
-  )
-    throw new Error(
-      tr('This Worker could not verify your complete saved answers. Check the client and Worker versions.'),
-    );
-  const nextCursor = toStr(body?.cursor).trim() || null;
-  return {
-    items: Array.isArray(body?.items) ? body.items : [],
-    cursor: nextCursor,
-    listComplete: body?.listComplete === true || !nextCursor,
-  };
+    body.ok !== false &&
+    !body.error &&
+    Array.isArray(items) &&
+    (rawCursor == null || (nextCursor && nextCursor !== normalizedCursor)) &&
+    (listComplete === !nextCursor || (!ownResponses && listComplete === undefined));
+
+  const validItems = valid && items.every((item) => isListedResource(item, listedResource));
+
+  // 0.6.2 ignores mine=true. Only its exact unscoped first page can use public-cache readiness.
+  if (ownResponses) {
+    if (
+      valid &&
+      !normalizedCursor &&
+      rawCursor !== undefined &&
+      !Object.hasOwn(body, 'responder') &&
+      !Object.hasOwn(body, 'sessionId')
+    )
+      throw new LegacyOwnResponseListingError();
+    if (
+      !validItems ||
+      toStr(body.responder).toLowerCase() !== ownResponses.account.toLowerCase() ||
+      toStr(body.sessionId).toLowerCase() !== ownResponses.sessionId.toLowerCase()
+    )
+      throw new Error(
+        tr('This Worker could not verify your complete saved answers. Check the client and Worker versions.'),
+      );
+  }
+  if (!validItems) throw new Error(tr('Could not load session data. Please retry.'));
+  return { items, cursor: nextCursor || null, listComplete: !nextCursor };
 };

@@ -277,4 +277,31 @@ describe('arweaveClient.downloadDataFromArweave preflight routing', () => {
     expect(String(fetchMock().mock.calls[0]?.[0] || '')).toBe(PERMAGATE_GRAPHQL_URL);
     expect(String(fetchMock().mock.calls[1]?.[0] || '')).toBe(G8WAY_GRAPHQL_URL);
   });
+  it('rechecks a cached negative GraphQL result on a forced refresh', async () => {
+    const opts = { gateways: [TEST_ARWEAVE_GATEWAY], retries: 0, preflightTxExistence: true };
+    fetchMock()
+      .mockResolvedValueOnce(jsonResp(200, { data: { transactions: { edges: [] } } }))
+      .mockResolvedValueOnce(jsonResp(200, { data: { transactions: { edges: [{ node: { id: 'now-ready' } }] } } }))
+      .mockResolvedValueOnce(jsonResp(200, { title: 'Recovered' }));
+    await expect(arweaveClient.downloadDataFromArweave('now-ready', opts)).rejects.toMatchObject({ status: 404 });
+    await expect(arweaveClient.downloadDataFromArweave('now-ready', { ...opts, cacheBypass: true })).resolves.toBe(
+      '{"title":"Recovered"}',
+    );
+    expect(global.fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not interpret GraphQL error documents as an authoritative missing transaction', async () => {
+    fetchMock().mockImplementation(async (url) =>
+      String(url).includes('/graphql')
+        ? jsonResp(200, { errors: [{ message: 'Index unavailable' }] })
+        : jsonResp(200, { title: 'Downloaded' }),
+    );
+    await expect(
+      arweaveClient.downloadDataFromArweave('query-error', {
+        gateways: [TEST_ARWEAVE_GATEWAY],
+        preflightTxExistence: true,
+        retries: 0,
+      }),
+    ).resolves.toBe('{"title":"Downloaded"}');
+  });
 });

@@ -626,6 +626,54 @@ describe('storageClient', () => {
     );
   });
 
+  test.each([
+    '{"items":[',
+    '<html>unavailable</html>',
+    'null',
+    '{}',
+    '{"items":{},"listComplete":true}',
+    '{"items":[null],"listComplete":true}',
+    '{"items":[{}],"listComplete":true}',
+    '{"items":[{"hidden":true,"metadata":{}}],"listComplete":true}',
+    '{"items":[{"storageRef":{"id":"cf_valid","resource":"media"}}],"listComplete":true}',
+    '{"items":[],"cursor":null,"listComplete":false}',
+    '{"items":[],"cursor":"later","listComplete":true}',
+    '{"items":[],"cursor":9,"listComplete":false}',
+    '{"items":[],"listComplete":"true"}',
+    '{"items":[],"cursor":"same","listComplete":false}',
+  ])('never certifies an invalid list page as authoritative (%s)', async (body) => {
+    for (const resource of ['questions', 'surveys', 'responses']) {
+      fetchWorkerWithAuth.mockResolvedValueOnce(new Response(body));
+      await expect(
+        listSessionStorageRefsPage({
+          sessionSlug: 'alpha',
+          workerUrl: 'https://worker.example',
+          resource,
+          cursor: 'same',
+        }),
+      ).rejects.toThrow();
+    }
+  });
+
+  test.each(['questions', 'surveys'])('preserves hidden %s markers in a complete list', async (resource) => {
+    const items = [{ hidden: true, metadata: { resource, resourceId: '0xabc', hidden: true } }];
+    fetchWorkerWithAuth.mockResolvedValueOnce(new Response(JSON.stringify({ items, listComplete: true })));
+    await expect(listSessionStorageRefsPage({ workerUrl: 'https://worker.example', resource })).resolves.toEqual({
+      items,
+      listComplete: true,
+      cursor: null,
+    });
+  });
+
+  test('accepts an empty legacy list and follows its optional continuation', async () => {
+    for (const cursor of [null, 'next']) {
+      fetchWorkerWithAuth.mockResolvedValueOnce(new Response(JSON.stringify({ items: [], cursor })));
+      await expect(
+        listSessionStorageRefsPage({ sessionSlug: 'alpha', workerUrl: 'https://worker.example' }),
+      ).resolves.toEqual({ items: [], cursor, listComplete: !cursor });
+    }
+  });
+
   test('propagates Cloudflare list cursors through the typed page helper', async () => {
     fetchWorkerWithAuth
       .mockResolvedValueOnce(

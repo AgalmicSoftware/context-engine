@@ -224,6 +224,58 @@ test('offers abandonment after the Worker reports an unfinished restore', async 
   expect(screen.queryByRole('button', { name: 'Abandon restore' })).not.toBeInTheDocument();
 });
 
+const committed = { archiveId: 'fixture', inProgress: true, canAbandon: false, cleaning: true };
+const complete = { data: { ok: true, restore: null, counts: { written: 40, skipped: 0 } } };
+
+test('after reload, checking a committed restore finishes cleanup without replaying a selected archive', async () => {
+  const post = jest
+    .fn()
+    .mockResolvedValueOnce({ data: { ok: true, restore: committed } })
+    .mockResolvedValueOnce({ data: { ok: true, restore: committed } })
+    .mockResolvedValueOnce(complete);
+  render(<AdminSessionBackupPanel {...props} postSignedRequest={post} />);
+  await chooseFile([{ ...page(0, true), archiveId: 'different' }]);
+  fireEvent.click(await screen.findByRole('button', { name: 'Check restore status' }));
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Restore complete. 40 written'));
+  expect(post.mock.calls.map(([request]) => request.action)).toEqual(Array(3).fill('session-backup-status'));
+  expect(screen.queryByRole('button', { name: 'Abandon restore' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Restore from backup' })).toBeDisabled();
+});
+
+test('reselecting a committed archive after reload switches to cleanup only when the Worker confirms it', async () => {
+  const post = jest
+    .fn()
+    .mockRejectedValueOnce(Object.assign(new Error('Other archive'), { reason: 'backup_restore_in_progress' }))
+    .mockRejectedValueOnce(Object.assign(new Error('Finish cleanup'), { reason: 'backup_restore_committed' }))
+    .mockResolvedValueOnce(complete);
+  render(<AdminSessionBackupPanel {...props} postSignedRequest={post} />);
+  await chooseFile([{ ...page(0, true), archiveId: 'different' }]);
+  fireEvent.click(screen.getByRole('button', { name: 'Restore from backup' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Other archive');
+  expect(post).toHaveBeenCalledTimes(1);
+
+  await chooseFile([page(0), page(1, true)]);
+  fireEvent.click(screen.getByRole('button', { name: 'Restore from backup' }));
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Restore complete. 40 written'));
+  expect(post.mock.calls[2][0].action).toBe('session-backup-status');
+  expect(post).toHaveBeenCalledTimes(3);
+});
+
+test('status checks stop after a bounded batch and can resume without a file', async () => {
+  const post = jest.fn(async () => ({ data: { ok: true, restore: committed } }));
+  render(<AdminSessionBackupPanel {...props} postSignedRequest={post} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Check restore status' }));
+  const resume = await screen.findByRole('button', { name: 'Resume restore' });
+  await waitFor(() => expect(resume).toBeEnabled());
+  expect(post).toHaveBeenCalledTimes(8);
+  expect(screen.getByLabelText('Backup file')).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Abandon restore' })).not.toBeInTheDocument();
+  post.mockRejectedValueOnce(new Error('Network unavailable'));
+  fireEvent.click(resume);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Network unavailable');
+  expect(screen.getByRole('button', { name: 'Resume restore' })).toBeEnabled();
+});
+
 test('follows bounded group preparation without putting it in the archive', async () => {
   const post = jest
     .fn()

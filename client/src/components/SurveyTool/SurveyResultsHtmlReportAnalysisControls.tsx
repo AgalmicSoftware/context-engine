@@ -16,9 +16,17 @@ export type SurveyResultsHtmlReportAnalysisControlsProps = {
 const getAnalysisCount = (
   analysisPayload: SurveyResultsHtmlReportAnalysisPayload,
   key: 'participants' | 'questions' | 'responses',
-): number => {
+): number | string => {
+  const counts = analysisPayload.aiPayload?.counts;
   const value = analysisPayload.eligibility?.counts?.[key];
-  return Number.isFinite(Number(value)) ? Number(value) : 0;
+  const count = Number.isFinite(Number(value)) ? Number(value) : 0;
+  const total =
+    key === 'responses'
+      ? counts?.totalResponses
+      : key === 'participants'
+        ? counts?.totalParticipants
+        : counts?.totalQuestions;
+  return total && total > count ? `${count}/${total}` : count;
 };
 
 const getAnalysisReasons = (analysisPayload: SurveyResultsHtmlReportAnalysisPayload): string[] =>

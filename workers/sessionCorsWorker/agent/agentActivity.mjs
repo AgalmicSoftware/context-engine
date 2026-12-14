@@ -1,4 +1,5 @@
-import { safeString, safeJsonParse, sanitizeSessionSlug, kvKeySafePart } from './runtimePrimitives.mjs';
+import { listKvPages, readKvRecords } from './kvReadHelpers.mjs';
+import { safeString, sanitizeSessionSlug, kvKeySafePart } from './runtimePrimitives.mjs';
 import { assertNoSecretShape, redactSecrets } from './redaction.mjs';
 
 const ANSWER_DRAFT_KV_PREFIX = 'telegram:answer-draft:';
@@ -6,75 +7,6 @@ const AGENT_QUESTION_VOTE_DECISION_KV_PREFIX = 'telegram:agent-question-vote-dec
 export const AGENT_QUESTION_VOTE_RECOMMENDATION_KV_PREFIX = 'telegram:agent-question-vote-recommendation:v1:';
 const PROPOSED_QUESTION_KV_PREFIX = 'telegram:proposed-question:';
 const LIGHTWEIGHT_GROUP_PROPOSAL_KV_PREFIX = 'telegram:lightweight-group-proposal:';
-
-async function listKvRecordsByPrefix(env = {}, prefix = '', {
-  limit = 200,
-} = {}) {
-  const kv = env?.AGENT_ACTION_KV;
-  if (!prefix || !kv || typeof kv.list !== 'function' || typeof kv.get !== 'function') return [];
-  const records = [];
-  const maxRecords = Math.max(1, Math.min(1000, Number(limit) || 200));
-  let cursor = undefined;
-  do {
-    const page = await kv.list({
-      prefix,
-      limit: maxRecords,
-      ...(cursor ? { cursor } : {}),
-    }).catch(() => null);
-    const keys = Array.isArray(page?.keys) ? page.keys : [];
-    for (const entry of keys) {
-      const key = safeString(entry?.name || entry);
-      if (!key) continue;
-      const record = safeJsonParse(await kv.get(key).catch(() => null), null);
-      if (record && typeof record === 'object' && !Array.isArray(record)) {
-        records.push({ ...record, key });
-      }
-      if (records.length >= maxRecords) return records;
-    }
-    cursor = page?.list_complete === false ? safeString(page.cursor) : '';
-  } while (cursor);
-  return records;
-}
-
-export async function listKvKeyMetadataByPrefix(env = {}, prefix = '', {
-  limit = 200,
-} = {}) {
-  const kv = env?.AGENT_ACTION_KV;
-  if (!prefix || !kv || typeof kv.list !== 'function') return [];
-  const entries = [];
-  const maxRecords = Math.max(1, Math.min(1000, Number(limit) || 200));
-  let cursor = undefined;
-  do {
-    const page = await kv.list({
-      prefix,
-      limit: maxRecords,
-      ...(cursor ? { cursor } : {}),
-    }).catch(() => null);
-    const keys = Array.isArray(page?.keys) ? page.keys : [];
-    for (const entry of keys) {
-      const key = safeString(entry?.name || entry);
-      if (!key) continue;
-      entries.push({
-        key,
-        metadata: entry && typeof entry === 'object' && !Array.isArray(entry)
-          ? (entry.metadata || null)
-          : null,
-      });
-      if (entries.length >= maxRecords) return entries;
-    }
-    cursor = page?.list_complete === false ? safeString(page.cursor) : '';
-  } while (cursor);
-  return entries;
-}
-
-async function readKvRecord(env = {}, key = '') {
-  const kv = env?.AGENT_ACTION_KV;
-  if (!key || !kv || typeof kv.get !== 'function') return null;
-  const record = safeJsonParse(await kv.get(key).catch(() => null), null);
-  return record && typeof record === 'object' && !Array.isArray(record)
-    ? { ...record, key }
-    : null;
-}
 
 export function buildAgentActivityMetadata({
   type = '',
@@ -122,7 +54,8 @@ function recordFromActivityMetadata(metadata = {}, key = '') {
     selectedAt: safeString(metadata.c),
     telegramUserId: safeString(metadata.u),
   };
-  if (!common.sessionSlug || !type) return null;
+  if (!common.sessionSlug || !type || !common.createdAt || !common.telegramUserId) return null;
+  if (type === 'group_proposal' && !metadata.tu) return null;
   if (type === 'answer_draft') {
     return {
       ...common,
@@ -262,26 +195,56 @@ function groupProposalItem(record = {}, options = {}) {
   }, options);
 }
 
-async function listMetadataBackedRecords(env = {}, prefix = '', {
-  includeContent = false,
-  limit = 200,
-  filter = () => true,
-} = {}) {
-  if (includeContent) {
-    return (await listKvRecordsByPrefix(env, prefix, { limit })).filter(filter);
-  }
-  const entries = await listKvKeyMetadataByPrefix(env, prefix, { limit });
-  const records = [];
-  for (const entry of entries) {
-    const metadataRecord = recordFromActivityMetadata(entry.metadata, entry.key);
-    if (metadataRecord && filter(metadataRecord)) {
-      records.push(metadataRecord);
-      continue;
+function mostRecentFirst(a, b) {
+  const time = (item) => Date.parse(createdAtOf(item)) || 0;
+  return time(b) - time(a) || safeString(a.key).localeCompare(safeString(b.key));
+}
+
+// Keys are IDs, not timestamps. Keep only the best legacy rows as each
+// batch arrives. Metadata lets us skip other users and defer content reads.
+async function listRecentRecords(env, prefix, { includeContent, limit, filter }) {
+  const kv = env?.AGENT_ACTION_KV;
+  if (!kv?.list || !kv?.get) return [];
+  const kept = [];
+  const candidates = [];
+  const trim = () => {
+    kept.sort(mostRecentFirst);
+    if (kept.length > limit) kept.length = limit;
+  };
+  const readMatching = async (keys) => {
+    for await (const record of readKvRecords(kv, keys)) {
+      if (filter(record)) kept.push(record);
+      if (kept.length >= limit + 100) trim();
     }
-    const record = await readKvRecord(env, entry.key);
-    if (record && filter(record)) records.push(record);
+    trim();
+  };
+  const hydrate = async () => {
+    candidates.sort(mostRecentFirst);
+    while (candidates.length) {
+      // Recheck actual rows. If a key expired or changed owner, continue
+      // with the next candidate instead of returning somebody else's row.
+      const batch = candidates.splice(0, limit);
+      const keys = batch.filter(row => kept.length < limit || mostRecentFirst(row, kept.at(-1)) < 0)
+        .map(row => row.key);
+      if (!keys.length) break;
+      await readMatching(keys);
+    }
+    candidates.length = 0;
+  };
+  for await (const page of listKvPages(kv, prefix)) {
+    const legacy = [];
+    for (const entry of page) {
+      const key = safeString(entry?.name || entry);
+      if (!key) continue;
+      const record = recordFromActivityMetadata(entry.metadata, key);
+      if (!record) legacy.push(key);
+      else if (filter(record)) (includeContent ? candidates : kept).push(record);
+    }
+    await readMatching(legacy);
+    if (candidates.length > 1000) await hydrate();
   }
-  return records;
+  await hydrate();
+  return kept;
 }
 
 export async function listAgentActivity({
@@ -297,13 +260,13 @@ export async function listAgentActivity({
     .map(sanitizeSessionSlug)
     .filter(Boolean)));
   const slugSet = new Set(slugs);
-  const options = { includeContent };
+  const options = { includeContent, limit: Math.max(1, Math.min(100, Math.floor(Number(limit) || 50))) };
   const items = [];
 
-  const drafts = await listMetadataBackedRecords(env, `${ANSWER_DRAFT_KV_PREFIX}${userId}:`, {
-    includeContent,
-    limit: 300,
-    filter: (record) => !slugSet.size || slugSet.has(sanitizeSessionSlug(record.sessionSlug)),
+  const drafts = await listRecentRecords(env, `${ANSWER_DRAFT_KV_PREFIX}${userId}:`, {
+    ...options,
+    filter: (record) => (!record.telegramUserId || safeString(record.telegramUserId) === userId)
+      && (!slugSet.size || slugSet.has(sanitizeSessionSlug(record.sessionSlug))),
   });
   drafts
     .forEach((record) => items.push(draftItem(record, options)));
@@ -312,28 +275,30 @@ export async function listAgentActivity({
     // Current writers encode subjects; historical records used the raw subject.
     // Exact record identity checks keep either lookup from widening access.
     for (const subjectKey of new Set([kvKeySafePart(userId), userId])) {
-      const recommendations = await listKvRecordsByPrefix(env, `${AGENT_QUESTION_VOTE_RECOMMENDATION_KV_PREFIX}${slug}:${subjectKey}:`, { limit: 300 });
+      const recommendations = await listRecentRecords(env, `${AGENT_QUESTION_VOTE_RECOMMENDATION_KV_PREFIX}${slug}:${subjectKey}:`, {
+        ...options,
+        filter: (record) => safeString(record.telegramUserId) === userId && record.recommendations?.length,
+      });
       recommendations
-        .filter((record) => safeString(record.telegramUserId) === userId)
         .forEach((record) => items.push(...recommendationItems(record, options)));
 
-      const decisions = await listKvRecordsByPrefix(env, `${AGENT_QUESTION_VOTE_DECISION_KV_PREFIX}${slug}:${subjectKey}:`, { limit: 300 });
+      const decisions = await listRecentRecords(env, `${AGENT_QUESTION_VOTE_DECISION_KV_PREFIX}${slug}:${subjectKey}:`, {
+        ...options,
+        filter: (record) => safeString(record.telegramUserId) === userId && record.decisions?.length,
+      });
       decisions
-        .filter((record) => safeString(record.telegramUserId) === userId)
         .forEach((record) => items.push(...decisionItems(record, options)));
     }
 
-    const proposed = await listMetadataBackedRecords(env, `${PROPOSED_QUESTION_KV_PREFIX}${slug}:`, {
-      includeContent,
-      limit: 1000,
+    const proposed = await listRecentRecords(env, `${PROPOSED_QUESTION_KV_PREFIX}${slug}:`, {
+      ...options,
       filter: (record) => safeString(record.createdByTelegramUserId) === userId,
     });
     proposed
       .forEach((record) => items.push(proposedQuestionItem(record, options)));
 
-    const groupProposals = await listMetadataBackedRecords(env, `${LIGHTWEIGHT_GROUP_PROPOSAL_KV_PREFIX}${slug}:`, {
-      includeContent,
-      limit: 1000,
+    const groupProposals = await listRecentRecords(env, `${LIGHTWEIGHT_GROUP_PROPOSAL_KV_PREFIX}${slug}:`, {
+      ...options,
       filter: (record) => [record.proposedBy, record.targetTelegramUserId].map(safeString).includes(userId),
     });
     groupProposals
@@ -342,6 +307,6 @@ export async function listAgentActivity({
 
   return items
     .filter(Boolean)
-    .sort((left, right) => Date.parse(createdAtOf(right)) - Date.parse(createdAtOf(left)))
-    .slice(0, Math.max(1, Math.min(100, Number(limit) || 50)));
+    .sort(mostRecentFirst)
+    .slice(0, options.limit);
 }

@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { installSessionCoordinatorBinding, createSignedSiweBody, makeJsonRequest } from '../../tests/helpers/sessionCorsWorkerTestUtils.mjs';
 import { createWorkerRuntime } from './worker.js';
 import { SessionWriteCoordinator } from './sessionWriteCoordinator.js';
+import { SESSION_AGENT_HISTORY_LIMITS } from './sessionAgentHistory.js';
 import { storageRoute } from './storageRouteExecution.js';
 import { exportSessionBackup as exportPage } from './sessionBackup.js';
 import { sendSessionFeedback } from './sessionFeedbackRoute.js';
@@ -21,7 +22,7 @@ import { updateSessionSecretsAfterLitRepair } from './sessionLitAuthorizationCoo
 import { decryptSessionSecretsEnvelope } from '../shared/sessionSecretsEnvelope.mjs';
 import { recoveryKeyFingerprint } from '../shared/recoveryKey.mjs';
 import { build } from 'esbuild';
-import { signBackupPage } from './sessionBackupAuthentication.js';
+import { signBackupCursor, signBackupPage } from './sessionBackupAuthentication.js';
 
 const slug = 'restore-fixture';
 const sessionId = `0x${'3'.repeat(32)}`;
@@ -326,6 +327,138 @@ test('a backup carries the stored chats it began with, and a restore puts them b
   assert.equal((await store(target.env, 'add', { entry: chat('After the restore?') })).body.id, '000000000003');
 });
 
+const history = (env, operation, payload = {}) => callSessionConfigCoordinator({
+  env, slug, path: `session-agent-history/${operation}`, ...payload,
+});
+const storedChat = (n) => ({ day: '2026-11-24', answers: 'general', question: 'Question ' + n, answer: 'Answer ' + n });
+const historyId = (n) => String(n).padStart(12, '0');
+
+test('an interrupted chat restore reconciles nonconsecutive ids and counts even after the last row was stored', async () => {
+  const source = recordingFixture();
+  for (let n = 1; n <= 3; n++) await history(source.env, 'add', { entry: storedChat(n) });
+  await history(source.env, 'delete', { ids: [historyId(2)] });
+  const [page] = await allPages(source.env);
+  for (const cutoff of ['session-agent-history-v1:' + historyId(1), 'session-agent-history-v1:' + historyId(3), 'session-agent-history-meta-v1']) {
+    class Interrupted extends SessionWriteCoordinator {
+      constructor(state, env) {
+        super(state, env);
+        const put = state.storage.put;
+        let interrupted = false;
+        state.storage.put = async (key, value) => {
+          if (!interrupted && key === cutoff) {
+            interrupted = true;
+            throw new Error('Interrupted before ' + key);
+          }
+          return put(key, value);
+        };
+      }
+    }
+    const target = fixture(Interrupted);
+    target.kv.values.delete(`session:${slug}:config`);
+    assert.equal((await importPage(target.env, page)).status, 503);
+    assert.equal((await importPage(target.env, page)).body.complete, true);
+    assert.equal((await importPage(target.env, page, 1)).body.replayed, true);
+    assert.equal((await history(target.env, 'add', { entry: storedChat(4) })).body.id, historyId(4), cutoff);
+    assert.deepEqual((await history(target.env, 'all')).body.entries, [1, 3, 4].map((n) => ({ id: historyId(n), ...storedChat(n) })));
+    assert.equal((await history(target.env, 'list')).body.stored, 3);
+  }
+});
+
+test('sequential backups within the chat retention lease restore their own latest 5000 exchanges', async (t) => {
+  const shift = shiftableClock(t);
+  const source = recordingFixture();
+  const limit = SESSION_AGENT_HISTORY_LIMITS.stored;
+  await history(source.env, 'add', { entry: storedChat(1) });
+  const store = restoreStore(source.env);
+  for (let n = 2; n <= limit; n++) store.set('session-agent-history-v1:' + historyId(n), storedChat(n));
+  store.set('session-agent-history-meta-v1', { next: limit, stored: limit });
+  const check = async (pages, start) => {
+    const expectedIds = Array.from({ length: limit }, (_, n) => historyId(start + n));
+    assert.equal(pages.at(-1).manifest.complete, true);
+    const segments = pages.flatMap(page => page.entries.filter(entry => entry.kind === 'history'));
+    assert.ok(segments.length > 1 && segments.every(segment => segment.entries.length <= 256));
+    assert.deepEqual(segments.reverse().flatMap(segment => segment.entries.map(row => row.id)), expectedIds);
+    const target = fixture();
+    target.kv.values.delete(`session:${slug}:config`);
+    let result;
+    for (const page of pages) result = await importPage(target.env, page);
+    assert.equal(result.body.complete, true, JSON.stringify(result).slice(0, 300));
+    assert.deepEqual((await history(target.env, 'all')).body.entries.map((row) => row.id), expectedIds);
+    assert.equal((await history(target.env, 'list')).body.stored, limit);
+  };
+  const first = await allPages(source.env);
+  await history(source.env, 'add', { entry: storedChat(limit + 1) });
+  const second = await allPages(source.env);
+  assert.equal((await history(source.env, 'list')).body.stored, limit + 1);
+  await check(first, 1);
+  await check(second, 2);
+  shift(BACKUP_EXPORT_LEASE_MS + 1);
+  await history(source.env, 'add', { entry: storedChat(limit + 2) });
+  assert.equal((await history(source.env, 'list')).body.stored, limit);
+  await check(await allPages(source.env), 3);
+});
+
+test('long chat histories page independently of file limits and round trip across a retried page', async () => {
+  for (const [length, limit, repeats] of [[200, 2 * 1024 * 1024, 628], [5000, undefined, 314]]) {
+    const source = recordingFixture();
+    const target = fixture();
+    if (limit) source.env.CE_MAX_UPLOAD_BYTES = target.env.CE_MAX_UPLOAD_BYTES = limit;
+    target.kv.values.delete(`session:${slug}:config`);
+    const entry = { ...storedChat(1), answer: 'A useful answer. '.repeat(repeats).trim() };
+    await history(source.env, 'add', { entry });
+    const store = restoreStore(source.env);
+    for (let n = 2; n <= length; n++) store.set('session-agent-history-v1:' + historyId(n), { ...entry, question: 'Question ' + n });
+    store.set('session-agent-history-meta-v1', { next: length, stored: length });
+    const pages = await allPages(source.env);
+    assert.equal(pages.at(-1).manifest.complete, true);
+    assert.ok(pages.length > 1);
+    assert.equal(pages[0].manifest.historyCount, length);
+    if (limit) {
+      const [first] = pages;
+      assert.equal((await importPage(target.env, first)).ok, true);
+      assert.ok(restoreStore(target.env).has('session-agent-history-meta-v1'));
+      assert.equal((await importPage(target.env, pages.at(-1))).status, 409);
+      for (let n = 0; n < 10; n++) {
+        const abandoned = await restoreControl(target.env, 'abandon', first.archiveId);
+        assert.equal(abandoned.ok, true);
+        if (abandoned.body.complete) break;
+      }
+      assert.equal([...restoreStore(target.env).keys()].some(key => key.startsWith('session-agent-history-')), false);
+    }
+    let restored;
+    for (const page of pages) {
+      assert.ok(Buffer.byteLength(JSON.stringify(page)) <= STORAGE_EXPORT_PAGE_LIMITS.encodedBytes);
+      restored = await importPage(target.env, page);
+      assert.equal(restored.ok, true, JSON.stringify(restored.body).slice(0, 160));
+      if (page.pageNumber === 0) assert.equal((await importPage(target.env, page)).body.replayed, true);
+    }
+    assert.equal(restored.body.complete, true);
+    const rows = (await history(target.env, 'all')).body.entries;
+    assert.equal(rows.length, length);
+    for (const [i, row] of rows.entries()) {
+      assert.deepEqual(row, { id: historyId(i + 1), ...store.get('session-agent-history-v1:' + historyId(i + 1)) });
+    }
+    assert.equal((await history(target.env, 'add', { entry })).body.id, historyId(length + 1));
+  }
+});
+
+test('a Worker rollout or changed recovery configuration interrupts export before producing a mixed manifest', async () => {
+  for (const field of ['CE_BUNDLE_SHA256', 'CE_STORAGE_ENVELOPE_PREVIOUS_KEK']) {
+    const { env, kv } = fixture();
+    for (let n = 0; n < 120; n++) {
+      const id = 'cf_rollout_' + String(n).padStart(3, '0');
+      const metadata = { id, resource: 'responses', responder: admin, storageLayer: 'kv', size: 6 };
+      kv.values.set(`ce-storage:${slug}:responses:${id}`, JSON.stringify(metadata));
+      kv.values.set(`ce-storage-payload:${slug}:${id}`, JSON.stringify({ metadata, payloadBase64url: Buffer.from('answer').toString('base64url') }));
+    }
+    const first = await exportSessionBackup({ env, slug, expectedAuthority });
+    assert.ok(first.nextCursor);
+    env[field] = 'b'.repeat(64);
+    await assert.rejects(exportSessionBackup({ env, slug, expectedAuthority, cursor: first.nextCursor }),
+      (error) => error.status === 409 && error.reason === 'backup_session_changed');
+  }
+});
+
 test('a restore refuses chats that are not whole exchanges', async () => {
   const source = recordingFixture();
   const added = await callSessionConfigCoordinator({ env: source.env, slug, path: 'session-agent-history/add',
@@ -488,6 +621,11 @@ test('backup export refuses modified, unsigned, or foreign-session cursors befor
       (error) => error.status === 403 && error.reason === 'backup_cursor_invalid');
     assert.equal(source.kv.gets.size, 0, 'No payload or config reads after a forged cursor');
   }
+  const legacy = structuredClone(original);
+  delete legacy.continuation.coverage;
+  const oldCursor = await signBackupCursor(Buffer.from(JSON.stringify(legacy)).toString('base64url'), source.env);
+  await assert.rejects(exportSessionBackup({ env: source.env, slug, expectedAuthority, cursor: oldCursor }),
+    (error) => error.status === 409 && error.reason === 'backup_cursor_invalid');
   await assert.rejects(exportSessionBackup({ env: source.env, slug, expectedAuthority, cursor: encoded }),
     (error) => error.reason === 'backup_cursor_invalid');
   await callSessionConfigCoordinator({ env: source.env, slug, path: 'backup/write-revision' });
@@ -548,6 +686,7 @@ test('a chunked coordinator snapshot and R2 payload restore into KV without publ
   assert.equal(pages[0].coordinator.chunked, true);
   assert.ok(pages.length > 1);
   const target = fixture();
+  target.env.CE_MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
   target.kv.values.delete(`session:${slug}:config`);
   for (const page of pages) {
     const result = await importPage(target.env, page);
@@ -1681,6 +1820,53 @@ const restartOnEveryRequest = (Base = SessionWriteCoordinator) => class extends 
 };
 const restoreStore = (env) => env.__coordinatorInstances.get(`coordinator:${createHash('sha256').update(`session-config:${slug}`).digest('hex')}`).store;
 
+test('an abandoned coordinator restore can restart beyond 5,000 removed answers, but live answers block it', async () => {
+  const key = `session:${slug}:config`;
+  const source = fixture();
+  const config = { ...JSON.parse(source.kv.values.get(key)), answerStore: 'coordinator-v1',
+    storageProfile: { backend: 'cloudflare', payloadAccessControl: { gate: 'none', encryption: 'none' } } };
+  source.kv.values.set(key, JSON.stringify(config));
+  assert.equal((await answerUpload(source, 'A view')).status, 200);
+  // End the first page just after the answer's payload and index entry.
+  for (let i = 0; i < STORAGE_EXPORT_PAGE_LIMITS.rows - 2; i++) {
+    source.kv.values.set(`ce-storage-hidden:${slug}:questions:q-${i}`, '{"hidden":true}');
+  }
+  const [first, last] = await allPages(source.env);
+  assert.equal(first.manifest.complete, false);
+  assert.equal(last.manifest.complete, true);
+  const target = fixture();
+  target.kv.values.delete(key);
+  await callSessionConfigCoordinator({ env: target.env, slug, path: 'current' });
+  const store = restoreStore(target.env);
+  // Seed the old removal history without copying the entire test store in 10,000 transactions.
+  for (let i = 1; i <= 5000; i++) {
+    store.set(`answers-v1:s:${String(i).padStart(12, '0')}`, { id: `removed-${i}`, x: 1 });
+  }
+  assert.equal((await importPage(target.env, first)).ok, true);
+  let result;
+  for (let i = 0; i < 5; i++) {
+    result = await restoreControl(target.env, 'abandon', first.archiveId);
+    if (result.body.complete) break;
+  }
+  assert.equal(result.body.complete, true);
+  assert.equal(store.get('answers-v1:s:000000005001')?.x, 1);
+  assert.equal((await importPage(target.env, first)).ok, true, '5,001 tombstones and no live answers');
+  assert.equal((await importPage(target.env, last)).body.complete, true);
+
+  const other = fixture();
+  other.kv.values.delete(key);
+  await callSessionConfigCoordinator({ env: other.env, slug, path: 'current' });
+  const otherStore = restoreStore(other.env);
+  for (const [name, row] of store) if (name.startsWith('answers-v1:s:') && row.x) otherStore.set(name, row);
+  const id = 'cf_existing';
+  const put = await callSessionConfigCoordinator({ env: other.env, slug, path: 'answers/put', id,
+    metadata: JSON.stringify({ id, resource: 'responses' }), payload: '{}' });
+  assert.equal(put.body.seq, 5002);
+  assert.equal((await importPage(other.env, first)).body.reason, 'backup_target_not_empty');
+  assert.equal((await callSessionConfigCoordinator({ env: other.env, slug, path: 'answers/remove', id, index: true })).body.found, true);
+  assert.equal((await importPage(other.env, first)).body.reason, 'backup_target_not_empty', 'payload only');
+});
+
 test('the importing admin keeps authority through cleanup and hands over only when every batch finishes', async () => {
   const { source, pages } = await completedRestoreSource();
   const importer = `0x${'2'.repeat(40)}`;
@@ -1739,6 +1925,12 @@ test('a committed restore cannot expire or be abandoned and status alone finishe
     if (committed) break;
   }
   assert.equal(committed, true, 'Verification must leave a durable committed state before cleanup finishes');
+  const replay = await restorePageAs(target.env, pages[0], importer);
+  assert.equal(replay.status, 409);
+  assert.equal(replay.body.reason, 'backup_restore_committed');
+  const [other] = await allPages(fixture().env);
+  const refused = await restorePageAs(target.env, other, importer);
+  assert.equal(refused.body.reason, 'backup_restore_in_progress');
   const archiveId = pages[0].archiveId;
   const progress = restoreStore(target.env).get(`session-backup-import:${archiveId}`);
   progress.expiresAt = 0;
@@ -1749,12 +1941,18 @@ test('a committed restore cannot expire or be abandoned and status alone finishe
   for (let attempts = 0; attempts < 50; attempts += 1) {
     const result = await control('status');
     assert.equal(result.ok, true, JSON.stringify(result));
-    if (!result.body.restore) break;
+    if (!result.body.restore) {
+      assert.deepEqual(result.body.counts, progress.counts);
+      break;
+    }
     assert.equal(result.body.restore.canAbandon, false);
     assert.equal(result.body.restore.cleaning, true);
     assert.equal(await target.kv.get(`session:${slug}:config`), null);
     assert.ok(attempts < 49);
   }
+  const receipt = restoreStore(target.env).get('session-backup-import-completion');
+  assert.equal((await control('status')).body.restore, null);
+  assert.deepEqual(restoreStore(target.env).get('session-backup-import-completion'), receipt);
   assertCompletedRestoreClean(target, archiveId);
   assertRestoredFixtureRows(source, target);
   assert.equal([...target.kv.values.keys()].filter((key) => key.startsWith(`ce-storage:${slug}:responses:`)).length, 120);
@@ -2239,11 +2437,87 @@ test('a backup reads each stored value once, in bulk gets that fit a page, and r
   }
 });
 
-test('a payload with no record, a misfiled record, or an understated size is still backed up whole', async () => {
+const unavailablePayload = (error) => error.status === 503 && error.reason === 'backup_session_changed' && /payload/i.test(error.message);
+
+test('a missing final payload cannot be offset by an unrelated orphan, in KV or across KV and R2', async () => {
+  for (const r2 of [null, memoryR2()]) {
+    const source = fixture();
+    const { kv, env } = source;
+    // Cross the list and archive page boundaries before reaching the last id.
+    for (let n = 0; n < 101; n++) storeItem(kv, 'responses', 'cf_answer_' + historyId(n), Buffer.from('View ' + n));
+    const id = 'cf_last';
+    storeItem(kv, 'responses', id, Buffer.from('Last'));
+    const key = `ce-storage-payload:${slug}:${id}`;
+    const payload = kv.values.get(key);
+    kv.values.delete(key);
+    if (r2) env.CE_STORAGE_R2 = r2;
+    await assert.rejects(allPages(env), unavailablePayload);
+    kv.values.set(`ce-storage-payload:${slug}:cf_orphan`, JSON.stringify({
+      metadata: { id: 'cf_orphan' }, payloadBase64url: Buffer.from('Extra').toString('base64url'),
+    }));
+    await assert.rejects(allPages(env), unavailablePayload);
+    if (r2) await r2.put(`sessions/${slug}/storage/${id}`, Buffer.from('Last'));
+    else kv.values.set(key, payload);
+    const pages = await allPages(env);
+    const { manifest } = pages.at(-1);
+    assert.equal(manifest.complete, true);
+    assert.equal(manifest.counts.records, 102);
+    assert.equal(manifest.counts.payloads, 103);
+    const target = fixture();
+    target.kv.values.delete(`session:${slug}:config`);
+    let result;
+    for (const page of pages) result = await importPage(target.env, page);
+    assert.equal(result.body.complete, true);
+    const read = (name) => Buffer.from(JSON.parse(target.kv.values.get(`ce-storage-payload:${slug}:${name}`)).payloadBase64url, 'base64url').toString();
+    assert.equal(read(id), 'Last');
+    assert.equal(read('cf_orphan'), 'Extra');
+  }
+});
+
+test('equal counts of indexed payloads and records still require the same ids across listings', async () => {
+  const { env, kv } = fixture();
+  for (const id of ['cf_first', 'cf_second']) storeItem(kv, 'responses', id, Buffer.from(id));
+  // Both records are readable by id but each list temporarily omits a different key.
+  const list = kv.list;
+  kv.list = async (options) => {
+    const page = await list(options);
+    page.keys = page.keys.filter(({ name }) => name !== `ce-storage:${slug}:responses:cf_first` &&
+      name !== `ce-storage-payload:${slug}:cf_second`);
+    return page;
+  };
+  await assert.rejects(allPages(env), unavailablePayload);
+  kv.list = list;
+  assert.equal((await allPages(env)).at(-1).manifest.complete, true);
+});
+
+test('a resumed backup cannot skip or splice a missing middle chunk from a changed payload', async () => {
+  const { env, kv } = largeArchiveSource();
+  const key = `ce-storage-payload:${slug}:cf_abandon_fixture`;
+  const saved = kv.values.get(key);
+  const first = await exportSessionBackup({ env, slug, expectedAuthority });
+  assert.equal(first.manifest.complete, false);
+  assert.ok(first.entries.some((entry) => entry.kind === 'chunk'));
+  const resume = () => exportSessionBackup({ env, slug, expectedAuthority, cursor: first.nextCursor });
+  kv.values.delete(key);
+  await assert.rejects(resume, unavailablePayload);
+  const changed = JSON.parse(saved);
+  changed.payloadBase64url = Buffer.alloc(5 * 1024 * 1024, 121).toString('base64url');
+  kv.values.set(key, JSON.stringify(changed));
+  await assert.rejects(resume, unavailablePayload);
+  kv.values.set(key, saved);
+  assert.equal((await resume()).manifest.complete, true);
+});
+
+test('a misfiled index record cannot produce a complete backup with the wrong id', async () => {
   const source = fixture();
-  storeItem(source.kv, 'responses', 'cf_understated', Buffer.alloc(200_000, 98), { size: 10 });
   storeItem(source.kv, 'responses', 'cf_misfiled', Buffer.from('misfiled'));
   source.kv.values.set(`ce-storage:${slug}:responses:cf_misfiled`, JSON.stringify({ id: 'cf_other', resource: 'responses', size: 1 }));
+  await assert.rejects(allPages(source.env), unavailablePayload);
+});
+
+test('a payload with no record or an understated size is still backed up whole', async () => {
+  const source = fixture();
+  storeItem(source.kv, 'responses', 'cf_understated', Buffer.alloc(200_000, 98), { size: 10 });
   source.kv.values.set(`ce-storage-payload:${slug}:cf_orphan`, JSON.stringify({ metadata: { id: 'cf_orphan' }, payloadBase64url: Buffer.from('orphan').toString('base64url') }));
   const pages = await allPages(source.env);
   assert.equal(pages.at(-1).manifest.complete, true);
@@ -2251,7 +2525,6 @@ test('a payload with no record, a misfiled record, or an understated size is sti
   const bytesOf = (id) => Buffer.concat(entries.filter((entry) => entry.kind === 'chunk' && entry.id === id && !entry.target)
     .map((entry) => Buffer.from(entry.base64url, 'base64url')));
   assert.deepEqual(bytesOf('cf_understated'), Buffer.alloc(200_000, 98));
-  assert.equal(bytesOf('cf_misfiled').toString(), 'misfiled');
   assert.equal(bytesOf('cf_orphan').toString(), 'orphan');
 });
 
@@ -2261,6 +2534,34 @@ test('a stored payload without an id or with bytes that do not decode stops the 
     source.kv.values.set(`ce-storage-payload:${slug}:cf_bad`, JSON.stringify(envelope));
     await assert.rejects(allPages(source.env), /A backup payload is missing or unreadable/);
   }
+});
+
+test('refused metadata bulk reads fall back per payload within the page budget', async (t) => {
+  const { env, kv } = fixture();
+  for (let n = 0; n < 100; n++) storeItem(kv, 'images', 'cf_image_' + historyId(n), Buffer.from('Image ' + n));
+  let refused = 0;
+  const get = kv.get;
+  kv.get = async (key) => {
+    // All seven metadata lookups are refused, including those for the last
+    // resource. Reading all 700 keys up front would exhaust a page's budget.
+    if (Array.isArray(key) && key[0].startsWith(`ce-storage:${slug}:`)) {
+      refused++;
+      throw new Error('Bulk metadata read unavailable');
+    }
+    return get(key);
+  };
+  t.mock.method(console, 'warn', () => {});
+  const pages = await allPages(env);
+  assert.ok(refused > 0);
+  assert.ok(kv.requests.every((cost) => cost <= STORAGE_EXPORT_PAGE_LIMITS.operations));
+  assert.equal(pages.at(-1).manifest.complete, true);
+  assert.equal(pages.at(-1).manifest.counts.records, 100);
+  assert.equal(pages.at(-1).manifest.counts.payloads, 100);
+  const target = fixture();
+  target.kv.values.delete(`session:${slug}:config`);
+  let result;
+  for (const page of pages) result = await importPage(target.env, page);
+  assert.equal(result.body.complete, true);
 });
 
 test('a bulk get Cloudflare refuses, where records understate their sizes, is read key by key instead', async () => {
@@ -2284,6 +2585,7 @@ test('a payload whose metadata names another id is read by that id, as before', 
   const entries = (await allPages(source.env)).flatMap((page) => page.entries);
   const bytesOf = (id) => entries.filter((entry) => entry.kind === 'chunk' && entry.id === id).map((entry) => Buffer.from(entry.base64url, 'base64url').toString()).join('');
   assert.equal(bytesOf('cf_alias'), 'named');
+  assert.equal(entries.find((entry) => entry.kind === 'payload' && entry.id === 'cf_alias').metadata.id, 'cf_alias');
 });
 
 test('a session with no stored payloads exports without an empty bulk get', async () => {
@@ -2293,4 +2595,31 @@ test('a session with no stored payloads exports without an empty bulk get', asyn
   const pages = await allPages(source.env);
   assert.equal(pages.at(-1).manifest.complete, true);
   assert.ok(calls.every(({ bulk, keys }) => !bulk || keys.length > 0));
+});
+
+test('R2 backup checks legacy payload duplicates in batches and restores every indexed object', async () => {
+  const source = fixture();
+  const r2 = memoryR2();
+  source.env.CE_STORAGE_R2 = r2;
+  const bytes = new Uint8Array([7, 8, 9]);
+  for (let i = 0; i < 120; i++) {
+    const id = 'cf_r2_bulk_' + String(i).padStart(3, '0');
+    storeItem(source.kv, 'docsContext', id, bytes, { storageLayer: 'r2' });
+    if (i !== 3) source.kv.values.delete(`ce-storage-payload:${slug}:${id}`);
+    await r2.put(`sessions/${slug}/storage/${id}`, bytes);
+  }
+  const calls = recordGets(source.kv);
+  const pages = await allPages(source.env);
+  assert.equal(pages.at(-1).manifest.complete, true);
+  assert.equal(pages.at(-1).manifest.counts.payloads, 120);
+  const checks = calls.filter(({ keys }) => keys.some(key => key.startsWith('ce-storage-payload:')));
+  assert.ok(checks.length < 10, `Expected bounded bulk checks, got ${checks.length} reads`);
+  const target = fixture();
+  target.kv.values.delete(`session:${slug}:config`);
+  let result;
+  for (const page of pages) assert.equal((result = await importPage(target.env, page)).ok, true);
+  assert.equal(result.body.complete, true);
+  const payloads = [...target.kv.values].filter(([key]) => key.startsWith('ce-storage-payload:'));
+  assert.equal(payloads.length, 120);
+  assert.ok(payloads.every(([, value]) => JSON.parse(value).payloadBase64url === Buffer.from(bytes).toString('base64url')));
 });

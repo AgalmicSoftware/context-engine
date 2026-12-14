@@ -1170,7 +1170,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
                 : ''
         }`;
         const nextUrl = buildPublicUrl(nextPath, window.location.search || '', window.location.hash || '');
-        window.history.replaceState({}, '', nextUrl);
+        window.history.replaceState(window.history.state, '', nextUrl);
       }
     }
 

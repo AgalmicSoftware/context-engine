@@ -1,3 +1,4 @@
+import { getLatestResultRows } from './surveyResultsHelpers';
 import { trPlural } from '../../utilities/i18n/translate';
 import { normalizePolisBinaryVote, readReportAnswer } from '../PolisReport/polisReportAnswers';
 import { isFreeformBlankAnswer } from '../../utilities/survey/freeformAnswerUtils.js';
@@ -182,26 +183,10 @@ export const buildAggregatorResponseSignature = (allResponses: unknown = []) => 
   ].join('|');
 };
 
-export const getLatestAnsweredResponses = (allResponses: unknown = []) => {
-  if (!Array.isArray(allResponses) || allResponses.length === 0) {
-    return [];
-  }
-
-  const responderMap = new Map<unknown, AggregatorResponseRecord>();
-  allResponses.forEach((responseRecord) => {
-    const record = responseRecord as AggregatorResponseRecord;
-    const existing = responderMap.get(record.responder);
-    const existingTs = existing ? parseInt(String(existing.timestamp), 10) : 0;
-    const newTs = parseInt(String(record.timestamp), 10);
-    if (!existing || existingTs < newTs) {
-      responderMap.set(record.responder, record);
-    }
-  });
-
-  return Array.from(responderMap.values())
-    .map((record) => record.response)
+export const getLatestAnsweredResponses = (allResponses: unknown = []) =>
+  getLatestResultRows<AggregatorResponseRecord>(allResponses)
+    .map((record) => record?.response)
     .filter(Boolean);
-};
 
 export const buildFreeformAggregatorSummary = (parsedResponses: unknown = []): FreeformAggregatorSummary => {
   const responses = Array.isArray(parsedResponses) ? parsedResponses : [];

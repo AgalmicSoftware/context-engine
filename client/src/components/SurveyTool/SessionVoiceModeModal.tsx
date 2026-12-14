@@ -126,13 +126,19 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
   const askFirst = restored?.owner === 'browser' && continued !== restored;
   // Whose key holds the review on screen, which the panel updates as it keeps it.
   const keptForRef = useRef('');
+  // App navigation unmounts the dialog without pagehide. Flush here, since
+  // replacing just the inner panel can mean an intentional discard or new link.
+  const flushOnExit = useRef<(() => void) | null>(null);
+  React.useLayoutEffect(() => () => flushOnExit.current?.(), []);
   useEffect(() => {
     // One kept for another account is never left on screen; it stays kept for them. Signing in keeps your own.
     const holder = keptForRef.current || keptReview?.owner || '';
     // Signing in before choosing leaves the signed-out one unshown, and looks for the account's own.
     if (askFirst && owner !== 'browser') setKeptReview(readKept());
-    else if (keptReview && holder !== owner && holder !== 'browser') {
-      setKeptReview(null);
+    else if ((keptReview || owner !== 'browser') && holder && holder !== owner && holder !== 'browser') {
+      flushOnExit.current = null;
+      keptForRef.current = '';
+      setKeptReview(readKept());
       setInterviewVersion((version) => version + 1);
     } else if (!keptReview && !hasUnsavedReview) {
       const found = readKept();
@@ -176,6 +182,7 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
   };
   // Leaving the interview drops what fed it, so choosing Interview again starts afresh.
   const leaveInterview = () => {
+    flushOnExit.current = null;
     clearKeptReview(sessionSlug, owner);
     if (keptForRef.current) clearKeptReview(sessionSlug, keptForRef.current);
     // A copied review discarded while signed in, before it was continued, is held for this browser.
@@ -273,7 +280,9 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
             ) : (
               <>
                 <VoiceModeUnjoinedGroupsContext.Provider value={setGroupsUnjoined}>
-                  <KeptInterviewReviewContext.Provider value={{ sessionSlug, owner, restored, keptFor: keptForRef }}>
+                  <KeptInterviewReviewContext.Provider
+                    value={{ sessionSlug, owner, restored, keptFor: keptForRef, flushOnExit }}
+                  >
                     <SessionInterviewPanel
                       key={`${interviewKey}:${prefillIdentity}:${restored ? 'kept' : ''}`}
                       {...props}

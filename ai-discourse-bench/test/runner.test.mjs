@@ -326,3 +326,21 @@ test('run and build-report use the final answer and retry conflicting answers', 
     assert.ok(runs.runs.every(row => row.attempts.length === 2 && row.attempts[0].parseError && !row.parseError));
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
+
+test('a timeout without an observed upstream can resume without hiding a real deployment change', async () => {
+  const config = { questionBank, repeats: 1, concurrency: 1, maxAttempts: 1,
+    modelRoster: { models: [{ ...modelRoster.models[0], provider: 'openrouter' }] } };
+  const response = resolvedProvider => ({
+    content: '{"answer":"Agree","confidence":0.8,"rationale":"fixture"}',
+    metadata: { provider: 'openrouter', resolvedProvider },
+  });
+  let n = 0;
+  const first = await runBenchmark({ ...config, callModelImpl: async () => {
+    if (++n === 2) throw new Error('request timed out');
+    return response('A');
+  } });
+  assert.equal(first.runs.filter(run => run.error).length, 1);
+  const resume = provider => runBenchmark({ ...config, existingRuns: first.runs, callModelImpl: async () => response(provider) });
+  assert.equal((await resume('A')).resumedRuns, 1);
+  await assert.rejects(resume('B'), /multiple deployment identities/);
+});

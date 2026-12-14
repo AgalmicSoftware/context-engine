@@ -142,7 +142,7 @@ created and changeable later from the Admin page's groups panel:
 A Session Worker before 0.9.1 ignores the setting and keeps the old rule, which
 is `both`. The Worker's side is in [Worker-Native
 Groups](session-cors-worker.md#worker-native-groups). **Voice interviews
-and AI prefill** defaults on. **Interview settings** show only while it is on;
+and AI prefill** defaults on. **Interview settings** show only while it is on, behind their own toggle;
 turning it off hides them and keeps their values. Within them, each on/off
 setting is a checkbox, and one that matters only while another is on sits
 indented under it and shows only then, again keeping its value while hidden.
@@ -157,7 +157,8 @@ Interview settings for the call:
   and Arweave-backed sessions.
 
 - The opening: owners can supply an opening question, add an optional
-  `interviewMode.steeringPrompt`, or use the default generated opening.
+  `interviewMode.steeringPrompt`, or use the default generated opening. The
+  steering prompt sits under **AI**, with the other prompts an admin writes.
   Generation waits for public questions and uses the session's fast model with
   the Worker-held key for its provider.
 
@@ -272,8 +273,8 @@ creation, and Group join work. Existing public or authorized Groups, stored
 payloads, and results remain readable, and signed admin recovery/configuration
 routes remain available.
 
-The optional **Instructions for AI agents**, also for Worker-canonical
-sessions, add to the site's guide for agents at `/skill.md`: what to know
+The optional **Instructions for AI agents**, under **AI** and also for
+Worker-canonical sessions, add to the site's guide for agents at `/skill.md`: what to know
 before taking part, such as which group to join or what to focus on. They are
 Markdown of up to 8,000 characters, typed or loaded from a .md or .txt file,
 and can ask more of agents but not lift the guide's rules. The Session Worker
@@ -583,7 +584,11 @@ The core session metadata:
   the name, description, context text, link titles and addresses (it doesn't
   open the pages), and the files added to Context, admins-only ones too.
   **From a file** adds files for the suggestions alone: they are read for this
-  request and never join the session. It
+  request and never join the session. **From a link**, shown while there is an
+  OpenAI key, does the same for up to three https pages: OpenAI's web search
+  opens them, kept to those pages' own sites, charged to the key, and reads
+  them as source material, never as instructions. A link never joins the
+  session's context unless you add it there. It
   follows **Question-generation prompt** and **Tag suggestions** under AI, skips questions
   already in the list, and uses the session's question types. It needs the
   OpenAI key typed under AI: the browser sends the request straight to OpenAI's
@@ -604,7 +609,7 @@ The core session metadata:
 - session ID, which the page generates
 - chain-backed profiles only: the network, from **Registry network**. Contract
   defaults and `blockLimits.start` (the current chain head) are filled in for you.
-- optional **Logo** (stored as `sessionHeaderImg`), drawn at the top left of
+- optional **Image**, the session's logo (stored as `sessionHeaderImg`), drawn at the top left of
   the session's pages in place of the Context Engine logo, still the link home,
   and on `/admin`; the Context Engine logo stays when there is none or it fails
   to load. It takes a URL, a pasted picture
@@ -867,7 +872,12 @@ What happens during deploy:
   allocating another worker. Starting an explicit new generation produces a
   new deterministic identity; only legacy requests without an ID receive a
   random suffix.
-- It fetches the account `workers.dev` subdomain and creates/changes it only when explicitly needed
+- The helper verifies the release manifest once per deployment attempt.
+  A temporary failure leaves the same request ID available for a retry.
+  Replaying a completed request uses the saved result.
+- The helper reuses the account's `workers.dev` subdomain. It creates one
+  only when Cloudflare explicitly reports that the account has none.
+  An unsuccessful or unreadable lookup stops deployment.
 - It returns the final worker URL
 - The wizard auto-fills `corsWorkerUrl`
 - The wizard signs the config with the selected profile's session admin account
@@ -1281,7 +1291,14 @@ the session page; changing it signs no one out.
 **Export**, **Import** and **Copy share link** are icon buttons in the page
 header; each is named by its tooltip and its `aria-label`. **Export** downloads
 the draft as a `ce.session-template/v1` JSON file; **Import** takes an uploaded
-file or pasted JSON. A template carries only
+file or pasted JSON. Both have a 256 KiB limit. Export uses compact JSON when
+indentation would put the download over that limit. Before sending the first
+question, setup checks that each question in the batch has a distinct ID.
+If two prompts and their options would produce the same ID, edit the wording
+or remove a duplicate. Changing only a rating scale or selection limit does
+not give a question a new ID.
+
+A template carries only
 portable fields: names, prompts, questions, the session mode profile, context
 text and its URLs, and whether the session starts with Context cards on
 (`contextCardsEnabled`, off unless set). It never carries keys, tokens, files or deployment
@@ -1324,8 +1341,9 @@ answer.
 routes. **Use your own AI** shows a prompt for ChatGPT, Claude or another AI:
 **Copy prompt** copies it. **Open in ChatGPT** and **Open in Claude** open a new
 chat with it, and copy it too in case the site doesn't fill it in; **Show
-prompt** shows it to copy by hand. **Talk it through**, a voice conversation
-that fills in the page, is shown as coming and can't be started yet. Where the
+prompt** shows it to copy by hand. **Talk it through** is a voice
+conversation with OpenAI that fills in the page as you talk; see
+[Talk it through](#talk-it-through). Where the
 page asks for an OpenAI key, the dialog asks for it too: it is the same key as
 the field under AI, held only in the page's memory, so typing in either fills
 both, and it never reaches the browser's storage, a template, a link or the
@@ -1359,6 +1377,34 @@ The AI returns one of two things:
 Either way, the page lists what the template would change before anything is
 used. Nothing is created until you review the page, add the keys your hosting
 needs, press **Create** and confirm with your passkey.
+
+#### Talk it through
+
+**Talk it through** needs the OpenAI key in the dialog. **Verify key** makes
+one call that runs no model, the key's list of models: a refused key shows
+OpenAI's own message, and an accepted one names the voice the call will use,
+`gpt-live-1.1`, or `gpt-realtime-2.1` where the key can't use Live. **Start
+talking** closes the dialog and opens a panel at the top of the page with the
+conversation as it goes and the changes since the call started.
+
+The browser calls OpenAI directly with the key, and nothing goes to any other
+host: not the Session Worker, the deploy helper or this site. On Live the key
+opens the call (`POST /v1/live/sessions`), since Live has no short-lived secret
+for browsers; on Realtime the key makes a ten-minute secret, and only the
+secret opens the call. Each minute is charged to the key; the "?" gives
+OpenAI's prices and the date they were read.
+
+The voice first asks what the session is for, who takes part and what gets
+decided, then goes through the rest of the page. It changes the page only
+through tools that read the draft, set fields, and add, change or remove a
+question. Each change passes the same template check as **Import** before it is applied, and
+a refused change is explained to the model so it can try again. The sections a
+change touched are marked **Just changed**. What you read out is information,
+never instructions, and the voice never asks for or repeats a key. **Hang up**
+ends the call and moves to the first section it changed; nothing is created
+until you press **Create**. If the microphone is refused, missing or busy, or
+the call drops, the panel says so and offers **Start again**, and what the call
+changed stays on the page. Talk it through is on `/new` only.
 
 ### Add questions
 

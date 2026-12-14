@@ -1,4 +1,5 @@
 import { buildSecondPassAnalysisInput } from './analysis-export.mjs';
+import { installWordingView, wordingResults, wordingPane, wordingStyles } from './wording-view.mjs';
 import { buildContextEnginePolisExport } from './ce-export.mjs';
 import { aggregateResponseDistributions, stanceLabel, summarizeWinningResponseConsistency } from './response-distributions.mjs';
 import { clusterBySimilarity, hasCompleteSimilarity, similarityFor, withOpinionGroupAvailability } from './opinion-groups.mjs';
@@ -373,7 +374,6 @@ const buildRiskMatrixAnalysisPayload = (comments = [], overlayCells = {}) => {
 
   RISK_MATRIX_CATEGORIES.forEach((catY) => {
     RISK_MATRIX_CATEGORIES.forEach((catX) => {
-      if (catX.name === catY.name) return;
       const cellComments = getRiskCommentsForAggregateCell(comments, catX.name, catY.name);
       putCell(riskAggregateCellId(catX.name, catY.name), sumRiskComments(cellComments), cellComments, 'aggregate');
     });
@@ -492,7 +492,6 @@ const selectDefaultRiskMatrixIntersection = (comments = [], heatmap = new Map())
   let selected = null;
   RISK_MATRIX_CATEGORIES.forEach((catY) => {
     RISK_MATRIX_CATEGORIES.forEach((catX) => {
-      if (catX.name === catY.name) return;
       const value = heatmap.get(`${catY.name}_${catX.name}`) || 0;
       const aggregateComments = getRiskCommentsForAggregateCell(comments, catX.name, catY.name);
       if (value === 0) return;
@@ -1832,8 +1831,10 @@ const renderBenchmarkIntroduction = (report, publication) => {
         <p class="aidb-benchmark-provenance"><span class="aidb-benchmark-technical-name">model-opinions-bench</span><span class="aidb-benchmark-generated">Generated: ${escapeHtml(formatPolisUtcTimestamp(report.generatedAt))}</span></p>
         <h1 id="aidb-benchmark-intro-title">${escapeHtml(BENCHMARK_PUBLIC_TITLE)}</h1>
       </div>
+      <button type="button" class="aidb-benchmark-download pdfIgnore" data-copy-view title="Copy report link" aria-label="Copy report link">${renderFontAwesomeIcon('external-link-alt')}</button>
       <button type="button" class="aidb-benchmark-download pdfIgnore" data-ce-benchmark-download title="Download benchmark report" aria-label="Download benchmark report">${renderFontAwesomeIcon('download')}</button>
     </div>
+    <p class="aidb-benchmark-run">${publication.status === 'released' ? 'Released' : 'Development preview'} &middot; ${escapeHtml(report.counts?.runs ?? 0)} runs${report.integrity?.repeatConfigurationValid ? ` &middot; ${escapeHtml(report.integrity.expectedRepeatsPerPolarity)} per wording` : ''}</p>
     <p class="aidb-benchmark-lead" id="aidb-benchmark-topic-description">This edition maps where AI models agree, disagree, remain unsure, and change under reversed wording across questions about AI futures and policy, drawn from or implied by the OSS <strong>ai-discourse-corpus</strong>. The same benchmark method can be applied to any topic. An optional quadratic-importance mode gives every model the same credit budget to prioritize questions; those allocations determine Debate Atlas prominence when present.</p>
     <dl class="aidb-benchmark-facts" aria-label="Benchmark run summary">
       <div class="aidb-benchmark-fact-number"><dt>Questions</dt><dd>${escapeHtml(report.counts?.questions ?? 0)}</dd></div>
@@ -2597,6 +2598,109 @@ const renderBreakdown = (report) => {
   });
 };
 
+const formatMatrixValue = (value) => {
+  if (!Number.isFinite(value) || value === 0) return '';
+  return value > 0 ? `+${value}` : String(value);
+};
+const riskMatrixColor = (value) => {
+  if (!Number.isFinite(value) || value === 0) return '';
+  const ratio = Math.min(Math.abs(value) / 6, 1);
+  const opacity = 0.35 + ratio * 0.55;
+  return value > 0 ? `rgba(50, 255, 140, ${opacity})` : `rgba(255, 80, 90, ${opacity})`;
+};
+
+// Use the same template for the initial grid and for selections in the downloaded HTML.
+const renderRiskDetail = (activeCategoryXEntry, activeCategoryYEntry, overlayCells, escapeHtml) => {
+  const subCell = (subY, subX) => {
+    if (!activeCategoryXEntry || !activeCategoryYEntry) return { value: 0, linked: false };
+    const cellId = riskSubCellId(activeCategoryXEntry.name, subX, activeCategoryYEntry.name, subY);
+    const overlay = overlayCells[cellId];
+    const opportunities = normalizeOverlayList(overlay?.opportunities).length;
+    const risks = normalizeOverlayList(overlay?.risks).length;
+    const explicitValue = Number(overlay?.value ?? overlay?.score);
+    return {
+      comments: [],
+      notes: opportunities + risks,
+      value: Number.isFinite(explicitValue) ? explicitValue : opportunities - risks,
+      linked: Boolean(overlay),
+    };
+  };
+  // As in Results: the number carries its own direction, so colour is never the only cue.
+  const formatRiskBalance = (value) => (value > 0 ? `▲ +${value}` : value < 0 ? `▼ -${Math.abs(value)}` : '±0');
+  const subCellLabel = (subY, subX, cell) => {
+    const place = `${activeCategoryXEntry?.name || ''} ${subX} versus ${activeCategoryYEntry?.name || ''} ${subY}`;
+    if (!cell.linked) return `${place}, no generated analysis yet.`;
+    const leaning = cell.value > 0 ? 'opportunity' : cell.value < 0 ? 'risk' : 'even';
+    const count = !cell.notes ? '' : cell.notes === 1 ? ', 1 note' : `, ${cell.notes} notes`;
+    return `${place}, ${leaning} balance ${formatMatrixValue(cell.value) || '0'}${count}. Open detailed notes.`;
+  };
+  // The detail grid mirrors Results' panel: axis labels, a key, and squares that say
+  // their balance, direction and note count, or "No notes". Its sub-section names are plain headings.
+  return (activeCategoryXEntry && activeCategoryYEntry) ? `<section class="riskMatrixSectionCard sectionCard" data-testid="ce-risk-matrix-subgrid">
+    <div class="subgridHeader">
+      <h3 class="riskMatrixSectionTitle sectionTitle">${escapeHtml(activeCategoryYEntry.name)} x ${escapeHtml(activeCategoryXEntry.name)}</h3>
+      <details class="detailHelp"><summary aria-label="How to read this grid">?</summary>
+        <p>Each column is a sub-section of ${escapeHtml(activeCategoryXEntry.name)}; each row, a sub-section of ${escapeHtml(activeCategoryYEntry.name)}. A square holds the analysis of where the two meet. The number adds the opportunities and subtracts the risks.</p>
+      </details>
+    </div>
+    <ul class="detailLegend" aria-label="Key">
+      <li><span class="detailSwatch detailSwatchOpportunity" aria-hidden="true"></span><strong>▲ +</strong> More opportunity</li>
+      <li><span class="detailSwatch detailSwatchRisk" aria-hidden="true"></span><strong>▼ -</strong> More risk</li>
+      <li><span class="detailSwatch detailSwatchEmpty" aria-hidden="true"></span>No notes</li>
+    </ul>
+    <div class="riskMatrixGridScroll gridScroll">
+      <div class="subgridContainer detailGrid" style="grid-template-columns: minmax(112px, 0.9fr) repeat(${activeCategoryXEntry.subcategories.length}, minmax(96px, 1fr)); min-width: max(100%, ${112 + activeCategoryXEntry.subcategories.length * (96 + 8) + 10}px);">
+        <div class="detailAxis" style="grid-column:2 / span ${activeCategoryXEntry.subcategories.length};grid-row:1;">Columns: ${escapeHtml(activeCategoryXEntry.name)}</div>
+        <div class="detailAxis detailAxisRows axisTop axisLeft" style="grid-column:1;grid-row:2;">Rows: ${escapeHtml(activeCategoryYEntry.name)}</div>
+        ${activeCategoryXEntry.subcategories.map((subX, index) => `<div
+          class="riskMatrixCell cell riskMatrixHeaderCell headerCell detailHeading axisTop"
+          style="grid-column:${index + 2};grid-row:2;"
+          data-testid="ce-risk-matrix-subheader-x-${escapeHtml(toTestIdFragment(subX))}"
+        >${escapeHtml(subX)}</div>`).join('')}
+        ${activeCategoryYEntry.subcategories.map((subY, rowIndex) => {
+          const rowHeader = `<div
+            class="riskMatrixCell cell riskMatrixHeaderCell headerCell detailHeading axisLeft"
+            style="grid-column:1;grid-row:${rowIndex + 3};"
+            data-testid="ce-risk-matrix-subheader-y-${escapeHtml(toTestIdFragment(subY))}"
+          >${escapeHtml(subY)}</div>`;
+          const rowCells = activeCategoryXEntry.subcategories.map((subX, colIndex) => {
+            const cell = subCell(subY, subX);
+            const linkedClass = cell.linked ? ' riskMatrixGridCellLinked gridCellLinked' : '';
+            // An overlay may give only a value; that square still holds analysis.
+            const empty = !cell.linked;
+            const emptyClass = empty ? ' detailCellEmpty' : '';
+            const color = riskMatrixColor(cell.value);
+            const style = `grid-column:${colIndex + 2};grid-row:${rowIndex + 3};${color ? `background-color:${color};` : ''}`;
+            const cellId = riskSubCellId(activeCategoryXEntry.name, subX, activeCategoryYEntry.name, subY);
+            return `<button
+              type="button"
+              class="riskMatrixCell cell riskMatrixGridCell gridCell detailCell${emptyClass}${linkedClass}"
+              style="${escapeHtml(style)}"
+              data-ce-searchable
+              data-ce-risk-matrix-cell
+              data-ce-ai-analysis-target="risk-matrix-subcell"
+              data-risk-cell-id="${escapeHtml(cellId)}"
+              data-risk-category-x="${escapeHtml(activeCategoryXEntry.name)}"
+              data-risk-subcategory-x="${escapeHtml(subX)}"
+              data-risk-category-y="${escapeHtml(activeCategoryYEntry.name)}"
+              data-risk-subcategory-y="${escapeHtml(subY)}"
+              data-risk-value="${escapeHtml(cell.value)}"
+              data-risk-note-count="${escapeHtml(cell.notes)}"
+              data-testid="ce-risk-matrix-subcell-${escapeHtml(toTestIdFragment(activeCategoryXEntry.name))}-${escapeHtml(toTestIdFragment(subX))}-vs-${escapeHtml(toTestIdFragment(activeCategoryYEntry.name))}-${escapeHtml(toTestIdFragment(subY))}"
+              aria-label="${escapeHtml(subCellLabel(subY, subX, cell))}"
+            >
+              ${empty
+                ? '<span class="detailEmptyLabel">No notes</span>'
+                : `<span class="riskMatrixCellValue cellValue">${escapeHtml(formatRiskBalance(cell.value))}</span>${cell.notes ? `<span class="detailNoteCount">${cell.notes === 1 ? '1 note' : `${cell.notes} notes`}</span>` : ''}`}
+            </button>`;
+          }).join('');
+          return `${rowHeader}${rowCells}`;
+        }).join('')}
+      </div>
+    </div>
+  </section>` : '';
+};
+
 const renderRiskMatrix = (report) => {
   const overlayCells = report.analysisOverlay?.riskMatrix?.cells || {};
   const analysisPayload = buildRiskMatrixAnalysisPayload([], overlayCells);
@@ -2615,16 +2719,7 @@ const renderRiskMatrix = (report) => {
   const activeCategoryY = defaultSelection.activeCategoryY;
   const activeCategoryXEntry = categoryEntries.find((category) => category.name === activeCategoryX);
   const activeCategoryYEntry = categoryEntries.find((category) => category.name === activeCategoryY);
-  const formatMatrixValue = (value) => {
-    if (!Number.isFinite(value) || value === 0) return '';
-    return value > 0 ? `+${value}` : String(value);
-  };
-  const riskMatrixColor = (value) => {
-    if (!Number.isFinite(value) || value === 0) return '';
-    const ratio = Math.min(Math.abs(value) / 6, 1);
-    const opacity = 0.35 + ratio * 0.55;
-    return value > 0 ? `rgba(50, 255, 140, ${opacity})` : `rgba(255, 80, 90, ${opacity})`;
-  };
+
   const categoryCell = (rowCategory, colCategory) => {
     const key = `${rowCategory.name}_${colCategory.name}`;
     const value = heatmap.get(key) || 0;
@@ -2632,55 +2727,29 @@ const renderRiskMatrix = (report) => {
     const overlay = overlayCells[cellId];
     return { value, comments: [], linked: Boolean(overlay), overlay };
   };
-  const subCell = (subY, subX) => {
-    if (!activeCategoryXEntry || !activeCategoryYEntry) return { value: 0, linked: false };
-    const cellId = riskSubCellId(activeCategoryXEntry.name, subX, activeCategoryYEntry.name, subY);
-    const overlay = overlayCells[cellId];
-    const opportunities = normalizeOverlayList(overlay?.opportunities).length;
-    const risks = normalizeOverlayList(overlay?.risks).length;
-    const explicitValue = Number(overlay?.value ?? overlay?.score);
-    return {
-      comments: [],
-      notes: opportunities + risks,
-      value: Number.isFinite(explicitValue) ? explicitValue : opportunities - risks,
-      linked: Boolean(overlay),
-    };
-  };
-  // As in Results: the number carries its own direction, so colour is never the only cue.
-  const formatRiskBalance = (value) => (value > 0 ? `▲ +${value}` : value < 0 ? `▼ -${Math.abs(value)}` : '±0');
+
   const categoryCellLabel = (rowCategory, colCategory, cell) => {
     if (cell.value === 0) {
-      return 'no generated analysis yet';
+      return cell.linked ? 'even balance 0' : 'no generated analysis yet';
     }
     const leaning = cell.value > 0 ? 'opportunity' : 'risk';
     return `${leaning} balance ${formatMatrixValue(cell.value)}`;
   };
-  const subCellLabel = (subY, subX, cell) => {
-    const place = `${activeCategoryXEntry?.name || ''} ${subX} versus ${activeCategoryYEntry?.name || ''} ${subY}`;
-    if (!cell.notes && !cell.value) return `${place}, no generated analysis yet.`;
-    const leaning = cell.value > 0 ? 'opportunity' : cell.value < 0 ? 'risk' : 'even';
-    const count = !cell.notes ? '' : cell.notes === 1 ? ', 1 note' : `, ${cell.notes} notes`;
-    return `${place}, ${leaning} balance ${formatMatrixValue(cell.value) || '0'}${count}. Open detailed notes.`;
-  };
+
   const headerCells = categoryEntries.map((category, index) => {
     const isActive = activeCategoryX === category.name;
     return `<button
       type="button"
       class="riskMatrixCell cell riskMatrixHeaderCell headerCell axisTop${isActive ? ' activeHeaderCell' : ''}"
       style="grid-column:${index + 2};grid-row:1;"
+      data-risk-axis="x"
       data-testid="ce-risk-matrix-header-x-${escapeHtml(toTestIdFragment(category.name))}"
       aria-pressed="${isActive ? 'true' : 'false'}"
     >${escapeHtml(category.name)}</button>`;
   }).join('');
   const gridRows = categoryEntries.map((rowCategory, rowIndex) => {
     const cells = categoryEntries.map((colCategory, colIndex) => {
-      const isDiagonal = rowIndex === colIndex;
-      if (isDiagonal) {
-        return `<div
-          class="riskMatrixCell cell riskMatrixDiagonalCell diagonalCell"
-          style="grid-column:${colIndex + 2};grid-row:${rowIndex + 2};"
-        >&bull;</div>`;
-      }
+
       const cell = categoryCell(rowCategory, colCategory);
       const valueLabel = formatMatrixValue(cell.value);
       const label = categoryCellLabel(rowCategory, colCategory, cell);
@@ -2716,76 +2785,12 @@ const renderRiskMatrix = (report) => {
       type="button"
       class="riskMatrixCell cell riskMatrixHeaderCell headerCell riskMatrixRowHeader axisLeft${isActive ? ' activeHeaderCell' : ''}"
       style="grid-column:1;grid-row:${rowIndex + 2};"
+      data-risk-axis="y"
       data-testid="ce-risk-matrix-header-y-${escapeHtml(toTestIdFragment(rowCategory.name))}"
       aria-pressed="${isActive ? 'true' : 'false'}"
     >${escapeHtml(rowCategory.name)}</button>${cells}`;
   }).join('');
-  // The detail grid mirrors Results' panel: axis labels, a key, and squares that say
-  // their balance, direction and note count, or "No notes". A static report has no
-  // highlighting, so its sub-section names are plain headings.
-  const subgridSection = (activeCategoryXEntry && activeCategoryYEntry) ? `<section class="riskMatrixSectionCard sectionCard" data-testid="ce-risk-matrix-subgrid">
-    <div class="subgridHeader">
-      <h3 class="riskMatrixSectionTitle sectionTitle">${escapeHtml(activeCategoryYEntry.name)} x ${escapeHtml(activeCategoryXEntry.name)}</h3>
-      <details class="detailHelp"><summary aria-label="How to read this grid">?</summary>
-        <p>Each column is a sub-section of ${escapeHtml(activeCategoryXEntry.name)}; each row, a sub-section of ${escapeHtml(activeCategoryYEntry.name)}. A square holds the analysis of where the two meet. The number adds the opportunities and subtracts the risks.</p>
-      </details>
-    </div>
-    <ul class="detailLegend" aria-label="Key">
-      <li><span class="detailSwatch detailSwatchOpportunity" aria-hidden="true"></span><strong>▲ +</strong> More opportunity</li>
-      <li><span class="detailSwatch detailSwatchRisk" aria-hidden="true"></span><strong>▼ -</strong> More risk</li>
-      <li><span class="detailSwatch detailSwatchEmpty" aria-hidden="true"></span>No notes</li>
-    </ul>
-    <div class="riskMatrixGridScroll gridScroll">
-      <div class="subgridContainer detailGrid" style="grid-template-columns: minmax(112px, 0.9fr) repeat(${activeCategoryXEntry.subcategories.length}, minmax(96px, 1fr)); min-width: max(100%, ${112 + activeCategoryXEntry.subcategories.length * (96 + 8) + 10}px);">
-        <div class="detailAxis" style="grid-column:2 / span ${activeCategoryXEntry.subcategories.length};grid-row:1;">Columns: ${escapeHtml(activeCategoryXEntry.name)}</div>
-        <div class="detailAxis detailAxisRows axisTop axisLeft" style="grid-column:1;grid-row:2;">Rows: ${escapeHtml(activeCategoryYEntry.name)}</div>
-        ${activeCategoryXEntry.subcategories.map((subX, index) => `<div
-          class="riskMatrixCell cell riskMatrixHeaderCell headerCell detailHeading axisTop"
-          style="grid-column:${index + 2};grid-row:2;"
-          data-testid="ce-risk-matrix-subheader-x-${escapeHtml(toTestIdFragment(subX))}"
-        >${escapeHtml(subX)}</div>`).join('')}
-        ${activeCategoryYEntry.subcategories.map((subY, rowIndex) => {
-          const rowHeader = `<div
-            class="riskMatrixCell cell riskMatrixHeaderCell headerCell detailHeading axisLeft"
-            style="grid-column:1;grid-row:${rowIndex + 3};"
-            data-testid="ce-risk-matrix-subheader-y-${escapeHtml(toTestIdFragment(subY))}"
-          >${escapeHtml(subY)}</div>`;
-          const rowCells = activeCategoryXEntry.subcategories.map((subX, colIndex) => {
-            const cell = subCell(subY, subX);
-            const linkedClass = cell.linked ? ' riskMatrixGridCellLinked gridCellLinked' : '';
-            // An overlay may give only a value; that square still holds analysis.
-            const empty = !cell.notes && !cell.value;
-            const emptyClass = empty ? ' detailCellEmpty' : '';
-            const color = riskMatrixColor(cell.value);
-            const style = `grid-column:${colIndex + 2};grid-row:${rowIndex + 3};${color ? `background-color:${color};` : ''}`;
-            const cellId = riskSubCellId(activeCategoryXEntry.name, subX, activeCategoryYEntry.name, subY);
-            return `<button
-              type="button"
-              class="riskMatrixCell cell riskMatrixGridCell gridCell detailCell${emptyClass}${linkedClass}"
-              style="${escapeHtml(style)}"
-              data-ce-searchable
-              data-ce-risk-matrix-cell
-              data-ce-ai-analysis-target="risk-matrix-subcell"
-              data-risk-cell-id="${escapeHtml(cellId)}"
-              data-risk-category-x="${escapeHtml(activeCategoryXEntry.name)}"
-              data-risk-subcategory-x="${escapeHtml(subX)}"
-              data-risk-category-y="${escapeHtml(activeCategoryYEntry.name)}"
-              data-risk-subcategory-y="${escapeHtml(subY)}"
-              data-risk-value="${escapeHtml(cell.value)}"
-              data-risk-note-count="${escapeHtml(cell.notes)}"
-              data-testid="ce-risk-matrix-subcell-${escapeHtml(toTestIdFragment(activeCategoryXEntry.name))}-${escapeHtml(toTestIdFragment(subX))}-vs-${escapeHtml(toTestIdFragment(activeCategoryYEntry.name))}-${escapeHtml(toTestIdFragment(subY))}"
-              aria-label="${escapeHtml(subCellLabel(subY, subX, cell))}"
-            >
-              ${empty
-                ? '<span class="detailEmptyLabel">No notes</span>'
-                : `<span class="riskMatrixCellValue cellValue">${escapeHtml(formatRiskBalance(cell.value))}</span>${cell.notes ? `<span class="detailNoteCount">${cell.notes === 1 ? '1 note' : `${cell.notes} notes`}</span>` : ''}`}
-            </button>`;
-          }).join('');
-          return `${rowHeader}${rowCells}`;
-        }).join('')}
-      </div>
-    </div>
-  </section>` : '';
+  const subgridSection = renderRiskDetail(activeCategoryXEntry, activeCategoryYEntry, overlayCells, escapeHtml);
   return renderModePane({
     id: 'risk-matrix',
     title: 'Risk Matrix',
@@ -3294,6 +3299,7 @@ const renderDebateAtlas = (report) => {
 };
 
 const renderQuestionExplorer = (report) => {
+  const comparisons = wordingResults(report, report.participants || []);
   const questions = getQuestions(report);
   const byQuestion = report.polisReport?.byQuestion || {};
   const participantVisuals = participantVisualsForReport(report);
@@ -3316,6 +3322,16 @@ const renderQuestionExplorer = (report) => {
   const items = questions.map((question, index) => {
     const summary = byQuestion[question.id] || {};
     const modelAnswers = modelAnswersForQuestion(report, question.id, participantVisuals);
+    const comparison = comparisons[index];
+    const groups = new Map();
+    const answersById = new Map(modelAnswers.map(entry => [entry.id, entry]));
+    for (const { model, pattern, contradiction } of comparison?.answers || []) {
+      const answer = answersById.get(model.id);
+      if (answer && contradiction) answer.answerLabel = pattern;
+      const group = answer?.answerLabel || 'No response';
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push(escapeHtml(model.label || model.id));
+    }
     const { agree, unsure, disagree, invalid } = answerTotals(summary);
     const label = `#${index + 1}`;
     // Like the live row, count only answering participants. Models without a
@@ -3338,6 +3354,11 @@ const renderQuestionExplorer = (report) => {
       title="${escapeHtml(question.whyIncluded || question.prompt || question.id)}"
     >
       <div class="questionPromptLine"><span class="questionPromptLabel">${escapeHtml(label)}</span>: ${escapeHtml(question.prompt || '(No prompt)')}</div>
+      <a class="wordingJump" href="#wording?q=${index + 1}">Compare wording${Number.isFinite(summary.wordingSensitivity?.meanAbsoluteShift) ? ` (shift ${summary.wordingSensitivity.meanAbsoluteShift.toFixed(2)})` : ''}</a>
+      ${comparison?.contradictions ? `<strong class="wordingFlag">${comparison.contradictions} with contradictory majorities</strong>` : ''}
+      ${groups.size ? `<details class="questionAnswers"><summary>Models by answer</summary>
+        ${Array.from(groups, ([name, labels]) => `<div><strong>${escapeHtml(name)}:</strong> ${labels.join(', ')}</div>`).join('')}
+      </details>` : ''}
       <div class="questionVoteRow">
         ${summary.distributionUnavailable ? unavailableDistribution() : `<span class="questionVoteSummary">
           <strong>Agree:</strong> ${escapeHtml(formatCount(agree))} /
@@ -3399,12 +3420,11 @@ const renderParticipantsList = (report) => {
   });
 };
 
-const renderSnapshotJson = (report) => {
-  const ceExport = buildContextEnginePolisExport(report);
-  const analysisInput = buildSecondPassAnalysisInput(report);
+const renderSnapshotJson = (report, ceExport, analysisInput) => {
   const renderedDebateTopics = normalizeAnalysisTopicCircles(report);
   const sectionRows = [
     ['report', 'Report', 'Available', `${report.counts?.questions || 0} statements / ${report.counts?.models || 0} participants`],
+    ['wording', 'Wording', 'Available', 'Paired response counts and stance shifts'],
     ['debate-atlas', 'Debate Atlas', 'Available', `${renderedDebateTopics.length} topic circles`],
     ['breakdown', 'Breakdown', 'Available', `${Object.keys(report.breakdown || {}).length} model trait dimensions`],
     ['risk-matrix', 'Risk Matrix', 'Available', `${report.riskMatrix?.facets?.length || 0} risk facets`],
@@ -3435,6 +3455,7 @@ const renderSnapshotJson = (report) => {
         <div class="modalHeaderControls">
           <div class="demoResultsViewNav" aria-label="Demo results views" data-testid="ce-surveyresults-demo-view-nav">
             <button type="button" class="demoResultsViewButton demoResultsViewButtonActive" aria-pressed="true" data-ce-raw-demo-view="report" data-testid="ce-surveyresults-demo-view-report">Report</button>
+            <button type="button" class="demoResultsViewButton" aria-pressed="false" data-ce-raw-demo-view="wording">Wording</button>
             <button type="button" class="demoResultsViewButton" aria-pressed="false" data-ce-raw-demo-view="debate-atlas" data-testid="ce-surveyresults-demo-view-atlas">Debate Atlas</button>
             <button type="button" class="demoResultsViewButton" aria-pressed="false" data-ce-raw-demo-view="breakdown" data-testid="ce-surveyresults-demo-view-breakdown">Breakdown</button>
             <button type="button" class="demoResultsViewButton" aria-pressed="false" data-ce-raw-demo-view="risk-matrix" data-testid="ce-surveyresults-demo-view-riskMatrix">Risk Matrix</button>
@@ -3474,22 +3495,15 @@ const renderSnapshotJson = (report) => {
           </table>
         </div>
         <div class="aidb-raw-json-panels">
-          <details class="aidb-json-details htmlReportJsonDetails rawResultsJsonDetails">
-            <summary>Embedded Snapshot JSON</summary>
-            <div class="jsonContainer"><pre class="jsonDisplay">${escapeHtml(JSON.stringify(report, null, 2))}</pre></div>
-          </details>
-          <details class="aidb-json-details htmlReportJsonDetails rawResultsJsonDetails">
-            <summary>Context Engine Polis Import JSON</summary>
-            <div class="jsonContainer"><pre class="jsonDisplay">${escapeHtml(JSON.stringify(ceExport, null, 2))}</pre></div>
-          </details>
-          <details class="aidb-json-details htmlReportJsonDetails rawResultsJsonDetails">
-            <summary>AI Analysis Input JSON</summary>
-            <div class="jsonContainer"><pre class="jsonDisplay">${escapeHtml(JSON.stringify(analysisInput, null, 2))}</pre></div>
-          </details>
-          <details class="aidb-json-details htmlReportJsonDetails rawResultsJsonDetails">
-            <summary>Raw Material JSON</summary>
-            <div class="jsonContainer"><pre class="jsonDisplay">${escapeHtml(JSON.stringify(report.rawMaterial || {}, null, 2))}</pre></div>
-          </details>
+          ${[
+            ['report', 'Embedded Snapshot JSON'],
+            ['polis', 'Context Engine Polis Import JSON'],
+            ['analysis', 'AI Analysis Input JSON'],
+            ['raw', 'Raw Material JSON'],
+          ].map(([key, label]) => `<details class="aidb-json-details htmlReportJsonDetails rawResultsJsonDetails" data-json-panel="${key}">
+            <summary>${label}</summary>
+            <div class="jsonContainer"><pre class="jsonDisplay"></pre></div>
+          </details>`).join('')}
         </div>
         <div class="htmlReportWarning">This report embeds aggregate benchmark data, not raw provider responses. Keep the separate run artifact for answer-level audit and reproducibility.</div>
       </section>
@@ -3519,6 +3533,8 @@ export const renderHtmlReport = (inputReport) => {
   const report = withObservedDisplaySummaries(sourceReport);
   // A released artifact must retain the exact receipt-bound report, before display normalization.
   const embeddedReport = publication.status === 'released' ? inputReport : sourceReport;
+  const ceExport = buildContextEnginePolisExport(sourceReport);
+  const analysisInput = { ...buildSecondPassAnalysisInput(sourceReport), inputReportHash };
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -3741,7 +3757,15 @@ export const renderHtmlReport = (inputReport) => {
     .sectionsGrid { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 12px; max-width: 100%; min-width: 0; }
     .aidb-benchmark-intro { grid-column: 1 / -1; min-width: 0; margin: 0 0 4px; padding: 8px 10px 24px; color: var(--ce-color-panel-text); }
     .aidb-benchmark-heading-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
-    .aidb-benchmark-heading-copy { min-width: 0; }
+    .aidb-benchmark-heading-copy { min-width: 0; flex: 1; }
+    .questionAnswers { font-size: 0.9rem; padding-bottom: 6px; }
+    .questionAnswers summary { cursor: pointer; }
+    .wordingFlag { color: #a1302a; font-size: 0.9rem; margin-left: 8px; }
+    @media (max-width: 680px) {
+      .aidb-benchmark-heading-row { gap: 8px; flex-wrap: wrap; }
+      .aidb-benchmark-heading-copy { flex-basis: 100%; }
+      .aidb-benchmark-heading-row .aidb-benchmark-download:first-of-type { margin-left: auto; }
+    }
     .aidb-benchmark-intro h1 { margin: 0; color: #ffffff; font-size: 2rem; line-height: 1.2; overflow-wrap: anywhere; }
     .aidb-benchmark-download { width: 44px; height: 44px; flex: 0 0 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 50%; color: #f4f7ff; background: rgba(255, 255, 255, 0.07); cursor: pointer; box-shadow: none; }
     .aidb-benchmark-download:hover,
@@ -3780,7 +3804,12 @@ export const renderHtmlReport = (inputReport) => {
       .sectionsGrid { margin-top: 60px; }
     }
     .resultsModeActionsScroller { min-width: 0; padding-block: 6px; margin-block: -6px; }
-    .resultsModeActions { min-width: max-content; }
+    .resultsModeActions { min-width: 0; flex-wrap: wrap; }
+    @media (min-width: 961px) {
+      .resultsModeActions .sectionHeaderViewModeButton { min-width: 0; padding-inline: 13px; }
+    }
+    .aidb-benchmark-run { color: #a6f6dc; font-weight: 600; margin: 6px 0; }
+    ${wordingStyles}
     .sectionHeaderViewModeButton { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; min-width: 138px; padding: 10px 20px; background: linear-gradient(180deg, rgba(82, 78, 149, 0.72) 0%, rgba(50, 46, 102, 0.9) 100%); color: rgba(255, 255, 255, 0.98); font-size: 0.98rem; font-weight: 700; line-height: 1.05; letter-spacing: 0.01em; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 999px; cursor: pointer; white-space: nowrap; box-shadow: 0 10px 24px rgba(11, 13, 34, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.08); transition: transform 0.14s ease, background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease; }
     .sectionHeaderViewModeButton:hover,
     .sectionHeaderViewModeButton:focus-visible { background: linear-gradient(180deg, rgba(100, 95, 176, 0.82) 0%, rgba(63, 58, 127, 0.94) 100%); border-color: rgba(255, 255, 255, 0.36); color: var(--ce-color-white); transform: translateY(-1px); box-shadow: 0 14px 30px rgba(12, 14, 38, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12); outline: none; }
@@ -4959,6 +4988,7 @@ export const renderHtmlReport = (inputReport) => {
         <div class="sectionHeaderActionsScroller resultsModeActionsScroller">
           <div class="sectionHeaderActions resultsModeActions" data-testid="ce-session-results-view-nav">
             <button type="button" class="sectionHeaderViewModeButton sectionHeaderViewModeButtonActive" data-ce-report-view-mode="report" aria-pressed="true" title="Report"><span class="sectionHeaderViewModeIcon" aria-hidden="true">🧾</span><span class="sectionHeaderViewModeLabel">Report</span></button>
+            <button type="button" class="sectionHeaderViewModeButton" data-ce-report-view-mode="wording" aria-pressed="false" title="Wording sensitivity">${renderFontAwesomeIcon('list')}<span class="sectionHeaderViewModeLabel">Wording</span></button>
             <button type="button" class="sectionHeaderViewModeButton" data-ce-report-view-mode="debate-atlas" aria-pressed="false" title="Atlas"><span class="sectionHeaderViewModeIcon" aria-hidden="true">🗺️</span><span class="sectionHeaderViewModeLabel">Atlas</span></button>
             <button type="button" class="sectionHeaderViewModeButton" data-ce-report-view-mode="breakdown" aria-pressed="false" title="Breakdown"><span class="sectionHeaderViewModeIcon" aria-hidden="true">📊</span><span class="sectionHeaderViewModeLabel">Breakdown</span></button>
             <button type="button" class="sectionHeaderViewModeButton" data-ce-report-view-mode="risk-matrix" aria-pressed="false" title="Risk Matrix"><span class="sectionHeaderViewModeIcon" aria-hidden="true">⚠️</span><span class="sectionHeaderViewModeLabel">Risk Matrix</span></button>
@@ -5024,10 +5054,11 @@ export const renderHtmlReport = (inputReport) => {
           </div>
         </div>
         <div class="ce-results-mode-surfaces" data-ce-results-mode-surfaces>
+          ${renderModePane({ id: 'wording', title: 'Wording sensitivity', body: wordingPane })}
           ${renderDebateAtlas(report)}
           ${renderBreakdown(report)}
           ${renderRiskMatrix(report)}
-          ${renderSnapshotJson(sourceReport)}
+          ${renderSnapshotJson(sourceReport, ceExport, analysisInput)}
         </div>
         </div>
       </div>
@@ -5065,8 +5096,8 @@ export const renderHtmlReport = (inputReport) => {
   </div>
   <div class="beeTooltip" data-ce-beeswarm-tooltip role="tooltip" hidden></div>
   <script type="application/json" id="ce-ai-discourse-bench-report">${serializeJsonForHtmlScript(embeddedReport)}</script>
-  <script type="application/json" id="ce-ai-discourse-bench-polis-export">${serializeJsonForHtmlScript(buildContextEnginePolisExport(sourceReport))}</script>
-  <script type="application/json" id="ce-ai-discourse-bench-analysis-input">${serializeJsonForHtmlScript({ ...buildSecondPassAnalysisInput(sourceReport), inputReportHash })}</script>
+  <script type="application/json" id="ce-ai-discourse-bench-polis-export">${serializeJsonForHtmlScript(ceExport)}</script>
+  <script type="application/json" id="ce-ai-discourse-bench-analysis-input">${serializeJsonForHtmlScript(analysisInput)}</script>
   <script>
     (function () {
       var snapshotEl = document.getElementById('ce-ai-discourse-bench-report');
@@ -5094,11 +5125,13 @@ export const renderHtmlReport = (inputReport) => {
       var questionModelLegend = questionExplorer ? questionExplorer.querySelector('.questionModelLegend') : null;
       var beeswarmTooltip = document.querySelector('[data-ce-beeswarm-tooltip]');
       var benchmarkDownloadUrl = '';
+      var reportUrl = window.parent === window ? window.location.href : '';
+      var receivedParentView = window.parent === window;
       var benchmarkDownloadFilename = '';
       function normalizeSharedHash(value) {
         var candidate = String(value || '');
         var hash = candidate.charAt(0) === '#' ? candidate : '#' + candidate;
-        return /^#[a-z0-9][a-z0-9._~!$&'()*+,;=:@%/-]{0,255}$/i.test(hash) ? hash : '';
+        return /^#[a-z0-9][a-z0-9._~!$&'()*+,;=:@%/?-]{0,2047}$/i.test(hash) ? hash : '';
       }
       function assignSharedHash(hash) {
         var normalized = normalizeSharedHash(hash);
@@ -5132,7 +5165,8 @@ export const renderHtmlReport = (inputReport) => {
         assignSharedHash(normalized);
       }
       function notifyParentHash() {
-        if (window.parent === window) return;
+        // The empty srcdoc hash must not replace a comparison URL before the parent sends it.
+        if (window.parent === window || !receivedParentView) return;
         var hash = normalizeSharedHash(window.location.hash) || '#report';
         try {
           window.parent.postMessage({ type: 'ce-benchmark-hash-change', hash: hash }, '*');
@@ -5143,6 +5177,7 @@ export const renderHtmlReport = (inputReport) => {
       window.addEventListener('message', function (event) {
         if (event.source !== window.parent || !event.data) return;
         if (event.data.type === 'ce-benchmark-config') {
+          if (/^https?:/.test(event.data.reportUrl)) reportUrl = event.data.reportUrl;
           var nextDownloadUrl = String(event.data.downloadUrl || '');
           var nextDownloadFilename = String(event.data.downloadFilename || '');
           benchmarkDownloadUrl = /^\\/(?:[a-z0-9._~-]+\\/)*benchmark-artifacts\\/[a-z0-9][a-z0-9._-]*$/i.test(nextDownloadUrl)
@@ -5156,6 +5191,7 @@ export const renderHtmlReport = (inputReport) => {
         if (event.data.type !== 'ce-benchmark-set-hash') return;
         var hash = normalizeSharedHash(event.data.hash);
         if (!hash) return;
+        receivedParentView = true;
         if (hash === '#report') {
           replaceSharedHash(hash);
           setReportViewMode('report', { scroll: false });
@@ -5276,8 +5312,9 @@ export const renderHtmlReport = (inputReport) => {
       var tagModalPreviousHash = '#report';
       var modeSections = Array.from(document.querySelectorAll('[data-ce-report-mode-section]'));
       var staticCollapsibles = Array.from(document.querySelectorAll('[data-ce-static-collapsible]'));
-      var knownModes = ['report', 'debate-atlas', 'breakdown', 'risk-matrix', 'snapshot-json'];
+      var knownModes = ['report', 'wording', 'debate-atlas', 'breakdown', 'risk-matrix', 'snapshot-json'];
       var lastNonRawResultsMode = 'report';
+      var previousWordingHash = '#wording';
       function setExportAreaOpen(isOpen) {
         var nextOpen = !!isOpen;
         if (exportArea) exportArea.hidden = !nextOpen;
@@ -5313,6 +5350,17 @@ export const renderHtmlReport = (inputReport) => {
         }
       }
       var reportSnapshot = parseEmbeddedJson(snapshotEl) || {};
+      // Use the same objects as the downloads, and only format a panel when opened.
+      document.querySelectorAll('[data-json-panel]').forEach(function (panel) {
+        panel.addEventListener('toggle', function () {
+          var pre = panel.querySelector('pre');
+          if (!panel.open || pre.textContent) return;
+          var key = panel.getAttribute('data-json-panel');
+          var value = key === 'report' ? reportSnapshot : key === 'raw' ? reportSnapshot.rawMaterial || {}
+            : parseEmbeddedJson(key === 'polis' ? polisExportEl : analysisInputEl);
+          pre.textContent = JSON.stringify(value, null, 2);
+        });
+      });
       var breakdownCurrentQuestionId = breakdownQuestionBanner
         ? String(breakdownQuestionBanner.getAttribute('data-ce-breakdown-question-id') || '')
         : '';
@@ -5511,13 +5559,48 @@ export const renderHtmlReport = (inputReport) => {
         }).join('');
         return '<section class="atlasScenarioRail" aria-label="Related atlas scenario visualizations"><div class="atlasScenarioGrid">' + cards + '</div></section>';
       }
+      var riskSource = null;
+      var riskCategories = ${serializeJsonForHtmlScript(RISK_MATRIX_CATEGORIES)};
+      var toTestIdFragment = ${toTestIdFragment.toString()};
+      var riskSubCellId = ${riskSubCellId.toString()};
+      var normalizeOverlayList = ${normalizeOverlayList.toString()};
+      var formatMatrixValue = ${formatMatrixValue.toString()};
+      var riskMatrixColor = ${riskMatrixColor.toString()};
+      var renderRiskDetail = ${renderRiskDetail.toString()};
+      function selectRiskAreas(x, y) {
+        var container = document.querySelector('.riskMatrixShell');
+        var columns = riskCategories.find(entry => entry.name === x);
+        var rows = riskCategories.find(entry => entry.name === y);
+        if (!container || !columns || !rows) return;
+        container.querySelectorAll('[data-risk-axis]').forEach(function (header) {
+          var selected = header.textContent.trim() === (header.dataset.riskAxis === 'x' ? x : y);
+          header.classList.toggle('activeHeaderCell', selected);
+          header.setAttribute('aria-pressed', String(selected));
+        });
+        container.querySelectorAll('[data-ce-ai-analysis-target="risk-matrix-cell"]').forEach(function (cell) {
+          cell.classList.toggle('highlighted', cell.dataset.riskCategoryX === x || cell.dataset.riskCategoryY === y);
+        });
+        container.querySelector('[data-testid="ce-risk-matrix-subgrid"]').outerHTML =
+          renderRiskDetail(columns, rows, reportSnapshot.analysisOverlay?.riskMatrix?.cells || {}, escapeText);
+      }
       function closeRiskMatrixModal() {
         if (riskMatrixModal) riskMatrixModal.hidden = true;
         if (riskMatrixBackdrop) riskMatrixBackdrop.hidden = true;
         document.body.removeAttribute('data-ce-risk-matrix-modal-open');
+        if (!riskSource) return;
+        riskSource.focus({ preventScroll: true });
+        if (!riskSource.dataset.riskSubcategoryX) {
+          var grid = document.querySelector('[data-testid="ce-risk-matrix-subgrid"]');
+          window.requestAnimationFrame(function () {
+            grid.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+          });
+        }
+        riskSource = null;
       }
       function openRiskMatrixModal(point) {
         if (!riskMatrixModal || !riskMatrixBackdrop || !point) return;
+        riskSource = point;
+        if (!point.dataset.riskSubcategoryX) selectRiskAreas(point.dataset.riskCategoryX, point.dataset.riskCategoryY);
         var cellId = point.getAttribute('data-risk-cell-id') || '';
         var payload = (riskMatrixPayload.cells && riskMatrixPayload.cells[cellId]) || null;
         var title = payload && payload.title ? payload.title : formatRiskModalCellTitle(point);
@@ -6103,16 +6186,29 @@ export const renderHtmlReport = (inputReport) => {
       }
       function copyAtlasIssueDeepLink() {
         if (!activeAtlasIssueId || !atlasIssueCopyLinkButton) return;
-        var url = new URL(window.location.href);
-        url.hash = 'debate-atlas-' + encodeURIComponent(activeAtlasIssueId);
+        copyReportLink(atlasIssueCopyLinkButton, '#debate-atlas-' + encodeURIComponent(activeAtlasIssueId));
+      }
+      document.querySelectorAll('[data-copy-view]').forEach(function (button) {
+        button.addEventListener('click', function () { copyReportLink(button, window.location.hash || '#report'); });
+      });
+      function copyReportLink(button, hash) {
+        if (!reportUrl) return;
+        var url = new URL(reportUrl);
+        url.hash = hash;
+        var label = button.getAttribute('aria-label');
+        var title = button.title;
+        var text = button.textContent;
         var markCopied = function () {
-          atlasIssueCopyLinkButton.setAttribute('aria-label', 'Deep link copied');
-          atlasIssueCopyLinkButton.title = 'Copied';
+          button.title = 'Copied';
+          if (label) button.setAttribute('aria-label', 'Link copied');
+          else button.textContent = 'Link copied';
           window.setTimeout(function () {
-            atlasIssueCopyLinkButton.setAttribute('aria-label', 'Copy issue area deep link');
-            atlasIssueCopyLinkButton.title = 'Copy deep link';
+            button.title = title;
+            if (label) button.setAttribute('aria-label', label);
+            else button.textContent = text;
           }, 1400);
         };
+        var manualCopy = function () { window.prompt('Copy link', url.href); };
         // As the live atlas does: the older copy command first, since it copies inside the tap, which Safari and
         // in-app browsers allow; the clipboard API, which some of them refuse, is the second try.
         var input = document.createElement('textarea');
@@ -6124,10 +6220,11 @@ export const renderHtmlReport = (inputReport) => {
         var copied = false;
         try { copied = document.execCommand('copy'); } catch (error) { copied = false; }
         document.body.removeChild(input);
+        button.focus({ preventScroll: true });
         if (copied) { markCopied(); return; }
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(url.toString()).then(markCopied).catch(function () {});
-        }
+          navigator.clipboard.writeText(url.toString()).then(markCopied).catch(manualCopy);
+        } else manualCopy();
       }
       function setRawDemoViewActive(mode) {
         var activeMode = knownModes.indexOf(mode) === -1 || mode === 'snapshot-json' ? 'report' : mode;
@@ -6691,8 +6788,11 @@ export const renderHtmlReport = (inputReport) => {
         });
       });
       window.addEventListener('resize', updateBeeswarmScrollControls);
+      ${wordingResults.toString()}
+      var drawWording = (${installWordingView.toString()})(reportSnapshot, escapeText, replaceSharedHash, notifyParentHash);
       function modeFromHash() {
         var raw = String(window.location.hash || '').replace(/^#/, '');
+        if (raw.startsWith('wording?')) return 'wording';
         if (knownModes.indexOf(raw) !== -1) return raw;
         if (raw.indexOf('tag-') === 0) {
           var currentMode = document.body.getAttribute('data-ce-results-view-mode') || 'report';
@@ -6767,11 +6867,11 @@ export const renderHtmlReport = (inputReport) => {
           }
         };
         scroll();
-        if (window.requestAnimationFrame) window.requestAnimationFrame(scroll);
-        window.setTimeout(scroll, 0);
-        window.setTimeout(scroll, 80);
-        window.setTimeout(scroll, 240);
-        window.setTimeout(scroll, 600);
+        // Recheck layout once at paint, without pulling a reader back after they move.
+        var alignedTop = window.pageYOffset;
+        if (window.requestAnimationFrame) window.requestAnimationFrame(function () {
+          if (window.pageYOffset === alignedTop) scroll();
+        });
       }
       function setReportViewMode(mode, options) {
         var nextMode = knownModes.indexOf(mode) === -1 ? 'report' : mode;
@@ -6806,6 +6906,7 @@ export const renderHtmlReport = (inputReport) => {
         if (rawResultsButton) {
           rawResultsButton.classList.remove('sectionHeaderViewModeButtonActive');
         }
+        if (nextMode === 'wording') drawWording(window.location.hash);
         setRawDemoViewActive(displayMode);
         var target = getScrollTargetForMode(nextMode);
         if (shouldScroll && target) {
@@ -6818,6 +6919,7 @@ export const renderHtmlReport = (inputReport) => {
         button.addEventListener('click', function (event) {
           var nextMode = button.getAttribute('data-ce-report-view-mode') || 'report';
           event.preventDefault();
+          if (nextMode === 'wording' && modeFromHash() === 'wording') return;
           pushSharedHash('#' + (nextMode === 'report' ? 'report' : nextMode));
           setReportViewMode(nextMode, { scroll: true });
         });
@@ -6825,6 +6927,7 @@ export const renderHtmlReport = (inputReport) => {
       if (rawResultsButton) {
         rawResultsButton.addEventListener('click', function (event) {
           event.preventDefault();
+          if (modeFromHash() === 'wording') previousWordingHash = window.location.hash;
           pushSharedHash('#snapshot-json');
           setReportViewMode('snapshot-json', { scroll: false });
         });
@@ -6841,6 +6944,13 @@ export const renderHtmlReport = (inputReport) => {
         });
       });
       document.addEventListener('click', function (event) {
+        var jump = event.target.closest?.('.wordingJump');
+        if (jump) {
+          event.preventDefault();
+          pushSharedHash(jump.getAttribute('href'));
+          setReportViewMode('wording', { scroll: true });
+          return;
+        }
         var tagLink = event.target && event.target.closest
           ? event.target.closest('[data-ce-tag-open]')
           : null;
@@ -6959,11 +7069,16 @@ export const renderHtmlReport = (inputReport) => {
       });
       breakdownActiveSuggestion = null;
       updateInteractiveBreakdown(null);
-      document.querySelectorAll('[data-ce-risk-matrix-cell]').forEach(function (cell) {
-        cell.addEventListener('click', function (event) {
-          event.preventDefault();
-          openRiskMatrixModal(cell);
-        });
+      document.querySelector('.riskMatrixShell').addEventListener('click', function (event) {
+        var point = event.target.closest('[data-ce-risk-matrix-cell]');
+        if (point) openRiskMatrixModal(point);
+        var axis = event.target.closest('[data-risk-axis]');
+        if (!axis) return;
+        var selected = function (name) {
+          return (axis.dataset.riskAxis === name ? axis :
+            document.querySelector('[data-risk-axis="' + name + '"][aria-pressed="true"]')).textContent.trim();
+        };
+        selectRiskAreas(selected('x'), selected('y'));
       });
       document.querySelectorAll('[data-ce-static-compass]').forEach(function (section) {
         var header = section.querySelector('[data-ce-static-compass-toggle]');
@@ -7166,7 +7281,7 @@ export const renderHtmlReport = (inputReport) => {
           var restoreMode = knownModes.indexOf(lastNonRawResultsMode) === -1 || lastNonRawResultsMode === 'snapshot-json'
             ? 'report'
             : lastNonRawResultsMode;
-          pushSharedHash('#' + restoreMode);
+          pushSharedHash(restoreMode === 'wording' ? previousWordingHash : '#' + restoreMode);
           setReportViewMode(restoreMode, { scroll: true });
         });
       });
@@ -7274,6 +7389,7 @@ export const renderHtmlReport = (inputReport) => {
       }
       if (collapseAllButton) {
         collapseAllButton.addEventListener('click', function () {
+          document.querySelectorAll('.questionAnswers').forEach(function (item) { item.open = false; });
           document.querySelectorAll('[data-ce-static-collapsible][data-ce-report-mode-section="report"]').forEach(function (section) {
             setStaticSectionOpen(section, false);
           });
@@ -7281,6 +7397,7 @@ export const renderHtmlReport = (inputReport) => {
       }
       if (expandAllButton) {
         expandAllButton.addEventListener('click', function () {
+          document.querySelectorAll('.questionAnswers').forEach(function (item) { item.open = true; });
           document.querySelectorAll('[data-ce-static-collapsible][data-ce-report-mode-section="report"]').forEach(function (section) {
             setStaticSectionOpen(section, true);
           });

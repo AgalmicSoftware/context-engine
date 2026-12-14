@@ -44,6 +44,12 @@ import {
 import { storeContextCard } from './contextCard.js';
 import { finishContextPdfReading, removeContextSource } from './contextSourceRoute.js';
 import { SESSION_LINK_READING_SETTINGS as LINK_READING, claimSessionLinkReads, settleSessionLinkRead } from '../../shared/sessionLinkReading.mjs';
+import {
+  RESULTS_ANALYSIS_MAX_DRAFT_CHARS,
+  RESULTS_ANALYSIS_MAX_DRAFT_CHUNKS,
+  RESULTS_ANALYSIS_VALUE_CHUNK_CHARS,
+  draftTooLargeError,
+} from './resultsAnalysisDraftLimits.js';
 import { dispatchResultsBuildStore } from './resultsBuildStore.js';
 import { nextResultsJobAt, readResultsJob, runResultsJobs, startResultsJob } from './resultsJobs.js';
 import { RESULTS_JOB_RUNNERS } from './resultsJobRunners.js';
@@ -160,23 +166,8 @@ const uploadCountKey = (person, questionKey = '', bundle = false) =>
 export const MAX_ANSWER_VERSIONS = 20;
 const MAX_UPLOAD_QUESTION_IDS = 1000;
 const MAX_PRIOR_UPLOAD_TARGETS = 8;
+export { RESULTS_ANALYSIS_MAX_DRAFT_CHARS };
 const MAX_RESULTS_ANALYSIS_REQUESTS = 24;
-// An AI Views draft (the views plus every answer they cover) is kept in at
-// most 192 chunks of 24,000 characters, about 4.6 million characters. Each
-// chunk is its own get or put, well inside the session object's limits of
-// 128 keys per call and 8 MB per value.
-const RESULTS_ANALYSIS_VALUE_CHUNK_CHARS = 24_000;
-const RESULTS_ANALYSIS_MAX_DRAFT_CHUNKS = 192;
-export const RESULTS_ANALYSIS_MAX_DRAFT_CHARS = RESULTS_ANALYSIS_VALUE_CHUNK_CHARS * RESULTS_ANALYSIS_MAX_DRAFT_CHUNKS;
-// The size is rounded up and the limit down, so the one never looks within the other.
-const millionChars = (chars, round = Math.ceil) => (round(chars / 100_000) / 10).toFixed(1);
-const draftTooLargeError = (chars) => Object.assign(new Error(
-  `AI Views could not be saved: its answers and views come to ${millionChars(chars)} million characters, ` +
-  `over its limit of ${millionChars(RESULTS_ANALYSIS_MAX_DRAFT_CHARS, Math.floor)} million (about 120 people answering 53 questions ` +
-  'with long written answers and comments). Hidden questions are left out of AI Views, so hiding long ' +
-  'written-answer questions it does not need, then building again, brings it under the limit. ' +
-  'The last AI Views is unchanged.',
-), { status: 413 });
 const RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES = 48_000;
 const RESULTS_ANALYSIS_RUNNING_LEASE_MS = 14 * 60 * 1000;
 const RESULTS_ANALYSIS_MAX_THRESHOLD_RECHECKS = 2;
@@ -583,6 +574,10 @@ export class SessionWriteCoordinator {
   }
 
   async pruneUploadReceipts(transaction, nowMs) {
+    const withdrawn = await transaction.list({ prefix: 'upload-withdrawn:' });
+    for (const [wKey, wRecord] of withdrawn) {
+      if (!(Number(wRecord?.expiresAt) > nowMs)) await transaction.delete(wKey);
+    }
     const records = await transaction.list({ prefix: UPLOAD_RECEIPT_PREFIX });
     const retained = [];
     for (const [key, record] of records) {
@@ -613,6 +608,16 @@ export class SessionWriteCoordinator {
     const reserve = operation === 'reserve';
     const settle = operation === 'settle';
     const withdraw = operation === 'withdraw';
+    const checkWithdrawn = operation === 'withdrawn';
+    const storageId = toTrimmedString(payload?.storageId);
+    if (checkWithdrawn) {
+      if (!isSafeCloudflareStorageRefId(storageId)) {
+        return jsonResponse({ error: 'Invalid upload receipt target.' }, 400);
+      }
+      const nowMs = Number(this.now()) || Date.now();
+      const marker = await this.state.storage.get(`upload-withdrawn:${storageId}`);
+      return jsonResponse({ ok: true, withdrawn: Number(marker?.expiresAt) > nowMs });
+    }
     const requestId = toTrimmedString(payload?.requestId);
     let payloadDigest = toTrimmedString(payload?.payloadDigest);
     if (!requestId || requestId.length > 200 || (reserve && !/^[a-f0-9]{64}$/.test(payloadDigest))) {
@@ -626,7 +631,6 @@ export class SessionWriteCoordinator {
         !Number.isSafeInteger(maxRows) || maxRows < 0) {
       return jsonResponse({ error: 'Invalid upload receipt limits.' }, 400);
     }
-    const storageId = toTrimmedString(payload?.storageId);
     const createdAt = toTrimmedString(payload?.createdAt);
     if ((reserve && (!isSafeCloudflareStorageRefId(storageId) || !Number.isFinite(Date.parse(createdAt)))) ||
         (withdraw && (!isSafeCloudflareStorageRefId(storageId) || !toTrimmedString(payload?.attemptId)))) {
@@ -664,6 +668,7 @@ export class SessionWriteCoordinator {
         if (record.priorStorageIds?.includes(storageId)) {
           await transaction.put(key, { ...record, priorStorageIds: record.priorStorageIds.filter(id => id !== storageId) });
         }
+        await transaction.put(`upload-withdrawn:${storageId}`, { expiresAt: nowMs + 300_000 });
         return { status: 200, ok: true };
       }
       if (settle) {
@@ -908,6 +913,7 @@ export class SessionWriteCoordinator {
 
   async putResultsAnalysisDraft(storage, draft) {
     const serialized = JSON.stringify(draft || {});
+    if (serialized.length > RESULTS_ANALYSIS_MAX_DRAFT_CHARS) throw draftTooLargeError(serialized.length);
     if (serialized.length <= RESULTS_ANALYSIS_VALUE_CHUNK_CHARS && byteLength(serialized) < 120_000) {
       const existing = await storage.get(RESULTS_ANALYSIS_DRAFT_KEY);
       await this.deleteResultsAnalysisDraftChunks(storage, existing);
@@ -918,7 +924,6 @@ export class SessionWriteCoordinator {
     for (let index = 0; index < serialized.length; index += RESULTS_ANALYSIS_VALUE_CHUNK_CHARS) {
       chunks.push(serialized.slice(index, index + RESULTS_ANALYSIS_VALUE_CHUNK_CHARS));
     }
-    if (chunks.length > RESULTS_ANALYSIS_MAX_DRAFT_CHUNKS) throw draftTooLargeError(serialized.length);
     if (chunks.some((chunk) => byteLength(chunk) >= 120_000)) {
       const error = new Error('Results analysis draft chunk exceeds durable storage limits.');
       error.status = 413;
@@ -1000,6 +1005,8 @@ export class SessionWriteCoordinator {
       'payloadEncrypted',
       'questionID',
       'questionId',
+      'questionType',
+      'type',
       'response',
       'sessionId',
       'sessionIdHex',
@@ -1008,19 +1015,22 @@ export class SessionWriteCoordinator {
       'timestamp',
       'value',
     ]);
-    const sanitizeValue = (value, depth = 0) => {
+    const sanitizeValue = (value, depth = 0, textLimit = 2000) => {
       if (value == null || typeof value === 'boolean' || typeof value === 'number') return value;
-      if (typeof value === 'string') return value.slice(0, 2000);
-      if (Array.isArray(value)) return depth > 2 ? [] : value.slice(0, 24).map((entry) => sanitizeValue(entry, depth + 1));
+      if (typeof value === 'string') return value.slice(0, textLimit);
+      // An allocation is positional. Keep every selection within the existing
+      // serialized job budget instead of accepting a different ballot.
+      if (Array.isArray(value)) return depth > 2 ? [] : value.map((entry) => sanitizeValue(entry, depth + 1));
       if (!isObjectRecord(value) || depth > 3) return null;
       return Object.fromEntries(Object.entries(value).slice(0, 32).map(([key, entry]) => [
         toTrimmedString(key).slice(0, 80),
-        sanitizeValue(entry, depth + 1),
+        sanitizeValue(entry, depth + 1, key === 'value' ? textLimit : 2000),
       ]));
     };
     return Object.fromEntries(Object.entries(payload)
       .filter(([key]) => allowedKeys.has(key))
-      .map(([key, value]) => [key, sanitizeValue(value)]));
+      // Match the published snapshot's answer limit, including answer.value.
+      .map(([key, value]) => [key, sanitizeValue(value, 0, ['answer', 'response', 'value'].includes(key) ? 4000 : 2000)]));
   }
 
   async scheduleResultsAnalysisAlarm(delayMs = 1_000) {
@@ -1054,11 +1064,23 @@ export class SessionWriteCoordinator {
           const key = toTrimmedString(entry?.metadata?.id) || `${toTrimmedString(entry?.metadata?.responder)}:${toTrimmedString(entry?.metadata?.createdAt)}`;
           if (key) byId.set(key, entry);
         }
-        job.committedResponses = [...byId.values()].slice(-12);
+        job.committedResponses = [...byId.values()];
         job.queuedAtMs = Number(existing.queuedAtMs || 0) || job.queuedAtMs;
       }
-      if (byteLength(JSON.stringify(job)) > RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES) {
-        job.committedResponses = job.committedResponses.slice(-4);
+      // Keep every answer that fits. An older one replaced by its id still
+      // has to appear in storage before this job can publish a report.
+      let jobBytes = byteLength(JSON.stringify(job));
+      for (const [at, entry] of job.committedResponses.entries()) {
+        if (jobBytes <= RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES) break;
+        const id = entry.metadata?.id;
+        if (!id || entry.awaitingIndex) continue;
+        const marker = { metadata: { id }, awaitingIndex: true };
+        jobBytes += byteLength(JSON.stringify(marker)) - byteLength(JSON.stringify(entry));
+        job.committedResponses[at] = marker;
+      }
+      while (jobBytes > RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES && job.committedResponses.length > 1) {
+        const dropped = job.committedResponses.shift();
+        jobBytes -= byteLength(JSON.stringify(dropped)) + 1;
       }
       if (byteLength(JSON.stringify(job)) > RESULTS_ANALYSIS_AUTO_JOB_MAX_BYTES) {
         return { ok: false, status: 413, error: 'Results analysis auto job is too large.' };
@@ -1166,34 +1188,55 @@ export class SessionWriteCoordinator {
       await this.recordResultsAnalysisQueueFailure(result, job);
       return result;
     }
-    const current = await this.state.storage.get(RESULTS_ANALYSIS_AUTO_JOB_KEY);
-    const sameQueuedJob = current?.queuedAtMs === job.queuedAtMs;
-    if (
-      sameQueuedJob &&
-      result?.reason === 'threshold_not_met' &&
-      Array.isArray(current.committedResponses) &&
-      current.committedResponses.length > 0
-    ) {
-      const attempts = Math.max(0, Number(current.thresholdRecheckAttempts || 0) || 0);
-      if (attempts < RESULTS_ANALYSIS_MAX_THRESHOLD_RECHECKS) {
-        current.thresholdRecheckAttempts = attempts + 1;
-        await this.state.storage.put(RESULTS_ANALYSIS_AUTO_JOB_KEY, current);
-        await this.scheduleResultsAnalysisAlarm(current.thresholdRecheckAttempts * 30_000);
-        return {
-          ...result,
-          queued: true,
-          recheckScheduled: true,
-          thresholdRecheckAttempts: current.thresholdRecheckAttempts,
-        };
+    let alarmDelayMs = null;
+    let recheckAttempts = null;
+    await this.state.storage.transaction(async (transaction) => {
+      const current = await transaction.get(RESULTS_ANALYSIS_AUTO_JOB_KEY);
+      const sameQueuedJob = current?.queuedAtMs === job.queuedAtMs;
+      if (
+        sameQueuedJob &&
+        result?.reason === 'threshold_not_met' &&
+        Array.isArray(current.committedResponses) &&
+        current.committedResponses.length > 0
+      ) {
+        const attempts = Math.max(0, Number(current.thresholdRecheckAttempts || 0) || 0);
+        if (attempts < RESULTS_ANALYSIS_MAX_THRESHOLD_RECHECKS) {
+          current.thresholdRecheckAttempts = attempts + 1;
+          await transaction.put(RESULTS_ANALYSIS_AUTO_JOB_KEY, current);
+          alarmDelayMs = current.thresholdRecheckAttempts * 30_000;
+          recheckAttempts = current.thresholdRecheckAttempts;
+          return;
+        }
       }
+      if (sameQueuedJob && current.requestId === job.requestId) {
+        await transaction.delete(RESULTS_ANALYSIS_AUTO_JOB_KEY);
+      } else if (sameQueuedJob && result?.ok === true && !result.skipped) {
+        // New uploads still need analysis, but the successful run ended this outage.
+        const settledIds = new Set(
+          (Array.isArray(job.committedResponses) ? job.committedResponses : [])
+            .map((entry) => toTrimmedString(entry?.metadata?.id))
+            .filter(Boolean),
+        );
+        delete current.retryAttempt;
+        if (settledIds.size && Array.isArray(current.committedResponses)) {
+          current.committedResponses = current.committedResponses.filter(
+            (entry) => !settledIds.has(toTrimmedString(entry?.metadata?.id)),
+          );
+        }
+        await transaction.put(RESULTS_ANALYSIS_AUTO_JOB_KEY, current);
+        alarmDelayMs = 0;
+      }
+    });
+    if (alarmDelayMs !== null) {
+      await this.scheduleResultsAnalysisAlarm(alarmDelayMs || undefined);
     }
-    if (sameQueuedJob && current.requestId === job.requestId) {
-      await this.state.storage.delete(RESULTS_ANALYSIS_AUTO_JOB_KEY);
-    } else if (sameQueuedJob && result?.ok === true && !result.skipped) {
-      // New uploads still need analysis, but the successful run ended this outage.
-      delete current.retryAttempt;
-      await this.state.storage.put(RESULTS_ANALYSIS_AUTO_JOB_KEY, current);
-      await this.scheduleResultsAnalysisAlarm();
+    if (recheckAttempts !== null) {
+      return {
+        ...result,
+        queued: true,
+        recheckScheduled: true,
+        thresholdRecheckAttempts: recheckAttempts,
+      };
     }
     return result;
   }
@@ -3792,6 +3835,7 @@ export class SessionWriteCoordinator {
       if (url.pathname === '/upload-receipts/reserve') return this.executeUploadReceipt(payload);
       if (url.pathname === '/upload-receipts/settle') return this.executeUploadReceipt(payload, 'settle');
       if (url.pathname === '/upload-receipts/withdraw') return this.executeUploadReceipt(payload, 'withdraw');
+      if (url.pathname === '/upload-receipts/withdrawn') return this.executeUploadReceipt(payload, 'withdrawn');
     }
     if (url.pathname.startsWith('/session-config/') && url.hostname !== 'session-coordinator.internal') {
       return jsonResponse({ error: 'Not found.' }, 404);
@@ -4117,7 +4161,7 @@ export const coordinateResponseUploadReceipt = async ({ env, slug, responder, op
     const normalizedSlug = resolveCoordinatorSessionSlugStorageKey(slug);
     const owner = await sha256Hex(`upload-receipts:${normalizedSlug}:${toTrimmedString(responder).toLowerCase()}`);
     const stub = env.CE_SESSION_COORDINATOR.get(env.CE_SESSION_COORDINATOR.idFromName(owner));
-    if (!stub?.fetch || !['reserve', 'settle', 'withdraw'].includes(operation)) return unavailable;
+    if (!stub?.fetch || !['reserve', 'settle', 'withdraw', 'withdrawn'].includes(operation)) return unavailable;
     const response = await stub.fetch(`https://session-coordinator.internal/upload-receipts/${operation}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...payload, responder: toTrimmedString(responder).toLowerCase(), diagnostics: { slug: normalizedSlug, owner } }),
@@ -4267,17 +4311,23 @@ export const finalizeCoordinatedHostedFaucet = (args = {}) => callHostedFaucetQu
 // request reads the pending nonce, signs and sends before the next reads it. The turn is renewed while
 // the send runs, so a stalled RPC call can't let another request in. Returns null without a turn. A
 // missing or malformed key fails in the faucet before any nonce read, so it sends without a turn.
-export const withCoordinatedFaucetWalletTurn = async ({ env, secrets, now = Date.now,
-  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), renewEveryMs = FAUCET_WALLET_RENEW_MS }, send) => {
+export const withCoordinatedFaucetWalletTurn = async ({ secrets, ...options }, send) => {
   let wallet = '';
   try {
     wallet = computeAddress(toTrimmedString(secrets?.faucetPrivateKey)).toLowerCase();
   } catch {
     return send();
   }
-  const identity = `faucet-wallet:${wallet}`;
+  return withCoordinatedWalletTurn({ ...options, wallet }, send);
+};
+
+// Keep the deployed coordinator identity. A managed account can answer
+// different questions concurrently, but its pending nonce is shared.
+export const withCoordinatedWalletTurn = async ({ env, wallet, now = Date.now, waitMs = FAUCET_WALLET_WAIT_MS,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), renewEveryMs = FAUCET_WALLET_RENEW_MS }, send) => {
+  const identity = `faucet-wallet:${wallet.toLowerCase()}`;
   const call = (action, payload = {}) => callAuthStateCoordinator({ env, identity, path: `/faucet-wallet/${action}`, payload });
-  const deadline = now() + FAUCET_WALLET_WAIT_MS;
+  const deadline = now() + waitMs;
   let turn = await call('acquire');
   while (turn.ok === true && !turn.acquired && now() < deadline) {
     await sleep(FAUCET_WALLET_POLL_MS);

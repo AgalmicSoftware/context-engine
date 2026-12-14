@@ -1293,3 +1293,34 @@ test('group rows are withheld with the platform rows they would reveal', () => {
     'Claude minus the invite group would be two people',
   );
 });
+
+test('scoring honors imported numeric limits and stricter legacy flags', () => {
+  const base = { id: 'c', type: 'multichoice', options: ['A', 'B', 'C'] };
+  for (const fields of [{ maxSelections: 1 }, { oneSelectionOnly: true, maxSelections: 2 }, { singleChoice: true }]) {
+    const q = normalizeFidelityQuestion({ ...base, ...fields });
+    assert.equal(q.singleSelect, true);
+    assert.equal(normalizeFidelityAnswer(q, ['A', 'B']), null);
+  }
+  const capped = normalizeFidelityQuestion({ ...base, maxSelections: 2 });
+  assert.equal(capped.maxSelections, 2);
+  assert.deepEqual(normalizeFidelityAnswer(capped, ['B', 'A', 'A']), ['A', 'B']);
+  assert.equal(normalizeFidelityAnswer(capped, ['A', 'B', 'C']), null);
+});
+
+test('a quadratic withdrawal supersedes the vote but leaves draft history and independent blind measurements intact', () => {
+  const vote = [2, 0, 0];
+  const clear = [0, 0, 0];
+  const record = (value, blockNumber, blindAnswer) => ({
+    responder: '0x' + '12'.repeat(20), blockNumber,
+    response: { questionID: 'qq', answer: { value }, interviewProvenance: {
+      originalPrediction: { answer: vote }, ...(blindAnswer ? { predictionCondition: 'blind', blindAnswer } : {}),
+    } },
+  });
+  for (const [value, blind, answers, pairs] of [[clear, null, 0, 0], [clear, vote, 0, 1], [vote, clear, 1, 0], [vote, vote, 1, 1]]) {
+    const data = collectSessionFidelityData({ questions, payloads: [record(value, 2, blind), record(vote, 1)] });
+    assert.equal(data.answers.length, answers);
+    assert.equal(data.drafts.length, 1);
+    assert.equal(data.pairs.length, pairs);
+    assert.equal(data.skipped.unreadableAnswer, 0);
+  }
+});

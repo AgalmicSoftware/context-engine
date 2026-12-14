@@ -176,5 +176,5 @@ export const dispatchAdminResultsAnalysisStatusRequest = async ({
     includeDraft: readIncludeDraft(request),
     deps,
   });
-  return deps?.json?.(body, 200, headers);
+  return deps?.json?.(body, body?.ok ? 200 : body?.status || 503, headers);
 };

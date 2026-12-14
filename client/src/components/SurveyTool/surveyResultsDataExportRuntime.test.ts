@@ -1,6 +1,5 @@
 import {
   createSurveyResultsDataExportRuntime,
-  type SurveyResultsDataExportProps,
   type SurveyResultsDataExportRuntimeArgs,
   type SurveyResultsDataExportState,
 } from './surveyResultsDataExportRuntime';
@@ -9,20 +8,17 @@ import type { SurveyResultsResponseRecord } from './surveyResultsLockedFieldHelp
 const fixedNowIso = (): string => '2026-05-28T10:00:00.000Z';
 
 const createRuntime = ({
-  props = {},
   state = {},
   hasEffectiveNetworkId = true,
   networkQuestions = {},
   downloadFile = jest.fn(),
 }: {
-  props?: SurveyResultsDataExportProps;
   state?: SurveyResultsDataExportState;
   hasEffectiveNetworkId?: boolean;
   networkQuestions?: unknown;
   downloadFile?: SurveyResultsDataExportRuntimeArgs['downloadFile'];
 } = {}) => {
   const patches: Record<string, unknown>[] = [];
-  const writtenCsvFileNames: string[] = [];
   const mutableState: SurveyResultsDataExportState = {
     alertMessage: '',
     exportType: 'json-questions',
@@ -49,32 +45,23 @@ const createRuntime = ({
     downloadFile,
     getEffectiveSlug: () => 'export-session',
     getNetworkQuestionsForCurrentContext: () => networkQuestions,
-    getProps: () => props,
-    getResponseQuestionId: (response) => String(response?.questionID || response?.questionId || ''),
     getState: () => mutableState,
     hasEffectiveNetworkId: () => hasEffectiveNetworkId,
     nowIso: fixedNowIso,
     parseResponse: (response) =>
       response && typeof response === 'object' ? (response as SurveyResultsResponseRecord) : null,
-    writeCsvFileName: (filename) => {
-      writtenCsvFileNames.push(filename);
-    },
   });
   return {
     downloadFile,
     mutableState,
     patches,
     runtime,
-    writtenCsvFileNames,
   };
 };
 
 describe('surveyResultsDataExportRuntime', () => {
-  it('writes the same response CSV filename patch from the live session name', () => {
-    const { patches, runtime, writtenCsvFileNames } = createRuntime({
-      props: {
-        sessionName: 'Alpha Session',
-      },
+  it('generates question response CSV without mutating UI state', () => {
+    const { patches, runtime, downloadFile } = createRuntime({
       networkQuestions: {
         q1: {
           id: 'q1',
@@ -99,10 +86,8 @@ describe('surveyResultsDataExportRuntime', () => {
 
     const csv = runtime.generateResponsesCSV();
 
-    expect(writtenCsvFileNames).toEqual(['contextEngine_questionResponses_2026-05-28T10_00_00_000Z_AlphaSession.csv']);
-    expect(patches).toContainEqual({
-      csvFileName: 'contextEngine_questionResponses_2026-05-28T10_00_00_000Z_AlphaSession.csv',
-    });
+    expect(patches).toEqual([]);
+    expect(downloadFile).not.toHaveBeenCalled();
     expect(csv).toContain('Question one?');
   });
 
@@ -120,7 +105,7 @@ describe('surveyResultsDataExportRuntime', () => {
   it.each(['generateQuestionsJSON', 'generateResultsJSON'] as const)(
     'retains public question contracts in %s',
     (method) => {
-      const scale = { min: 0, max: 100, minLabel: 'Impossible', maxLabel: 'Certain' };
+      const scale = { min: 0, max: 100, minLabel: 'Impossible', maxLabel: 'Certain', step: 0.5 };
       const networkQuestions = {
         rating: {
           id: 'rating',
@@ -133,7 +118,7 @@ describe('surveyResultsDataExportRuntime', () => {
           aiFuturesCommentId: 'future-1',
           privateNotes: 'Do not publish',
         },
-        choice: { id: 'choice', type: 'multichoice', options: ['A', 'B'], singleSelect: false, maxSelections: 2 },
+        choice: { id: 'choice', type: 'multichoice', options: ['A', 'B'], singleSelect: false, maxSelections: '2' },
         quadratic: { id: 'quadratic', type: 'quadratic', options: ['A', 'B'], voiceCredits: 25 },
       };
       const { runtime } = createRuntime({
@@ -148,7 +133,7 @@ describe('surveyResultsDataExportRuntime', () => {
           type: 'rating',
           options: [],
           tags: [],
-          scale: { ...scale, step: 1 },
+          scale,
           order: 0,
           benchmarkQuestionId: 'benchmark-1',
           sourceCommentId: 'comment-1',
@@ -170,7 +155,20 @@ describe('surveyResultsDataExportRuntime', () => {
     },
   );
 
-  it('builds filtered question JSON from aggregate and row response question ids', () => {
+  it('includes non-unit steps and normalized single-choice limits in question CSV', () => {
+    const { runtime } = createRuntime({
+      networkQuestions: {
+        rating: { type: 'rating', scale: { min: 1, max: 7, step: 2 } },
+        choice: { type: 'multichoice', options: ['A', 'B'], singleChoice: true, maxSelections: '2' },
+      },
+      state: { sbtFilteredAggregatorQuestionResponses: { rating: [], choice: [] } },
+    });
+    const [, rating, choice] = runtime.generateQuestionsCSV().split('\n');
+    expect(rating).toContain('""step"":2');
+    expect(choice).toMatch(/"true","1"$/);
+  });
+
+  it('keeps unrelated survey rows out of the standalone question export', () => {
     const { runtime } = createRuntime({
       networkQuestions: {
         q1: {
@@ -211,10 +209,47 @@ describe('surveyResultsDataExportRuntime', () => {
         id: 'q1',
         prompt: 'Aggregate question?',
       }),
-      expect.objectContaining({
-        id: 'q2',
-        prompt: 'Row question?',
-      }),
     ]);
+  });
+});
+
+describe.each(['individuals', 'aggregate'])('%s survey CSV downloads', (surveyViewMode) => {
+  const download = (questions: number, people: number) => {
+    const answers = Array.from({ length: questions }, (_, index) => ({
+      questionID: 'q' + index,
+      answer: { value: 'Agree' },
+    }));
+    const respondents = Array.from({ length: people }, (_, index) => 'person-' + index);
+    const { runtime, downloadFile, patches } = createRuntime({
+      state: {
+        exportType: 'csv-questions-and-responses',
+        viewMode: 'survey',
+        surveyViewMode,
+        sbtFilteredResponses: respondents.map((responder) => ({ responder, response: { responses: answers } })),
+        sbtFilteredAggregatorQuestionResponses: Object.fromEntries(
+          answers.map((response) => [response.questionID, respondents.map((responder) => ({ responder, response }))]),
+        ),
+      },
+    });
+    runtime.downloadCSV();
+    return { downloadFile, patches };
+  };
+  it('skips a header-only download', () => {
+    const { downloadFile, patches } = download(0, 0);
+    expect(downloadFile).not.toHaveBeenCalled();
+    expect(patches).toEqual([{ alertMessage: 'No data available to download for this export type.' }]);
+  });
+  it.each([
+    [1, 1],
+    [150, 1000],
+  ])('downloads %i questions by %i people', (questions, people) => {
+    const { downloadFile, patches } = download(questions, people);
+    expect(downloadFile).toHaveBeenCalledTimes(1);
+    const { filename, fileContent } = jest.mocked(downloadFile).mock.calls[0][0];
+    expect(filename).toMatch(/^contextEngine_surveyResults_.*_2026_05_28T10_00_00_000Z\.csv$/);
+    expect(fileContent.match(/\n/g)).toHaveLength(questions * people);
+    expect(fileContent).toContain('"person-' + (people - 1) + '"');
+    expect(fileContent).toContain('"q' + (questions - 1) + '"');
+    expect(patches).toEqual([]);
   });
 });

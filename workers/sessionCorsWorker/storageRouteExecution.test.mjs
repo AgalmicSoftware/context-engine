@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 
 import {
 	exportCloudflareEncryptedPayloadEnvelopes,
+	listCloudflareMetadataRows,
+	listLatestResponseRows,
 	readStorageUploadRequestPayload,
 	setCloudflareStorageResourceHidden,
 	publishCloudflareOwnedStorageMetadata,
 	storageRoute as storageRouteBoundary,
 	authorizeCloudflareStorageResourceRead,
 } from './storageRouteExecution.js';
+import { createResultsAnalysisScanBudget } from './storageScanBudget.js';
 import { dispatchAuthenticatedSecretPathRoute } from './authenticatedSecretPathRouteDispatch.js';
 import { getSessionSecrets } from './sessionConfigSecretsStore.js';
 import { wrapResponseFieldKey, writeStorageEnvelopeKeyReleaseAudit } from './storageEnvelopeEncryption.js';
@@ -5690,3 +5693,114 @@ for (const [label, groupIds, expected] of [
     }
   });
 }
+
+test('ordinary storage lists cannot hide a newer revision behind a successful partial read', async () => {
+  const slug = 'session-a', resource = 'questions';
+  const ids = ['old-question', 'new-question'];
+  const keys = ids.map(id => ({ name: `ce-storage:${slug}:${resource}:${id}` }));
+  const metadata = id => JSON.stringify({ backend: 'cloudflare', resource, id, resourceId: 'q1', uploadAuthority: 'admin' });
+  const read = (latest, list = () => ({ keys, list_complete: true })) => storageRoute({
+    path: '/storage/list', method: 'GET', slug,
+    env: { CE_STORAGE_INDEX_KV: {
+      list: async opts => opts.prefix.startsWith('ce-storage-hidden:') ? { keys: [], list_complete: true } : list(opts),
+      get: async names => new Map(names.map(name => [name, name === keys[0].name ? metadata(ids[0]) : latest])),
+    } },
+    config: { storageProfile: { backend: 'cloudflare', payloadAccessControl: { gate: 'none', encryption: 'none' } } },
+    request: new Request('https://worker.example/storage/list?resource=questions&cursor=offset'), deps: { json },
+  });
+  for (const latest of [null, 'not json', '{}', metadata(ids[0])]) {
+    const response = await read(latest);
+    assert.equal(response.status, 503, await response.clone().text());
+  }
+  for (const list of [() => ({}), () => { throw new Error('provider offline'); },
+    ({ cursor }) => ({ keys, list_complete: false, cursor })]) {
+    const response = await read(metadata(ids[1]), list);
+    assert.equal(response.status, 503);
+  }
+  const recovered = await read(metadata(ids[1]));
+  assert.deepEqual((await recovered.json()).items.map(row => row.storageRef.id), ids);
+});
+
+test('docsContext listings and withdrawn response uploads tolerate stale KV list entries after deletion', async () => {
+  const slug = 'session-a';
+  const liveDocKey = `ce-storage:${slug}:docsContext:doc-live`;
+  const vanishedDocKey = `ce-storage:${slug}:docsContext:doc-gone`;
+  const liveDocMeta = JSON.stringify({ backend: 'cloudflare', resource: 'docsContext', id: 'doc-live', contextSource: true });
+  const docList = await storageRoute({
+    path: '/storage/list',
+    method: 'GET',
+    slug,
+    env: {
+      CE_STORAGE_INDEX_KV: {
+        list: async (opts) => opts.prefix.startsWith('ce-storage-hidden:')
+          ? { keys: [], list_complete: true }
+          : { keys: [{ name: vanishedDocKey }, { name: liveDocKey }], list_complete: true },
+        get: async (names) => new Map(names.map((name) => [name, name === liveDocKey ? liveDocMeta : null])),
+      },
+    },
+    config: { storageProfile: { backend: 'cloudflare', payloadAccessControl: { gate: 'none', encryption: 'none' } } },
+    request: new Request('https://worker.example/storage/list?resource=docsContext&contextSource=1'),
+    deps: { json },
+  });
+  assert.equal(docList.status, 200);
+  assert.deepEqual((await docList.json()).items.map((row) => row.storageRef.id), ['doc-live']);
+
+  const f = createResponseReceiptFixture({ encrypted: true });
+  const put = f.kv.put;
+  let release;
+  let arrived;
+  let withdrawnKey = '';
+  let held = false;
+  const stalled = new Promise((resolve) => { arrived = resolve; });
+  const gate = new Promise((resolve) => { release = resolve; });
+  f.kv.put = async (key, value, options) => {
+    if (!held && key.startsWith(`ce-storage:${slug}:responses:`)) {
+      held = true;
+      withdrawnKey = key;
+      arrived();
+      await gate;
+    }
+    return put(key, value, options);
+  };
+  const late = f.upload();
+  await stalled;
+  f.advance(120_001);
+  const retried = await f.upload();
+  assert.equal(retried.status, 200);
+  const saved = await retried.json();
+  release();
+  assert.equal((await late).status, 503);
+
+  // Simulate Cloudflare KV list() still showing the deleted superseded key for ~60s while get() returns null.
+  const responder = '0x1111111111111111111111111111111111111111';
+  const realList = f.kv.list.bind(f.kv);
+  const staleIndex = {
+    ...f.kv,
+    list: async (opts) => {
+      const listed = await realList(opts);
+      if (opts?.prefix === `ce-storage:${slug}:responses:`) {
+        return {
+          ...listed,
+          keys: [...listed.keys, { name: withdrawnKey, metadata: { responder } }],
+        };
+      }
+      return listed;
+    },
+  };
+  const staleEnv = { ...f.env, CE_STORAGE_INDEX_KV: staleIndex };
+  const cfg = { storageProfile: { backend: 'cloudflare', payloadAccessControl: { gate: 'none', encryption: 'none' } } };
+  const respList = await storageRoute({
+    path: '/storage/list', method: 'GET', slug, env: staleEnv, config: cfg,
+    request: new Request('https://worker.example/storage/list?resource=responses'), deps: { json },
+  });
+  assert.equal(respList.status, 200, await respList.clone().text());
+  assert.deepEqual((await respList.json()).items.map((row) => row.storageRef.id), [saved.id]);
+  const latestRows = await listLatestResponseRows({
+    env: staleEnv, index: staleIndex, slug, sessionId: '', budget: createResultsAnalysisScanBudget(),
+  });
+  assert.deepEqual(latestRows.map((row) => row.metadata?.id), [saved.id]);
+  const fullStrictRows = await listCloudflareMetadataRows({
+    env: staleEnv, index: staleIndex, slug, resource: 'responses', budget: createResultsAnalysisScanBudget(), strict: true,
+  });
+  assert.deepEqual(fullStrictRows.map((row) => row.metadata?.id), [saved.id]);
+});

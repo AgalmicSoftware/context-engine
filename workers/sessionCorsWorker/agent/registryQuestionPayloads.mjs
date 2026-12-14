@@ -1,5 +1,5 @@
-import { normalizeAgentRatingScale } from './ratingScale.mjs';
-import { normalizeRatingScale } from '../../../shared/questions/ratingScale.mjs';
+import { agentQuestionFields } from './agentAnswerSchema.mjs';
+export { normalizeQuestionType } from './agentAnswerSchema.mjs';
 import { safeString, lower } from './runtimePrimitives.mjs';
 import { DEFAULT_RPC_TIMEOUT_MS, QUESTION_PAYLOAD_SKIP, STORAGE_BACKENDS, SELECTORS, ZERO_BYTES32, storageRefForPointer, normalizeHexAddress, normalizeBytes32, strip0x, hexToBase64url } from './registryQuestionCore.mjs';
 import { ethCall, fetchArweaveJson, fetchCloudflareStorageJson } from './registryQuestionSource.mjs';
@@ -144,30 +144,6 @@ export function isSkippedQuestionPayload(value = {}) {
   return value && typeof value === 'object' && value[QUESTION_PAYLOAD_SKIP] === true;
 }
 
-export function normalizeOptions(payload = {}) {
-  const raw = payload.options || payload.answerOptions || payload.choices || payload.answers || [];
-  if (!Array.isArray(raw)) return [];
-  return raw.map((entry) => safeString(typeof entry === 'object'
-    ? entry.label || entry.text || entry.value || entry.title || entry.name
-    : entry))
-    .filter(Boolean)
-    .slice(0, (payload.questionType || payload.type) === 'quadratic' ? Infinity : 20);
-}
-
-export function normalizeQuestionType(payload = {}, fallback = 'freeform') {
-  const raw = lower(payload.questionType || payload.type || payload.kind || payload.responseType || 'freeform')
-    .replace(/\s+/g, '_')
-    .replace(/-/g, '_');
-  if (['binary', 'boolean', 'yes_no', 'agree_disagree', 'agree_unsure_disagree'].includes(raw)) return 'binary';
-  if (raw === 'quadratic') return 'quadratic';
-  if (['rating', 'scale', 'linear_scale'].includes(raw)) return 'rating';
-  if (
-    ['multichoice', 'multi_choice', 'multiple_choice', 'multi_select', 'single_choice', 'single_select'].includes(raw)
-  )
-    return 'multichoice';
-  return fallback;
-}
-
 export function normalizeQuestionPayloadRoot(payload = {}) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
   for (const candidate of [
@@ -200,21 +176,15 @@ export function normalizeQuestionPayload(payload = {}, {
   const publicPrompt = visibility === 'public'
     ? safeString(root.questionText || root.prompt || root.title || payload.questionText || payload.prompt || payload.title)
     : '';
-  const type = normalizeQuestionType(root);
-  const sharedScale = type === 'rating' ? normalizeRatingScale(root) : null;
-  const scale = sharedScale ? { ...sharedScale, step: normalizeAgentRatingScale(root).step } : null;
+  const fields = agentQuestionFields(root);
   const normalized = {
     questionId: id,
     id,
-    questionType: type,
-    type,
-    ...(type === 'quadratic' ? { voiceCredits: root.voiceCredits ?? 99 } : {}),
-    ...(scale ? { scale } : {}),
+    ...fields,
     prompt: publicPrompt,
     questionText: publicPrompt,
     title: publicPrompt || (visibility === 'public' ? 'Untitled question' : 'Locked question'),
-    options: visibility === 'public' ? normalizeOptions(root) : [],
-    singleSelect: root.singleSelect === true || root.singleChoice === true || root.oneSelectionOnly === true,
+    ...(visibility === 'public' ? { tags: root.tags ?? root.questionTags } : { options: [] }),
     visibility,
     ...(encryption?.encrypted === true ? { encrypted: true } : {}),
     ...(encryption?.sbtAddresses?.length ? { requiredSbtAddresses: encryption.sbtAddresses } : {}),

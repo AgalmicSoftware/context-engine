@@ -3,7 +3,7 @@
 // answer. Pure functions with no I/O. The method is in docs/agent-fidelity.md.
 import { DEFAULT_AI_MODELS } from './aiDefaults.mjs';
 import { confidenceMeaningOf } from './interviewConfidence.mjs';
-import { normalizeAnswerValue } from './questions/answerValue.mjs';
+import { isClearedQuadraticAnswer, normalizeAnswerValue, selectionLimit } from './questions/answerValue.mjs';
 import { getVoiceCredits } from './questions/quadraticAllocation.mjs';
 import { normalizeRatingScale, ratingStepFor } from './questions/ratingScale.mjs';
 import { readStoredRating } from './questions/storedRating.mjs';
@@ -73,9 +73,6 @@ const groupBy = (items, keyOf) => {
 // ---------------------------------------------------------------------------
 // Questions and answers
 
-const isSingleSelect = (question) =>
-  question.singleSelect === true || question.oneSelectionOnly === true || question.singleChoice === true;
-
 /** Reduces a session question to what scoring needs, or null when it can't be scored. */
 export const normalizeFidelityQuestion = (question) => {
   if (!isRecord(question)) return null;
@@ -89,7 +86,11 @@ export const normalizeFidelityQuestion = (question) => {
     normalized.options = (Array.isArray(question.options) ? question.options : []).map(text).filter(Boolean);
     if (normalized.options.length < 2) return null;
   }
-  if (type === 'multichoice') normalized.singleSelect = isSingleSelect(question);
+  if (type === 'multichoice') {
+    const limit = selectionLimit(question);
+    normalized.singleSelect = limit === 1;
+    if (limit > 1) normalized.maxSelections = limit;
+  }
   if (type === 'rating') {
     const scale = normalizeRatingScale(question) || { min: 0, max: 10 };
     normalized.scale = { min: Number(scale.min), max: Number(scale.max), step: ratingStepFor(question) };
@@ -131,7 +132,7 @@ export const normalizeFidelityAnswer = (question, raw) => {
       const picks = new Set((asArray(value) ?? [value]).map(lower));
       const chosen = question.options.filter((option) => picks.has(option.toLowerCase()));
       if (!chosen.length || chosen.length !== picks.size) return null;
-      return question.singleSelect && chosen.length !== 1 ? null : chosen;
+      return chosen.length > (selectionLimit(question) ?? Infinity) ? null : chosen;
     }
     // The canonical checks: ratings on the scale's grid, allocations within the budget.
     case 'rating':
@@ -491,7 +492,11 @@ export const collectSessionFidelityData = ({ questions = [], payloads = [] } = {
       continue;
     }
     const isAgent = entry.participant?.kind === 'agent' || payload.participant?.kind === 'agent';
-    answers.push({ participantId, questionId, value: final, isAgent, source: text(entry.recruitment?.source) });
+    // A withdrawal supersedes the vote but can still carry a draft or an
+    // independent blind measurement. It is not an unreadable response.
+    if (!isClearedQuadraticAnswer(question, final)) {
+      answers.push({ participantId, questionId, value: final, isAgent, source: text(entry.recruitment?.source) });
+    }
     const provenance = isRecord(entry.interviewProvenance) ? entry.interviewProvenance : null;
     const original = provenance && (provenance.originalPrediction ?? provenance.predictionComparison?.original);
     if (!isRecord(original)) continue;
@@ -523,6 +528,8 @@ export const collectSessionFidelityData = ({ questions = [], payloads = [] } = {
       condition === 'blind' && hasOwn(provenance, 'blindAnswer')
         ? normalizeFidelityAnswer(question, provenance.blindAnswer)
         : null;
+    const actual = blindAnswer ?? final;
+    if (isClearedQuadraticAnswer(question, actual)) continue;
     const source = isRecord(provenance.source) ? provenance.source : {};
     pairs.push({
       participantId,
@@ -533,7 +540,7 @@ export const collectSessionFidelityData = ({ questions = [], payloads = [] } = {
       modelId: readModelId(provenance, source),
       context: contextUsedBucket(source.researchCoverage),
       prediction,
-      actual: blindAnswer ?? final,
+      actual,
       confidence: readDraftConfidence(original.confidence),
       // Version 2 records state it; older ones are read from the prompt version.
       confidenceMeaning: ['keep', 'support'].includes(provenance.confidenceMeaning)
@@ -703,6 +710,27 @@ const median = (values) => {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 };
 
+// Per-option majorities can exceed a ballot's cap. Fall back to the most
+// frequent actual ballot, breaking ties by option order, then shorter length.
+export const representativePicks = (question, values, picked) => {
+  if (picked.length && picked.length <= (selectionLimit(question) ?? Infinity)) return picked;
+  const order = new Map(question.options.map((option, index) => [option, index]));
+  const ballots = new Map();
+  for (const value of values) {
+    const choices = [...value].sort((a, b) => order.get(a) - order.get(b));
+    const key = JSON.stringify(choices);
+    ballots.set(key, { choices, count: (ballots.get(key)?.count ?? 0) + 1 });
+  }
+  return [...ballots.values()].sort((a, b) => {
+    if (a.count !== b.count) return b.count - a.count;
+    for (let i = 0; i < Math.min(a.choices.length, b.choices.length); i++) {
+      const difference = order.get(a.choices[i]) - order.get(b.choices[i]);
+      if (difference) return difference;
+    }
+    return a.choices.length - b.choices.length;
+  })[0].choices;
+};
+
 // The single answer that best represents a set of answers: what a predictor
 // that ignores the individual would guess.
 const consensusAnswer = (question, values) => {
@@ -715,7 +743,7 @@ const consensusAnswer = (question, values) => {
       const chosen = question.options.filter(
         (option) => values.filter((value) => value.includes(option)).length * 2 > values.length,
       );
-      return chosen.length ? chosen : [modeOf(values.flat(), question.options)];
+      return chosen.length ? representativePicks(question, values, chosen) : [modeOf(values.flat(), question.options)];
     }
     case 'rating':
       return median(values);

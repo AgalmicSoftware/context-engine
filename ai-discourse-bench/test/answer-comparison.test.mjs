@@ -57,6 +57,19 @@ const answersFile = {
 const report = compareAnswers({ answersFile, resultsExport, bootstrapSamples: 200 });
 const questionResult = (id) => report.questions.find((question) => question.id === id);
 
+test('warns about older exports with conflicting cohorts without guessing which selection was intended', () => {
+  const rows = resultsExport.filteredQuestionResponses.qb;
+  const compare = filteredResponses => compareAnswers({
+    answersFile, bootstrapSamples: 10,
+    resultsExport: { ...resultsExport, filteredResponses, filteredQuestionResponses: { qb: rows } },
+  });
+  const mixed = compare(rows.slice(1));
+  assert.equal(mixed.people, 6);
+  assert.match(renderComparisonMarkdown(mixed), /Reapply the intended filters/);
+  assert.deepEqual(compare([...rows].reverse()).warnings, []);
+  assert.deepEqual(report.warnings, []);
+});
+
 test('each model counts once, summarized from its replies', () => {
   const [qb, qs, qr, qq] = ['qb', 'qs', 'qr', 'qq'].map((id) => ({ ...questions.find((q) => q.id === id), id }));
   assert.deepEqual(summarizeModelAnswers(qb, ['Agree', 'Agree', 'Disagree']), { answer: 'Agree', replies: 3, stability: 0.6667 });
@@ -270,4 +283,52 @@ test('the compare-answers command writes JSON and Markdown', async () => {
   const written = JSON.parse(await readFile(path.join(dir, 'answer-comparison.json'), 'utf8'));
   assert.equal(written.kind, 'ai_discourse_bench_answer_comparison');
   assert.match(await readFile(path.join(dir, 'answer-comparison.md'), 'utf8'), /^# Models compared with people/);
+});
+
+test('a capped model ballot stays valid on ties, regardless of reply order', () => {
+  const q = { type: 'multichoice', options: ['C', 'A', 'B'], maxSelections: 1 };
+  assert.deepEqual(summarizeModelAnswers(q, [['A'], ['C']]), { answer: ['C'], replies: 2, stability: 0.5 });
+  const votes = [['A', 'B'], ['C', 'B'], ['C', 'A']];
+  for (const replies of [votes, [...votes].reverse()]) {
+    const result = summarizeModelAnswers({ ...q, maxSelections: 2 }, replies);
+    assert.deepEqual(result.answer, ['C', 'A']);
+    assert.equal(result.stability, 0.3333);
+  }
+});
+
+test('withdrawn allocations do not bring a cohort up to the reporting threshold', () => {
+  const rows = resultsExport.filteredQuestionResponses.qq.slice(0, 5);
+  const compare = values => compareAnswers({ answersFile, resultsExport: { ...resultsExport,
+    filteredQuestionResponses: { qq: [...rows, ...values.map((value, index) => ({
+      ...rows[index], blockNumber: 2, response: { questionID: 'qq', answer: { value } },
+    }))] },
+  }, bootstrapSamples: 0 });
+  const withdrawn = compare([[0, 0, 0]]);
+  const allocation = withdrawn.questions.find(row => row.id === 'qq');
+  assert.equal(withdrawn.people, 4);
+  assert.deepEqual(allocation.comparisons.overall, { people: 4, suppressed: true });
+  assert.equal(compare(rows.map(() => [0, 0, 0])).people, 0);
+  assert.equal(compare([[1, 0, 0]]).people, 5);
+});
+
+test('a reused ID with a changed prompt is excluded and both wordings are shown', () => {
+  const compare = prompt => compareAnswers({ answersFile, bootstrapSamples: 0, resultsExport: {
+    ...resultsExport, filteredQuestions: [{ ...questions[0], prompt }],
+  } });
+  const changed = compare('AI labs should withhold their safety evaluations.');
+  const item = changed.questions.find(row => row.id === 'qb');
+  assert.match(item.notCompared, /prompt/);
+  assert.equal(item.comparisons, undefined);
+  assert.equal(changed.closeness.overall['model-a'].questions, 0);
+  assert.match(renderComparisonMarkdown(changed), /withhold their safety evaluations/);
+  assert.match(renderComparisonMarkdown(changed), /publish their safety evaluations/);
+  assert.ok(compare(' AI  labs should publish their safety evaluations. ').questions[0].comparisons);
+});
+
+test('the same group ID counts each participant once across repeated memberships', () => {
+  const groups = Array.from({ length: 6 }, (_, i) => ({ address: person(i + 1), groups: ['team', 'team ', 'other'] }));
+  const compared = compareAnswers({ answersFile, resultsExport, groups, bootstrapSamples: 0 });
+  assert.equal(compared.groups.find(row => row.id === 'team').people, 6);
+  assert.equal(compared.questions[0].comparisons.byGroup.team.people, 6);
+  assert.equal(compared.groups.find(row => row.id === 'other').people, 6);
 });

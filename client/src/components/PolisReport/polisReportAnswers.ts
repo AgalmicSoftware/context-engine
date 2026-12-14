@@ -3,7 +3,8 @@ import { normalizeRatingAnswer } from '../../../../shared/questions/ratingScale.
 import { isResponseAllowedForSessionSlug } from '../../utilities/session/responseSessionScope';
 import { isBlankQuadraticAllocation } from '../../utilities/survey/quadraticAnswer';
 import { normalizeRatingScale } from '../../utilities/survey/ratingValue';
-import { takesOnePick } from '../SurveyTool/surveyToolResponseState';
+import { selectionLimit } from '../../../../shared/questions/answerValue.mjs';
+import { choiceKindLabel } from '../SurveyTool/surveyToolResponseState';
 import { tr } from '../../utilities/i18n/translate';
 
 export type ReportRecord = Record<string, unknown>;
@@ -110,14 +111,8 @@ export function readReportAnswer(payload: ReportRecord, question: ReportRecord):
         : picks;
       if (canonical.some((pick) => !pick)) return null;
       const selected = [...new Set(canonical)];
-      const { maxSelections } = question;
-      const limit =
-        question.singleSelect || question.oneSelectionOnly || question.singleChoice
-          ? 1
-          : typeof maxSelections === 'number' && Number.isSafeInteger(maxSelections) && maxSelections > 0
-            ? maxSelections
-            : selected.length;
-      return selected.length <= limit ? selected : null;
+      const limit = selectionLimit(question);
+      return limit === null || selected.length <= limit ? selected : null;
     }
     case 'quadratic':
       return validateQuadraticAllocation(value, question) || isBlankQuadraticAllocation(value) ? null : value;
@@ -199,7 +194,7 @@ export function buildReportAnswerQuestions(
       max,
       bins: [],
       options: [],
-      choiceKind: type === 'multichoice' ? (takesOnePick(meta) ? tr('Pick one') : tr('Pick any')) : '',
+      choiceKind: type === 'multichoice' ? choiceKindLabel(selectionLimit(meta)) : '',
     };
     if (type === 'freeform') question.texts = [...values.values()] as string[];
     if (type === 'rating') {

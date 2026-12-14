@@ -138,3 +138,74 @@ test("a person's agent submits 50 answers in one request within the KV limit", a
   assert.equal(body.submittedCount, 50);
   assert.ok(Math.max(...limited.counts) <= KV_OPERATION_LIMIT);
 });
+
+test('one page and a 50-answer batch fit a large session without one read per question', async () => {
+  const { f, limited, ok } = await hostedSession(400);
+  const { token } = await f.credential();
+  limited.counts.length = 0;
+  const { get } = f.env.GROUP_KV;
+  let payloadReads = 0;
+  f.env.GROUP_KV.get = async (key, options) => {
+    payloadReads += [key].flat().filter(name => name.startsWith('ce-storage-payload:')).length;
+    return get(key, options);
+  };
+  const one = await ok('/api/agent/questions?limit=1', { token });
+  assert.equal(payloadReads, 1);
+  assert.equal(one.total, 400);
+  assert.equal(one.questions.length, 1);
+  const page = await ok('/api/agent/questions?cursor=' + encodeURIComponent(one.nextCursor) + '&limit=1', { token });
+  assert.notEqual(page.questions[0].questionId, one.questions[0].questionId);
+  assert.equal(payloadReads, 2);
+  const draft = await ok('/api/agent/preferences', { method: 'POST', token,
+    body: { preferences: [{ questionId: one.questions[0].questionId, value: 'Agree' }] } });
+  assert.equal(draft.draftCount, 1);
+  assert.equal(payloadReads, 3);
+  const { questions } = await ok('/api/agent/questions', { token });
+  assert.ok(Math.max(...limited.counts) <= 100, 'list bodies should use bounded bulk reads');
+  const response = await ok('/api/agent/preferences', { method: 'POST', token,
+    body: { preferences: questions.map(q => ({ questionId: q.questionId, value: 'Agree' })), submit: true, approved: true } });
+  assert.equal(response.submittedCount, 50);
+  const progress = await ok('/api/agent/questions', { token });
+  assert.equal(progress.answerState.answeredCount, 50);
+  assert.ok(progress.questions.every(row => !row.answeredByUser && row.prompt && !('ref' in row)));
+  const requested = await ok('/api/agent/questions?questionId=' + questions[0].questionId, { token });
+  assert.equal(requested.questions[0].myAnswer.label, 'Agree');
+  assert.equal(requested.answerState.answeredCount, 50);
+  // A single older entry forces full ranking. Bulk reads should produce
+  // exactly the same page, ordering and progress with the old metadata.
+  const key = [...f.records.keys()].find(key => key.startsWith('ce-storage:fixture:questions:'));
+  const legacy = JSON.parse(f.records.get(key));
+  delete legacy.plainQuestion;
+  f.records.set(key, JSON.stringify(legacy));
+  const mixed = await ok('/api/agent/questions', { token });
+  assert.deepEqual(mixed.questions, progress.questions);
+  assert.deepEqual(mixed.answerState, progress.answerState);
+  assert.ok(Math.max(...limited.counts) <= KV_OPERATION_LIMIT);
+});
+
+test('a storage outage during a batch returns the accepted prefix and retryable remainder', async () => {
+  const { f, ok } = await hostedSession(3);
+  const { token } = await f.credential();
+  const { questions } = await ok('/api/agent/questions', { token });
+  const kv = f.env.GROUP_KV;
+  const { get } = kv;
+  kv.get = async (keys, options) => {
+    if (f.writes.some(key => key.includes('submit-request-by-user:')) && !Array.isArray(keys) && keys.includes('agent:credential:v2:')) {
+      throw new Error('temporary storage outage');
+    }
+    return get(keys, options);
+  };
+  const response = await f.request('/api/agent/preferences', { method: 'POST', token,
+    body: { preferences: questions.map(q => ({ questionId: q.questionId, value: 'Agree' })), submit: true, approved: true } });
+  const body = await response.json();
+  assert.equal(response.status, 503, JSON.stringify(body));
+  assert.equal(body.submittedCount, 1);
+  assert.deepEqual(body.skipped.map(row => row.questionId), questions.slice(1).map(row => row.questionId));
+  assert.ok(body.skipped.every(row => row.retryable));
+  kv.get = get;
+  assert.equal((await ok('/api/agent/questions', { token })).answerState.answeredCount, 1);
+  const resumed = await ok('/api/agent/preferences', { method: 'POST', token,
+    body: { preferences: body.skipped.map(q => ({ questionId: q.questionId, value: 'Agree' })), submit: true, approved: true } });
+  assert.equal(resumed.submittedCount, 2);
+  assert.equal((await ok('/api/agent/questions', { token })).answerState.answeredCount, 3);
+});

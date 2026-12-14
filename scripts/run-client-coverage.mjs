@@ -83,6 +83,10 @@ export function summarizeJestReport(report, clientDir) {
   return {
     success: report.success === true,
     tests: report.numTotalTests,
+    passed: report.numPassedTests,
+    failed: report.numFailedTests,
+    skipped: report.numPendingTests,
+    todo: report.numTodoTests,
     suites: report.testResults.map((suite) => [
       posix(path.relative(clientDir, suite.name)),
       (suite.endTime - suite.startTime) / 1000,
@@ -199,7 +203,12 @@ export function mergeShards({ repoDir, shardCount = CLIENT_TEST_SHARD_COUNT, tre
       continue;
     }
     if (run.tree !== tree) failures.push(`${label} ran other source than the tree checked out now`);
-    if (run.exitCode !== 0 || results.success !== true) failures.push(`${label} failed`);
+    if (run.exitCode !== 0 || results.success !== true || results.failed > 0) failures.push(`${label} failed`);
+    const counts = [results.passed, results.failed, results.skipped, results.todo];
+    if (!counts.every(count => Number.isSafeInteger(count) && count >= 0) ||
+        counts.reduce((sum, count) => sum + count, 0) !== results.tests) {
+      failures.push(`${label} has inconsistent test counts`);
+    }
 
     universe ??= manifest.universe;
     if (JSON.stringify(manifest.universe) !== JSON.stringify(universe)) {
@@ -230,7 +239,7 @@ export function mergeShards({ repoDir, shardCount = CLIENT_TEST_SHARD_COUNT, tre
         for (const id of Object.keys(entry.b)) total.b[id] = total.b[id].map((count, arm) => count + entry.b[id][arm]);
       }
     }
-    shards.push({ index, seconds: run.seconds, suites: results.suites, tests: results.tests });
+    shards.push({ index, seconds: run.seconds, ...results });
   }
 
   if (universe) {
@@ -246,7 +255,8 @@ export function mergeShards({ repoDir, shardCount = CLIENT_TEST_SHARD_COUNT, tre
     coverage: Object.fromEntries([...merged.entries()].sort(([left], [right]) => (left < right ? -1 : 1))),
     shards,
     suiteSeconds: shards.flatMap((shard) => shard.suites),
-    tests: shards.reduce((sum, shard) => sum + shard.tests, 0),
+    ...Object.fromEntries(['tests', 'passed', 'failed', 'skipped', 'todo'].map(name =>
+      [name, shards.reduce((sum, shard) => sum + shard[name], 0)])),
   };
 }
 
@@ -271,7 +281,7 @@ function mergeShardsOnDisk(repoDir) {
   if (!result) return 1;
   fs.writeFileSync(path.join(repoDir, MERGED_COVERAGE), JSON.stringify(result.coverage));
   const seconds = result.shards.map((shard) => shard.seconds);
-  console.log(`Client tests: ${result.suiteSeconds.length} suites and ${result.tests} tests passed in ${result.shards.length} shards (${Math.min(...seconds)}-${Math.max(...seconds)} s each).`);
+  console.log(`Client tests: ${result.suiteSeconds.length} suites, ${result.passed} passed, ${result.skipped} skipped, ${result.todo} todo, ${result.failed} failed, ${result.tests} total in ${result.shards.length} shards (${Math.min(...seconds)}-${Math.max(...seconds)} s each).`);
   console.log(`Merged coverage for ${Object.keys(result.coverage).length} files into ${MERGED_COVERAGE}.`);
   return 0;
 }

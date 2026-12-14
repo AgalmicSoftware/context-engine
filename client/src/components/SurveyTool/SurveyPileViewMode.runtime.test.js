@@ -260,6 +260,26 @@ describe('SurveyPileViewMode runtime surface', () => {
     expect(await screen.findByText('Canonical demo question')).toBeInTheDocument();
   });
 
+  it('keeps the choice limit in the prompt and controls when answering the pile', async () => {
+    renderPile({
+      questionPool: [
+        { id: 'choice', type: 'multichoice', prompt: 'Which topics?', options: ['A', 'B', 'C'], maxSelections: 2 },
+      ],
+      cacheHasLoaded: false,
+      isQuestionCacheReady: true,
+      isResponsesCacheReady: false,
+      isSBTCacheReady: false,
+      isSurveyCacheReady: false,
+    });
+    expect(await screen.findByText('up to 2')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'up to 2' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'A' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'B' }));
+    expect(screen.getByRole('checkbox', { name: 'C' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'B' }));
+    expect(screen.getByRole('checkbox', { name: 'C' })).toBeEnabled();
+  });
+
   it('renders option-bearing poll aliases as pile multichoice inputs', async () => {
     renderPile({
       questionPool: [
@@ -1932,12 +1952,16 @@ describe('SurveyPileViewMode runtime surface', () => {
     expect(screen.getByRole('slider')).toHaveAttribute('step', step);
   });
 
-  it('passes the delayed pile-entry mode toggle prop into the pile create panel', async () => {
-    renderPile();
-
+  it('delays the pile-entry mode toggle and unmounts the open draft on a session switch', async () => {
+    const harness = renderPile({ activeSessionSlug: '' });
     fireEvent.click(await screen.findByTestId(E2E_TESTIDS.SURVEY_CREATE_TOGGLE_PILE));
-
-    expect(await screen.findByTestId('mock-pile-create')).toHaveAttribute('data-hide-survey-toggle', 'true');
+    const editor = await screen.findByTestId('mock-pile-create');
+    expect(editor).toHaveAttribute('data-hide-survey-toggle', 'true');
+    harness.rerenderSurveyQuestions({
+      activeSessionSlug: 'session-b',
+      sessionConfig: legacySessionConfig('session-b'),
+    });
+    expect(editor).not.toBeInTheDocument();
   });
 });
 

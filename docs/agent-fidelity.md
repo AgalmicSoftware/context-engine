@@ -16,7 +16,10 @@ interview's research links open it.
   original draft in `interviewProvenance.originalPrediction` (answer and
   confidence) when the participant leaves **Share for research** on; see
   [session-interview-research.md](session-interview-research.md).
-  The scored answer is the ordinary submitted `answer`.
+  The scored answer is the ordinary submitted `answer` unless the interview
+  recorded a blind measurement. The latest all-zero quadratic allocation
+  withdraws the vote. Draft edit history remains available, and a separate
+  blind answer is scored only if it was itself an active vote.
 - **Session Wrapped.** The Session Worker's agent-only export (admin route
   `/api/agent/admin/agent-only/export`, `wide` or `gold` view) pairs
   `agent_prediction` and `agent_confidence` with the person's own
@@ -197,6 +200,10 @@ Similarity between a prediction and an answer runs from 0 to 1:
     predicted people”** (`interviewMode.fidelityMinimumPeople`), under
     Interview settings. **Off** shows every figure, even one person's, so use
     it only where everyone knows small groups' figures are visible.
+  - Current Results JSON includes the same participant and question pairs
+    in both survey and per-question responses. If an older download disagrees
+    across the two views, reapply the intended filters and export it again
+    before interpreting the comparison.
   - The Results export doesn't carry session settings, so the command-line
     report (`--min-participants`) and the benchmark's `compare-answers`
     (`--min-people`) take their own; match the session's setting when

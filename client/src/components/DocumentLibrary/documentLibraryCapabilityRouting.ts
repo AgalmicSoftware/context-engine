@@ -38,6 +38,19 @@ export type DocumentLibraryPanelProps = {
   showUploadControls?: boolean;
 };
 
+// Cloudflare lists session documents by slug. Arweave indexes the session ID tag.
+export function hasSessionDocumentScope({
+  usesCloudflare,
+  sessionSlug,
+  sessionIdHex,
+}: {
+  usesCloudflare: boolean;
+  sessionSlug?: string;
+  sessionIdHex?: string | null;
+}): boolean {
+  return usesCloudflare ? !!toStr(sessionSlug).trim() : !!sessionIdHex;
+}
+
 export const resolveDocumentLibraryCapabilityRoute = ({
   mode,
   sessionConfig,

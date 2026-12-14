@@ -2,9 +2,10 @@ import { tr } from '../../utilities/i18n/translate';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { normalizeRatingScale, type RatingScale } from '../../utilities/survey/ratingValue.js';
 import { getNormalizedUiRatingValue, isSingleSelectMultichoice, normalizeMultichoiceValue } from './surveyToolUtils';
-import { choiceKindLabel } from './MultichoiceQuestionInput';
+import { choiceKindLabel } from './surveyToolResponseState';
+import { selectionLimit } from '../../../../shared/questions/answerValue.mjs';
 
-type SurveyQuestionRecord = {
+export type SurveyQuestionRecord = {
   id: string;
   type: string;
   options?: unknown[];
@@ -13,6 +14,11 @@ type SurveyQuestionRecord = {
   max?: unknown;
   minLabel?: unknown;
   maxLabel?: unknown;
+  voiceCredits?: unknown;
+  singleSelect?: unknown;
+  singleChoice?: unknown;
+  oneSelectionOnly?: unknown;
+  maxSelections?: unknown;
 };
 
 type SurveyAnswerRecord = {
@@ -28,6 +34,7 @@ export type SurveyQuestionsFullQuestionResponseInputDescriptor =
       options: unknown[];
       selectedValues: unknown[];
       isSingleSelect: boolean;
+      maxSelections: number | null;
       disabled: boolean;
     }
   | {
@@ -90,10 +97,8 @@ type BuildResponseInputActionDescriptorArgs = {
   nextEncryptedState?: boolean;
 };
 
-// "Pick one" or "Pick any" for a question this view answers with choices, which its prompt ends with; otherwise ''.
-export const fullQuestionChoiceKind = (
-  question: { type?: unknown; singleSelect?: unknown } | null | undefined,
-): string => (question?.type === 'multichoice' ? choiceKindLabel(isSingleSelectMultichoice(question as never)) : '');
+export const fullQuestionChoiceKind = (question: Partial<SurveyQuestionRecord> | null | undefined): string =>
+  question?.type === 'multichoice' ? choiceKindLabel(selectionLimit(question)) : '';
 
 export const buildSurveyQuestionsFullQuestionResponseInputDescriptor = ({
   question,
@@ -119,6 +124,7 @@ export const buildSurveyQuestionsFullQuestionResponseInputDescriptor = ({
         options: Array.isArray(question.options) ? question.options : [],
         selectedValues: normalizeMultichoiceValue(answer.value),
         isSingleSelect: isSingleSelectMultichoice(question),
+        maxSelections: selectionLimit(question),
         disabled,
       };
     case 'rating': {

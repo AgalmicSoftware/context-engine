@@ -74,6 +74,41 @@ describe('SessionWizard template links', () => {
     expect(JSON.stringify(decoded.template)).not.toMatch(/cf-|sk-/);
   });
 
+  it('ignores an obsolete setup link if the hash changes while decoding it', async () => {
+    renderSessionWizard();
+    await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME);
+    await act(async () => {
+      window.history.replaceState({}, '', `/new#setup=${encodeLinkJson(SESSION_SETUP_EXAMPLE)}`);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      window.history.replaceState({}, '', '/new#context');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(window.location.hash).toBe('#context');
+    expect(screen.queryByTestId('ce-template-link-notice')).not.toBeInTheDocument();
+  });
+
+  it('compares an open link to edits made before accepting it', async () => {
+    const fragment = await linkFor({ sessionName: 'Pasted in' });
+    window.history.replaceState({}, '', `/new${fragment}`);
+    renderSessionWizard();
+    const notice = await screen.findByTestId('ce-template-link-notice', {}, { timeout: 8000 });
+    fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), { target: { value: 'Later edit' } });
+    expect(within(notice).getByTestId('ce-template-changes')).toHaveTextContent('Later edit → Pasted in');
+  });
+
+  it('lists the fields a pasted template would overwrite even if another field is invalid', async () => {
+    renderSessionWizard();
+    const name = await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME, {}, { timeout: 8000 });
+    fireEvent.change(name, { target: { value: 'Mine' } });
+    fireEvent.click(screen.getByTestId('ce-setup-context-add-link'));
+    fireEvent.click(screen.getByTestId('ce-template-import'));
+    fireEvent.change(screen.getByTestId('ce-template-paste'), {
+      target: { value: JSON.stringify({ format: SESSION_TEMPLATE_FORMAT, sessionName: 'Imported' }) },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    expect(screen.getByTestId('ce-template-changes')).toHaveTextContent('Mine → Imported');
+  });
+
   it('shows a link pasted into the open setup tab, where only the hash changes', async () => {
     renderSessionWizard();
     await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME, {}, { timeout: 8000 });

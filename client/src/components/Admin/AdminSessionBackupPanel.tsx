@@ -288,12 +288,36 @@ const AdminSessionBackupPanel = ({ workerUrl, sessionSlug, account, canAdminWork
         ),
       );
     });
-  const checkRestore = () =>
-    run(async () => {
-      const result = record(await request('session-backup-status', {}));
-      setActiveRestore(result.restore ? record(result.restore) : null);
-      setStatus(result.restore ? tr('An unfinished restore is in progress.') : tr('No unfinished restore.'));
-    });
+  const restoreComplete = (counts: Record<string, unknown>) => {
+    restore.current = null;
+    setRestoreCount(0);
+    setRestorePosition(0);
+    setStatus(
+      tr('Restore complete. {written} written, {skipped} already present.', {
+        written: Number(counts.written) || 0,
+        skipped: Number(counts.skipped) || 0,
+      }),
+    );
+  };
+  const committed = activeRestore?.cleaning === true && activeRestore.canAbandon === false;
+  const checkRestore = async (archiveId?: string) => {
+    // Each signed status read advances one cleanup batch. Bound the work per
+    // click, and never loop on a restore that can still be abandoned.
+    for (let batch = 1; batch <= 8; batch++) {
+      const result = record(await request('session-backup-status', archiveId ? { archiveId } : {}));
+      if (result.ok !== true) throw new Error(tr('The Worker did not confirm this restore page. Resume to retry it.'));
+      const active = result.restore ? record(result.restore) : null;
+      setActiveRestore(active);
+      if (!active && result.counts) return restoreComplete(record(result.counts));
+      if (active?.cleaning !== true || active.canAbandon !== false || typeof active.archiveId !== 'string') {
+        setStatus(active ? tr('An unfinished restore is in progress.') : tr('No unfinished restore.'));
+        return;
+      }
+      archiveId = active.archiveId;
+      setStatus(`${tr('Resume restore')}… ${batch}`);
+    }
+    setStatus(tr('An unfinished restore is in progress.'));
+  };
   const abandonRestore = () =>
     run(async () => {
       for (;;) {
@@ -319,17 +343,24 @@ const AdminSessionBackupPanel = ({ workerUrl, sessionSlug, account, canAdminWork
         if (page.pageNumber < position) continue;
         setStatus(tr('Restoring page {page} of {total}…', { page: position + 1, total: restoreCount }));
         do {
-          result = record(
-            await request('import-session-backup', {
-              page,
-              adoptSessionId,
-              sessionId: page.manifest.sessionId,
-              workerUrl: new URL(workerUrl).origin,
-            }),
-          );
+          try {
+            result = record(
+              await request('import-session-backup', {
+                page,
+                adoptSessionId,
+                sessionId: page.manifest.sessionId,
+                workerUrl: new URL(workerUrl).origin,
+              }),
+            );
+          } catch (failure) {
+            if (record(failure).reason === 'backup_restore_committed') return checkRestore(page.archiveId);
+            throw failure;
+          }
           if (result.ok !== true || !result.counts)
             throw new Error(tr('The Worker did not confirm this restore page. Resume to retry it.'));
-          setActiveRestore(result.restore ? record(result.restore) : null);
+          const active = result.restore ? record(result.restore) : null;
+          setActiveRestore(active);
+          if (active?.cleaning === true && active.canAbandon === false) return checkRestore(page.archiveId);
         } while (result.pageComplete === false);
         position += 1;
         setRestorePosition(position);
@@ -356,12 +387,7 @@ const AdminSessionBackupPanel = ({ workerUrl, sessionSlug, account, canAdminWork
         setRestorePosition(Math.max(0, position - 1));
         throw new Error(tr('The Worker reports an incomplete restore. Keep the archive and resume the same restore.'));
       }
-      setStatus(
-        tr('Restore complete. {written} written, {skipped} already present.', {
-          written: Number(counts.written) || 0,
-          skipped: Number(counts.skipped) || 0,
-        }),
-      );
+      restoreComplete(counts);
     });
   if (!capabilities?.features.includes('session_backup_v1')) return null;
   const unavailable = capabilities.session?.unavailable.find((entry) => entry.operation === 'backup');
@@ -445,10 +471,10 @@ const AdminSessionBackupPanel = ({ workerUrl, sessionSlug, account, canAdminWork
           type="button"
           className={styles.actionButton}
           disabled={busy || !account}
-          onClick={() => void checkRestore()}
+          onClick={() => void run(() => checkRestore())}
           data-testid="ce-admin-backup-status"
         >
-          {tr('Check restore status')}
+          {committed ? tr('Resume restore') : tr('Check restore status')}
         </button>
         {activeRestore?.canAbandon === true && (
           <button
@@ -467,7 +493,7 @@ const AdminSessionBackupPanel = ({ workerUrl, sessionSlug, account, canAdminWork
         id="admin-session-backup-file"
         type="file"
         accept=".jsonl,application/x-ndjson"
-        disabled={busy || !account}
+        disabled={busy || !account || committed}
         onChange={(event) => void readFile(event.target.files?.[0])}
         data-testid="ce-admin-backup-file"
       />
@@ -475,7 +501,7 @@ const AdminSessionBackupPanel = ({ workerUrl, sessionSlug, account, canAdminWork
         <Input
           type="checkbox"
           checked={adoptSessionId}
-          disabled={busy || restorePosition > 0}
+          disabled={busy || committed || restorePosition > 0}
           onChange={(event) => setAdoptSessionId(event.target.checked)}
         />{' '}
         {tr('Adopt the backup session ID on a fresh deployment')}
@@ -483,11 +509,13 @@ const AdminSessionBackupPanel = ({ workerUrl, sessionSlug, account, canAdminWork
       <button
         type="button"
         className={styles.actionButton}
-        disabled={busy || !account || !restoreCount || restorePosition === restoreCount}
+        disabled={busy || !account || committed || !restoreCount || restorePosition === restoreCount}
         onClick={() => void importBackup()}
         data-testid="ce-admin-backup-restore"
       >
-        {restorePosition > 0 && restorePosition < restoreCount ? tr('Resume restore') : tr('Restore from backup')}
+        {!committed && restorePosition > 0 && restorePosition < restoreCount
+          ? tr('Resume restore')
+          : tr('Restore from backup')}
       </button>
       {!account && (
         <p className={styles.statusNote}>{tr('Connect the deployment admin wallet to restore a backup.')}</p>

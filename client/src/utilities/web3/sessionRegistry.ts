@@ -1429,8 +1429,18 @@ const mergeSessionFieldsIntoCachedConfig = async ({
   });
 };
 
+// A slow listing and a single-session refresh can finish in either order.
+// Compare the registry's own revision only within the same session and chain.
+const hasNewerSessionRevision = (previous: RegistryConfig | undefined, incoming: RegistryConfig) => {
+  if (!previous || getCachedSessionRegistryChainId(previous) !== getCachedSessionRegistryChainId(incoming))
+    return false;
+  const id = normalizeSessionIdHex(previous.__registry?.sessionIdHex || previous.sessionId);
+  if (!id || id !== normalizeSessionIdHex(incoming.__registry?.sessionIdHex || incoming.sessionId)) return false;
+  return Number(previous.__registry?.updatedAt) > Number(incoming.__registry?.updatedAt);
+};
+
 const addSessionConfigToCache = (
-  cache: RegistryCache | null,
+  cache: Partial<RegistryCache> | null,
   config: RegistryConfig | null,
   opts: { registryChainId?: unknown; chainEntry?: RegistryChainCache } = {},
 ) => {
@@ -1611,10 +1621,6 @@ export const upsertSessionRegistryCache = ({ config }: { config?: RegistryConfig
   if (typeof window === 'undefined') return null;
   if (!config || typeof config !== 'object') return null;
   const slug = normalizeRegistrySlug(config.slug);
-  const registryChainId = Number(config?.__registry?.registryChainId || config?.__registry?.chainId || 0) || null;
-  const sessionIdHex = normalizeSessionIdHex(config?.__registry?.sessionIdHex || config?.sessionId);
-  const sessionId = sessionIdHex ? formatSessionId(sessionIdHex) : '';
-
   const cache: Partial<RegistryCache> = sessionRegistryStore.readCache() || {
     ts: Date.now(),
     chains: {},
@@ -1623,37 +1629,9 @@ export const upsertSessionRegistryCache = ({ config }: { config?: RegistryConfig
     sessionsById: {},
   };
 
+  if (hasNewerSessionRevision(cache.sessions?.[slug], config)) return cache;
   cache.ts = Date.now();
-  cache.sessions = cache.sessions || {};
-  cache.groups = cache.groups || cache.sessions;
-  cache.sessionsById = cache.sessionsById || {};
-  cache.chains = cache.chains || {};
-
-  cache.sessions[slug] = config;
-  cache.groups[slug] = config;
-
-  if (sessionIdHex) {
-    cache.sessionsById[sessionIdHex] = config;
-    if (sessionId) cache.sessionsById[sessionId] = config;
-  }
-
-  if (registryChainId) {
-    const chainKey = String(registryChainId);
-    const chainEntry = cache.chains[chainKey] || {
-      registryAddress: resolveRegistryAddress(registryChainId),
-      chainId: registryChainId,
-      sessions: {},
-      sessionsById: {},
-    };
-    chainEntry.sessions = chainEntry.sessions || {};
-    chainEntry.sessionsById = chainEntry.sessionsById || {};
-    chainEntry.sessions[slug] = config;
-    if (sessionIdHex) {
-      chainEntry.sessionsById[sessionIdHex] = config;
-      if (sessionId) chainEntry.sessionsById[sessionId] = config;
-    }
-    cache.chains[chainKey] = chainEntry;
-  }
+  addSessionConfigToCache(cache, config);
 
   try {
     localStorage.setItem(REGISTRY_CACHE_KEY, JSON.stringify(cache));
@@ -1721,8 +1699,8 @@ export const refreshSessionRegistryFieldsCache = async ({
     account,
     lit,
   });
-  upsertSessionRegistryCache({ config });
-  return config;
+  const stored = upsertSessionRegistryCache({ config });
+  return stored?.sessions?.[normalizeRegistrySlug(session.slug)] || config;
 };
 
 export const loadSessionRegistryCache = async ({
@@ -1881,12 +1859,15 @@ export const loadSessionRegistryCache = async ({
     );
 
     if (pagination) {
+      const pageHadErrors = sessionResults.some((result) => result?.hadLoadErrors);
       // Retry the same page after any failed row; loaded rows remain available.
       chainEntry.pagination = {
         totalCount: pagination.totalCount,
-        nextIndex: sessionResults.some((result) => result?.hadLoadErrors)
-          ? pagination.startIndex
-          : pagination.nextIndex,
+        nextIndex: pageHadErrors ? pagination.startIndex : pagination.nextIndex,
+        coveredRanges:
+          !pageHadErrors && pagination.nextIndex < pagination.startIndex
+            ? [[pagination.nextIndex, pagination.startIndex]]
+            : [],
       };
     }
     return {
@@ -1930,13 +1911,54 @@ export const loadSessionRegistryCache = async ({
       if (requestedChainIds.size > 0 && (!previousChainId || !requestedChainIds.has(previousChainId))) {
         return;
       }
-      if (!cache.sessions[slug]) addSessionConfigToCache(cache, previousConfig);
+      if (!cache.sessions[slug] || hasNewerSessionRevision(previousConfig, cache.sessions[slug])) {
+        addSessionConfigToCache(cache, previousConfig);
+      }
     });
   }
 
+  const extractCoveredRanges = (page: NonNullable<RegistryChainCache['pagination']>): Array<[number, number]> => {
+    if (Array.isArray(page.coveredRanges)) return page.coveredRanges;
+    if (
+      Number.isSafeInteger(page.nextIndex) &&
+      Number.isSafeInteger(page.totalCount) &&
+      page.nextIndex < page.totalCount
+    ) {
+      return [[page.nextIndex, page.totalCount]];
+    }
+    return [];
+  };
+  const mergeCoveredRanges = (ranges: Array<[number, number]>, maxEnd: number): Array<[number, number]> => {
+    const valid = ranges
+      .map(([s, e]): [number, number] => [Math.max(0, s), Math.min(maxEnd, e)])
+      .filter(([s, e]) => Number.isSafeInteger(s) && Number.isSafeInteger(e) && s < e)
+      .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const merged: Array<[number, number]> = [];
+    for (const [start, end] of valid) {
+      const last = merged[merged.length - 1];
+      if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+      else merged.push([start, end]);
+    }
+    return merged;
+  };
+
   for (const [chainId, previousChain] of Object.entries(latestCache?.chains || {})) {
-    if (cache.chains[chainId] && !cache.chains[chainId].pagination) {
-      cache.chains[chainId].pagination = previousChain?.pagination;
+    const current = cache.chains[chainId];
+    const previous = previousChain?.pagination;
+    if (!current || !previous || current.registryAddress !== previousChain.registryAddress) continue;
+    if (!current.pagination) {
+      current.pagination = previous;
+    } else if (previous.totalCount <= current.pagination.totalCount) {
+      const mergedRanges = mergeCoveredRanges(
+        [...extractCoveredRanges(previous), ...extractCoveredRanges(current.pagination)],
+        current.pagination.totalCount,
+      );
+      current.pagination.coveredRanges = mergedRanges;
+      if (!hadLoadErrors && mergedRanges.length > 0) {
+        // Resume from the start of the topmost contiguous covered block.
+        // Any unfetched gap above an older cached block is loaded before jumping past it.
+        current.pagination.nextIndex = mergedRanges[mergedRanges.length - 1][0];
+      }
     }
   }
   const hasOlder = Object.values(cache.chains).some((entry) => Number(entry?.pagination?.nextIndex) > 0);

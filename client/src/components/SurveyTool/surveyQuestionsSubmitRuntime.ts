@@ -3,7 +3,7 @@ import { askForLoginFile, isLoginFileDueError } from '../../utilities/session/lo
 import { buildSavedInterviewConsent, isWithheldConsent } from './sessionInterviewConsent';
 import { loadSessionInterviewSavedAnswers } from './sessionInterviewSavedAnswers';
 import { planDraftTextSync, resendPendingDraftTextDeletes, syncDraftText } from './sessionInterviewDraftText';
-import { getSubmittedWorkerResponseRecency } from '../../utilities/survey/workerResponseRecency';
+import { indexSubmittedWorkerResponses } from '../../utilities/survey/workerResponseRecency';
 import {
   nameQuestionForNotice,
   readAnswerTooLongMessage,
@@ -827,6 +827,7 @@ export const createSurveyQuestionsSubmitRuntime = (
             ],
           }
         : withUploadedRatings(builtUserAnswers);
+      const readRecency = indexSubmittedWorkerResponses(receipt);
       nextBaseline.interviewProvenance = {
         ...stateRef.current.editBaseline?.interviewProvenance,
         ...Object.fromEntries(
@@ -837,7 +838,7 @@ export const createSurveyQuestionsSubmitRuntime = (
             )
             .map((response: SurveyQuestionsLegacyValue) => [
               response.questionID,
-              buildSavedInterviewConsent(response, getSubmittedWorkerResponseRecency(receipt, response.questionID)),
+              buildSavedInterviewConsent(response, readRecency(response.questionID)),
             ]),
         ),
       };

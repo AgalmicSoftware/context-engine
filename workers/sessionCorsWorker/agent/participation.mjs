@@ -6,7 +6,7 @@ import { LEGACY_TRANSPORT_LANES } from './constants.mjs';
 import { loadQuestionsForSession, persistAnswerDraft, persistAgentSubmitRequest, readAnswerDraft } from './agentSessionRuntime.mjs';
 import { assertNoSecretShape } from './redaction.mjs';
 import { loadAgentSettings } from './agentSettings.mjs';
-import { answerFromAgentInitial, answerFromStoredDraft, persistDraftEditMetric } from './agentDraftEditMetrics.mjs';
+import { answerFromAgentInitial, answerFromStoredDraft, prepareDraftEditMetric, persistDraftEditMetric } from './agentDraftEditMetrics.mjs';
 import { firstValue, json, normalizeBoolean, titleAnswer } from './httpInput.mjs';
 import { questionIsLocked, questionIsUnavailable } from './questions.mjs';
 import { normalizeAgentMetadata } from './questionVotes.mjs';
@@ -39,7 +39,7 @@ export function normalizePreferenceEntries(input = {}) {
     return Object.entries(byId).map(([questionId, answer]) => {
       const initialAnswer =
         initialById && typeof initialById === 'object' && !Array.isArray(initialById) ? initialById[questionId] : null;
-      if (!initialAnswer) return { questionId, answer };
+      if (initialAnswer == null) return { questionId, answer };
       const source = answer && typeof answer === 'object' && !Array.isArray(answer) ? answer : { value: answer };
       return { questionId, answer: { ...source, initialAnswer } };
     });
@@ -143,12 +143,17 @@ export function directSubmitRequested(input = {}) {
 }
 
 export async function handlePreferencesRequest({ env = {}, context = {}, input = {}, waitUntil = null } = {}) {
-  const loaded = await loadQuestionsForSession(env, context.session.sessionSlug, { waitUntil });
+  const entries = normalizePreferenceEntries(input);
+  const loaded = await loadQuestionsForSession(env, context.session.sessionSlug, {
+    waitUntil, requestedQuestionIds: entries.map(entry => entry.questionId),
+  });
+  if (loaded.ok === false || loaded.payloadFailureCount) {
+    return json({ ok: false, reason: 'agent_questions_incomplete', retryable: true }, { status: 503 });
+  }
   const questions = (Array.isArray(loaded.questions) ? loaded.questions : []).filter(
     (question) => !questionIsLocked(question) && !questionIsUnavailable(question),
   );
   const byId = new Map(questions.map((question) => [safeString(question.questionId || question.id), question]));
-  const entries = normalizePreferenceEntries(input);
   const agentMetadata = normalizeAgentMetadata(input);
   const hasAgentMetadata =
     agentMetadata &&
@@ -176,21 +181,21 @@ export async function handlePreferencesRequest({ env = {}, context = {}, input =
     submitRequestedCount = 1;
     skipped.push({ questionId: '', reason: 'preference_entries_missing' });
   }
-  for (const entry of entries) {
+  let interrupted = false;
+  const saveEntry = async entry => {
     const questionId = safeString(entry.questionId);
     const shouldSubmit = !draftsOnly && (rootSubmitRequested || directSubmitRequested(entry.answer));
     if (shouldSubmit) submitRequestedCount += 1;
     const question = byId.get(questionId);
     if (!question) {
       skipped.push({ questionId, reason: 'question_not_active_or_answerable' });
-      continue;
+      return;
     }
     const draft = normalizeDraftForQuestion(entry.answer, question);
     if (!draft) {
       skipped.push({ questionId, reason: 'answer_not_understood' });
-      continue;
+      return;
     }
-    if (!shouldSubmit) reviewRequired = true;
     const previousDraft = draftEditOptIn
       ? await readAnswerDraft({
           env,
@@ -228,7 +233,7 @@ export async function handlePreferencesRequest({ env = {}, context = {}, input =
         // Sending the same answer again retries a save storage refused.
         ...(saved.retryable === true ? { retryable: true } : {}),
       });
-      continue;
+      return;
     }
     const draftRecord = { ...saved.draft, key: saved.key };
     drafts.push({
@@ -236,48 +241,44 @@ export async function handlePreferencesRequest({ env = {}, context = {}, input =
       answerLabel: draft.label,
       controlType: draft.controlType,
     });
+    if (!shouldSubmit) reviewRequired = true;
     if (draftEditOptIn) {
-      const initialAnswer = answerFromAgentInitial(entry.answer) || answerFromStoredDraft(previousDraft);
-      if (initialAnswer) {
-        const metric = await persistDraftEditMetric({
-          env,
-          telegramUserId: context.storageContext?.user?.telegramUserId,
-          sessionSlug: context.session.sessionSlug,
-          questionId,
-          questionType: question.questionType,
-          draftAnswer: initialAnswer,
-          sentAnswer: draft.value,
-          source: 'agent_preferences',
-          finality: shouldSubmit ? 'submitted' : 'draft_saved',
-          // Draft and submission times are server-owned provenance.
-          createdAt: null,
-        });
-        draftEditMetrics.push({
-          questionId,
-          stored: metric.stored === true,
-          reason: metric.reason || '',
-          changed: metric.metrics?.changed === true,
-          answerChanged: metric.metrics?.answerChanged === true,
-          commentChanged: metric.metrics?.commentChanged === true,
-        });
-      } else {
-        draftEditMetrics.push({
-          questionId,
-          stored: false,
-          reason: 'initial_draft_missing',
+      const draftAnswer = answerFromAgentInitial(entry.answer) || answerFromStoredDraft(previousDraft);
+      if (draftAnswer) {
+        draftRecord.draftEditMetric = await prepareDraftEditMetric({
+          env, telegramUserId: draftRecord.telegramUserId, sessionSlug: draftRecord.sessionSlug,
+          questionType: question.questionType, draftAnswer, sentAnswer: draft.value,
         });
       }
     }
-    if (shouldSubmit) {
-      const submit = await persistAgentSubmitRequest({
-        env,
-        normalized: context.storageContext,
-        draft: draftRecord,
-        sessionSlug: context.session.sessionSlug,
-        selectedQuestionId: questionId,
-        question,
-        createdAt: null,
-      });
+    const submit = shouldSubmit ? await persistAgentSubmitRequest({
+      env, normalized: context.storageContext, draft: draftRecord,
+      sessionSlug: context.session.sessionSlug, selectedQuestionId: questionId, question,
+    }) : null;
+    if (draftEditOptIn) {
+      const metrics = draftRecord.draftEditMetric?.metrics;
+      if (!metrics) {
+        draftEditMetrics.push({ questionId, stored: false, reason: 'initial_draft_missing' });
+      } else if (submit?.replayed) {
+        draftEditMetrics.push({ questionId, stored: false, reason: 'submit_replayed' });
+      } else {
+        // Claimed submissions carry their summary through durable outcome
+        // persistence. Draft-only saves and unclaimed attempts end here.
+        let stored = Boolean(submit?.requestId && submit.status);
+        if (!submit?.requestId) {
+          stored = await persistDraftEditMetric({
+            env, record: { ...draftRecord, createdAt: draftRecord.selectedAt },
+            finality: submit ? 'failed' : 'draft_saved',
+            revision: [draftRecord.origin.savedAt, draftRecord.editCount, draftRecord.fingerprint, Boolean(submit)],
+          }).catch(() => false);
+        }
+        draftEditMetrics.push({
+          questionId, stored, reason: stored ? '' : 'metric_not_persisted',
+          changed: metrics.changed, answerChanged: metrics.answerChanged, commentChanged: metrics.commentChanged,
+        });
+      }
+    }
+    if (submit) {
       if (!submit.ok) {
         skipped.push({
           questionId,
@@ -285,7 +286,7 @@ export async function handlePreferencesRequest({ env = {}, context = {}, input =
           // Submitting the same answer again resumes a retryable request.
           ...(submit.retryable === true ? { retryable: true } : {}),
         });
-        continue;
+        return;
       }
       submitted.push({
         questionId,
@@ -295,12 +296,35 @@ export async function handlePreferencesRequest({ env = {}, context = {}, input =
         replayed: submit.replayed === true,
       });
     }
+  };
+  for (const entry of entries) {
+    if (!interrupted) {
+      try {
+        await saveEntry(entry);
+        continue;
+      } catch (error) {
+        if (error?.status !== 503) throw error;
+        interrupted = true;
+      }
+    } else if (!draftsOnly && (rootSubmitRequested || directSubmitRequested(entry.answer))) {
+      submitRequestedCount++;
+    }
+    skipped.push({ questionId: entry.questionId, reason: 'agent_storage_unavailable', retryable: true });
   }
   const finalReviewRequired = drafts.length > 0 ? reviewRequired : true;
   const directSubmitIncomplete = submitRequestedCount > 0 && submitted.length < submitRequestedCount;
+  const queued = submitted.filter(item => item.queued).length;
+  const notes = [];
+  if (submitRequestedCount) {
+    notes.push(`${submitted.length} of ${submitRequestedCount} requested submissions accepted.`);
+    if (queued) notes.push(`${queued} queued. Check their status before reporting completion.`);
+    if (directSubmitIncomplete) notes.push('Check skipped entries. Retry only those marked retryable.');
+  }
+  if (reviewRequired) notes.push('Remaining drafts need explicit user authorization before submission.');
+  if (!notes.length) notes.push('No drafts were saved. Check skipped entries.');
   const payload = {
-    ok: !directSubmitIncomplete,
-    ...(directSubmitIncomplete ? { reason: 'direct_submit_incomplete' } : {}),
+    ok: !directSubmitIncomplete && !interrupted,
+    ...(interrupted ? { reason: 'agent_storage_unavailable' } : directSubmitIncomplete ? { reason: 'direct_submit_incomplete' } : {}),
     sessionSlug: context.session.sessionSlug,
     draftCount: drafts.length,
     submitRequestedCount,
@@ -310,21 +334,8 @@ export async function handlePreferencesRequest({ env = {}, context = {}, input =
     ...(submitted.length ? { submitted } : {}),
     ...(draftEditMetrics.length ? { draftEditMetrics } : {}),
     reviewRequired: finalReviewRequired,
-    review: !finalReviewRequired
-      ? {
-          route: '/api/agent/preferences',
-          note: 'Authorized submissions were accepted. Check each request status before reporting completion.',
-        }
-      : submitted.length
-        ? {
-            route: '/api/agent/preferences',
-            note: 'Authorized submissions were accepted; remaining drafts need explicit user authorization before submission.',
-          }
-        : {
-            route: '/api/agent/preferences',
-            note: 'Drafted preferences are saved for user review. Add submit=true and humanApproved=true only when the user explicitly authorizes direct submission.',
-          },
+    review: { route: '/api/agent/preferences', note: notes.join(' ') },
   };
   assertNoSecretShape(payload, "Agent preference response must not serialize secrets.");
-  return json(payload, { status: directSubmitIncomplete ? 422 : 200 });
+  return json(payload, { status: interrupted ? 503 : directSubmitIncomplete ? 422 : 200 });
 }

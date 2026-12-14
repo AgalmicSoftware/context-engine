@@ -1,4 +1,8 @@
-import { isWorkerResponseNewer } from './workerResponseRecency';
+import {
+  isWorkerResponseNewer,
+  prepareWorkerResponseCache,
+  WORKER_RESPONSE_CACHE_VERSION,
+} from './workerResponseRecency';
 import { tr } from '../i18n/translate';
 import {
   STORAGE_READ_BATCH_MAX_IDS,
@@ -9,7 +13,7 @@ import {
 } from '../storage/storageClient.js';
 import { type WorkerCapabilities, readWorkerCapabilities } from '../worker/workerCapabilities';
 import { isWorkerSignInNeededError } from '../worker/workerAuth';
-import { resolveSessionCapabilityProjection } from '../session/sessionCapabilityProjection';
+import { isWorkerCanonicalSessionConfig } from '../session/sessionCapabilityProjection';
 import { canonicalizeSessionSlug } from '../session/canonicalSessionContext';
 import { normalizeWorkerCanonicalSessionIdHex } from '../session/sessionWorkerDiscovery';
 import { resolveWorkerCanonicalStorageTarget } from '../../domains/surveys/workerCanonicalAuthoringPort';
@@ -55,7 +59,6 @@ const RESPONSE_READ_CONCURRENCY = 8;
 // Batch reads in flight at once while the listing continues: each costs the Worker a few seconds cold.
 export const RESPONSE_BATCH_CONCURRENCY = 6;
 export const SIGNED_IN_READ_LIMIT_MS = 15_000;
-const WORKER_RESPONSE_CACHE_VERSION = 1;
 
 const isRecord = (value: unknown): value is UnknownRecord =>
   !!value && typeof value === 'object' && !Array.isArray(value);
@@ -68,11 +71,6 @@ const readString = (value: unknown): string => (typeof value === 'string' ? valu
 // repeats; answer readers use the individual records and skip the container.
 const isSurveyResponseContainer = (payload: UnknownRecord): boolean =>
   Array.isArray(payload.responses) && !!readString(payload.surveyID || payload.surveyId);
-
-export const isWorkerCanonicalSessionConfig = (value: unknown): boolean => {
-  const projection = resolveSessionCapabilityProjection(value);
-  return projection.profileValid && projection.isWorkerCanonical;
-};
 
 /** Whether this reader gets answers' research material from the Worker: a session admin (authors get their own). */
 export const readsResearchMaterial = (sessionConfig: unknown, account: unknown): boolean =>
@@ -465,14 +463,7 @@ export const mergeWorkerQuestionResponses = (
   const network: UnknownRecord = workerCanonicalCacheIdentityMatches(cachedNetwork, identity)
     ? { ...cachedNetwork }
     : createWorkerQuestionCacheNode();
-  if (network.workerResponseCacheVersion !== WORKER_RESPONSE_CACHE_VERSION) {
-    // Old caches may already have consumed a newer same-second ref. Clear both
-    // the payloads and seen refs before the runtime decides which blobs to reread.
-    network.questionResponses = {};
-    network.questionResponsesMeta = {};
-    network.workerResponseStorageRefs = {};
-  }
-  network.workerResponseCacheVersion = WORKER_RESPONSE_CACHE_VERSION;
+  prepareWorkerResponseCache(network);
   const questions = isRecord(network.questions) ? { ...network.questions } : {};
   const tombstones = isRecord(network.workerQuestionMetadataTombstones) ? network.workerQuestionMetadataTombstones : {};
   let responses = isRecord(network.questionResponses) ? { ...network.questionResponses } : {};
@@ -492,24 +483,28 @@ export const mergeWorkerQuestionResponses = (
   }
   rejudgedRefIds?.forEach((refId) => delete seenRefs[refId]);
 
+  // Progress batches are replayed at completion. Share untouched buckets with the prior snapshot.
+  const copied = new Set<string>();
   rows.forEach((row) => {
     const storageRefId = readString(row.storageRefId);
     const questionId = readString(row.questionId).toLowerCase();
     const responder = readString(row.responder).toLowerCase();
-    const byResponder = isRecord(responses[questionId]) ? { ...(responses[questionId] as UnknownRecord) } : {};
-    const metaByResponder = isRecord(responseMeta[questionId])
-      ? { ...(responseMeta[questionId] as UnknownRecord) }
-      : {};
+    let byResponder = isRecord(responses[questionId]) ? responses[questionId] : {};
+    let metaByResponder = isRecord(responseMeta[questionId]) ? responseMeta[questionId] : {};
     const fills = fillsWithheldCopy(byResponder[responder], metaByResponder[responder], row);
     if (storageRefId && seenRefs[storageRefId] != null && !fills) return;
     if (storageRefId) seenRefs[storageRefId] = Number(row.timestamp || 0);
     if (!questionId || !responder) return;
     if (!fills && !isWorkerResponseNewer(row.timestamp, storageRefId, metaByResponder[responder])) return;
-    const incoming = { ts: row.timestamp, storageRefId };
+    if (!copied.has(questionId)) {
+      byResponder = { ...byResponder };
+      metaByResponder = { ...metaByResponder };
+      responses[questionId] = byResponder;
+      responseMeta[questionId] = metaByResponder;
+      copied.add(questionId);
+    }
     byResponder[responder] = row.response;
-    metaByResponder[responder] = incoming;
-    responses[questionId] = byResponder;
-    responseMeta[questionId] = metaByResponder;
+    metaByResponder[responder] = { ts: row.timestamp, storageRefId };
     if (!isRecord(questions[questionId]) && tombstones[questionId] !== true) {
       const prompt = readString(row.response.prompt || row.response.questionPrompt || row.response.questionText);
       if (prompt) {
@@ -597,25 +592,36 @@ export const mergeWorkerUserResponses = (
     }
     next[key] = byScope;
   });
-  rows.forEach((row) => {
+  // Build one index per affected participant after stale rows have been removed.
+  // The first occurrence wins, matching the previous lookup for legacy duplicates.
+  const updates = new Map<string, { network: UnknownRecord; entries: UnknownRecord[]; indices: Map<string, number> }>();
+  for (const row of rows) {
     const questionId = readString(row.questionId).toLowerCase();
     const responder = readString(row.responder).toLowerCase();
-    if (!questionId || !responder) return;
-    if (!isRecord(next[responder])) next[responder] = {};
-    const byScope = { ...(next[responder] as UnknownRecord) };
-    const cachedNetwork = isRecord(byScope[WORKER_CANONICAL_CACHE_SCOPE_KEY])
-      ? (byScope[WORKER_CANONICAL_CACHE_SCOPE_KEY] as UnknownRecord)
-      : {};
-    const network: UnknownRecord = workerCanonicalCacheIdentityMatches(cachedNetwork, identity)
-      ? { ...cachedNetwork }
-      : { lastBlockScanned: 0, lastScanTimestamp: 0, data: createWorkerUserData() };
-    const data = isRecord(network.data) ? { ...network.data } : createWorkerUserData();
-    const entries = Array.isArray(data.questionResponses)
-      ? (data.questionResponses as UnknownRecord[]).map((entry) => ({ ...entry }))
-      : [];
-    data.questionResponses = entries;
-    network.lastScanTimestamp = Math.max(Number(network.lastScanTimestamp || 0), Number(row.timestamp || 0));
-    const existingIndex = entries.findIndex((entry) => readString(entry?.questionId).toLowerCase() === questionId);
+    if (!questionId || !responder) continue;
+    let update = updates.get(responder);
+    if (!update) {
+      const byScope = isRecord(next[responder]) ? next[responder] : {};
+      const cached = byScope[WORKER_CANONICAL_CACHE_SCOPE_KEY];
+      const network = withWorkerCanonicalCacheIdentity(
+        isRecord(cached) ? cached : { lastBlockScanned: 0, lastScanTimestamp: 0 },
+        identity,
+      );
+      const data = isRecord(network.data) ? { ...network.data } : createWorkerUserData();
+      const entries: UnknownRecord[] = Array.isArray(data.questionResponses) ? data.questionResponses.slice() : [];
+      const indices = new Map<string, number>();
+      entries.forEach((entry, index) => {
+        const id = readString(entry?.questionId).toLowerCase();
+        if (id && !indices.has(id)) indices.set(id, index);
+      });
+      data.questionResponses = entries;
+      network.data = data;
+      network.workerResponseCacheVersion = WORKER_RESPONSE_CACHE_VERSION;
+      next[responder] = { ...byScope, [WORKER_CANONICAL_CACHE_SCOPE_KEY]: network };
+      update = { network, entries, indices };
+      updates.set(responder, update);
+    }
+    const { network, entries, indices } = update;
     const incoming = {
       questionId,
       responder,
@@ -623,18 +629,17 @@ export const mergeWorkerUserResponses = (
       timestamp: Number(row.timestamp || 0),
       storageRefId: readString(row.storageRefId),
     };
-    if (existingIndex < 0) {
+    network.lastScanTimestamp = Math.max(Number(network.lastScanTimestamp || 0), incoming.timestamp);
+    const index = indices.get(questionId);
+    if (index === undefined) {
+      indices.set(questionId, entries.length);
       entries.push(incoming);
     } else if (
-      isWorkerResponseNewer(incoming.timestamp, incoming.storageRefId, entries[existingIndex]) ||
-      fillsWithheldCopy(entries[existingIndex].response, entries[existingIndex], row)
+      isWorkerResponseNewer(incoming.timestamp, incoming.storageRefId, entries[index]) ||
+      fillsWithheldCopy(entries[index].response, entries[index], row)
     ) {
-      entries[existingIndex] = incoming;
+      entries[index] = incoming;
     }
-    network.data = data;
-    network.workerResponseCacheVersion = WORKER_RESPONSE_CACHE_VERSION;
-    byScope[WORKER_CANONICAL_CACHE_SCOPE_KEY] = withWorkerCanonicalCacheIdentity(network, identity);
-    next[responder] = byScope;
-  });
+  }
   return next;
 };

@@ -1,6 +1,7 @@
 import { summarizeQuadraticAllocations, validateQuadraticAllocation } from '../../shared/questions/quadraticAllocation.mjs';
+import { normalizeQuestionType } from '../../shared/questions/questionFields.mjs';
 import { normalizeRatingAnswer } from '../../shared/questions/ratingScale.mjs';
-import { isSingleSelect, ratingScaleFor } from './records.mjs';
+import { isClearedQuadraticAnswer, ratingScaleFor, selectionLimit } from '../../shared/questions/answerValue.mjs';
 import { normalizeSessionIdHex } from './workerClient.mjs';
 import { registryResponseMatchesSession } from './registryIdentity.mjs';
 import { compareChainOrder } from './registryChain.mjs';
@@ -15,10 +16,10 @@ const text = (value) => (typeof value === 'string' ? value.trim() : '');
 const MAX_FREEFORM_SAMPLES = 5;
 const MAX_SAMPLE_LENGTH = 280;
 
-const isNewer = (candidate, current) =>
+export const isNewerHostedAnswer = (candidate, current) =>
   !current ||
   candidate.createdAt > current.createdAt ||
-  (candidate.createdAt === current.createdAt && candidate.storageId > current.storageId);
+  (candidate.createdAt === current.createdAt && text(candidate.storageId) > text(current.storageId));
 
 /**
  * `entries` are { storageId, createdAt, responder, payload } for response
@@ -28,17 +29,19 @@ export const latestAnswersByQuestion = (entries, { sessionSlug, sessionId, regis
   const byQuestion = new Map();
   for (const entry of entries) {
     const payload = entry?.payload;
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) continue;
-    // Session ids may be stored as 0x hex, bare hex, or a UUID, like the web client accepts.
-    const questionId = (text(payload.questionID) || text(payload.questionId)).toLowerCase();
+    const unread = !registryConfig && payload === undefined && text(entry?.unreadQuestionId);
+    if (!unread && (!payload || typeof payload !== 'object' || Array.isArray(payload))) continue;
+    // The session's own listing supplies the id for unreadable hosted
+    // revisions. They participate in ordering but have no countable value.
+    const questionId = (unread || text(payload.questionID) || text(payload.questionId)).toLowerCase();
     if (registryConfig) {
       if (!questionIds?.has(questionId) || !registryResponseMatchesSession(payload, registryConfig) || payload.answer?.encrypted === true) continue;
-    } else if (text(payload.sessionSlug) !== sessionSlug || normalizeSessionIdHex(text(payload.sessionId)) !== sessionId) continue;
+    } else if (!unread && (text(payload.sessionSlug) !== sessionSlug || normalizeSessionIdHex(text(payload.sessionId)) !== sessionId)) continue;
     const responder = text(entry.responder).toLowerCase();
     if (!questionId || !responder) continue;
     const answers = byQuestion.get(questionId) || new Map();
     const current = answers.get(responder);
-    if (registryConfig ? !current || compareChainOrder(entry, current) > 0 : isNewer(entry, current)) answers.set(responder, entry);
+    if (registryConfig ? !current || compareChainOrder(entry, current) > 0 : isNewerHostedAnswer(entry, current)) answers.set(responder, entry);
     byQuestion.set(questionId, answers);
   }
   return byQuestion;
@@ -61,9 +64,9 @@ const BINARY_VOTES = Object.freeze({
  * polisReportAnswers.ts readReportAnswer): legacy spellings and numeric text
  * count, anything else is not an answer. Returns undefined when invalid.
  */
-const validValue = (question, entry) => {
-  const payloadType = text(entry?.payload?.type);
-  if (payloadType && payloadType !== question.type) return undefined;
+export const validValue = (question, entry) => {
+  const payloadType = text(entry?.payload?.type) || text(entry?.payload?.questionType);
+  if (payloadType && normalizeQuestionType({ type: payloadType }, payloadType) !== question.type) return undefined;
   const value = rawValue(entry);
   if (value === undefined || value === null || value === '*') return undefined;
   switch (question.type) {
@@ -84,15 +87,11 @@ const validValue = (question, entry) => {
         : picks;
       if (canonical.some((pick) => !pick)) return undefined;
       const selected = [...new Set(canonical)];
-      const limit = isSingleSelect(question)
-        ? 1
-        : Number.isSafeInteger(question.maxSelections) && question.maxSelections > 0
-          ? question.maxSelections
-          : selected.length;
+      const limit = selectionLimit(question) ?? Infinity;
       return selected.length <= limit ? selected : undefined;
     }
     case 'quadratic':
-      return Array.isArray(value) && !validateQuadraticAllocation(value, question) ? value : undefined;
+      return Array.isArray(value) && !isClearedQuadraticAnswer(question, value) && !validateQuadraticAllocation(value, question) ? value : undefined;
     case 'freeform': {
       const answer = ['string', 'number', 'boolean'].includes(typeof value) ? String(value).trim() : '';
       return answer || undefined;
@@ -108,7 +107,8 @@ export const respondersWithAnswers = (question, answersByResponder = new Map()) 
 
 const isAgent = (entry) => entry?.payload?.participant?.kind === 'agent';
 
-const isCleared = (value) => value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length);
+const isCleared = (value, question) => value == null || value === '' ||
+  (Array.isArray(value) && !value.length) || isClearedQuadraticAnswer(question, value);
 
 /** Summarizes one question's latest answers by type. */
 export const summarizeQuestion = (question, answersByResponder = new Map()) => {
@@ -120,7 +120,7 @@ export const summarizeQuestion = (question, answersByResponder = new Map()) => {
     prompt: question.prompt,
     responses: answered.length,
     selfDeclaredAgents: answered.filter(isAgent).length,
-    invalidResponses: latest.filter((entry) => !isCleared(rawValue(entry))).length - answered.length,
+    invalidResponses: latest.filter((entry) => !isCleared(rawValue(entry), question)).length - answered.length,
   };
   switch (question.type) {
     case 'binary': {

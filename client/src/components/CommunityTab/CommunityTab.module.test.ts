@@ -29,13 +29,6 @@ describe('CommunityTab module styles', () => {
     expect(css).toMatch(/\.usersSessionSelector option\s*\{[^}]*background: var\(--ce-control-face\)/);
   });
 
-  it('stacks mobile sections as statistics, then beeswarm', () => {
-    const scss = fs.readFileSync(path.join(__dirname, 'CommunityTab.module.scss'), 'utf8');
-
-    expect(scss).toMatch(/@media \(max-width: 768px\)\s*{[\s\S]*?\.statsSection\s*{[\s\S]*?order:\s*1;[\s\S]*?}/);
-    expect(scss).toMatch(/@media \(max-width: 768px\)\s*{[\s\S]*?\.beeswarmSection\s*{[\s\S]*?order:\s*1;[\s\S]*?}/);
-  });
-
   it('keeps the modal viewport-bounded and scrollable without losing centered margins on narrow screens', () => {
     const scss = fs.readFileSync(path.join(__dirname, 'CommunityTab.module.scss'), 'utf8');
 
@@ -65,16 +58,12 @@ describe('CommunityTab module styles', () => {
     expect(scss).not.toMatch(/:global\(\.modal-header\)\s*{[\s\S]*?:global\(\.close\)/);
   });
 
-  it('uses the classic split-pane participant and chart area', () => {
+  it('keeps the classic layout’s stat grid compact', () => {
     const scss = fs.readFileSync(path.join(__dirname, 'CommunityTab.module.scss'), 'utf8');
 
     expect(scss).toContain('@container ce-theme style(--ce-layout-profile: desktop-window)');
     expect(scss).not.toContain('data-ce-theme');
     expect(scss).toMatch(/\.communityTab \.statsGrid\s*{\s*--stat-gap:\s*0px;/);
-    expect(scss).toMatch(/\.communityTab \.beeswarmSection\s*{[\s\S]*?background:\s*var\(--ce-data-viz-surface\);/);
-    expect(scss).toMatch(
-      /\.communityTab \.beeswarmPlot\s*{[\s\S]*?flex:\s*1 1 auto;[\s\S]*?min-height:\s*0;[\s\S]*?justify-content:\s*center;/,
-    );
   });
 
   it('centres the stat tiles, however many a row holds', () => {
@@ -89,28 +78,10 @@ describe('CommunityTab module styles', () => {
     );
   });
 
-  it('keeps classic participant addresses readable on light rows', () => {
-    const scss = fs.readFileSync(path.join(__dirname, 'CommunityTab.module.scss'), 'utf8');
-
-    expect(scss).toMatch(
-      /\.communityTab \.leaderboardItem\s*{[\s\S]*?background:\s*var\(--ce-surface-light\);[\s\S]*?color:\s*var\(--ce-document-text\);/,
-    );
-    expect(scss).toMatch(
-      /\.communityTab \.leaderboardItem \.name\s*{[\s\S]*?color:\s*var\(--ce-document-text\) !important;[\s\S]*?opacity:\s*1;/,
-    );
-    expect(scss).toMatch(
-      /\.communityTab \.leaderboardItem \.name a\s*{[\s\S]*?color:\s*var\(--ce-document-text\) !important;[\s\S]*?opacity:\s*1;/,
-    );
-    expect(scss).toMatch(
-      /\.communityTab \.leaderboardItem:hover\s*{[\s\S]*?background:\s*var\(--ce-surface-alt\);[\s\S]*?color:\s*var\(--ce-document-text\);/,
-    );
-  });
-
-  it('keeps the default stats and participant surfaces transparent', () => {
+  it('keeps the default stats surface transparent', () => {
     const scss = fs.readFileSync(path.join(__dirname, 'CommunityTab.module.scss'), 'utf8');
 
     expect(scss).toMatch(/^ {2}\.statsSection \{[\s\S]*?^ {4}background:\s*transparent;[\s\S]*?^ {2}\}/m);
-    expect(scss).toMatch(/^ {2}\.leaderboardItem \{[\s\S]*?^ {4}background:\s*transparent;[\s\S]*?^ {2}\}/m);
   });
 
   it('marks active session filters with a data attribute instead of a toggle-button state', () => {

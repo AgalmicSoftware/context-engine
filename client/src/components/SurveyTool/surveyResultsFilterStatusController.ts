@@ -74,34 +74,12 @@ export const buildSurveyResultsFilterSummaryDisplayPlan = ({
   filterLoading = false,
   questionCountsLoading = false,
   responseCountsLoading = false,
-  surveyViewMode = '',
   totalQuestionsCount = 0,
   totalResponsesCount = 0,
-  viewMode = '',
 }: SurveyResultsFilterSummaryDisplayPlanArgs = {}): SurveyResultsFilterSummaryDisplayPlan => {
   const displayedTotalQuestionsCount = toNonNegativeNumber(totalQuestionsCount);
   const displayedTotalResponsesCount = toNonNegativeNumber(totalResponsesCount);
-  const normalizedAggregatorEntriesCount = toNonNegativeNumber(aggregatorEntriesCount);
-  const normalizedViewMode = String(viewMode || '')
-    .trim()
-    .toLowerCase();
-  const normalizedSurveyViewMode = String(surveyViewMode || '')
-    .trim()
-    .toLowerCase();
-
-  let displayedFilteredQuestionsCount: unknown;
-  if (normalizedViewMode === 'survey') {
-    if (normalizedSurveyViewMode === 'aggregate') {
-      displayedFilteredQuestionsCount = normalizedAggregatorEntriesCount || displayedTotalQuestionsCount;
-    } else {
-      displayedFilteredQuestionsCount = displayedTotalQuestionsCount;
-    }
-  } else {
-    displayedFilteredQuestionsCount =
-      filteredQuestionsCount !== null && filteredQuestionsCount !== undefined
-        ? filteredQuestionsCount
-        : normalizedAggregatorEntriesCount;
-  }
+  const displayedFilteredQuestionsCount = filteredQuestionsCount ?? aggregatorEntriesCount;
 
   return {
     displayedTotalQuestionsCount,
