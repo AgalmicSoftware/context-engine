@@ -38,7 +38,7 @@ test('session creation docs align mode-specific deployment inputs', () => {
     /\| Cloudflare API token[^\n]*deploy helper[^\n]*token-free alternative is the dashboard handoff/,
   );
   assert.match(creationDoc, /\| AI provider key[^\n]*every reachable `\/new` profile/);
-  assert.match(creationDoc, /key for every provider used by the selected fast,\s+thinking,\s+and\s+transcription models/i);
+  assert.match(creationDoc, /key for every provider used by the selected fast and\s+thinking\s+models,\s+and an OpenAI key while voice interviews are on/i);
   assert.doesNotMatch(creationDoc, /changes which single provider key is required/i);
 });
 

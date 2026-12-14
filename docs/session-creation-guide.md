@@ -383,13 +383,14 @@ Hosting and storage → More also separates daily request budgets for signed-in 
 ### 2. AI provider keys
 
 Provide a key for every provider used by the selected fast and thinking
-models. The default model choices use only OpenAI and therefore require one
-OpenAI key. Mixed assignments require every distinct provider key. Where
-another provider runs both text models, the OpenAI key is optional: it is
-still asked for, without the required mark, because transcription, voice
-interviews, Suggest questions, **Talk it through** and analysis-card portraits
-use OpenAI only. Without it, Create works and those features don't run; a
-recorded answer says the session has no OpenAI key for transcription.
+models, and an OpenAI key while voice interviews are on, since they and
+transcription run on OpenAI. The default model choices use only OpenAI and
+therefore require one OpenAI key. Mixed assignments require every distinct
+provider key. Where another provider runs both text models and voice
+interviews are off, the OpenAI key is optional: it is still asked for, without
+the required mark, because Suggest questions, **Talk it through** and
+analysis-card portraits use OpenAI only. Without it, Create works and those
+features don't run.
 
 **Provider** offers OpenAI, Anthropic and OpenRouter. OpenRouter runs every
 text task (question writing, AI views, the risk matrix and debate atlas,
