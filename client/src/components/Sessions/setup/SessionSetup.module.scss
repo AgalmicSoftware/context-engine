@@ -933,13 +933,11 @@ a.button {
   th,
   td {
     padding: 6px 8px 6px 0;
-    border-top: 1px solid var(--ce-card-border);
     text-align: left;
     overflow-wrap: anywhere;
   }
 
   thead th {
-    border-top: 0;
     color: var(--ce-panel-text-muted);
     font-weight: 600;
   }
@@ -952,20 +950,21 @@ a.button {
   }
 }
 
-// A part of the estimate that folds away: its name and its sum on the summary line.
+// A part of the estimate: a tinted block with a caret to fold it. Folded, one line names it and what it holds.
 .costPart {
+  position: relative;
   margin-bottom: 10px;
-  padding: 8px 12px;
-  border: 1px solid var(--ce-card-border);
+  // Room on the right for the caret that folds the block.
+  padding: 10px 34px 10px 12px;
   border-radius: 8px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
 
-  summary {
-    font-weight: 600;
-    cursor: pointer;
+  &[data-ce-cost-part='ai'] {
+    background: color-mix(in srgb, var(--ce-color-info, currentColor) 9%, transparent);
   }
 
-  &[open] summary {
-    margin-bottom: 10px;
+  &[data-ce-cost-part='hosting'] {
+    background: color-mix(in srgb, var(--ce-color-success, currentColor) 9%, transparent);
   }
 
   .costInputs:last-child,
@@ -974,10 +973,38 @@ a.button {
   }
 }
 
+// Open: only the sum and the caret, in the block's top right corner. Folded: the whole line.
+.costPartToggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &[aria-expanded='true'] {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    width: auto;
+  }
+}
+
+.costPartLine {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
 .costPartSum {
-  float: right;
   color: var(--ce-panel-text-muted);
-  font-weight: 400;
 }
 
 // A model with its provider's name on a pill before it.
@@ -1008,10 +1035,9 @@ a.button {
   align-items: baseline;
   gap: 4px 12px;
   margin: 0 0 6px;
-  padding: 10px 12px;
-  border: 2px solid var(--ce-card-border);
+  padding: 12px;
   border-radius: 8px;
-  background: var(--ce-control-face);
+  background: color-mix(in srgb, currentColor 12%, transparent);
   font-size: 1.1rem;
   font-weight: 700;
 

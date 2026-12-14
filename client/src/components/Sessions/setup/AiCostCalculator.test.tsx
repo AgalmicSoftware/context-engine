@@ -144,7 +144,16 @@ describe('AiCostCalculator', () => {
     expect(screen.getByRole('button', { name: 'About Hosting' })).toBeInTheDocument();
     const one = total();
     fireEvent.click(screen.getByRole('button', { name: 'More months' }));
-    expect(screen.getByTestId('ce-ai-cost-part-hosting')).toHaveTextContent('$10');
+    // Folded, a part is one line: its name, what it holds and its sum.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Hosting' }));
+    expect(screen.getByTestId('ce-ai-cost-part-hosting')).toHaveTextContent('HostingMonths 2$10');
+    expect(screen.queryByTestId('ce-ai-cost-months')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide Participation' }));
+    expect(screen.getByTestId('ce-ai-cost-part-participation')).toHaveTextContent(
+      'ParticipationParticipants 50 · Answers each 40 · Session Agent',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Show Participation' }));
+    expect(screen.getByTestId('ce-ai-cost-participants')).toHaveValue(50);
     expect(total()).not.toBe(one);
     expect(screen.getByTestId('ce-ai-cost-line-fast')).toHaveTextContent('OpenRouter');
     expect(screen.getByTestId('ce-ai-cost-line-sessionAgent')).toHaveTextContent('OpenRouter');

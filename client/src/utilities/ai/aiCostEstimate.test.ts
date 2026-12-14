@@ -37,6 +37,13 @@ describe('estimateAiCost', () => {
     expect(estimateAiCost({ ...openrouter, effort: 'high' }).total).toBeGreaterThan(base);
   });
 
+  it('adds one answer-fitting call a person where the session offers interviews', () => {
+    const estimate = estimateAiCost({ ...openrouter, interviews: true });
+    // 50 people: 4,000 + 40 × 120 tokens in and 300 + 40 × 80 out each, on the thinking model.
+    expect(estimate.lines[1].cost).toBeCloseTo(((775_000 + 440_000) * 1.4 + (81_000 + 175_000) * 4.4) / 1e6, 6);
+    expect(estimate.lines[0].cost).toBe(estimateAiCost(openrouter).lines[0].cost);
+  });
+
   it('adds the Session Agent and voice interviews only when they are on', () => {
     const estimate = estimateAiCost({
       ...openrouter,
@@ -48,8 +55,6 @@ describe('estimateAiCost', () => {
     expect(estimate.lines[3].cost).toBeCloseTo(50 * 10 * 0.05, 9);
     const five = estimateAiCost({ ...openrouter, sessionAgent: openrouter.fast, agentQuestionsEach: 5 });
     expect(five.lines[2].cost).toBeCloseTo((250 * 8000 * 0.07 + 250 * 500 * 1.4) / 1e6, 6);
-    // With voice interviews the everyday model also fits what was said to the 2,000 answers.
-    expect(estimate.lines[0].cost).toBeCloseTo((6_020_000 * 0.07 + 501_500 * 1.4) / 1e6, 6);
   });
 
   it('says so when a model has no list price, and leaves it out of the total', () => {

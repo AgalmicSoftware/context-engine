@@ -42,8 +42,8 @@ const VOICE_PRICES: Record<string, number> = { 'gpt-live-1.1': 0.05, 'gpt-live-1
 const USAGE = {
   questionGeneration: { input: 6000, output: 3000 },
   contextCard: { input: 4000, output: 300, sources: 5 },
-  // Fitting what a person said in a voice interview to one answer.
-  interviewMapPerAnswer: { input: 3000, output: 250 },
+  // One call a person: what they said in an interview, or their own AI's prefill, turned into answers.
+  interviewMap: { input: 4000, inputPerAnswer: 120, output: 300, outputPerAnswer: 80 },
   personalAnalysis: { input: 2000, inputPerAnswer: 150, output: 1200 },
   resultsBuild: { input: 3000, inputPerAnswer: 60, output: 6000, builds: 3 },
   sessionAgent: { input: 8000, output: 500, questionsPerPerson: 0.5 },
@@ -64,6 +64,8 @@ export type AiCostInput = {
   sessionAgent?: AiCostModel | null;
   /** Questions a person asks the Session Agent, on average; half a question when left out. */
   agentQuestionsEach?: number;
+  /** The session offers interviews and prefill, which the thinking model turns into answers. */
+  interviews?: boolean;
   /** Left out when voice interviews are off. */
   voice?: { model: string; minutesEach: number } | null;
 };
@@ -90,21 +92,24 @@ export const estimateAiCost = (input: AiCostInput): AiCostEstimate => {
   const answers = people * count(input.answersEach);
   const u = USAGE;
 
-  // People who prefill with their own AI pay for it themselves; the session pays only for voice interviews' answers.
-  const mapped = input.voice ? answers : 0;
   const fast = textCost(
     input.fast,
-    u.contextCard.input * u.contextCard.sources + mapped * u.interviewMapPerAnswer.input,
-    u.contextCard.output * u.contextCard.sources + mapped * u.interviewMapPerAnswer.output,
+    u.contextCard.input * u.contextCard.sources,
+    u.contextCard.output * u.contextCard.sources,
     input.effort,
   );
+  const mapped = input.interviews ? 1 : 0;
   const thinking = textCost(
     input.thinking,
     u.questionGeneration.input +
       people * u.personalAnalysis.input +
       answers * u.personalAnalysis.inputPerAnswer +
-      u.resultsBuild.builds * (u.resultsBuild.input + answers * u.resultsBuild.inputPerAnswer),
-    u.questionGeneration.output + people * u.personalAnalysis.output + u.resultsBuild.builds * u.resultsBuild.output,
+      u.resultsBuild.builds * (u.resultsBuild.input + answers * u.resultsBuild.inputPerAnswer) +
+      mapped * (people * u.interviewMap.input + answers * u.interviewMap.inputPerAnswer),
+    u.questionGeneration.output +
+      people * u.personalAnalysis.output +
+      u.resultsBuild.builds * u.resultsBuild.output +
+      mapped * (people * u.interviewMap.output + answers * u.interviewMap.outputPerAnswer),
     input.effort,
   );
   const lines: AiCostLine[] = [

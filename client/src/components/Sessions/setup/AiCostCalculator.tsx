@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faShareAlt } from '@fortawesome/free-solid-svg-icons';
+import { faCaretDown, faCaretUp, faShareAlt } from '@fortawesome/free-solid-svg-icons';
 import { Input, Modal, ModalBody } from 'reactstrap';
 
 import { DEFAULT_REALTIME_INTERVIEW_MODEL } from '../../../../../shared/realtimeInterviewConfig.mjs';
@@ -37,11 +37,13 @@ const ABOUT = tr(
 const USES: Record<AiCostLine['use'], { name: string; help: string }> = {
   fast: {
     name: tr('Everyday'),
-    help: tr('Writes the context cards and fits what people say in voice interviews to their answers.'),
+    help: tr('Writes the context cards and interview openings, and tags and rewrites.'),
   },
   thinking: {
     name: tr('Thinking'),
-    help: tr('Suggests questions, writes each person’s analysis and builds the results.'),
+    help: tr(
+      'Suggests questions, turns each person’s interview or prefill into answers, writes their analysis and builds the results.',
+    ),
   },
   sessionAgent: { name: tr('Session Agent'), help: tr('Answers people’s questions about the session.') },
   voice: { name: tr('Voice interview'), help: tr('Speaks with people in voice interviews, billed by the minute.') },
@@ -135,6 +137,7 @@ export const AiCostCalculator = ({ draft, onChange, sessionAgent = false }: Prop
   const [questionsEach, setQuestionsEach] = useState(shared?.q ?? 0.5);
   const [months, setMonths] = useState(shared?.m ?? 1);
   const [copied, setCopied] = useState(false);
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const chosen = readDraft(draft, sessionAgent);
   // Priced only where the session offers them.
   const withVoice = voice && chosen.interviews;
@@ -169,6 +172,7 @@ export const AiCostCalculator = ({ draft, onChange, sessionAgent = false }: Prop
     effort: chosen.effort,
     sessionAgent: withAgent ? chosen.sessionAgent : null,
     agentQuestionsEach: questionsEach,
+    interviews: chosen.interviews,
     voice: withVoice ? { model: chosen.voiceModel, minutesEach } : null,
   });
   const hosting = months * HOSTING_PER_MONTH;
@@ -254,6 +258,38 @@ export const AiCostCalculator = ({ draft, onChange, sessionAgent = false }: Prop
     );
   };
 
+  // A part of the estimate. Open, it shows its inputs with a caret to fold it; folded, one line names it and what it holds.
+  const part = (key: string, title: string, holds: string[], body: React.ReactNode, sum = '') => {
+    const open = !folded.has(key);
+    const toggle = () =>
+      setFolded((current) => {
+        const next = new Set(current);
+        if (!next.delete(key)) next.add(key);
+        return next;
+      });
+    return (
+      <div className={styles.costPart} data-ce-cost-part={key} data-testid={`ce-ai-cost-part-${key}`}>
+        <button
+          type="button"
+          className={styles.costPartToggle}
+          data-ce-control-appearance="frameless"
+          aria-expanded={open}
+          aria-label={open ? tr('Hide {setting}', { setting: title }) : tr('Show {setting}', { setting: title })}
+          onClick={toggle}
+        >
+          {open ? null : (
+            <span className={styles.costPartLine}>
+              <strong>{title}</strong>
+              {holds.filter(Boolean).join(' · ')}
+            </span>
+          )}
+          {sum && !open ? <span className={styles.costPartSum}>{sum}</span> : null}
+          <FontAwesomeIcon icon={open ? faCaretUp : faCaretDown} aria-hidden="true" />
+        </button>
+        {open ? body : null}
+      </div>
+    );
+  };
   const pill = (provider: string) => <span className={styles.costPill}>{provider}</span>;
   const providerOf: Record<AiCostLine['use'], string> = {
     fast: providerName(chosen.fast.provider),
@@ -317,106 +353,119 @@ export const AiCostCalculator = ({ draft, onChange, sessionAgent = false }: Prop
               <span aria-hidden="true">×</span>
             </button>
           </div>
-          <details className={styles.costPart} open data-testid="ce-ai-cost-part-participation">
-            <summary>{tr('Participation')}</summary>
-            <div className={styles.costInputs}>
-              {numberField('ce-ai-cost-participants', tr('Participants'), participants, setParticipants)}
-              {numberField('ce-ai-cost-answers', tr('Answers each'), answersEach, setAnswersEach)}
-            </div>
-            {chosen.interviews ? (
+          {part(
+            'participation',
+            tr('Participation'),
+            [
+              `${tr('Participants')} ${participants}`,
+              `${tr('Answers each')} ${answersEach}`,
+              withVoice ? tr('Voice interviews') : '',
+              withAgent ? tr('Session Agent') : '',
+            ],
+            <>
               <div className={styles.costInputs}>
-                <SetupCheck
-                  id="ce-ai-cost-voice"
-                  label={tr('Voice interviews')}
-                  testId="ce-ai-cost-voice"
-                  checked={voice}
-                  onChange={setVoice}
-                />
-                {voice
-                  ? numberField('ce-ai-cost-minutes', tr('Minutes each'), minutesEach, setMinutesEach, 5, [
-                      tr('Fewer minutes'),
-                      tr('More minutes'),
-                    ])
-                  : null}
+                {numberField('ce-ai-cost-participants', tr('Participants'), participants, setParticipants)}
+                {numberField('ce-ai-cost-answers', tr('Answers each'), answersEach, setAnswersEach)}
               </div>
-            ) : null}
-            {chosen.sessionAgent ? (
-              <div className={styles.costInputs}>
-                <SetupCheck
-                  id="ce-ai-cost-agent"
-                  label={tr('Session Agent')}
-                  testId="ce-ai-cost-agent"
-                  checked={agent}
-                  onChange={setAgent}
-                />
-                {agent
-                  ? numberField('ce-ai-cost-questions', tr('Questions each'), questionsEach, setQuestionsEach, 0.5, [
-                      tr('Fewer questions'),
-                      tr('More questions'),
-                    ])
-                  : null}
-              </div>
-            ) : null}
-          </details>
-          <details className={styles.costPart} open data-testid="ce-ai-cost-part-ai">
-            <summary>
-              {tr('AI details')}
-              <span className={styles.costPartSum}>{formatAiCost(estimate.total)}</span>
-            </summary>
-            <table className={styles.costTable}>
-              <thead>
-                <tr>
-                  <th scope="col">{tr('Use')}</th>
-                  <th scope="col">{tr('Model')}</th>
-                  <th scope="col">{tr('Cost')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {estimate.lines.map((line) => (
-                  <tr key={line.use} data-testid={`ce-ai-cost-line-${line.use}`}>
-                    <th scope="row">
-                      <span className={styles.fieldLabelRow}>
-                        {USES[line.use].name}
-                        <SetupHelp
-                          id={`ce-ai-cost-${line.use}`}
-                          label={USES[line.use].name}
-                          help={USES[line.use].help}
-                        />
-                      </span>
-                    </th>
-                    <td>
-                      <span className={styles.costModel}>
-                        {pill(providerOf[line.use])}
-                        {modelCell(line)}
-                      </span>
-                    </td>
-                    <td>{line.cost === null ? tr('no list price') : formatAiCost(line.cost)}</td>
+              {chosen.interviews ? (
+                <div className={styles.costInputs}>
+                  <SetupCheck
+                    id="ce-ai-cost-voice"
+                    label={tr('Voice interviews')}
+                    testId="ce-ai-cost-voice"
+                    checked={voice}
+                    onChange={setVoice}
+                  />
+                  {voice
+                    ? numberField('ce-ai-cost-minutes', tr('Minutes each'), minutesEach, setMinutesEach, 5, [
+                        tr('Fewer minutes'),
+                        tr('More minutes'),
+                      ])
+                    : null}
+                </div>
+              ) : null}
+              {chosen.sessionAgent ? (
+                <div className={styles.costInputs}>
+                  <SetupCheck
+                    id="ce-ai-cost-agent"
+                    label={tr('Session Agent')}
+                    testId="ce-ai-cost-agent"
+                    checked={agent}
+                    onChange={setAgent}
+                  />
+                  {agent
+                    ? numberField('ce-ai-cost-questions', tr('Questions each'), questionsEach, setQuestionsEach, 0.5, [
+                        tr('Fewer questions'),
+                        tr('More questions'),
+                      ])
+                    : null}
+                </div>
+              ) : null}
+            </>,
+          )}
+          {part(
+            'ai',
+            tr('AI details'),
+            [...new Set(estimate.lines.map((line) => line.model.split('/').pop() || ''))],
+            <>
+              <table className={styles.costTable}>
+                <thead>
+                  <tr>
+                    <th scope="col">{tr('Use')}</th>
+                    <th scope="col">{tr('Model')}</th>
+                    <th scope="col">{tr('Cost')}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            {estimate.unpriced ? (
-              <p className={styles.hint}>{tr('A model with no list price here is left out of the total.')}</p>
-            ) : null}
-          </details>
-          <details className={styles.costPart} open data-testid="ce-ai-cost-part-hosting">
-            <summary>
-              {tr('Hosting')}
-              <span className={styles.costPartSum}>{formatAiCost(hosting)}</span>
-            </summary>
-            <div className={styles.costInputs}>
-              {numberField('ce-ai-cost-months', tr('Months'), months, setMonths, 1, [
-                tr('Fewer months'),
-                tr('More months'),
-              ])}
-              <span className={styles.fieldLabelRow}>
-                <span className={styles.hint}>
-                  {tr('Cloudflare Workers Paid plan, {cost} a month', { cost: formatAiCost(HOSTING_PER_MONTH) })}
+                </thead>
+                <tbody>
+                  {estimate.lines.map((line) => (
+                    <tr key={line.use} data-testid={`ce-ai-cost-line-${line.use}`}>
+                      <th scope="row">
+                        <span className={styles.fieldLabelRow}>
+                          {USES[line.use].name}
+                          <SetupHelp
+                            id={`ce-ai-cost-${line.use}`}
+                            label={USES[line.use].name}
+                            help={USES[line.use].help}
+                          />
+                        </span>
+                      </th>
+                      <td>
+                        <span className={styles.costModel}>
+                          {pill(providerOf[line.use])}
+                          {modelCell(line)}
+                        </span>
+                      </td>
+                      <td>{line.cost === null ? tr('no list price') : formatAiCost(line.cost)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {estimate.unpriced ? (
+                <p className={styles.hint}>{tr('A model with no list price here is left out of the total.')}</p>
+              ) : null}
+            </>,
+            formatAiCost(estimate.total),
+          )}
+          {part(
+            'hosting',
+            tr('Hosting'),
+            [`${tr('Months')} ${months}`],
+            <>
+              <div className={styles.costInputs}>
+                {numberField('ce-ai-cost-months', tr('Months'), months, setMonths, 1, [
+                  tr('Fewer months'),
+                  tr('More months'),
+                ])}
+                <span className={styles.fieldLabelRow}>
+                  <span className={styles.hint}>
+                    {tr('Cloudflare Workers Paid plan, {cost} a month', { cost: formatAiCost(HOSTING_PER_MONTH) })}
+                  </span>
+                  <SetupHelp id="ce-ai-cost-hosting" label={tr('Hosting')} help={HOSTING_HELP} />
                 </span>
-                <SetupHelp id="ce-ai-cost-hosting" label={tr('Hosting')} help={HOSTING_HELP} />
-              </span>
-            </div>
-          </details>
+              </div>
+            </>,
+            formatAiCost(hosting),
+          )}
           <p className={styles.costTotal} data-testid="ce-ai-cost-total">
             {tr('About {cost} for this session', { cost: formatAiCost(total) })}
             <span className={styles.hint}>
