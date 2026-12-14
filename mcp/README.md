@@ -247,6 +247,26 @@ write is cleared by the next write. If a call still reports "Agent state is
 busy", stop every server using that directory before removing its `state.lock`
 directory and restarting. Keep the key and `state.json` files.
 
+## Upgrading to 0.9.62
+
+No tool is added or removed. The descriptions of submitting answers and
+of `maxRecords` are reworded. This version carries fixes to how answers
+are read, ordered and counted:
+
+- An older answer is withheld when the listing shows a newer revision
+  that cannot be read, and a partial listing is flagged because it can
+  miss later answers or edits.
+- When two hosts submit to the same hosted question, the Worker's
+  creation time and storage ID decide which reply is current.
+- A choice answer is checked against `maxSelections` when the question
+  lists it, also when the limit is stored as a string.
+- An all-zero quadratic allocation clears the earlier vote, and the
+  question returns to the unanswered list.
+- `make_analysis_card` asks for a retry when a question or answer lookup
+  is incomplete, and makes no AI or picture call in that case.
+- Making a sign-in link refreshes the next lookup of answers the person
+  may have edited in the browser.
+
 ## Upgrading to 0.9.61
 
 No tool is added, removed or changed. This version carries three fixes:
