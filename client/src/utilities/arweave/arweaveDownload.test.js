@@ -251,3 +251,59 @@ test.each(['refresh-fails-first', 'refresh-fails-second'])(
     expect(global.fetch).toHaveBeenCalledTimes(2);
   },
 );
+
+test('settles fetch sequence before async IndexedDB persistence so slow stale reads cannot overwrite fresh writes', async () => {
+  const txId = 'mid-persist-race';
+  let releaseFirstFetch;
+  let firstFetchStarted;
+  const firstReady = new Promise((resolve) => {
+    firstFetchStarted = resolve;
+  });
+  let releasePersist;
+  let persistStarted;
+  const persistEntered = new Promise((resolve) => {
+    persistStarted = resolve;
+  });
+  const delayedOps = createArweaveDownloadOps({
+    ...cache,
+    writeArweaveTxCacheEntry: async (entry) => {
+      if (entry.text === '{"fresh":true}') {
+        persistStarted();
+        await new Promise((resolve) => {
+          releasePersist = resolve;
+        });
+      }
+      return cache.writeArweaveTxCacheEntry(entry);
+    },
+  });
+  global.fetch
+    .mockImplementationOnce(() => {
+      firstFetchStarted();
+      return new Promise((resolve) => {
+        releaseFirstFetch = resolve;
+      });
+    })
+    .mockResolvedValueOnce(response('{"fresh":true}'));
+
+  const stalePromise = delayedOps.downloadArweaveTextForGroup({
+    txId,
+    groupKeyOrCfg,
+    arweaveOpts: options,
+  });
+  await firstReady;
+
+  const freshPromise = delayedOps.downloadArweaveTextForGroup({
+    txId,
+    groupKeyOrCfg,
+    arweaveOpts: { ...options, cacheBypass: true },
+  });
+  await persistEntered;
+
+  // Stale fetch resolves while fresh fetch is still awaiting writeArweaveTxCacheEntry
+  releaseFirstFetch(response('{"stale":true}'));
+  expect(await stalePromise).toBe('{"stale":true}');
+  releasePersist();
+  expect(await freshPromise).toBe('{"fresh":true}');
+
+  expect((await cache.readArweaveTxCacheEntry({ txId, groupKeyOrCfg }))?.text).toBe('{"fresh":true}');
+});

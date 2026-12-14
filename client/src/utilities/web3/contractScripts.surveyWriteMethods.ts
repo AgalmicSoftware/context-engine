@@ -566,7 +566,7 @@ export const createContractScriptsSurveyWriteMethods = <
       }
       hashedQuestionIds.forEach((id: string, i: number) => {
         assertNonZeroBytes32(id, `submitResponses: questionIds[${i}]`);
-        const rowId = questionResponses[i]?.questionID;
+        const rowId = questionResponses[i]?.questionID ?? questionResponses[i]?.questionId;
         if (rowId != null && ensureHash(String(rowId)).toLowerCase() !== String(id).toLowerCase()) {
           throw new Error(`submitResponses: questionIds[${i}] does not match the answer.`);
         }

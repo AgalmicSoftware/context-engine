@@ -41,7 +41,7 @@ export interface ArweaveDownloadOpsDeps {
     opts: ArweaveFetchPolicy & {
       chainId: number;
       txId: string;
-      task: (isCurrent: (isFailure?: boolean) => boolean) => Promise<string>;
+      task: (isCurrent: ((isFailure?: boolean) => boolean) & { settle?: () => boolean }) => Promise<string>;
     },
   ) => Promise<string>;
   buildArweaveDebugContext?: (...args: unknown[]) => unknown;
@@ -136,7 +136,7 @@ export function createArweaveDownloadOps({
       chainId,
       txId: normalizedTxId,
       cacheBypass,
-      task: async (isCurrent = () => true) => {
+      task: async (isCurrent = Object.assign(() => true, { settle: () => true })) => {
         const cached = cacheBypass ? null : await readArweaveTxCacheEntry({ groupKeyOrCfg, txId: normalizedTxId });
         if (!cacheBypass && cached && typeof cached.text === 'string' && cached.text.length > 0) {
           contractsLog.debug('[arweave-cache] tx-cache-hit', { txId: normalizedTxId });
@@ -252,7 +252,7 @@ export function createArweaveDownloadOps({
           });
         }
 
-        if (!isCurrent()) return text;
+        if (!(typeof isCurrent.settle === 'function' ? isCurrent.settle() : isCurrent())) return text;
         let cachePersistOk = true;
         try {
           await writeArweaveTxCacheEntry({ groupKeyOrCfg, txId: normalizedTxId, text });

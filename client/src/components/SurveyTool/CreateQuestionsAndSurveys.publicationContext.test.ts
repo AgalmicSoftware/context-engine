@@ -223,6 +223,23 @@ describe('publication completes in its captured session', () => {
     },
   );
 
+  it.each([true, false])(
+    'clears onDraftEditedChange after non-minified publication completes without concurrent edits (questions=%s)',
+    async (standalone) => {
+      const onDraftEditedChange = jest.fn();
+      const { subject, published, entered } = setup(standalone, {
+        miniaturized: false,
+        preformedQuestions: [{ id: 'q1', type: 'freeform', prompt: 'Generated question', tags: [] }],
+        onDraftEditedChange,
+      });
+      const operation = subject.createSurvey();
+      await entered.promise;
+      published.resolve({ receipt: { status: 1 }, uploadedQuestions: [{ questionId: 'q1' }] });
+      await operation;
+      expect(onDraftEditedChange).toHaveBeenLastCalledWith(false);
+    },
+  );
+
   it.each([true, false])('preserves the other editor through unmount and reload (questions=%s)', async (standalone) => {
     jest.useFakeTimers();
     const { subject, published, entered } = setup(standalone);

@@ -380,7 +380,7 @@ export type RegistryChainCache = {
   chainId: unknown;
   sessions: Record<string, RegistryConfig>;
   sessionsById: Record<string, RegistryConfig>;
-  pagination?: { totalCount: number; nextIndex: number };
+  pagination?: { totalCount: number; nextIndex: number; coveredRanges?: Array<[number, number]> };
 };
 export type RegistryCache = {
   ts: number;

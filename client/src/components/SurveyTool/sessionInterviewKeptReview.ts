@@ -224,6 +224,7 @@ export const useKeptInterviewReview = (packet: InterviewPrefillPacket | null, cl
   // Shared with the panel, which adds and removes questions in it as drafts change.
   const [ownEvidenceIds] = useState(() => new Set(initial.ownEvidenceIds));
   const keptFor = useRef(source?.restored?.owner || '');
+  const storedFor = useRef(source?.restored?.owner || '');
   const since = useRef(source?.restored?.since || 0);
   // The parts last given, and the review last kept, so a render that changed nothing does no work.
   const given = useRef<{ parts: KeptParts | false; hidden: unknown }>({ parts: false, hidden: null });
@@ -240,18 +241,23 @@ export const useKeptInterviewReview = (packet: InterviewPrefillPacket | null, cl
     const { review, json } = latest.current;
     if (!sessionSlug) return;
     if (!review) {
-      if (keptFor.current) clearKeptReview(sessionSlug, keptFor.current);
+      if (storedFor.current) clearKeptReview(sessionSlug, storedFor.current);
+      storedFor.current = '';
       setKeptFor('');
       since.current = 0;
       keptJson.current = '';
       return;
     }
-    const moving = keptFor.current && keptFor.current !== owner;
-    if (moving && (keptFor.current !== 'browser' || owner === 'browser')) return;
-    if (keptFor.current === owner && keptJson.current === json) return;
+    const holder = keptFor.current;
+    const moving = Boolean(holder && holder !== owner);
+    if (moving && (holder !== 'browser' || owner === 'browser')) return;
+    if (storedFor.current === owner && keptJson.current === json) return;
     since.current ||= Date.now();
     if (!writeKeptReview(sessionSlug, owner, review, since.current)) return;
-    if (moving) clearKeptReview(sessionSlug, keptFor.current);
+    if (storedFor.current && storedFor.current !== owner && storedFor.current === 'browser') {
+      clearKeptReview(sessionSlug, storedFor.current);
+    }
+    storedFor.current = owner;
     setKeptFor(owner);
     keptJson.current = json;
   };
@@ -305,6 +311,9 @@ export const useKeptInterviewReview = (packet: InterviewPrefillPacket | null, cl
       hidden,
     };
     latest.current = { review, json: JSON.stringify(review) };
+    if (!keptFor.current && sourceRef.current?.owner) {
+      setKeptFor(sourceRef.current.owner);
+    }
   };
   return { ...initial, ownEvidenceIds, keep };
 };

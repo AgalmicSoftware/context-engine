@@ -142,8 +142,11 @@ type ArweaveInflightKeyInput = ArweaveFetchPolicy & {
   chainId?: unknown;
   txId?: unknown;
 };
+type ArweaveInflightRunControl = ((isFailure?: boolean) => boolean) & {
+  settle?: () => boolean;
+};
 type ArweaveInflightRunInput<T> = ArweaveInflightKeyInput & {
-  task: (isCurrent: (isFailure?: boolean) => boolean) => Promise<T> | T;
+  task: (isCurrent: ArweaveInflightRunControl) => Promise<T> | T;
 };
 type SessionStartInput = {
   cfg: SessionConfigRecord | null;
@@ -799,8 +802,16 @@ export const createContractScriptsCache = ({
     seqState.active += 1;
     const seq = ++seqState.next;
     ARWEAVE_TX_FETCH_SEQ.set(inflightKey, seqState);
-    const isCurrent = (isFailure = false) =>
-      isFailure ? seq === seqState.next && seqState.settled === 0 : seq > seqState.settled;
+    const isCurrent: ArweaveInflightRunControl = Object.assign(
+      (isFailure = false) => (isFailure ? seq === seqState.next && seqState.settled === 0 : seq >= seqState.settled),
+      {
+        settle: () => {
+          if (seq < seqState.settled) return false;
+          seqState.settled = seq;
+          return true;
+        },
+      },
+    );
     const run: Promise<T> = Promise.resolve().then(() => task(isCurrent));
     ARWEAVE_TX_FETCH_INFLIGHT.set(inflightKey, run);
     try {

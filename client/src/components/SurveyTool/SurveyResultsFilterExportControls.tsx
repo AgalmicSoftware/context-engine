@@ -80,7 +80,12 @@ export const renderSurveyResultsFilterExportControls = (props: SurveyResultsFilt
 const FilterExportControls = (props: SurveyResultsFilterExportControlsProps) => {
   const [lookupPending, setHolderLookupPending] = React.useState(false);
   const [resolvedSelection, setResolvedSelection] = React.useState('');
-  const sbtFilter = props.filterState.sbtFilter;
+  const aiOverrideActive =
+    props.viewMode === 'questions' &&
+    typeof props.filterState?.aiFilter === 'string' &&
+    props.filterState.aiFilter.trim() !== '' &&
+    props.filterState?.aiCombine !== true;
+  const sbtFilter = aiOverrideActive ? null : props.filterState.sbtFilter;
   const currentSelection = hasActiveSbtFilterState(sbtFilter) ? buildSbtFilterStateSignature(sbtFilter) : '';
   // Discard a previous selection on external changes, even when switching back to it later.
   React.useLayoutEffect(() => {

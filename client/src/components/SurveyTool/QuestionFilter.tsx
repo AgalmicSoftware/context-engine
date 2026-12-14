@@ -2200,6 +2200,10 @@ class QuestionFilter extends React.Component<any, any> {
     const newFilterByResponded = this.state.filterByResponded;
     const newFilterByNotResponded = this.state.filterByNotResponded;
 
+    const isAiOverrideModeActive =
+      !!newAiFilterApplied && String(newAiSearchQuery || '').trim() !== '' && !newAiCombineWithOtherFilters;
+    const sbtSelectionSignature = buildSbtFilterStateSignature(this.state.sbtFilterLocalState);
+
     const potentialFilterStateObj = {
       newSelectedTypes: [...newSelectedTypes].sort(),
       newSortByImportance,
@@ -2211,6 +2215,8 @@ class QuestionFilter extends React.Component<any, any> {
       newAiCombineWithOtherFilters,
       newAiRankedSignature: stableSerializeSmallObject(newAiRankedQuestionIds, 8192),
       newPendingSbtFilteredQuestionsLength: newPendingSbtFilteredQuestions ? newPendingSbtFilteredQuestions.length : -1,
+      sbtSelectionSignature,
+      resolvedSbtSelection: this.state.resolvedSbtSelection,
       newShowTopQuestionsByResponses,
       newSelectedTags: [...newSelectedTags].sort(),
       newFilterByResponded,
@@ -2227,11 +2233,12 @@ class QuestionFilter extends React.Component<any, any> {
     // Never publish the full source map, or another selection's rows, while a saved exclusion resolves.
     const selection = this.state.sbtFilterLocalState;
     const waitingForHolders =
+      !isAiOverrideModeActive &&
       this.props.resultsMode &&
       this.props.creatorAndResponderMode &&
       this.canUseSbtFilter() &&
       hasActiveSbtFilterState(selection) &&
-      this.state.resolvedSbtSelection !== buildSbtFilterStateSignature(selection);
+      this.state.resolvedSbtSelection !== sbtSelectionSignature;
     const pipelineResult = waitingForHolders ? { finalQuestions: [], count: 0 } : this.buildFilterPipelineResult(true);
 
     // Commit pending → live state and publish one shared pipeline result.
@@ -2259,7 +2266,9 @@ class QuestionFilter extends React.Component<any, any> {
         // question-only callback would otherwise restore all filtered-out people.
         const filteredQuestions = pipelineResult.finalQuestions;
         const byQuestion =
-          !waitingForHolders && newPendingSbtFilteredQuestions !== null ? this.state.sbtResponsesByQuestion : null;
+          !isAiOverrideModeActive && !waitingForHolders && newPendingSbtFilteredQuestions !== null
+            ? this.state.sbtResponsesByQuestion
+            : null;
         if (byQuestion) {
           const filteredResponsesByQuestion: QuestionFilterResponsesByQuestion = {};
           for (const question of filteredQuestions) {
@@ -2548,11 +2557,22 @@ class QuestionFilter extends React.Component<any, any> {
       const sbtFilterLocalState = this.canUseSbtFilter()
         ? normalizeSbtFilterLocalState(deserializedState.sbtFilter)
         : null;
+      const sbtSelectionChanged =
+        buildSbtFilterStateSignature(sbtFilterLocalState) !==
+        buildSbtFilterStateSignature(this.state.sbtFilterLocalState);
       const newState: QuestionFilterMutableStatePatch = {
         selectedTypes,
         pendingSelectedTypes: selectedTypes,
         selectedTags,
         sbtFilterLocalState,
+        ...(sbtSelectionChanged || !hasActiveSbtFilterState(sbtFilterLocalState)
+          ? {
+              resolvedSbtSelection: '',
+              sbtResponsesByQuestion: null,
+              pendingSbtFilteredQuestions: null,
+              sbtFilteredQuestions: null,
+            }
+          : {}),
         workerGroupFilter: deserializedState.workerGroupFilter || null,
       };
       // Map deserialized state to component's state structure
@@ -2700,7 +2720,28 @@ class QuestionFilter extends React.Component<any, any> {
 
   removeSBTFilterItem = (item: { role?: unknown; sbtAddress?: unknown }): void => {
     const updatedState = buildQuestionFilterSbtItemRemovalState(this.state.sbtFilterLocalState || {}, item);
-    this.setState(buildQuestionFilterSbtLocalStatePatch(updatedState));
+    const hasRemainingSbtSelection = hasActiveSbtFilterState(updatedState);
+    const selectionChanged =
+      buildSbtFilterStateSignature(updatedState) !== buildSbtFilterStateSignature(this.state.sbtFilterLocalState);
+    this.setState(
+      {
+        ...buildQuestionFilterSbtLocalStatePatch(updatedState),
+        ...(selectionChanged || !hasRemainingSbtSelection
+          ? {
+              resolvedSbtSelection: '',
+              sbtResponsesByQuestion: null,
+              pendingSbtFilteredQuestions: null,
+              sbtFilteredQuestions: null,
+            }
+          : {}),
+      },
+      () => {
+        this.handleApplyFilters(true);
+        if (!hasRemainingSbtSelection) {
+          this.queueCombinedAiRefreshIfNeeded('sbt-filter-remove');
+        }
+      },
+    );
   };
 
   getFilterSummaryItems(): QuestionFilterSummaryItem[] {

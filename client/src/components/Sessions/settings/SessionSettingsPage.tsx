@@ -524,7 +524,7 @@ const SessionSettingsPage = ({
     }
   };
 
-  const importTemplate = (template: Record<string, unknown>, named: string[] = []) => {
+  const buildImportedSettingsDraft = (template: Record<string, unknown>, named: string[] = []) => {
     const { draft: next, keptHosting } = applyTemplateToSessionSettingsDraft(draft, template);
     // An on-chain session's questions are published from its session page.
     if (onChain) next.questions = draft.questions;
@@ -536,6 +536,11 @@ const SessionSettingsPage = ({
     if (workerHasAnalysisCard && !onChain && named.includes('analysisCardEnabled')) {
       next.analysisCardEnabled = template.analysisCardEnabled === true;
     }
+    return { next, keptHosting };
+  };
+
+  const importTemplate = (template: Record<string, unknown>, named: string[] = []) => {
+    const { next, keptHosting } = buildImportedSettingsDraft(template, named);
     setDraft(next);
     setStatus(
       keptHosting
@@ -561,6 +566,9 @@ const SessionSettingsPage = ({
               </>
             ) : null
           }
+          exportNote={contextSources.signInNeeded ? contextSources.error : ''}
+          previewDraft={draft}
+          previewNextDraft={(template, named) => buildImportedSettingsDraft(template, named).next}
           buildTemplate={() =>
             sessionTemplateFromDraft({
               ...draft,

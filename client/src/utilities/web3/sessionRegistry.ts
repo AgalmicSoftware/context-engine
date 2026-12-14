@@ -1858,12 +1858,15 @@ export const loadSessionRegistryCache = async ({
     );
 
     if (pagination) {
+      const pageHadErrors = sessionResults.some((result) => result?.hadLoadErrors);
       // Retry the same page after any failed row; loaded rows remain available.
       chainEntry.pagination = {
         totalCount: pagination.totalCount,
-        nextIndex: sessionResults.some((result) => result?.hadLoadErrors)
-          ? pagination.startIndex
-          : pagination.nextIndex,
+        nextIndex: pageHadErrors ? pagination.startIndex : pagination.nextIndex,
+        coveredRanges:
+          !pageHadErrors && pagination.nextIndex < pagination.startIndex
+            ? [[pagination.nextIndex, pagination.startIndex]]
+            : [],
       };
     }
     return {
@@ -1913,22 +1916,46 @@ export const loadSessionRegistryCache = async ({
     });
   }
 
+  const extractCoveredRanges = (
+    page: NonNullable<RegistryChainCache['pagination']>,
+  ): Array<[number, number]> => {
+    if (Array.isArray(page.coveredRanges)) return page.coveredRanges;
+    if (Number.isSafeInteger(page.nextIndex) && Number.isSafeInteger(page.totalCount) && page.nextIndex < page.totalCount) {
+      return [[page.nextIndex, page.totalCount]];
+    }
+    return [];
+  };
+  const mergeCoveredRanges = (ranges: Array<[number, number]>, maxEnd: number): Array<[number, number]> => {
+    const valid = ranges
+      .map(([s, e]): [number, number] => [Math.max(0, s), Math.min(maxEnd, e)])
+      .filter(([s, e]) => Number.isSafeInteger(s) && Number.isSafeInteger(e) && s < e)
+      .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const merged: Array<[number, number]> = [];
+    for (const [start, end] of valid) {
+      const last = merged[merged.length - 1];
+      if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+      else merged.push([start, end]);
+    }
+    return merged;
+  };
+
   for (const [chainId, previousChain] of Object.entries(latestCache?.chains || {})) {
     const current = cache.chains[chainId];
     const previous = previousChain?.pagination;
     if (!current || !previous || current.registryAddress !== previousChain.registryAddress) continue;
     if (!current.pagination) {
       current.pagination = previous;
-    } else if (
-      !hadLoadErrors &&
-      previous.totalCount <= current.pagination.totalCount &&
-      previous.totalCount >= current.pagination.nextIndex &&
-      previous.nextIndex >= 0 &&
-      previous.nextIndex < current.pagination.nextIndex
-    ) {
-      // The newest page overlaps or touches the already covered range.
-      // A larger gap still needs its own page before we can resume there.
-      current.pagination.nextIndex = previous.nextIndex;
+    } else if (previous.totalCount <= current.pagination.totalCount) {
+      const mergedRanges = mergeCoveredRanges(
+        [...extractCoveredRanges(previous), ...extractCoveredRanges(current.pagination)],
+        current.pagination.totalCount,
+      );
+      current.pagination.coveredRanges = mergedRanges;
+      if (!hadLoadErrors && mergedRanges.length > 0) {
+        // Resume from the start of the topmost contiguous covered block.
+        // Any unfetched gap above an older cached block is loaded before jumping past it.
+        current.pagination.nextIndex = mergedRanges[mergedRanges.length - 1][0];
+      }
     }
   }
   const hasOlder = Object.values(cache.chains).some((entry) => Number(entry?.pagination?.nextIndex) > 0);

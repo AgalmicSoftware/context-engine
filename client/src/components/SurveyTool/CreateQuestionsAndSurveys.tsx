@@ -2694,6 +2694,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
         const uploadedQuestionPrompts = Object.fromEntries(
           uniqueQuestions.map((q) => [String(q.id || '').toLowerCase(), String(q.prompt || '').trim()]),
         );
+        const unchangedSinceSubmit = createSurveyDraftContentKey(this.state) === publication.submittedContent;
         // Uploaded drafts leave before the submit settles, so a batch held back meanwhile arrives as new drafts.
         if (submitProps.preformedQuestions && submitProps.appendPreformedQuestions) {
           if (this.isPublicationContextCurrent(publication)) this.removeUploadedQuestionDrafts(submittedQuestions);
@@ -2709,6 +2710,10 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
             uploadedQuestionPrompts,
           },
           () => {
+            if (!keepDraft || unchangedSinceSubmit) {
+              this._initialDraftContent = createSurveyDraftContentKey(this.state);
+              this.props.onDraftEditedChange?.(false);
+            }
             this.startCacheWatch();
             submitProps.onQuestionsSubmitted?.();
             if (submitProps.preformedQuestions && submitProps.miniaturized && submitProps.onUploadComplete) {
@@ -3009,15 +3014,24 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
               surveyArweaveTxId: submittedSurveyArweaveTxId,
               surveyId: surveyIDForUpload,
             }),
-            this.startCacheWatch,
+            () => {
+              this._initialDraftContent = createSurveyDraftContentKey(this.state);
+              this.props.onDraftEditedChange?.(false);
+              this.startCacheWatch();
+            },
           );
         } else {
+          const unchangedSinceSubmit = createSurveyDraftContentKey(this.state) === publication.submittedContent;
           setPublicationState(
             buildCreateSurveySurveySubmitSuccessPatch({
               surveyArweaveTxId: submittedSurveyArweaveTxId,
               surveyId: surveyIDForUpload,
             }),
             () => {
+              if (unchangedSinceSubmit) {
+                this._initialDraftContent = createSurveyDraftContentKey(this.state);
+                this.props.onDraftEditedChange?.(false);
+              }
               this.startCacheWatch();
               if (submitProps.preformedQuestions && submitProps.miniaturized && submitProps.onUploadComplete) {
                 submitProps.onUploadComplete(surveyIDForUpload);

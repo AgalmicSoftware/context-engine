@@ -135,8 +135,10 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
     const holder = keptForRef.current || keptReview?.owner || '';
     // Signing in before choosing leaves the signed-out one unshown, and looks for the account's own.
     if (askFirst && owner !== 'browser') setKeptReview(readKept());
-    else if (keptReview && holder !== owner && holder !== 'browser') {
-      setKeptReview(null);
+    else if ((keptReview || owner !== 'browser') && holder && holder !== owner && holder !== 'browser') {
+      flushOnExit.current = null;
+      keptForRef.current = '';
+      setKeptReview(readKept());
       setInterviewVersion((version) => version + 1);
     } else if (!keptReview && !hasUnsavedReview) {
       const found = readKept();

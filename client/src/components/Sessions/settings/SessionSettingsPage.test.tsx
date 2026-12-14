@@ -227,6 +227,22 @@ describe('SessionSettingsPage', () => {
     expect(template).not.toHaveProperty('adminAddress');
     expect(template).not.toHaveProperty('adminAddresses');
     expect(template).not.toHaveProperty('resultsAdminAddresses');
+    expect(screen.getByText(/Template downloaded\./)).toHaveTextContent(/Sign in/i);
+
+    fireEvent.click(screen.getByTestId('ce-template-import'));
+    fireEvent.change(screen.getByTestId('ce-template-paste'), {
+      target: {
+        value: JSON.stringify({
+          format: 'ce.session-template/v1',
+          sessionName: 'Imported session title',
+          contextFiles: [{ name: 'deck.pdf', adminsOnly: true }],
+        }),
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    const changes = screen.getByTestId('ce-template-changes');
+    expect(changes).toHaveTextContent('sessionName');
+    expect(changes).not.toHaveTextContent('contextFiles');
     click.mockRestore();
   });
 

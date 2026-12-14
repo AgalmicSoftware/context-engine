@@ -2456,4 +2456,27 @@ describe('registry listing pages', () => {
     await load({ pageSize: 2, loadOlder: true });
     expect(contract.getSessionSlugByIndex.mock.calls.map(([index]) => index)).toEqual([2, 1]);
   });
+
+  it('does not skip unfetched middle sessions when on-chain count grows before loadOlder', async () => {
+    contract.getSessionCount.mockResolvedValue(5);
+    await load({ pageSize: 2 }); // covers [3, 5)
+    contract.getSessionCount.mockResolvedValue(10);
+    await load({ pageSize: 2, loadOlder: true }); // fetches [1, 3), covered range is [1, 5), NOT [1, 10)
+
+    const headRefresh = await load({ pageSize: 2 }); // fetches [8, 10); gap [5, 8) still unfetched
+    expect(loadMetaOf(headRefresh).hasOlder).toBe(true);
+    contract.getSessionSlugByIndex.mockClear();
+
+    await load({ pageSize: 2, loadOlder: true }); // must fetch [6, 8) instead of skipping straight to 0
+    expect(contract.getSessionSlugByIndex.mock.calls.map(([index]) => index)).toEqual([7, 6]);
+    contract.getSessionSlugByIndex.mockClear();
+
+    await load({ pageSize: 2, loadOlder: true }); // fetches [4, 6), bridging into [1, 5) -> next cursor jumps to 1
+    expect(contract.getSessionSlugByIndex.mock.calls.map(([index]) => index)).toEqual([5, 4]);
+    contract.getSessionSlugByIndex.mockClear();
+
+    const finalPage = await load({ pageSize: 2, loadOlder: true }); // fetches [0, 1)
+    expect(contract.getSessionSlugByIndex.mock.calls.map(([index]) => index)).toEqual([0]);
+    expect(loadMetaOf(finalPage).hasOlder).toBe(false);
+  });
 });

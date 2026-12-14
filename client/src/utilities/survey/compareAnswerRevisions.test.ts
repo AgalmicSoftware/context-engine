@@ -86,3 +86,20 @@ it('does not replace a Worker receipt with a survey dated by a skewed browser cl
   };
   expect(read([worker], [survey])).toBeUndefined();
 });
+
+it('uses the last duplicate question entry inside a single legacy survey container', () => {
+  const survey = {
+    11155420: {
+      questions: { q1: { type: 'binary' }, q2: { type: 'binary' } },
+      surveyResponses: {
+        survey: {
+          user: {
+            blockNumber: 15,
+            responses: [row('q1', 'Agree'), row('q2', 'Agree'), row('q1', 'Disagree')],
+          },
+        },
+      },
+    },
+  };
+  expect(read([survey], [survey])).toBe('Disagree');
+});

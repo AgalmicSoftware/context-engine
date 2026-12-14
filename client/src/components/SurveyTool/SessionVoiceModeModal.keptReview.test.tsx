@@ -287,6 +287,26 @@ it('takes a restored review that moved to an account off the screen when that ac
   expect(kept('browser')).toBeNull();
 });
 
+it('clears a freshly started account review from the screen on account switch and never flushes it to browser or another wallet before autosave', async () => {
+  const view = render(modal({ account: alice, loginComplete: true }, prefillPacket));
+  await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
+  fireEvent.change(answer('b1'), { target: { value: 'Disagree' } });
+  // Switch directly to bob BEFORE the 300ms autosave timer fires
+  view.rerender(modal({ account: bob, loginComplete: true }));
+  await waitFor(() => expect(screen.queryByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW)).not.toBeInTheDocument());
+  view.unmount();
+  expect(kept(`account:${bob}`)).toBeNull();
+  expect(kept('browser')).toBeNull();
+
+  // Also test signing out and immediately unmounting (flushOnExit) before the 300ms autosave timer fires
+  const view2 = render(modal({ account: alice, loginComplete: true }, prefillPacket));
+  await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
+  fireEvent.change(answer('b1'), { target: { value: 'Disagree' } });
+  view2.rerender(modal({ account: '', loginComplete: false }, prefillPacket));
+  view2.unmount();
+  expect(kept('browser')).toBeNull();
+});
+
 describe('a review kept signed out, on a phone that may be shared', () => {
   const signedOut = { account: '', loginComplete: false };
   const keptSignedOut = async () => (await startReview(signedOut, 'browser')).unmount();

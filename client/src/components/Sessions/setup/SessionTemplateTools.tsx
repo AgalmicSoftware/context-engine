@@ -136,7 +136,11 @@ type SessionTemplateActionsProps = {
   buildTemplate: () => SessionTemplateResult;
   /** Compare directly against setup's raw draft, even if an unrelated edit is invalid. */
   previewDraft?: unknown;
+  /** Optional post-apply draft builder so pages that apply a subset of template fields only list actual changes. */
+  previewNextDraft?: (template: SessionTemplate, named: string[], given: SessionTemplateGiven) => unknown;
   exportBlocker?: React.ReactNode;
+  /** Optional non-blocking note appended to export/share status (for example when unsigned export omits files). */
+  exportNote?: string;
   /**
    * `named` lists the fields the imported JSON itself gave; every other field of `template` is a default.
    * `given` holds only what the JSON gave, for a page that keeps every field a template leaves out.
@@ -161,7 +165,9 @@ type SessionTemplateActionsProps = {
 export const SessionTemplateActions = ({
   buildTemplate,
   previewDraft,
+  previewNextDraft,
   exportBlocker,
+  exportNote,
   onImport,
   keptUnlessNamed = NO_KEPT_FIELDS,
   keepsUnnamed = false,
@@ -184,12 +190,20 @@ export const SessionTemplateActions = ({
   const changes = useMemo(() => {
     if (!importOpen || !candidate) return [];
     const next = keepsUnnamed ? candidate.given : candidate.template;
-    if (previewDraft !== undefined) return diffDraftToTemplate(previewDraft, next);
+    const kept = keptUnlessNamed.filter((field) => !candidate.named.includes(field));
+    if (previewDraft !== undefined) {
+      if (previewNextDraft) {
+        const appliedDraft = previewNextDraft(candidate.template, candidate.named, candidate.given);
+        const applied = sessionTemplateFromDraft(appliedDraft);
+        const after = applied.ok ? applied.template : (pickTemplateFields(appliedDraft, candidate.template) as SessionTemplate);
+        return diffDraftToTemplate(previewDraft, after).filter((change) => !kept.includes(change.path));
+      }
+      return diffDraftToTemplate(previewDraft, next).filter((change) => !kept.includes(change.path));
+    }
     const mine = buildTemplate();
     if (!mine.ok) return [];
-    const kept = keptUnlessNamed.filter((field) => !candidate.named.includes(field));
     return diffSessionTemplates(mine.template, next).filter((change) => !kept.includes(change.path));
-  }, [importOpen, candidate, buildTemplate, keptUnlessNamed, keepsUnnamed, previewDraft]);
+  }, [importOpen, candidate, buildTemplate, keptUnlessNamed, keepsUnnamed, previewDraft, previewNextDraft]);
 
   const resetImport = () => {
     currentRead.current++;
@@ -209,7 +223,7 @@ export const SessionTemplateActions = ({
     const template = current();
     if (!template) return;
     downloadSessionTemplate(template, fileName);
-    setStatus(tr('Template downloaded.'));
+    setStatus(exportNote ? `${tr('Template downloaded.')} ${exportNote}` : tr('Template downloaded.'));
   };
   // The last link made. Making one takes an await, after which phones refuse to copy, so a second
   // tap on an unchanged draft copies this one inside the tap.
@@ -238,7 +252,8 @@ export const SessionTemplateActions = ({
     }
     if (await copyText(made.current.link)) {
       notify.success(tr('Copied to clipboard'));
-      setStatus(tr('Share link copied. It carries no keys or tokens.'));
+      const baseStatus = tr('Share link copied. It carries no keys or tokens.');
+      setStatus(exportNote ? `${baseStatus} ${exportNote}` : baseStatus);
     } else {
       setStatus(
         ready

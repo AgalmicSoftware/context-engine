@@ -233,6 +233,23 @@ describe('renderSurveyResultsFilterExportControls', () => {
     expect(canExport()).toBe(true);
   });
 
+  it('keeps export controls available in Questions view during AI Top-N override even when a disabled SBT selection is saved', () => {
+    render(
+      renderSurveyResultsFilterExportControls(
+        createProps({
+          viewMode: 'questions',
+          filterState: {
+            aiFilter: 'governance',
+            aiTopN: 5,
+            aiCombine: false,
+            sbtFilter: { excludedSBTGroupsResponder: [{ address: '0x' + 'a'.repeat(40) }] },
+          },
+        }),
+      ),
+    );
+    expect(screen.getByRole('button', { name: 'Export Data' })).toBeInTheDocument();
+  });
+
   it('uses response rows for individual survey filtering', () => {
     render(
       renderSurveyResultsFilterExportControls(

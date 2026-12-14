@@ -57,6 +57,8 @@ const keepLatest = (rows: Answers, id: string, next: CompareRevision) => {
 const mergeSurveyRows = (answers: Answers, envelope: CompareRevision) => {
   const rows = envelope.record.responses;
   if (!Array.isArray(rows)) return;
+  const parsed: Array<{ qid: string; revision: CompareRevision }> = [];
+  const distinctQuestionIds = new Set<string>();
   for (const raw of rows) {
     const revision = readCompareRevision(raw);
     if (!revision) continue;
@@ -64,11 +66,22 @@ const mergeSurveyRows = (answers: Answers, envelope: CompareRevision) => {
       .trim()
       .toLowerCase();
     if (!qid) continue;
+    distinctQuestionIds.add(qid);
+    parsed.push({ qid, revision });
+  }
+  const withinEnvelope = new Map<string, CompareRevision>();
+  for (const { qid, revision } of parsed) {
     if (!revision.recency.bn && !revision.recency.ts) {
-      // A save changes at least one row. Only a single-row container identifies which one.
+      // A save changes at least one row. Only a single-question container identifies which one.
       revision.recency = envelope.recency;
-      revision.fallbackOnly = rows.length !== 1;
+      revision.fallbackOnly = distinctQuestionIds.size > 1;
     }
+    const prev = withinEnvelope.get(qid);
+    if (!prev || !isNewer(prev, revision)) {
+      withinEnvelope.set(qid, revision);
+    }
+  }
+  for (const [qid, revision] of withinEnvelope) {
     keepLatest(answers, qid, revision);
   }
 };
