@@ -15,7 +15,7 @@ const CHIPOTLE_RUNTIME = {
   workerUrl: 'https://worker.example.test',
   sessionSlug: 'chipotle-error-paths',
   litCredentials: {
-    litApiBase: 'https://api.chipotle.litprotocol.com',
+    litApiBase: 'https://api2.chipotle.litprotocol.com',
     litActionCid: 'QmAction123',
     litPkpId: '0xpkp123',
   },

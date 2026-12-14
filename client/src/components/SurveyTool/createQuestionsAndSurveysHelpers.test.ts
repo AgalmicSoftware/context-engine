@@ -69,6 +69,22 @@ describe('createQuestionsAndSurveysHelpers question options', () => {
     ).toBe('');
   });
 
+  it('names a question that repeats an earlier one, which publishing would drop', () => {
+    const question = (id: string, prompt: string) => ({ id, type: 'text', prompt });
+    expect(
+      getCreateSurveyValidationError({
+        title: 'Survey',
+        questions: [question('0xaa', 'First'), question('0xbb', 'Second'), question('0xAA', 'First')],
+      }),
+    ).toBe('Question 3 is the same as question 1. Remove one of them.');
+    expect(
+      getCreateSurveyValidationError({
+        title: 'Survey',
+        questions: [question('0xaa', 'First'), question('0xbb', 'Second'), question('', 'Unsaved')],
+      }),
+    ).toBe('');
+  });
+
   it('omits payload options when a multichoice question has no option array', () => {
     expect(normalizePayloadQuestionOptions('multichoice', undefined)).toBeUndefined();
   });

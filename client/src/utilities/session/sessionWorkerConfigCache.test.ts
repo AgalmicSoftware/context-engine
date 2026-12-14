@@ -390,7 +390,7 @@ describe('sessionWorkerConfigCache', () => {
       config: {
         corsWorkerUrl: 'https://worker.example',
         litCredentials: {
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litGroupId: '7',
           litPkpId: '0xpkp123',
           litActionCid: 'QmAction123',
@@ -403,7 +403,7 @@ describe('sessionWorkerConfigCache', () => {
     expect(getCachedSessionWorkerConfig('edge')).toEqual({
       corsWorkerUrl: 'https://worker.example',
       litCredentials: {
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: '7',
         litPkpId: '0xpkp123',
         litActionCid: 'QmAction123',
@@ -425,7 +425,7 @@ describe('sessionWorkerConfigCache', () => {
       sessionName: 'Edge Session',
       corsWorkerUrl: 'https://worker.example',
       litCredentials: {
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: '7',
         litPkpId: '0xpkp123',
         litActionCid: 'QmAction123',

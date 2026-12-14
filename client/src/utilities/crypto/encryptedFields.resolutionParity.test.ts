@@ -116,4 +116,28 @@ describe('encrypted field resolver parity', () => {
       });
     });
   });
+
+  it('opens an envelope with a wallet recipient without Lit, and reports Lit missing for one without', async () => {
+    mockDecryptEnvelopeValue.mockResolvedValue('visible value');
+    const noLit = { ...walletContext, lit: {} };
+    const withWallet = {
+      ...encryptedEnvelope,
+      recipients: [{ type: 'lit-sbt-v1', lit: {} }, { type: 'self-eip712-v1' }],
+    };
+    await expect(resolveEncryptedValue(withWallet, noLit)).resolves.toEqual({
+      value: 'visible value',
+      status: 'encrypted',
+      encryptedAvailable: true,
+    });
+    expect(mockDecryptEnvelopeValue).toHaveBeenCalledTimes(1);
+    // A Worker recipient can't open on this path, which has no session config.
+    for (const recipients of [[{ type: 'lit-sbt-v1', lit: {} }], [{ type: 'worker-response-field-v1' }]]) {
+      await expect(resolveEncryptedValue({ ...encryptedEnvelope, recipients }, noLit)).resolves.toEqual({
+        value: '',
+        status: 'lit-unavailable',
+        encryptedAvailable: true,
+      });
+    }
+    expect(mockDecryptEnvelopeValue).toHaveBeenCalledTimes(1);
+  });
 });

@@ -8,7 +8,7 @@ import { MAX_PENDING_WORKER_GROUP_DRAFTS, type PendingWorkerGroupDraft } from '.
 import { tr, trPlural } from '../../utilities/i18n/translate';
 
 const GROUPS_HELP = tr(
-  'Each group gets the same choices and fields as when you create one on the session page. Groups are made after this session’s Worker is deployed and verified.',
+  'Groups decide who can read context, questions, results and other session information; membership follows each participant’s passkey sign-in. Each group gets the same choices and fields as when you create one on the session page, and is made after this session’s Worker is deployed and verified.',
 );
 
 type SessionWorkerGroupDraftsPanelProps = {

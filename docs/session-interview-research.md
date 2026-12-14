@@ -87,10 +87,9 @@ Worker" on an older one, and save the key only while it is on.
   question the session has, and each field is capped at 8,000 characters. No
   response reader, AI feature, Session Agent, MCP tool, Results view or export
   reads that prefix.
-- **Who can read it.** Only config admins (the session's admin address or its
-  admin hat), through **Download AI draft text** on the Admin page. Co-admins
-  without config rights, results admins, members and signed-out readers are
-  refused.
+- **Who can read it.** Only the session's admins (its admin address, its
+  co-admins or its admin hat), through **Download AI draft text** on the Admin
+  page. Results admins, members and signed-out readers are refused.
 - **Withdrawal.** At each submit, after the answers are saved, the browser
   deletes the stored text for every uploaded question without draft-text
   consent (unticked, research unticked, or now encrypted), then stores the

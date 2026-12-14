@@ -53,7 +53,7 @@ describe('SessionWizard template links', () => {
     expect(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME)).toHaveValue('Reverse Alignment');
     expect(screen.queryByTestId('ce-template-link-notice')).not.toBeInTheDocument();
     expect(window.location.hash).toBe('');
-    expect(screen.getByTestId('ce-template-share')).toHaveTextContent('Copy link with my changes');
+    expect(screen.getByTestId('ce-template-share')).toHaveAccessibleName('Copy link with my changes');
     expect(screen.getByTestId('ce-setup-summary-questions')).toHaveTextContent('1 question');
 
     const writeText: jest.MockedFunction<Navigator['clipboard']['writeText']> = jest.fn(async () => undefined);
@@ -93,7 +93,6 @@ describe('SessionWizard template links', () => {
       target: { value: 'Mine' },
     });
     // A blank link row is enough to fail them.
-    fireEvent.click(screen.getByTestId('ce-setup-more-context'));
     fireEvent.click(screen.getByTestId('ce-setup-context-add-link'));
     const fragment = await linkFor({ sessionName: 'Theirs' });
     await act(async () => {
@@ -104,6 +103,27 @@ describe('SessionWizard template links', () => {
     const changes = within(notice).getByTestId('ce-template-changes');
     expect(changes).toHaveTextContent('sessionName: Mine → Theirs');
     expect(changes).toHaveTextContent('sessionContext.links: 1 item → 0 items');
+  });
+
+  it('asks for the page’s one OpenAI key in Set up with AI too, kept in memory only', async () => {
+    renderSessionWizard();
+    await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME);
+    const aiField = screen.getByTestId(E2E_TESTIDS.WIZARD_SECRET_OPENAI_KEY);
+    fireEvent.click(screen.getByTestId(E2E_TESTIDS.SETUP_WITH_AI_OPEN));
+    const dialogField = await screen.findByTestId('ce-setup-ai-openai-key');
+    fireEvent.change(dialogField, { target: { value: 'sk-dialog-typed' } });
+    expect(aiField).toHaveValue('sk-dialog-typed');
+    fireEvent.change(aiField, { target: { value: 'sk-section-typed' } });
+    expect(dialogField).toHaveValue('sk-section-typed');
+    // After the draft's save, the key is in no storage and not in the address.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    expect(window.sessionStorage.getItem('ce:sessionWizardDraft:v1')).not.toBeNull();
+    const stored = JSON.stringify([Object.entries(window.sessionStorage), Object.entries(window.localStorage)]);
+    expect(stored).not.toContain('sk-section-typed');
+    expect(stored).not.toContain('sk-dialog-typed');
+    expect(window.location.href).not.toContain('sk-');
   });
 
   it('opens the link an AI writes (#setup=) for review, then creates nothing until Create', async () => {
@@ -122,6 +142,27 @@ describe('SessionWizard template links', () => {
     // Creating still waits for Create and the passkey.
     expect(screen.getByTestId(E2E_TESTIDS.WIZARD_PUBLISH)).toHaveTextContent('Create session');
     expect(screen.queryByTestId(E2E_TESTIDS.SETUP_CREATE_STAGE)).not.toBeInTheDocument();
+  });
+
+  it('applies only what an AI link names, keeping the rest of a filled draft', async () => {
+    renderSessionWizard();
+    fireEvent.change(await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME, {}, { timeout: 8000 }), {
+      target: { value: 'Mine' },
+    });
+    const { sessionName: _name, ...withoutName } = SESSION_SETUP_EXAMPLE;
+    await act(async () => {
+      window.history.replaceState({}, '', `/new#setup=${encodeLinkJson(withoutName)}`);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    const notice = await screen.findByTestId('ce-template-link-notice', {}, { timeout: 8000 });
+    const changes = within(notice).getByTestId('ce-template-changes');
+    expect(changes).toHaveTextContent('questions: 0 items → 2 items');
+    expect(changes).not.toHaveTextContent('sessionName');
+    await act(async () => {
+      fireEvent.click(within(notice).getByTestId('ce-template-link-accept'));
+    });
+    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME)).toHaveValue('Mine');
+    expect(screen.getByTestId('ce-setup-summary-questions')).toHaveTextContent('2 questions');
   });
 
   it('says when an AI link was cut off, and offers the paste instead', async () => {

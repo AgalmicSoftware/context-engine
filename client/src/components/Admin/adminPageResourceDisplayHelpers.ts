@@ -247,7 +247,7 @@ export const buildAdminLitStatusNotLoadedResource = ({
       accountKeyPresent ? tr('Unsaved account key') : '',
       usageKeyPresent ? tr('Unsaved usage key') : '',
       !accountKeyPresent && !usageKeyPresent ? tr('Saved worker config') : '',
-      apiBase ? formatPreviewValue(apiBase.replace(/^https?:\/\//, ''), 28) : '',
+      apiBase ? formatPreviewValue(apiBase.replace(/^https?:\/\//, ''), 32) : '',
       groupId ? tr('group {groupId}', { groupId: formatPreviewValue(groupId, 20) }) : '',
       pkpId ? tr('PKP configured') : '',
       actionCid ? tr('Action configured') : '',
@@ -336,7 +336,7 @@ export const buildAdminLitStatusResource = ({
         needsFreshAuthority === true
           ? tr('The Worker requires a fresh Lit authority; old ciphertext is not migrated.')
           : '',
-        apiBase ? formatPreviewValue(apiBase.replace(/^https?:\/\//, ''), 28) : '',
+        apiBase ? formatPreviewValue(apiBase.replace(/^https?:\/\//, ''), 32) : '',
         normalizedBalanceDisplay ? tr('balance {balance}', { balance: normalizedBalanceDisplay }) : '',
         groupId ? tr('group {groupId}', { groupId: formatPreviewValue(groupId, 20) }) : '',
         pkpId

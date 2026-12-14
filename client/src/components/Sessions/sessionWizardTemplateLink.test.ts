@@ -23,9 +23,10 @@ describe('session template share links from real-length setup drafts', () => {
       expect(encoded.fragment.length).toBeLessThanOrEqual(SESSION_TEMPLATE_LINK_MAX_LENGTH);
       expect(encoded.fragment).not.toMatch(/rxc-ra-salon|workers\.dev/);
       const decoded = await decodeSessionTemplateLink(encoded.fragment);
-      expect(decoded).toEqual({ ok: true, template: shared });
+      // A whole template gives every field, so it replaces the draft's.
+      expect(decoded).toEqual({ ok: true, template: shared, given: shared });
       if (!decoded?.ok) return;
-      expect(exportDraft(applySessionTemplateToDraft(decoded.template))).toEqual(shared);
+      expect(exportDraft(applySessionTemplateToDraft(decoded.given))).toEqual(shared);
     },
   );
 

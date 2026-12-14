@@ -77,16 +77,14 @@ For testing, run modes, and deeper setup:
 
 ### Session Agent
 
-A session on a Session Worker can have a Session Agent: an AI that answers questions about the session from its own material. It is off until an admin turns it on under AI, on `/new` or in the session's Settings. While it is on, a robot by the session's title says so, and anyone signed in can open it from the session's Context. Unless the admins turn that off, people who haven't signed in can ask too, for General answers, a few times a day.
+An optional AI that answers questions about a session from the session's own material. Only sessions on a Session Worker have one, and it is off until an admin turns it on.
 
-- **Who may ask.** An admin lists audiences in order (everyone signed in, members of chosen groups, or SBT holders) and gives each General or Detailed answers. The first audience a person matches sets how they are answered. Admins always get Detailed answers. Anyone asking also needs the session's AI access.
-- **General answers** draw on the session's context, the files everyone may see, and the results the asker may see. They never use members' answers or files locked to a group.
-- **Detailed answers** draw on everything the asker may see, and on members' answers. No answer names anyone. The Session Worker, not the page, decides what each style reads.
-- **Keeping your answers and files out.** They are in unless you say otherwise. Untick **Session Agent may use my answers and files** in the Context section, beside the Session Agent button: from the next question on, it leaves out your answers and the files you added. The published results, built from everyone's answers, still count yours, as on the Results page. Your files stay in the session's file list, and answers already given can't be taken back. You can turn it off even when the Session Agent doesn't answer you, and turn it back on at any time.
-- **Exports.** What you wrote and the files you added are available with your account address to the session's organisers, and to whoever the session shows its results to. A full admin can also download what the Session Agent may give a member as one file, for example to run the same agent somewhere else. Your address is in that file too unless you untick **Include my address with my answers** beside it in the Context section, which changes the file only: your address still shows wherever the session shows your answers. Unticking **Session Agent may use my answers and files** keeps your answers and files out of it altogether. Both switches stay open to you after the session ends, and copies already made keep what they had. A summary without names or addresses may be published.
-- **What is kept.** An answer is at most 3,000 words. The session keeps no questions or answers unless its admins turn on chat recording. Then the Session Agent shows a **Store this chat** box, ticked to start: leave it ticked and that question and its answer are kept for the session's organisers and may be exported, with your address only if you choose **My address**; untick it and nothing is kept.
-
-Setup, limits and routes: [docs/session-agent.md](docs/session-agent.md).
+- Admins choose who may ask, and whether each audience gets General or Detailed answers
+- General answers read the session's context, the files open to everyone, and the results the asker may see; Detailed answers also read members' answers
+- No answer names anyone
+- Participants can keep their answers and files out with one switch in the session's Context section
+- Questions and answers are not stored unless the admins turn on chat recording, and an asker can still untick it for their own chat
+- More in [docs/session-agent.md](docs/session-agent.md): [what each style reads](docs/session-agent.md#what-each-style-reads), [keeping your answers and files out](docs/session-agent.md#keeping-your-answers-and-files-out), [exports](docs/session-agent.md#export), [recorded chats](docs/session-agent.md#recorded-chats), limits and routes
 
 ### Agent Access
 

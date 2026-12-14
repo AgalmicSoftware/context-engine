@@ -526,7 +526,7 @@ const LABELS: Record<string, string> = {
   sessionInfo: tr('Description'),
   sessionContext: tr('Context'),
   appearance: tr('Colors'),
-  sessionHeaderImg: tr('Header image'),
+  sessionHeaderImg: tr('Logo'),
   sessionEndsAt: tr('End time'),
   defaultTags: tr('Tag suggestions'),
   defaultGroupTags: tr('Group tags'),

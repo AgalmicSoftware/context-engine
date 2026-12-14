@@ -398,7 +398,7 @@ const SPONSORED_FIELD_GROUPS: readonly SponsoredFieldGroup[] = Object.freeze([
         key: 'litApiBase',
         label: tr('Lit API base'),
         type: 'text',
-        placeholder: 'https://api.chipotle.litprotocol.com',
+        placeholder: 'https://api2.chipotle.litprotocol.com',
       },
       { key: 'litGroupId', label: tr('Lit group ID'), type: 'text', placeholder: 'group_...' },
       { key: 'litPkpId', label: tr('Lit PKP ID'), type: 'text', placeholder: 'pkp_...' },

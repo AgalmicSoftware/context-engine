@@ -152,6 +152,58 @@
   background: color-mix(in srgb, var(--ce-overlay-base) 90%, transparent);
 }
 
+// A session logo, as the top left of session pages draws it: as tall as the header's logo box, at most 2.4
+// times as wide and a quarter of the screen, on the page's own surface, Remove beside it.
+.previewSurface.previewLogo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 0;
+  aspect-ratio: auto;
+  padding: 8px 12px;
+  border-color: var(--ce-card-border);
+  background: var(--ce-surface);
+
+  .previewButton {
+    width: auto;
+    height: auto;
+  }
+
+  .previewImage {
+    width: auto;
+    height: 100px;
+    max-width: min(240px, 25vw);
+    object-fit: contain;
+  }
+
+  // Too small for the word: the icon and the button's name say it.
+  .previewOverlay span {
+    display: none;
+  }
+
+  .clearButton {
+    position: static;
+    flex-shrink: 0;
+  }
+
+  // Smaller on a narrow screen, as in the page header.
+  @media (max-width: 768px) {
+    .previewImage {
+      height: 80px;
+      max-width: min(192px, 25vw);
+    }
+  }
+
+  @media (max-width: 465px) {
+    .previewImage {
+      height: 70px;
+      max-width: min(168px, 25vw);
+    }
+  }
+}
+
 .previewButton {
   display: block;
   width: 100%;

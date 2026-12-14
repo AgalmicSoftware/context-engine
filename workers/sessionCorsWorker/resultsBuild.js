@@ -9,7 +9,8 @@ import { buildParticipantContextPrompt } from './contextSourceLoader.js';
 import { RESULTS_BUILD_KINDS } from './resultsBuildStore.js';
 import { callSessionConfigCoordinator } from './sessionConfigAuthority.js';
 import { getSessionSecrets as getStoredSessionSecrets } from './sessionConfigSecretsStore.js';
-import { authorizeCloudflareStorageResourceRead, resolveSessionAdminAddresses } from './storageRouteExecution.js';
+import { authorizeCloudflareStorageResourceRead } from './storageRouteExecution.js';
+import { resolveSessionAdminAddresses } from './sessionAdmins.js';
 import { QUADRATIC_READING_RULE } from '../../shared/promptRules.mjs';
 
 // Results views an admin builds with AI from the responses stored at that

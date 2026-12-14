@@ -14,6 +14,8 @@ const uiLog = createLogger('ui');
 const AccountSection = AccountSectionRaw as React.ComponentType<any>;
 
 const getConfiguredBaseUrl = () => readPublicUrlBasePath() || '/';
+// An image link, a picture kept with the session, or a path on this site; older configs may hold other text.
+const IMAGE_SOURCE_RE = /^(?:https?:\/\/|data:image\/|blob:|\/(?!\/))/i;
 
 const getInternalNavigationTarget = (target: string) => {
   if (!target) return null;
@@ -37,6 +39,8 @@ type NavbarProps = {
   provider?: string | null;
   account?: string;
   sessionConfig?: unknown;
+  /** The session's Logo, on the session's own pages, already resolved for display. */
+  sessionLogo?: string;
   sendTestETH?: (amountToSend: unknown) => void;
   navigate?: (target: string) => void;
   history?: {
@@ -44,7 +48,15 @@ type NavbarProps = {
   };
 };
 
-export class Navbar extends Component<NavbarProps> {
+export class Navbar extends Component<NavbarProps, { failedLogo: string }> {
+  // A session Logo that failed to load: the Context Engine logo shows instead, until the Logo changes.
+  state = { failedLogo: '' };
+
+  // A Logo that failed is tried again once the page shows another, or none.
+  componentDidUpdate(prev: NavbarProps) {
+    if (prev.sessionLogo !== this.props.sessionLogo && this.state.failedLogo) this.setState({ failedLogo: '' });
+  }
+
   navigateWithWindow = (target: string) => {
     if (typeof window !== 'undefined' && window.location) {
       window.location.assign(target);
@@ -76,63 +88,45 @@ export class Navbar extends Component<NavbarProps> {
   };
 
   render() {
-    const logoHref = getConfiguredBaseUrl();
+    // The session's Logo as AppShell resolved it, trimmed.
+    const { loginComplete: loggedIn, sessionLogo: logo = '' } = this.props;
+    const showSessionLogo = IMAGE_SOURCE_RE.test(logo) && logo !== this.state.failedLogo;
 
-    const beforeLogin = (
-      <>
-        <div id={styles.navbarContainer}>
-          <div id={styles.navbarLogoCol}>
-            <a
-              href={logoHref}
-              className={styles.logoHomeLink}
-              aria-label={tr('Context Engine home')}
-              onClick={this.handleLogoLinkClick}
-            >
-              <img id={styles.mainLogo} src={Logo} alt="" aria-hidden="true" />
-            </a>
-          </div>
-          <div id={styles.accountSection}>
-            <AccountSection
-              loginComplete={this.props.loginComplete}
-              loginInProgress={this.props.loginInProgress}
-              provider={this.props.provider}
-              sessionConfig={this.props.sessionConfig}
-            />
-          </div>
+    // One layout for both sign-in states; the ids give each its own sizes.
+    return (
+      <div id={loggedIn ? styles.navbarContainerLoggedIn : styles.navbarContainer}>
+        <div id={loggedIn ? styles.navbarLogoColLoggedIn : styles.navbarLogoCol}>
+          <a
+            href={getConfiguredBaseUrl()}
+            className={styles.logoHomeLink}
+            aria-label={tr('Context Engine home')}
+            onClick={this.handleLogoLinkClick}
+          >
+            {showSessionLogo ? (
+              <img
+                className={styles.sessionLogo}
+                src={logo}
+                alt=""
+                data-testid="ce-session-logo"
+                onError={() => this.setState({ failedLogo: logo })}
+              />
+            ) : (
+              <img id={loggedIn ? styles.mainLogoLoggedIn : styles.mainLogo} src={Logo} alt="" aria-hidden="true" />
+            )}
+          </a>
         </div>
-      </>
-    );
-
-    const afterLogin = (
-      <>
-        <div id={styles.navbarContainerLoggedIn}>
-          <div id={styles.navbarLogoColLoggedIn}>
-            <a
-              href={logoHref}
-              className={styles.logoHomeLink}
-              aria-label={tr('Context Engine home')}
-              onClick={this.handleLogoLinkClick}
-            >
-              <img id={styles.mainLogoLoggedIn} src={Logo} alt="" aria-hidden="true" />
-            </a>
-          </div>
-          <div id={styles.accountSectionLoggedIn}>
-            <AccountSection
-              account={this.props.account}
-              provider={this.props.provider}
-              loginComplete={this.props.loginComplete}
-              loginInProgress={this.props.loginInProgress}
-              sendTestETH={(amountToSend: unknown) => this.props.sendTestETH?.(amountToSend)}
-              sessionConfig={this.props.sessionConfig}
-            />
-          </div>
+        <div id={loggedIn ? styles.accountSectionLoggedIn : styles.accountSection}>
+          <AccountSection
+            account={loggedIn ? this.props.account : undefined}
+            provider={this.props.provider}
+            loginComplete={loggedIn}
+            loginInProgress={this.props.loginInProgress}
+            sendTestETH={loggedIn ? this.props.sendTestETH : undefined}
+            sessionConfig={this.props.sessionConfig}
+          />
         </div>
-      </>
+      </div>
     );
-
-    var navBarDisplay = this.props.loginComplete ? afterLogin : beforeLogin;
-
-    return navBarDisplay;
   }
 }
 

@@ -391,7 +391,7 @@ describe('sessionWizardWorkerRequirementProof', () => {
       litAccountApiKey: 'lit-bootstrap-key',
     };
     const litRuntimeConfig = {
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litGroupId: 'group-1',
       litPkpId: 'pkp-1',
       litActionCid: 'bafy-action-1',
@@ -441,7 +441,7 @@ describe('sessionWizardWorkerRequirementProof', () => {
     [
       'edited',
       {
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: 'group-edited',
         litPkpId: 'pkp-1',
         litActionCid: 'bafy-action-1',
@@ -459,7 +459,7 @@ describe('sessionWizardWorkerRequirementProof', () => {
       encryption: 'lit',
     };
     const verifiedLitRuntime = {
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litGroupId: 'group-1',
       litPkpId: 'pkp-1',
       litActionCid: 'bafy-action-1',

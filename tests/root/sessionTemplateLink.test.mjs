@@ -14,6 +14,8 @@ const template = (fields = {}) => {
   assert.equal(result.ok, true, JSON.stringify(result.errors));
   return result.template;
 };
+// A whole template's given fields, less the profile: null keeps the page's.
+const givenOf = ({ sessionModeProfile: _profile, ...given }) => given;
 const deflate = async (bytes) =>
   new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
 const linkFor = async (text) => `#template=${Buffer.from(await deflate(new TextEncoder().encode(text))).toString('base64url')}`;
@@ -42,8 +44,8 @@ test('a template survives a link round trip in the URL fragment', async () => {
   const encoded = await encodeSessionTemplateLink(original);
   assert.equal(encoded.ok, true);
   assert.match(encoded.fragment, /^#template=[A-Za-z0-9_-]+$/);
-  assert.deepEqual(await decodeSessionTemplateLink(encoded.fragment), { ok: true, template: original });
-  assert.deepEqual(await decodeSessionTemplateLink(`#other=1&${encoded.fragment.slice(1)}`), { ok: true, template: original });
+  assert.deepEqual(await decodeSessionTemplateLink(encoded.fragment), { ok: true, template: original, given: givenOf(original) });
+  assert.deepEqual(await decodeSessionTemplateLink(`#other=1&${encoded.fragment.slice(1)}`), { ok: true, template: original, given: givenOf(original) });
   assert.equal(await decodeSessionTemplateLink(''), null);
   assert.equal(await decodeSessionTemplateLink('#sessionId=abc'), null);
 });
@@ -95,12 +97,12 @@ test('#setup= links carry plain base64url JSON, the form an AI can write', async
   assert.equal(hasSessionTemplateLink(hash), true);
   assert.equal(hasSessionTemplateLink(`#other=1&${hash.slice(1)}`), true);
   assert.equal(hasSessionTemplateLink('#sessionId=abc'), false);
-  assert.deepEqual(await decodeSessionTemplateLink(hash), { ok: true, template: expected });
+  assert.deepEqual(await decodeSessionTemplateLink(hash), { ok: true, template: expected, given: written });
   // Chat apps wrap long links, and some encoders pad.
   const value = hash.slice('#setup='.length);
   const padded = `${value}${'='.repeat((4 - (value.length % 4)) % 4)}`;
   for (const variant of [`#setup=${value.slice(0, 40)}%20%0A${value.slice(40)}`, `#setup=${value.slice(0, 40)}+${value.slice(40)}`, `#setup=${padded}`]) {
-    assert.deepEqual(await decodeSessionTemplateLink(variant), { ok: true, template: expected }, variant.slice(0, 60));
+    assert.deepEqual(await decodeSessionTemplateLink(variant), { ok: true, template: expected, given: written }, variant.slice(0, 60));
   }
   // A share link wins when a fragment somehow carries both.
   const shared = await encodeSessionTemplateLink(template({ sessionName: 'Shared' }));
@@ -158,7 +160,7 @@ test('decoding feeds the decompressor small slices, which bounds memory in any b
     const original = template({ sessionInfo: noise(6000) });
     const encoded = await encodeSessionTemplateLink(original);
     assert.equal(encoded.ok, true);
-    assert.deepEqual(await decodeSessionTemplateLink(encoded.fragment), { ok: true, template: original });
+    assert.deepEqual(await decodeSessionTemplateLink(encoded.fragment), { ok: true, template: original, given: givenOf(original) });
   } finally {
     globalThis.DecompressionStream = Native;
   }

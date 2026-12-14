@@ -64,7 +64,7 @@ const FIELD_TOOLTIPS: Record<string, string> = {
   ),
   corsWorkerUrl: tr('Base URL for the worker (AI, transcription, Arweave uploads, faucet).'),
   sessionHeader: tr(
-    'The banner image for this session. Use an image URL; Arweave-backed sessions can also upload a file.',
+    "The session's logo, shown at the top left of the session's pages in place of the Context Engine logo, and on its admin page. Use an image URL; Arweave-backed sessions can also upload a file.",
   ),
   sessionEndsAt: tr(
     'Optional end time for this Cloudflare session. After this timestamp, participant writes stop while existing groups and results remain readable.',
@@ -121,12 +121,13 @@ const FIELD_LABELS: Record<string, string> = {
   sessionModeProfile: tr('Session Mode'),
   interviewModeEnabled: tr('Voice interview modes'),
   contextCardsEnabled: tr('Context cards'),
+  manualInputEnabled: tr('Manual input'),
   interviewMode: tr('Interview settings'),
   resultsAnalysis: tr('Results analysis'),
   analysisCardEnabled: tr('Analysis card'),
   'interviewMode.realtimeModel': tr('Interview voice model'),
   corsWorkerUrl: tr('Worker URL'),
-  sessionHeader: tr('Header Image'),
+  sessionHeader: tr('Logo'),
   sessionEndsAt: tr('Session end time'),
   appearance: tr('Session colors'),
   groupCreationPolicy: tr('Who can create groups?'),

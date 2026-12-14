@@ -46,7 +46,7 @@ export const buildSessionSetupKickoff = ({ setupUrl }: { setupUrl: string }): st
     "- links that people and the session's AI should read.",
     'Then draft a short name, a description, context and questions. Revise the questions with me, and confirm before you return the template.',
     '',
-    `Return a session template: one JSON object in exactly this shape, using only these fields. format and sessionName are required; leave out any other field you don't need, so the page's default applies.`,
+    `Return a session template: one JSON object in exactly this shape, using only these fields. format and sessionName are required; leave out any other field you don't need, and the page keeps what it has.`,
     '{',
     `"format": "${SESSION_TEMPLATE_FORMAT}",`,
     '"sessionName": "short name",',

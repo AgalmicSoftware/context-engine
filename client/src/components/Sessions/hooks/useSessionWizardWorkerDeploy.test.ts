@@ -1774,6 +1774,39 @@ describe('useSessionWizardWorkerDeploy', () => {
     expect(JSON.parse(String(sync?.[1]?.body || '{}')).secrets).toEqual(secrets);
   });
 
+  it.each([
+    [true, true],
+    [false, undefined],
+  ])('seeds the session with Manual input only when its box is ticked (%s)', async (ticked, seeded) => {
+    const fetchMock = mockSuccessfulWorkerDeployFetch();
+    const options = buildDeployHookOptions();
+    options.refs.runtimeRef.current = {
+      ...options.refs.runtimeRef.current,
+      registryAddress: '',
+      registryChainId: 0,
+      sessionId: '123e4567-e89b-12d3-a456-426614174000',
+      draft: {
+        slug: 'manual-input-session',
+        sessionName: 'Manual input session',
+        manualInputEnabled: ticked,
+        sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+      },
+      workerSecretsEnabled: true,
+    } as SessionWizardWorkerDeployRuntime;
+    options.getCurrentWorkerSecrets.mockReturnValue({ openaiKey: 'sk-ai' });
+    options.resolveWorkerRpcUrl.mockReturnValue('');
+    options.resolveWorkerRpcUrlMap.mockReturnValue({});
+    options.resolveWorkerFaucetConfig.mockReturnValue({});
+    const { result } = renderHook(() => useSessionWizardWorkerDeploy(options));
+    await act(async () => {
+      await result.current.handleDeployWorker();
+    });
+    const deployCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/deploy'));
+    const deployPayload = JSON.parse(String(deployCall?.[1]?.body || '{}'));
+    expect(deployPayload.sessionSlug).toBe('manual-input-session');
+    expect(deployPayload.manualInputEnabled).toBe(seeded);
+  });
+
   it('deploys the default worker-canonical profile without registry, RPC, faucet, or Arweave secrets', async () => {
     const fetchMock = mockSuccessfulWorkerDeployFetch();
     const options = buildDeployHookOptions();
@@ -1828,6 +1861,8 @@ describe('useSessionWizardWorkerDeploy', () => {
     // and Context cards only when ticked.
     expect(deployPayload.analysisCardEnabled).toBe(true);
     expect(deployPayload).not.toHaveProperty('contextCardsEnabled');
+    // Manual input is off unless ticked: no key.
+    expect(deployPayload).not.toHaveProperty('manualInputEnabled');
     expect(deployPayload.registryAddress).toBeUndefined();
     expect(deployPayload.registryChainId).toBeUndefined();
     expect(deployPayload.rpcUrl).toBeUndefined();
@@ -2021,7 +2056,7 @@ describe('useSessionWizardWorkerDeploy', () => {
       openaiKey: 'sk-ai',
       customRpcUrl: 'https://rpc.example.test',
       customRpcKey: 'rpc-secret',
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litGroupId: 'group_123',
       litPkpId: 'pkp_123',
       litActionCid: 'bafy123',
@@ -2048,7 +2083,7 @@ describe('useSessionWizardWorkerDeploy', () => {
     });
     const setConfigCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/admin/set-config'));
     expect(JSON.parse(String(setConfigCall?.[1]?.body || '{}')).config.litCredentials).toEqual({
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litGroupId: 'group_123',
       litPkpId: 'pkp_123',
       litActionCid: 'bafy123',
@@ -2151,7 +2186,7 @@ describe('useSessionWizardWorkerDeploy', () => {
             status: 200,
             json: async () => ({
               ok: true,
-              apiBase: 'https://api.chipotle.litprotocol.com',
+              apiBase: 'https://api2.chipotle.litprotocol.com',
               litGroupId: 'group-1',
               litPkpId: 'pkp-1',
               litActionCid: 'bafy-action',
@@ -2225,7 +2260,7 @@ describe('useSessionWizardWorkerDeploy', () => {
           status: 200,
           json: async () => ({
             ok: true,
-            apiBase: 'https://api.chipotle.litprotocol.com',
+            apiBase: 'https://api2.chipotle.litprotocol.com',
             litGroupId: 'group-1',
             litPkpId: 'pkp-1',
             litActionCid: 'bafy-action',
@@ -2283,7 +2318,7 @@ describe('useSessionWizardWorkerDeploy', () => {
     expect(currentSecrets.litAccountApiKey).toBe('lit-account-secret');
     expect(currentSecrets).toEqual(
       expect.objectContaining({
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: 'group-1',
         litPkpId: 'pkp-1',
         litActionCid: 'bafy-action',
@@ -2318,7 +2353,7 @@ describe('useSessionWizardWorkerDeploy', () => {
       expect.arrayContaining([
         expect.objectContaining({
           litCredentials: {
-            litApiBase: 'https://api.chipotle.litprotocol.com',
+            litApiBase: 'https://api2.chipotle.litprotocol.com',
             litGroupId: 'group-1',
             litPkpId: 'pkp-1',
             litActionCid: 'bafy-action',
@@ -2373,7 +2408,7 @@ describe('useSessionWizardWorkerDeploy', () => {
     options.getCurrentWorkerSecrets.mockReturnValue({
       openaiKey: 'sk-ai',
       customRpcUrl: 'https://rpc.example.test',
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litGroupId: 'group-1',
       litPkpId: 'pkp-1',
       litUsageApiKey: 'lit-usage-secret',

@@ -82,6 +82,8 @@ export const createRegistryLoginBootstrapAdaptersWithWorkerDeps = ({
     address,
     config,
     requestedScopes,
+    // A key made from a person's sign-in: its scopes never come from the admin list (workerCanonicalAuthority.js).
+    agentKey = false,
   } = {}) => {
     // Endpoint identity is memoized only for this login request. A shared cache
     // would let a later request trust an endpoint that has since changed chain.
@@ -118,6 +120,7 @@ export const createRegistryLoginBootstrapAdaptersWithWorkerDeps = ({
       registrySlug,
       sessionCheck,
       resourceKeys: selectResourceGateKeysForScopes(constants?.resourceGateKeys, requestedScopes),
+      agentKey,
       deps: {
         readResourceGateOnChain,
         resolveRpcUrlListForGate: deps?.resolveRpcUrlListForGate,

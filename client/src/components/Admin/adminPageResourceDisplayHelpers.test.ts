@@ -19,6 +19,7 @@ import {
   getAdminLitResourceLabel,
   shouldShowInlineResourceSummary,
 } from './adminPageResourceDisplayHelpers';
+import { formatPreviewValue } from './adminPageDraftFormattingHelpers';
 
 const shortAddress = (address: unknown) => {
   const value = String(address || '');
@@ -155,7 +156,7 @@ describe('adminPageResourceDisplayHelpers', () => {
     expect(
       buildAdminLitStatusNotLoadedResource({
         hasAccountApiKey: true,
-        configuredLitApiBase: 'https://api.chipotle.litprotocol.com',
+        configuredLitApiBase: 'https://api2.chipotle.litprotocol.com',
         configuredLitGroupId: 'group_123',
         configuredLitPkpId: 'pkp_123',
         configuredLitActionCid: 'bafy123',
@@ -164,7 +165,7 @@ describe('adminPageResourceDisplayHelpers', () => {
     ).toEqual({
       address: '',
       display: 'Status not loaded',
-      meta: 'Unsaved account key • api.chipotle.litprotocol.com:28 • group group_123:20 • PKP configured • Action configured • Click refresh to query the worker for Lit Chipotle status.',
+      meta: 'Unsaved account key • api2.chipotle.litprotocol.com:32 • group group_123:20 • PKP configured • Action configured • Click refresh to query the worker for Lit Chipotle status.',
       loading: false,
       manualRefreshAvailable: true,
     });
@@ -189,7 +190,7 @@ describe('adminPageResourceDisplayHelpers', () => {
           hasConfiguredAction: true,
         },
         balanceDisplay: '$5.00 credit',
-        configuredLitApiBase: 'https://api.chipotle.litprotocol.com',
+        configuredLitApiBase: 'https://api2.chipotle.litprotocol.com',
         configuredLitGroupId: 'group_123',
         configuredLitPkpId: 'pkp_123',
         configuredLitActionCid: 'bafy123',
@@ -198,7 +199,7 @@ describe('adminPageResourceDisplayHelpers', () => {
     ).toEqual({
       address: '',
       display: 'Ready',
-      meta: 'api.chipotle.litprotocol.com:28 • balance $5.00 credit • group group_123:20 • PKP ready • Action ready',
+      meta: 'api2.chipotle.litprotocol.com:32 • balance $5.00 credit • group group_123:20 • PKP ready • Action ready',
       loading: false,
       manualRefreshAvailable: true,
     });
@@ -232,6 +233,17 @@ describe('adminPageResourceDisplayHelpers', () => {
     expect(getAdminLitResourceLabel({})).toBe('Lit sponsorship status');
     expect(getAdminLitResourceLabel({ configuredLitActionCid: 'bafy123' })).toBe('Lit Chipotle status');
     expect(getAdminLitResourceLabel({ hasUsageApiKey: true })).toBe('Lit Chipotle status');
+  });
+
+  it('shows the whole Lit API host', () => {
+    const configuredLitApiBase = 'https://api2.chipotle.litprotocol.com';
+    const metas = [
+      buildAdminLitStatusNotLoadedResource({ hasUsageApiKey: true, configuredLitApiBase, formatPreviewValue }).meta,
+      buildAdminLitStatusResource({ ready: true, warnings: [], configuredLitApiBase, formatPreviewValue }).meta,
+    ];
+    for (const meta of metas) {
+      expect(meta).toMatch(/(^|• )api2\.chipotle\.litprotocol\.com( •|$)/);
+    }
   });
 
   it('shows inline resource summaries only for balances, loading, errors, or manual refresh', () => {

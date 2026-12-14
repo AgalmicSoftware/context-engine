@@ -44,6 +44,7 @@ import useSessionWizardWorkerDeploy, {
   type SessionWizardWorkerDeployRuntime,
 } from './hooks/useSessionWizardWorkerDeploy';
 import useSessionSlugState from './hooks/useSessionSlugState.js';
+import useWorkerTakesManualInput from './hooks/useWorkerTakesManualInput';
 import useSessionHeaderPreview from './hooks/useSessionHeaderPreview';
 import useSessionWizardChromeState from './hooks/useSessionWizardChromeState';
 import useSessionWizardLiveRefs from './hooks/useSessionWizardLiveRefs';
@@ -103,11 +104,13 @@ import {
   SetupQuestionsPublisher,
 } from './setup/SessionTemplateTools';
 import { SetupSuggestQuestions } from './setup/SetupSuggestQuestions';
+import SessionWorkerGroupDraftsPanel from './SessionWorkerGroupDraftsPanel';
 import {
   diffSessionTemplates,
   sessionTemplateFromDraft,
   type SessionTemplate,
   type SessionTemplateChange,
+  type SessionTemplateGiven,
   type SessionTemplateResult,
 } from '@ce-shared/sessionTemplate.mjs';
 import { decodeSessionTemplateLink, hasSessionTemplateLink } from '@ce-shared/sessionTemplateLink.mjs';
@@ -2489,6 +2492,11 @@ const SessionWizard = ({
     ? ''
     : toStr(draft.corsWorkerUrl).trim() || visibleConfiguredWorkerUrl;
   const showWorkerUrlField = deployVerifiedInUi || sessionModeRequirements.usesWorkerRuntime;
+  // Whether to offer Manual input: a Worker already verified is asked; one Create deploys is from this release.
+  const manualInputSupported = useWorkerTakesManualInput(
+    deployVerifiedInUi ? displayedWorkerUrl || resolvedWorkerBaseUrl : '',
+    toStr(draft.slug || resolvedActiveSessionSlug).trim(),
+  );
   const allowNativeWorkerVerification =
     sessionModeRequirements.selected &&
     sessionModeRequirements.usesWorkerRuntime &&
@@ -2637,11 +2645,14 @@ const SessionWizard = ({
     }
     return sessionTemplateFromDraft({ ...current, draftId });
   };
-  const importTemplate = (template: SessionTemplate) => {
-    const profileChain = Number((template.sessionModeProfile as SessionModeProfile | null)?.evm?.registryChainId || 0);
+  // Only the fields a template, file or link gives change; the rest of the draft stays.
+  const importTemplate = (given: SessionTemplateGiven) => {
+    const profileChain = Number(
+      (given.sessionModeProfile as SessionModeProfile | undefined)?.evm?.registryChainId || 0,
+    );
     if (profileChain) setRegistryChainId(profileChain);
     setDraft((prev) => {
-      const next = applySessionTemplateToDraft(template, prev) as DraftState;
+      const next = applySessionTemplateToDraft(given, prev) as DraftState;
       draftRef.current = next;
       return next;
     });
@@ -2665,12 +2676,12 @@ const SessionWizard = ({
         const mine = sessionTemplateFromDraft(draftRef.current);
         const sameDraft =
           result.ok && !!result.template.draftId && result.template.draftId === draftRef.current?.draftId;
-        // Every difference is listed before the link can replace the draft,
+        // Every change is listed before the link can change the draft,
         // including when the draft itself fails the template checks.
         const changes = result.ok
           ? diffSessionTemplates(
-              mine.ok ? mine.template : (pickTemplateFields(draftRef.current, result.template) as SessionTemplate),
-              result.template,
+              mine.ok ? mine.template : (pickTemplateFields(draftRef.current, result.given) as SessionTemplate),
+              result.given,
             )
           : [];
         setLinkTemplate({ result, changes, sameDraft });
@@ -2731,9 +2742,12 @@ const SessionWizard = ({
     ...missingSecrets.map((label) => tr('Enter the {secret}.', { secret: label })),
   ].filter(Boolean);
   const sessionCreated = workerCanonicalSettlement.publishCompleted || !!toStr(sessionUrl).trim();
-  // The groups a starting file can be locked to: those set up under Access and identity
-  // until Create, then those Create made, so the list shows what the files are added for.
+  // The groups a starting file can be locked to: those set up in the Groups section until Create,
+  // then those Create made, so the list shows what the files are added for.
   const contextFileGroups = sessionCreated ? createdWorkerGroups : pendingWorkerGroupDrafts;
+  // A Worker session with no on-chain gates sets up its own groups, under Groups.
+  const showsOnChainGates =
+    sessionModeRequirements.publish.deployPendingSbts || sessionModeRequirements.publish.registerSession;
   const createRunningRef = useRef(false);
   // The publish handler reads this render's state, so the effect calls the latest one.
   const handlePublishRef = useRef(handlePublish);
@@ -2774,27 +2788,48 @@ const SessionWizard = ({
   }, [createStage, handleDeployWorker, loginComplete, needsWorkerDeploy]);
   const publishStatus = describeWorkerModeError(status, draft.sessionModeProfile) || status;
   const visibleResourceKeysWithoutAi = visibleWorkerResourceKeys.filter((key) => key !== 'ai');
+  // Where the AI section asks for an OpenAI key, Set up with AI asks for the same one.
+  const openaiKeyField = visibleWorkerResourceKeys.includes('ai')
+    ? getResourceSecretFields('ai').find((field) => field.key === 'openaiKey')
+    : undefined;
 
   return (
     <SessionWizardShell
       templateActions={
         <SessionTemplateActions
           buildTemplate={buildDraftTemplate}
-          onImport={importTemplate}
+          onImport={(_template, _named, given) => importTemplate(given)}
+          keepsUnnamed
           fromLink={draftFromLink}
           fileName={toStr(draft.slug || draft.sessionName)}
           linkBase={`${typeof window === 'undefined' ? '' : window.location.origin}/new`}
         />
       }
-      aiSetup={<SetupWithAi setupUrl={`${typeof window === 'undefined' ? '' : window.location.origin}/new`} />}
+      aiSetup={
+        <SetupWithAi
+          setupUrl={`${typeof window === 'undefined' ? '' : window.location.origin}/new`}
+          // The key field under AI, offered in the dialog too: one key, in this page's memory only.
+          openaiKey={
+            openaiKeyField
+              ? {
+                  value: toStr(workerSecrets.openaiKey),
+                  onChange: (openaiKey) =>
+                    applyWorkerSecretsUpdate((prev: WorkerSecretsLike) => ({ ...prev, openaiKey })),
+                  help: openaiKeyField.help || '',
+                  disabled: !workerSecretsEnabled,
+                }
+              : null
+          }
+        />
+      }
       templateNotice={
         linkTemplate ? (
           <SessionTemplateLinkNotice
             result={linkTemplate.result}
             changes={linkTemplate.changes}
             sameDraft={linkTemplate.sameDraft}
-            onAccept={(template) => {
-              importTemplate(template);
+            onAccept={(given) => {
+              importTemplate(given);
               setDraftFromLink(true);
               clearTemplateLink();
             }}
@@ -2877,6 +2912,7 @@ const SessionWizard = ({
       registryChainId={registryChainId || null}
       onRegistryChainIdChange={handleRegistryChainIdChange}
       isWorkerCanonical={sessionModeRequirements.isWorkerCanonical}
+      manualInputSupported={manualInputSupported}
       renderField={renderField}
       slugPreview={
         <SetupSlugPreview
@@ -2884,6 +2920,20 @@ const SessionWizard = ({
           availability={toStr(slugAvailability?.status)}
           error={toStr(draft.slug).trim() ? getSessionSlugValidationError(toStr(draft.slug).trim()) : ''}
         />
+      }
+      groupsToCreate={
+        sessionModeRequirements.isWorkerCanonical && !showsOnChainGates ? (
+          <SessionWorkerGroupDraftsPanel
+            drafts={pendingWorkerGroupDrafts}
+            memberCeiling={resolveDraftGroupMemberCeiling(draft.groupMemberCeiling)}
+            onAdd={addPendingWorkerGroupDraft}
+            onRemove={removePendingWorkerGroupDraft}
+            onUpdate={updatePendingWorkerGroupDraft}
+          />
+        ) : null
+      }
+      groupsToCreateCount={
+        sessionModeRequirements.isWorkerCanonical && !showsOnChainGates ? pendingWorkerGroupDrafts.length : 0
       }
       encryptionPanelProps={{
         t,
@@ -2909,13 +2959,7 @@ const SessionWizard = ({
         pendingSbtDrafts,
         removePendingSbtDraft,
         isWorkerCanonical: sessionModeRequirements.isWorkerCanonical,
-        showOnChainGateControls:
-          sessionModeRequirements.publish.deployPendingSbts || sessionModeRequirements.publish.registerSession,
-        pendingWorkerGroupDrafts,
-        pendingWorkerGroupMemberCeiling: resolveDraftGroupMemberCeiling(draft.groupMemberCeiling),
-        onAddPendingWorkerGroupDraft: addPendingWorkerGroupDraft,
-        onRemovePendingWorkerGroupDraft: removePendingWorkerGroupDraft,
-        onUpdatePendingWorkerGroupDraft: updatePendingWorkerGroupDraft,
+        showOnChainGateControls: showsOnChainGates,
       }}
       sbtFieldKeys={['defaultSbtTags', 'defaultFeaturedSBTs', 'autoFeatureSBTsBySessionSlug'].filter(
         (key) => key in draft,

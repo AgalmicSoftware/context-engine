@@ -108,6 +108,12 @@ export const dispatchWrappedResearch = (coordinator, payload) => coordinator.ser
   } else value = { ...base, ...record.changes, updatedAt: record.createdAt };
   value.recentRequestIds = [...(base.recentRequestIds || []).filter(entry => entry.requestId !== record.requestId),
     { requestId: record.requestId, summaryHash: record.summaryHash, at: record.createdAt }].slice(-MAX_RECENT_REQUEST_IDS);
+  // An event stored under one of this request's keys with other content would stop the request from
+  // ever being written, and every later request of this subject behind it: refuse it before it is held.
+  for (const event of events) {
+    const saved = await kv.get(event.key);
+    if (saved && saved !== JSON.stringify(event.value)) return reply({ ok: false, status: 409, reason: 'request_id_conflict' }, 409);
+  }
   const pending = { summaryHash: record.summaryHash, events, stateMetadata: record.stateMetadata,
     response: record.response, complete: false };
   if (record.kind === 'answers') pending.stateMetadata = { ...pending.stateMetadata, a: value.counts.answers, s: value.counts.skips };

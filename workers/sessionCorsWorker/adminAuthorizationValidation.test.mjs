@@ -221,3 +221,28 @@ test('validateAdmin re-attests Hat RPC identity on each admin request', async ()
   assert.equal(await validateAdmin(request), true);
   assert.equal(chainChecks, 2);
 });
+
+test('every admin on the session list passes validateAdmin as the creator does; a results admin and a stranger do not', async () => {
+  const address = (digit) => `0x${String(digit).repeat(40)}`;
+  const config = {
+    adminAddress: address(1),
+    adminAddresses: [address(2).toUpperCase().replace('0X', '0x')],
+    admin: { addresses: [address(3)] },
+    workerRoles: { admin: { members: [address(4)] } },
+    resultsAdminAddresses: [address(5)],
+    hatsAddress: address(9),
+    adminHatId: '7',
+  };
+  const hatWearer = address(6);
+  let hatChecks = 0;
+  const deps = createDeps({
+    resolveRegistryRpcUrls: () => ['https://rpc.example.test'],
+    callContractFunction: async ({ args }) => { hatChecks += 1; return [args[0] === hatWearer]; },
+  });
+  const check = (who) => validateAdmin({ env: {}, slug: 'session-a', address: who, config: { ...config, registryChainId: 84532 }, body: {}, deps });
+  for (const admin of [address(1), address(2), address(3), address(4)]) assert.equal(await check(admin), true, admin);
+  assert.equal(hatChecks, 0, 'a listed admin needs no Hats lookup');
+  assert.equal(await check(hatWearer), true, 'the Hats admin is kept');
+  assert.equal(await check(address(5)), false, 'a results admin is a narrower role');
+  assert.equal(await check(address(7)), false);
+});

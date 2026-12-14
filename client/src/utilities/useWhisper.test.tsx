@@ -409,7 +409,6 @@ describe('useWhisper', () => {
               ref={ref}
               options={{
                 silenceDetection: false,
-                timeSlice: 0,
                 sessionSlug: 'dictation-session',
                 sessionConfig,
                 workerUrl: 'https://dictation-worker.example.test',
@@ -798,10 +797,7 @@ describe('useWhisper', () => {
     const onComplete = jest.fn();
     act(() => {
       presentFixture(root).render(
-        <WhisperHarness
-          ref={ref}
-          options={{ silenceDetection: false, timeSlice: 0, onTranscriptionComplete: onComplete }}
-        />,
+        <WhisperHarness ref={ref} options={{ silenceDetection: false, onTranscriptionComplete: onComplete }} />,
       );
     });
     await act(async () => {

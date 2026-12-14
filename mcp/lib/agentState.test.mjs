@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { promisify } from 'node:util';
 import { loadOrCreateWallet, readAgentState, updateAgentState } from './agentState.mjs';
 import { readConfig } from './config.mjs';
@@ -86,6 +87,83 @@ test('a busy or abandoned writer fails without overwriting saved state', async (
     state.current = 'recovered';
   });
   assert.equal((await readAgentState(dir)).current, 'recovered');
+});
+
+test('a lock left by a stopped process is cleared on the next write, and a live one is not', async (t) => {
+  const dir = await tempDir();
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const lockPath = path.join(dir, 'state.lock');
+  const lockedBy = async (pid, token = 'theirs') => {
+    await fs.mkdir(lockPath);
+    await fs.writeFile(path.join(lockPath, 'owner.json'), JSON.stringify({ pid, host: os.hostname(), token }));
+  };
+  const write = (current) => updateAgentState(dir, (state) => { state.current = current; });
+  // A process that has stopped: run one to its end and take its number.
+  const child = spawn(process.execPath, ['-e', '']);
+  await once(child, 'exit');
+  await lockedBy(child.pid);
+  await write('after a stopped writer');
+  assert.equal((await readAgentState(dir)).current, 'after a stopped writer');
+  await assert.rejects(fs.stat(lockPath), { code: 'ENOENT' });
+  assert.deepEqual((await fs.readdir(dir)).filter((name) => name.startsWith('state.lock')), []);
+  // An older version's lock carries no owner: cleared once it is plainly abandoned.
+  await fs.mkdir(lockPath);
+  const old = new Date(Date.now() - 60_000);
+  await fs.utimes(lockPath, old, old);
+  await write('after an old lock');
+  assert.equal((await readAgentState(dir)).current, 'after an old lock');
+  // A lock this process holds is live: the writer waits, then reports it busy, and saves nothing.
+  await lockedBy(process.pid);
+  await assert.rejects(write('lost'), /Agent state is busy/);
+  assert.equal((await readAgentState(dir)).current, 'after an old lock');
+  assert.equal(JSON.parse(await fs.readFile(path.join(lockPath, 'owner.json'), 'utf8')).token, 'theirs');
+});
+
+test('writers that meet one stale lock together clear it once and each write in turn', async (t) => {
+  const dir = await tempDir();
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const lockPath = path.join(dir, 'state.lock');
+  const child = spawn(process.execPath, ['-e', '']);
+  await once(child, 'exit');
+  await fs.mkdir(lockPath);
+  await fs.writeFile(path.join(lockPath, 'owner.json'), JSON.stringify({ pid: child.pid, host: os.hostname(), token: 'theirs' }));
+  const names = Array.from({ length: 8 }, (_, index) => `writer ${index}`);
+  await Promise.all(names.map((name) => updateAgentState(dir, (state) => { state.profile[name] = true; })));
+  assert.deepEqual(Object.keys((await readAgentState(dir)).profile).sort(), names);
+  assert.deepEqual((await fs.readdir(dir)).filter((name) => name.startsWith('state.lock')), []);
+});
+
+test('a live lock that takes a stale lock\'s place is never moved or removed', async (t) => {
+  const dir = await tempDir();
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const lockPath = path.join(dir, 'state.lock');
+  const ownerFile = path.join(lockPath, 'owner.json');
+  const lockedBy = async (token, pid = process.pid) => {
+    await fs.mkdir(lockPath);
+    await fs.writeFile(ownerFile, JSON.stringify({ pid, host: os.hostname(), token }));
+  };
+  const child = spawn(process.execPath, ['-e', '']);
+  await once(child, 'exit');
+  await lockedBy('stale', child.pid);
+  const { readFile, rename } = fs;
+  let swapped = false;
+  // Just after this writer finds the lock stale, another clears it and a live writer takes it.
+  t.mock.method(fs, 'readFile', async (...args) => {
+    const text = await readFile(...args);
+    if (!swapped && args[0] === ownerFile) {
+      swapped = true;
+      await fs.rm(lockPath, { recursive: true });
+      await lockedBy('live');
+    }
+    return text;
+  });
+  // A third writer takes the lock whenever it is moved away.
+  t.mock.method(fs, 'rename', async (from, to) => {
+    await rename(from, to);
+    if (from === lockPath) await lockedBy('third');
+  });
+  await assert.rejects(updateAgentState(dir, (state) => { state.current = 'lost'; }), /Agent state is busy/);
+  assert.equal(JSON.parse(await readFile(ownerFile, 'utf8')).token, 'live');
 });
 
 test('creates an owner-only key once and reloads the same address', async () => {

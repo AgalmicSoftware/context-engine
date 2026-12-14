@@ -220,7 +220,7 @@ test('projectPublicWorkerSessionConfig omits the complete persisted Lit descript
   const projected = projectPublicWorkerSessionConfig({
     ...buildWorkerCanonicalConfig(),
     litCredentials: {
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litGroupId: 'group_123',
       litPkpId: 'pkp_123',
       litActionCid: 'bafy123',
@@ -410,7 +410,7 @@ test('Cloudflare deployment-token detection covers aliases and nested Cloudflare
   assert.equal(findForbiddenWorkerConfigSecretPath({ customProviderKey: 'secret' }), 'config.customProviderKey');
   assert.equal(findForbiddenWorkerConfigSecretPath({
     litCredentials: {
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litGroupId: 'group_123',
       litPkpId: 'pkp_123',
       litActionCid: 'bafy123',

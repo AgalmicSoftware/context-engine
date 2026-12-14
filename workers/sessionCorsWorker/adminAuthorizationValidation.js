@@ -1,5 +1,6 @@
 import { resolveRegistryChainId } from './chainIdNormalization.js';
 import { attestRpcEndpointChain } from './rpcChainAttestation.js';
+import { isListedSessionAdmin } from './sessionAdmins.js';
 
 export const validateAdmin = async ({
   env,
@@ -29,6 +30,8 @@ export const validateAdmin = async ({
   if (adminAddress && deps?.isAddress?.(adminAddress)) {
     if (adminAddress.toLowerCase() === address.toLowerCase()) return true;
   }
+  // Every admin on the session's list is a full admin, as the creator is.
+  if (isListedSessionAdmin(config, address)) return true;
 
   if (adminHatId > 0n && deps?.isAddress?.(hatsAddress)) {
     const expectedChainId = resolveRegistryChainId(config);

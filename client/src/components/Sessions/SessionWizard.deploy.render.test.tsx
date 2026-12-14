@@ -849,7 +849,7 @@ describe('SessionWizard deploy render validation', () => {
         JSON.stringify({
           workerSecretsEnabled: true,
           workerSecrets: {
-            litApiBase: 'https://api.chipotle.litprotocol.com',
+            litApiBase: 'https://api2.chipotle.litprotocol.com',
             litGroupId: 'ce-session-content-prod',
             litPkpId: '0x1e5ed88b177bde881bb5e68b338c26c675e8f142',
             litUsageApiKey: 'lit-usage-key',
@@ -949,7 +949,7 @@ describe('SessionWizard deploy render validation', () => {
           ok: true,
           json: async () => ({
             ok: true,
-            apiBase: 'https://api.chipotle.litprotocol.com',
+            apiBase: 'https://api2.chipotle.litprotocol.com',
             litActionCid: 'QmBootstrapAction123',
             litAuthorizationVersion: 'worker-signed-v1',
             litAuthorizationSigner: '0x00000000000000000000000000000000000000aa',
@@ -1062,7 +1062,7 @@ describe('SessionWizard deploy render validation', () => {
             expect.objectContaining({
               chipotle: expect.objectContaining({
                 litCredentials: expect.objectContaining({
-                  litApiBase: 'https://api.chipotle.litprotocol.com',
+                  litApiBase: 'https://api2.chipotle.litprotocol.com',
                   litGroupId: '7',
                   litPkpId: '0x1e5ed88b177bde881bb5e68b338c26c675e8f142',
                   litActionCid: 'QmBootstrapAction123',

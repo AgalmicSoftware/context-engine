@@ -145,16 +145,18 @@ test('someone removed from the session gate can still withdraw their draft text'
   assert.deepEqual(after.rows(), []);
 });
 
-test('only a config admin exports draft text; members, co-admins and results admins may not', async () => {
+test('only an admin exports draft text, the creator or a co-admin; members and results admins may not', async () => {
   const s = await setup();
   assert.equal((await s.call('put', { items: [draft('q-one')] }, s.alice)).status, 200);
   assert.equal((await s.call('put', { items: [draft('q-one'), draft('q-two')] }, s.bob)).status, 200);
   assert.equal((await s.call('export', {})).status, 401);
-  for (const wallet of [s.alice, s.coAdmin, s.resultsAdmin]) {
+  for (const wallet of [s.alice, s.resultsAdmin]) {
     const refused = await s.call('export', {}, wallet);
     assert.equal(refused.status, 403, JSON.stringify(refused.body));
     assert.equal(JSON.stringify(refused.body).includes(SECRET), false);
   }
+  // A co-admin is a full admin.
+  assert.equal((await s.call('export', {}, s.coAdmin)).status, 200);
   const exported = await s.call('export', {}, s.admin);
   assert.equal(exported.status, 200, JSON.stringify(exported.body));
   assert.equal(exported.cacheControl, 'private, no-store');

@@ -394,9 +394,10 @@ const useSessionWizardWorkerDeploy = ({
           'defaultGroupTags',
           'questionsGenPrompt',
           'agentInstructions',
-          // The card switches as the page has them, so a session this deploy makes starts as the page says.
+          // The card switches and Manual input as the page has them, so a session this deploy makes starts as the page says.
           'contextCardsEnabled',
           'analysisCardEnabled',
+          'manualInputEnabled',
           'defaultFilterState',
           'defaultSbtTags',
           'defaultFeaturedSBTs',

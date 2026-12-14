@@ -42,6 +42,8 @@ type CompactImageChooserProps = {
   onClear?: () => void;
   enablePreviewExpand?: boolean;
   expandedPreviewAlt?: string;
+  /** "logo": a small preview at the size a session logo is drawn, on a plain surface, instead of the wide banner. */
+  previewSize?: 'banner' | 'logo';
   statusText?: string;
   statusTone?: CompactImageStatusTone;
   helpText?: string;
@@ -95,6 +97,7 @@ const CompactImageChooser = ({
   onClear,
   enablePreviewExpand = false,
   expandedPreviewAlt = tr('Expanded image preview'),
+  previewSize = 'banner',
   statusText = '',
   statusTone = 'default',
   helpText = '',
@@ -234,7 +237,12 @@ const CompactImageChooser = ({
         {hasHelp ? <div className={styles.helpText}>{helpText}</div> : null}
 
         {hasPreview ? (
-          <div className={joinClassNames(styles.previewSurface, styles.previewFill)}>
+          <div
+            className={joinClassNames(
+              styles.previewSurface,
+              previewSize === 'logo' ? styles.previewLogo : styles.previewFill,
+            )}
+          >
             {showExpandedPreview ? (
               <button
                 type="button"

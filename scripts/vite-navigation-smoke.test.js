@@ -87,6 +87,7 @@ test('session setup probe finds every section and opens one from its caret', asy
     'ce-setup-section-basics',
     'ce-setup-section-context',
     'ce-setup-section-questions',
+    'ce-setup-section-groups',
     'ce-setup-section-participation',
     'ce-setup-section-results',
     'ce-setup-section-access',

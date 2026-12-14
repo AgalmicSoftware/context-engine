@@ -118,6 +118,7 @@ const MinGroupSizeInput = ({
   return (
     <SetupField
       id="ce-setup-min-group"
+      inline
       label={tr('Smallest group shown')}
       help={tr(
         'Group summaries leave out any group with fewer people than this, so no one can be picked out. At least 2.',
@@ -514,6 +515,7 @@ export const SetupAccessSection = ({
       {gates}
       <SetupField
         id="ce-setup-encryption"
+        inline
         label={tr('Encryption')}
         help={tr(
           'Session Worker: the Worker encrypts answers before Cloudflare stores them and checks access before decrypting. Lit: on-chain rules release the key.',
@@ -598,6 +600,7 @@ export const SetupRunsOn = ({
         { value: 'evm_registry_canonical', label: tr('Decentralized') },
       ]}
       testId={E2E_TESTIDS.SETUP_AUTHORITY}
+      inline
       onChange={(mode) => editProfile((next) => setHosting(next, mode, registryChainId))}
     />
   );
@@ -683,6 +686,7 @@ export const SetupHostingSection = ({
       {chainRelevant && mode === 'create' ? (
         <SetupField
           id="ce-setup-chain"
+          inline
           label={tr('Registry network')}
           help={tr(
             'The test network whose contracts this session uses: its registry entry when Decentralized, and its SBTs and Lit rules. Transactions on it are paid in its test gas.',

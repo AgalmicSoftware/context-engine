@@ -49,11 +49,11 @@ describe('setup content sections', () => {
     const Basics = ({ draft, onChange }: SetupSectionProps) => <SetupBasicsSection draft={draft} onChange={onChange} />;
     const kept = 'data:image/webp;base64,a2VwdA==';
     render(<Harness initial={{ sessionHeader: kept }} Section={Basics} />);
-    expect(screen.getByRole('img', { name: 'Header image' })).toHaveAttribute('src', kept);
-    expect(screen.queryByRole('textbox', { name: 'Header image' })).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Logo' })).toHaveAttribute('src', kept);
+    expect(screen.queryByRole('textbox', { name: 'Logo' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Remove picture' }));
     expect(latest.sessionHeader).toBe('');
-    expect(screen.getByLabelText('Header image')).toHaveValue('');
+    expect(screen.getByLabelText('Logo')).toHaveValue('');
   });
 
   it('takes instructions for AI agents on Worker-hosted sessions, saying they add to the site’s guide and are public', () => {
@@ -89,6 +89,49 @@ describe('setup content sections', () => {
     render(<Harness Section={ChainParticipation} initial={{ interviewModeEnabled: true }} />);
     expect(screen.getByLabelText(label)).toBeDisabled();
     expect(screen.getByText('Needs a session hosted on a Session Worker.')).toBeInTheDocument();
+  });
+
+  it('offers Manual input on /new only where the Worker takes it, off until ticked, and never twice in Settings', () => {
+    const Takes = (props: SetupSectionProps) => (
+      <SetupParticipationSection {...props} workerHosted manualInputSupported />
+    );
+    const { unmount } = render(<Harness Section={Takes} initial={{ interviewModeEnabled: false }} />);
+    const box = screen.getByLabelText('Manual input');
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAccessibleDescription(
+      'Lets this session’s admins enter answers that were given somewhere else, such as replies to a post. Each one says where it came from.',
+    );
+    expect(latest).not.toHaveProperty('manualInputEnabled');
+    fireEvent.click(box);
+    expect(latest.manualInputEnabled).toBe(true);
+    unmount();
+
+    // A Worker that doesn't take it: not offered. A box ticked earlier still shows, so it can be unticked.
+    const older = render(<Harness Section={WorkerParticipation} initial={{ interviewModeEnabled: false }} />);
+    expect(screen.queryByLabelText('Manual input')).not.toBeInTheDocument();
+    older.unmount();
+    const ticked = render(
+      <Harness Section={WorkerParticipation} initial={{ interviewModeEnabled: false, manualInputEnabled: true }} />,
+    );
+    fireEvent.click(screen.getByLabelText('Manual input'));
+    expect(latest.manualInputEnabled).toBe(false);
+    expect(screen.queryByLabelText('Manual input')).not.toBeInTheDocument();
+    ticked.unmount();
+
+    // An on-chain session has no Session Worker setting to turn on.
+    const OnChain = (props: SetupSectionProps) => (
+      <SetupParticipationSection {...props} workerHosted={false} manualInputSupported />
+    );
+    const chain = render(<Harness Section={OnChain} initial={{ interviewModeEnabled: false }} />);
+    expect(screen.queryByLabelText('Manual input')).not.toBeInTheDocument();
+    chain.unmount();
+
+    // Settings shows this section too, and has its own switch under AI agents.
+    const InSettings = (props: SetupSectionProps) => (
+      <SetupParticipationSection {...props} mode="edit" workerHosted manualInputSupported />
+    );
+    render(<Harness Section={InSettings} initial={{ interviewModeEnabled: false, manualInputEnabled: true }} />);
+    expect(screen.queryByLabelText('Manual input')).not.toBeInTheDocument();
   });
 
   it('loads instructions for AI agents from a .md or .txt file into the box, up to 8,000 characters', async () => {
@@ -168,9 +211,15 @@ describe('setup content sections', () => {
       'Attach these files again after setup: brief.pdf.',
     );
 
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Background' } });
+    // The title is offered only once there is an entry for it to name.
+    expect(screen.queryByTestId('ce-setup-context-add-title')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('ce-setup-context-add-paragraph'));
     fireEvent.change(screen.getByLabelText('Text 1'), { target: { value: 'Parks need shade.' } });
+    fireEvent.click(screen.getByTestId('ce-setup-context-add-title'));
+    expect(screen.getByLabelText('Title')).toHaveFocus();
+    expect(screen.queryByTestId('ce-setup-context-add-title')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Background' } });
     fireEvent.click(screen.getByTestId('ce-setup-context-add-link'));
     fireEvent.change(screen.getByLabelText('Link label'), { target: { value: 'Plan' } });
     fireEvent.change(screen.getByLabelText('URL 1'), { target: { value: 'http://parks.example' } });
@@ -239,8 +288,9 @@ describe('setup content sections', () => {
 
   it('takes an HTML file instead of text, cleaned, with a preview that says what was removed', async () => {
     render(<Harness Section={SetupContextSection} initial={{}} />);
-    fireEvent.change(screen.getByTestId('ce-setup-context-format'), { target: { value: 'html' } });
-    expect(screen.queryByTestId('ce-setup-context-add-paragraph')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('ce-setup-context-add-html'));
+    expect(screen.getByTestId('ce-setup-context-add-html')).toBeDisabled();
+    expect(screen.getByTestId('ce-setup-context-add-title')).toBeInTheDocument();
 
     uploadHtml('<h2>Atlas</h2><script>steal()</script><p style="color:red">Who decides?</p>');
     expect(await screen.findByTestId('ce-setup-context-html-removed')).toHaveTextContent(
@@ -290,7 +340,7 @@ describe('setup content sections', () => {
     expect(latest.sessionContext).toEqual({ title: '', paragraphs: [], links: [], html: '<p>Kept</p>' });
   });
 
-  it('asks before switching form discards the text or the HTML', () => {
+  it('asks before Add HTML discards the text, or Add text or Add URL the HTML', () => {
     const confirm = jest.spyOn(window, 'confirm');
     try {
       render(
@@ -299,23 +349,30 @@ describe('setup content sections', () => {
           initial={{ sessionContext: { title: 'Notes', paragraphs: ['Typed'], links: [] } }}
         />,
       );
-      const format = screen.getByTestId('ce-setup-context-format');
+      const addHtml = screen.getByTestId('ce-setup-context-add-html');
       confirm.mockReturnValueOnce(false);
-      fireEvent.change(format, { target: { value: 'html' } });
-      expect(format).toHaveValue('text');
+      fireEvent.click(addHtml);
+      expect(addHtml).toBeEnabled();
+      expect(screen.queryByTestId('ce-setup-context-html-file')).not.toBeInTheDocument();
       expect(latest.sessionContext).toEqual({ title: 'Notes', paragraphs: ['Typed'], links: [] });
 
       confirm.mockReturnValueOnce(true);
-      fireEvent.change(format, { target: { value: 'html' } });
-      expect(format).toHaveValue('html');
+      fireEvent.click(addHtml);
+      expect(addHtml).toBeDisabled();
+      expect(screen.getByTestId('ce-setup-context-html-file')).toBeInTheDocument();
       expect(latest.sessionContext).toEqual({ title: 'Notes', paragraphs: [], links: [] });
       expect(confirm).toHaveBeenCalledTimes(2);
+
+      // An HTML form with no file yet holds nothing, so going back asks nothing.
+      fireEvent.click(screen.getByTestId('ce-setup-context-add-link'));
+      expect(confirm).toHaveBeenCalledTimes(2);
+      expect(latest.sessionContext).toEqual({ title: 'Notes', paragraphs: [], links: [{ label: '', url: '' }] });
     } finally {
       confirm.mockRestore();
     }
   });
 
-  it('shows stored HTML in the HTML form, and asks before going back to text', () => {
+  it('shows stored HTML in the HTML form, and asks before text replaces it', () => {
     const confirm = jest.spyOn(window, 'confirm');
     try {
       render(
@@ -324,19 +381,71 @@ describe('setup content sections', () => {
           initial={{ sessionContext: { title: 'Atlas', paragraphs: [], links: [], html: '<p>Page</p>' } }}
         />,
       );
-      const format = screen.getByTestId('ce-setup-context-format');
-      expect(format).toHaveValue('html');
+      expect(screen.getByTestId('ce-setup-context-add-html')).toBeDisabled();
+      expect(screen.getByTestId('ce-setup-context-html-file')).toBeInTheDocument();
       confirm.mockReturnValueOnce(false);
-      fireEvent.change(format, { target: { value: 'text' } });
+      fireEvent.click(screen.getByTestId('ce-setup-context-add-paragraph'));
       expect(latest.sessionContext).toEqual({ title: 'Atlas', paragraphs: [], links: [], html: '<p>Page</p>' });
       confirm.mockReturnValueOnce(true);
-      fireEvent.change(format, { target: { value: 'text' } });
-      expect(format).toHaveValue('text');
-      expect(latest.sessionContext).toEqual({ title: 'Atlas', paragraphs: [], links: [] });
-      expect(screen.getByTestId('ce-setup-context-add-paragraph')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('ce-setup-context-add-paragraph'));
+      expect(latest.sessionContext).toEqual({ title: 'Atlas', paragraphs: [''], links: [] });
+      expect(screen.getByLabelText('Text 1')).toBeInTheDocument();
+      expect(screen.getByTestId('ce-setup-context-add-html')).toBeEnabled();
     } finally {
       confirm.mockRestore();
     }
+  });
+
+  it('shows the add row while the section is closed, and says truthfully what the title does', () => {
+    const onChange = jest.fn();
+    const { rerender } = render(
+      <SetupContextSection
+        draft={{}}
+        onChange={onChange}
+        mode="create"
+        open={false}
+        onToggle={() => {}}
+        conflicts={[]}
+      />,
+    );
+    const row = screen.getByRole('group', { name: 'Add to the context' });
+    expect(
+      within(row)
+        .getAllByRole('button')
+        .map((button) => button.textContent?.trim() || button.getAttribute('aria-label')),
+    ).toEqual(['Add text', 'Add URL', 'Add HTML', 'About adding to the context']);
+    // Nothing is left behind More on /new without files, so it has no More.
+    expect(screen.queryByTestId('ce-setup-more-context')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ce-setup-context-format')).not.toBeInTheDocument();
+    fireEvent.click(within(row).getByRole('button', { name: 'Add text' }));
+    expect(onChange).toHaveBeenCalledWith(['sessionContext'], { title: '', paragraphs: [''], links: [] });
+    rerender(
+      <SetupContextSection
+        draft={{ sessionContext: { paragraphs: ['Parks'] } }}
+        onChange={onChange}
+        mode="create"
+        open={false}
+        onToggle={() => {}}
+        conflicts={[]}
+      />,
+    );
+    const addTitle = screen.getByTestId('ce-setup-context-add-title');
+    expect(addTitle).toHaveAccessibleDescription(
+      'Names the context for screen readers, and the session’s AI reads it. It isn’t shown as a heading on the session page.',
+    );
+  });
+
+  it('keeps a stored title’s field, and its focus, while the title is cleared to retype', () => {
+    render(
+      <Harness Section={SetupContextSection} initial={{ sessionContext: { title: 'Plan', paragraphs: ['Parks'] } }} />,
+    );
+    const title = screen.getByTestId('ce-setup-context-title');
+    title.focus();
+    fireEvent.change(title, { target: { value: '' } });
+    expect(screen.getByTestId('ce-setup-context-title')).toBe(title);
+    expect(title).toHaveFocus();
+    fireEvent.change(title, { target: { value: 'Plans' } });
+    expect(latest.sessionContext).toMatchObject({ title: 'Plans' });
   });
 
   it('opens the file picker from Add file, and offers it only where files are taken', () => {
@@ -356,13 +465,17 @@ describe('setup content sections', () => {
     expect(screen.queryByRole('button', { name: 'Add file' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add text' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add URL' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add HTML' })).toBeInTheDocument();
   });
 
-  it('keeps the edit page files under their own heading, with no add buttons for an HTML page', () => {
+  it('keeps the edit page files under More, under their own heading, with the add row above them', () => {
     const OnSettings = (props: SetupSectionProps) => <SetupContextSection {...props} sources={<p>Live files</p>} />;
     render(<Harness Section={OnSettings} initial={{ sessionContext: { title: 'Plan', html: '<p>Plan</p>' } }} />);
     expect(screen.getByRole('heading', { name: 'Files and links for the AI' })).toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: 'Add to the context' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('ce-setup-more-context')).toBeInTheDocument();
+    const row = screen.getByRole('group', { name: 'Add to the context' });
+    expect(within(row).queryByRole('button', { name: 'Add file' })).not.toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Add HTML' })).toBeDisabled();
   });
 
   it('names what set-config would refuse and stops adding past the limits', () => {
@@ -406,9 +519,18 @@ describe('setup content sections', () => {
       />,
     );
     expect(screen.getByText('Scale 1 (Low) to 5 (High)')).toBeInTheDocument();
+    // No type is chosen at first, so the new question's fields wait for one.
+    const types = screen.getByRole('group', { name: 'New question type' });
+    within(types)
+      .getAllByRole('button')
+      .forEach((tile) => expect(tile).toHaveAttribute('aria-pressed', 'false'));
+    expect(screen.queryByTestId('ce-setup-question-prompt')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ce-setup-question-add')).not.toBeInTheDocument();
+
+    fireEvent.click(within(types).getByRole('button', { name: /Agree or disagree/ }));
     const add = screen.getByTestId('ce-setup-question-add');
     expect(add).toBeDisabled();
-
+    expect(screen.queryByLabelText('Options, one per line')).not.toBeInTheDocument();
     fireEvent.change(screen.getByTestId('ce-setup-question-prompt'), { target: { value: ' Parks need shade. ' } });
     fireEvent.click(add);
     expect(latest.questions).toEqual([
@@ -417,7 +539,6 @@ describe('setup content sections', () => {
     ]);
     expect(screen.getByTestId('ce-setup-summary-questions')).toHaveTextContent('2 questions');
 
-    const types = screen.getByRole('group', { name: 'New question type' });
     expect(within(types).getByRole('button', { name: /Agree or disagree/ })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(within(types).getByRole('button', { name: /Multiple choice/ }));
     expect(within(types).getByRole('button', { name: /Multiple choice/ })).toHaveAttribute('aria-pressed', 'true');

@@ -1,6 +1,9 @@
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
+import { ReactReduxContext } from 'react-redux';
 import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import { Input } from 'reactstrap';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faFileExport, faFileImport, faLink, type IconDefinition } from '@fortawesome/free-solid-svg-icons';
 
 import {
   SESSION_TEMPLATE_FORMAT,
@@ -11,9 +14,12 @@ import {
   type SessionTemplate,
   type SessionTemplateChange,
   type SessionTemplateError,
+  type SessionTemplateGiven,
   type SessionTemplateResult,
 } from '@ce-shared/sessionTemplate.mjs';
 import { encodeSessionTemplateLink } from '@ce-shared/sessionTemplateLink.mjs';
+import CETooltip from '../../Shared/CETooltip';
+import useSessionWizardTooltipPreference from '../hooks/useSessionWizardTooltipPreference';
 import { notify } from '../../../utilities/ui/notify.js';
 import { copyText } from '../../../utilities/ui/copyText';
 import { publishSetupQuestions } from './setupQuestionsPublish';
@@ -67,11 +73,50 @@ export const TemplateChanges = ({ changes }: { changes: SessionTemplateChange[] 
     <p className={styles.hint}>{tr('No differences from your draft.')}</p>
   );
 
+type IconActionProps = {
+  id: string;
+  icon: IconDefinition;
+  label: string;
+  testId: string;
+  onClick: () => void;
+  expanded?: boolean;
+};
+
+// An icon with its name in aria-label and in the site's tooltip; where the site's tooltips are switched off,
+// the browser's own title shows it instead, so the name never depends on them.
+const IconAction = ({ id, icon, label, testId, onClick, expanded }: IconActionProps) => {
+  const tooltipsEnabled = useSessionWizardTooltipPreference(useContext(ReactReduxContext)?.store ?? null);
+  return (
+    <>
+      <button
+        type="button"
+        id={id}
+        className={`${styles.button} ${styles.iconButton}`}
+        aria-label={label}
+        title={tooltipsEnabled ? undefined : label}
+        aria-expanded={expanded}
+        data-testid={testId}
+        onClick={onClick}
+      >
+        <FontAwesomeIcon icon={icon} aria-hidden="true" />
+      </button>
+      <CETooltip target={id} placement="bottom" trigger="hover focus">
+        {label}
+      </CETooltip>
+    </>
+  );
+};
+
 type SessionTemplateActionsProps = {
   /** The current draft as a template (validated). */
   buildTemplate: () => SessionTemplateResult;
-  /** `named` lists the fields the imported JSON itself gave; every other field of `template` is a default. */
-  onImport: (template: SessionTemplate, named: string[]) => void;
+  /**
+   * `named` lists the fields the imported JSON itself gave; every other field of `template` is a default.
+   * `given` holds only what the JSON gave, for a page that keeps every field a template leaves out.
+   */
+  onImport: (template: SessionTemplate, named: string[], given: SessionTemplateGiven) => void;
+  /** The page applies `given`, so the listed changes are only the fields the template names. */
+  keepsUnnamed?: boolean;
   /**
    * Fields a template changes only when it names them. For a session that already exists, a template made before
    * such a field existed says nothing about it, so the session's own setting stays and is not listed as a change.
@@ -90,6 +135,7 @@ export const SessionTemplateActions = ({
   buildTemplate,
   onImport,
   keptUnlessNamed = [],
+  keepsUnnamed = false,
   fromLink,
   fileName,
   linkBase,
@@ -98,6 +144,7 @@ export const SessionTemplateActions = ({
   const [pasted, setPasted] = useState('');
   const [candidate, setCandidate] = useState<{
     template: SessionTemplate;
+    given: SessionTemplateGiven;
     changes: SessionTemplateChange[];
     named: string[];
   } | null>(null);
@@ -168,8 +215,11 @@ export const SessionTemplateActions = ({
     const kept = keptUnlessNamed.filter((field) => !named.includes(field));
     setCandidate({
       template: result.template,
+      given: result.given,
       changes: mine.ok
-        ? diffSessionTemplates(mine.template, result.template).filter((change) => !kept.includes(change.path))
+        ? diffSessionTemplates(mine.template, keepsUnnamed ? result.given : result.template).filter(
+            (change) => !kept.includes(change.path),
+          )
         : [],
       named,
     });
@@ -193,32 +243,29 @@ export const SessionTemplateActions = ({
   };
 
   return (
-    <div className={styles.buttonRow} data-testid="ce-template-actions">
-      <button
-        type="button"
-        className={styles.button}
-        data-testid={E2E_TESTIDS.SETUP_TEMPLATE_EXPORT}
+    <div className={`${styles.buttonRow} ${styles.centeredRow}`} data-testid="ce-template-actions">
+      <IconAction
+        id="ce-template-export"
+        icon={faFileExport}
+        label={tr('Export')}
+        testId={E2E_TESTIDS.SETUP_TEMPLATE_EXPORT}
         onClick={exportFile}
-      >
-        {tr('Export')}
-      </button>
-      <button
-        type="button"
-        className={styles.button}
-        data-testid={E2E_TESTIDS.SETUP_TEMPLATE_IMPORT}
-        aria-expanded={importOpen}
+      />
+      <IconAction
+        id="ce-template-import"
+        icon={faFileImport}
+        label={tr('Import')}
+        testId={E2E_TESTIDS.SETUP_TEMPLATE_IMPORT}
+        expanded={importOpen}
         onClick={() => setImportOpen((open) => !open)}
-      >
-        {tr('Import')}
-      </button>
-      <button
-        type="button"
-        className={styles.button}
-        data-testid={E2E_TESTIDS.SETUP_TEMPLATE_SHARE}
+      />
+      <IconAction
+        id="ce-template-share"
+        icon={faLink}
+        label={fromLink ? tr('Copy link with my changes') : tr('Copy share link')}
+        testId={E2E_TESTIDS.SETUP_TEMPLATE_SHARE}
         onClick={() => void share()}
-      >
-        {fromLink ? tr('Copy link with my changes') : tr('Copy share link')}
-      </button>
+      />
       {tooLong ? (
         <button type="button" className={styles.button} data-testid="ce-template-share-download" onClick={exportFile}>
           {tr('Download .json')}
@@ -268,7 +315,7 @@ export const SessionTemplateActions = ({
                   className={`${styles.button} ${styles.primaryButton}`}
                   data-testid={E2E_TESTIDS.SETUP_TEMPLATE_IMPORT_APPLY}
                   onClick={() => {
-                    onImport(candidate.template, candidate.named);
+                    onImport(candidate.template, candidate.named, candidate.given);
                     setCandidate(null);
                     setPasted('');
                     setImportOpen(false);
@@ -295,7 +342,8 @@ type SessionTemplateLinkNoticeProps = {
   changes: SessionTemplateChange[];
   /** The link carries this browser's own draft (same draftId). */
   sameDraft: boolean;
-  onAccept: (template: SessionTemplate) => void;
+  /** Receives only the fields the link gave; the rest of the draft stays. */
+  onAccept: (given: SessionTemplateGiven) => void;
   onDismiss: () => void;
 };
 
@@ -326,7 +374,7 @@ export const SessionTemplateLinkNotice = ({
             type="button"
             className={`${styles.button} ${styles.primaryButton}`}
             data-testid={E2E_TESTIDS.SETUP_TEMPLATE_LINK_ACCEPT}
-            onClick={() => onAccept(result.template)}
+            onClick={() => onAccept(result.given)}
           >
             {tr('Use this draft')}
           </button>

@@ -3,6 +3,7 @@ import {
   sessionTemplateFromDraft,
   validateSessionTemplate,
   type SessionTemplate,
+  type SessionTemplateGiven,
 } from '@ce-shared/sessionTemplate.mjs';
 import {
   SESSION_MODE_PRESET_IDS,
@@ -21,6 +22,12 @@ const template = (value: unknown): SessionTemplate => {
   const result = validateSessionTemplate(value);
   if (!result.ok) throw new Error(JSON.stringify(result.errors));
   return result.template;
+};
+// Only the fields the input names, as /new applies a file, a paste or a link.
+const given = (value: unknown): SessionTemplateGiven => {
+  const result = validateSessionTemplate(value);
+  if (!result.ok) throw new Error(JSON.stringify(result.errors));
+  return result.given;
 };
 const exportDraft = (draft: unknown): SessionTemplate => {
   const result = sessionTemplateFromDraft(draft);
@@ -111,9 +118,61 @@ describe('session templates and the setup draft', () => {
     const imported = applySessionTemplateToDraft(shared);
     expect(imported.contextCardsEnabled).toBe(true);
     expect(exportDraft(reload(imported)).contextCardsEnabled).toBe(true);
-    // A template that doesn't say leaves a draft's cards off, an earlier choice included.
-    const plain = template({ format: SESSION_TEMPLATE_FORMAT, sessionName: 'Plain' });
-    expect(applySessionTemplateToDraft(plain, imported).contextCardsEnabled).toBe(false);
+    // A template that doesn't say keeps the draft's choice.
+    const plain = given({ format: SESSION_TEMPLATE_FORMAT, sessionName: 'Plain' });
+    expect(applySessionTemplateToDraft(plain, imported).contextCardsEnabled).toBe(true);
+    expect(applySessionTemplateToDraft(plain).contextCardsEnabled).toBe(false);
+  });
+
+  it('a partial template or setup link over a filled draft changes only the fields it names', () => {
+    const local = realLengthSessionWizardDraft(sessionWizardTemplateProfiles().publicWithAgents);
+    local.draftId = 'mine';
+    const before = exportDraft(local);
+    const imported = applySessionTemplateToDraft(
+      given({
+        format: SESSION_TEMPLATE_FORMAT,
+        sessionName: 'Fresh',
+        questions: [{ prompt: 'Parks?', type: 'binary' }],
+      }),
+      local,
+    );
+    expect(imported.corsWorkerUrl).toBe(local.corsWorkerUrl);
+    expect(exportDraft(imported)).toEqual({
+      ...before,
+      sessionName: 'Fresh',
+      questions: [{ prompt: 'Parks?', type: 'binary' }],
+    });
+  });
+
+  it('merges partial settings objects, but applies the context and each model whole', () => {
+    const local = realLengthSessionWizardDraft(sessionWizardTemplateProfiles().publicWithAgents);
+    const before = exportDraft(local);
+    const after = exportDraft(
+      applySessionTemplateToDraft(
+        given({
+          format: SESSION_TEMPLATE_FORMAT,
+          interviewMode: { steeringPrompt: 'Be brief' },
+          resultsAnalysis: { views: { riskMatrix: false } },
+          sessionContext: { paragraphs: ['Only this'] },
+          ai: { models: { fast: { model: 'gpt-6.1-terra' } } },
+        }),
+        local,
+      ),
+    );
+    expect(after).toEqual({
+      ...before,
+      interviewMode: { ...before.interviewMode, steeringPrompt: 'Be brief' },
+      resultsAnalysis: { ...before.resultsAnalysis, views: { ...before.resultsAnalysis.views, riskMatrix: false } },
+      sessionContext: { title: '', paragraphs: ['Only this'], links: [], html: '' },
+      ai: { ...before.ai, models: { ...before.ai.models, fast: { provider: 'openai', model: 'gpt-6.1-terra' } } },
+    });
+  });
+
+  it('a whole template still replaces every portable field, and round-trips exactly', () => {
+    const { cloudflare, decentralized } = sessionWizardTemplateProfiles();
+    const shared = exportDraft(realLengthSessionWizardDraft(decentralized));
+    const local = { ...realLengthSessionWizardDraft(cloudflare), sessionName: 'Local', contextCardsEnabled: true };
+    expect(exportDraft(applySessionTemplateToDraft(given(shared), local))).toEqual(shared);
   });
 
   it('keeps the base profile when the template has none and resets every other portable field', () => {
@@ -135,9 +194,10 @@ describe('session templates and the setup draft', () => {
     const imported = applySessionTemplateToDraft(shared);
     expect(imported.analysisCardEnabled).toBe(false);
     expect(exportDraft(reload(imported)).analysisCardEnabled).toBe(false);
-    // A template that doesn't say leaves a draft's card on, an earlier choice included.
-    const plain = template({ format: SESSION_TEMPLATE_FORMAT, sessionName: 'Plain' });
-    expect(applySessionTemplateToDraft(plain, imported).analysisCardEnabled).toBe(true);
+    // A template that doesn't say keeps the draft's choice.
+    const plain = given({ format: SESSION_TEMPLATE_FORMAT, sessionName: 'Plain' });
+    expect(applySessionTemplateToDraft(plain, imported).analysisCardEnabled).toBe(false);
+    expect(applySessionTemplateToDraft(plain).analysisCardEnabled).toBe(true);
   });
 });
 

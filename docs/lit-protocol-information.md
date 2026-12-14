@@ -13,7 +13,7 @@ This file records the current wiring plus background on the Lit platform.
 
 Primary docs:
 - What is Lit: https://developer.litprotocol.com/what-is-lit
-- Chipotle API (OpenAPI): https://api.chipotle.litprotocol.com/core/v1/openapi.json
+- Chipotle API (OpenAPI): https://api2.chipotle.litprotocol.com/core/v1/openapi.json
 
 ---
 
@@ -40,12 +40,12 @@ Primary docs:
   - the Action verifies a 60-second Worker signature over the requester, policy, approved HTTPS RPC, operation, and reply key before any gate or key operation; decrypt replies are encrypted to the original Worker request. Account management credentials remain trusted because they can alter permissions. See [authorization and cutover](lit-worker-authorization.md).
   - all permission paths available to untrusted execution keys must restrict the relevant PKP to its Worker-authorized Action: no wildcard Action/PKP grants or another unsigned Action attached to that PKP. CE creates its narrow group but does not audit or repair account-wide permissions; broad account management authority remains trusted
 - Current Chipotle endpoints:
-  - prod API: `https://api.chipotle.litprotocol.com`
+  - prod API: `https://api2.chipotle.litprotocol.com`
   - prod dashboard: `https://dashboard.chipotle.litprotocol.com/dapps/dashboard/`
   - dev API: `https://api.dev.litprotocol.com`
   - dev docs: `https://docs.dev.litprotocol.com`
   - local self-hosted dev node: `http://localhost:8000`
-  - OpenAPI surface: `https://api.chipotle.litprotocol.com/core/v1/openapi.json`
+  - OpenAPI surface: `https://api2.chipotle.litprotocol.com/core/v1/openapi.json`
 - Worker admin actions: `lit-chipotle-status`, `lit-chipotle-provision`, `lit-chipotle-bootstrap-session`.
 - Authorities created before Worker-signed authorization fail closed. Preserve
   any plaintext you need **before updating the Worker**, then follow
@@ -56,7 +56,7 @@ Primary docs:
 
 ### Environments and keys
 
-- The Worker accepts only `https://api.chipotle.litprotocol.com` as the API base,
+- The Worker accepts only `https://api2.chipotle.litprotocol.com` as the API base,
   plus a loopback base such as the local node when
   `LIT_CHIPOTLE_ALLOW_LOCAL_API_BASE` is set.
 - Public prod and public dev both report Base mainnet (see External Lit platform
@@ -119,8 +119,13 @@ Lit background with the concepts Context Engine uses, and the repo wiring.
 
 - Naga is sunset. The only Naga-era code left normalizes old network labels (such as `naga-dev` or `datil`) to `chipotle` when old session metadata is read or rewritten.
 - Chipotle production is live at:
-  - `https://api.chipotle.litprotocol.com`
+  - `https://api2.chipotle.litprotocol.com`
   - `https://dashboard.chipotle.litprotocol.com/dapps/dashboard/`
+- Lit moved the production API to `api2.chipotle.litprotocol.com` and retires
+  `api.chipotle.litprotocol.com` on 31 December 2026. Keys, wallets, actions,
+  paths and responses are unchanged. Attestation evidence, IP addresses and TLS
+  keys differ; CE checks none of them
+  ([migration guide](https://developer.litprotocol.com/management/migrate-to-api2)).
 - Public Chipotle dev materials still exist, but they do **not** recreate the old hosted multi-environment split CE used to assume:
   - `https://api.dev.litprotocol.com` is still published
   - `https://docs.dev.litprotocol.com` is still published

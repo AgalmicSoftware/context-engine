@@ -59,10 +59,12 @@ import { resolveCanonicalWorkerSessionIdHex } from './sessionConfigMutation.js';
 import {
   isStorageResourceId,
   readStoragePayloadResourceId,
+  responseFieldKeyOwners,
   validateStorageUploadPayload,
 } from './storageUploadValidation.js';
 import { checkUploadedAnswers, countSessionQuestions, forgetSessionQuestions, listUploadedAnswers } from './responseAnswerValidation.js';
 import { isWorkerCanonicalSessionConfig } from './workerCanonicalAuthority.js';
+import { resolveRoleAddressSet, resolveSessionAdminAddresses } from './sessionAdmins.js';
 import {
   isAdminStorageVersion,
   isOwnedStorageResource,
@@ -100,6 +102,10 @@ const STORAGE_GROUP_MEMBERSHIP_CACHE = Symbol('storage-group-membership-cache');
 const STORAGE_SESSION_GATE_YES = Symbol('storage-session-gate-yes');
 // The request's `X-CE-Group-Invite` header, set on a route's deps: a way through a Worker group condition.
 export const STORAGE_GROUP_READ_INVITE = 'groupReadInvite';
+// Set on a route's deps when the reader is a key made from a person's sign-in. It acts as that account, never
+// as an admin: every admin list here reads as empty for it (sessionAdmins.js).
+export const STORAGE_AGENT_KEY = 'agentKey';
+const agentKeyIn = (deps) => deps?.[STORAGE_AGENT_KEY] === true;
 // This Worker's own origin as the request reached it: a read invite that names its Worker is checked against it.
 export const STORAGE_GROUP_READ_INVITE_ORIGIN = 'groupReadInviteOrigin';
 // Where the request came from, as Cloudflare says: wrong one-use code proofs are counted against it.
@@ -138,6 +144,11 @@ const isJsonContentType = (contentType) => {
   const mediaType = trim(contentType).split(';', 1)[0].trim().toLowerCase();
   return mediaType === 'application/json' || mediaType.endsWith('+json');
 };
+// A plain upload stored as text, such as a context note or a Markdown file, read for a sign-in code
+// as a record is. Encrypted uploads, PDFs and images are not read here.
+const textUploadCarriesSignInCode = (payload) => payload?.payloadEncrypted !== true &&
+  (trim(payload?.contentType).toLowerCase().startsWith('text/') || isJsonContentType(payload?.contentType)) &&
+  AGENT_SIGN_IN_CODE_IN_TEXT.test(decoder.decode(payload?.bytes || new Uint8Array()));
 const MEDIA_TYPE_RE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/;
 const INLINE_MEDIA_TYPE_RE = /^(?:application\/(?:pdf|json|[a-z0-9.-]+\+json)|text\/plain|(?:image|audio|video)\/[a-z0-9.+-]+)$/;
 // Keeps the declared type (fetch-based readers such as the document library
@@ -666,45 +677,18 @@ const readStorageGate = async ({ config, slug, resource, deps }) => {
 
 const normalizeAddress = (value) => trim(value).toLowerCase();
 
-const listRoleAddresses = (value) => {
-  if (Array.isArray(value)) return value.map(normalizeAddress).filter(Boolean);
-  if (isObj(value)) {
-    if (Array.isArray(value.addresses)) return value.addresses.map(normalizeAddress).filter(Boolean);
-    if (Array.isArray(value.members)) return value.members.map(normalizeAddress).filter(Boolean);
-  }
-  const address = normalizeAddress(value);
-  return address ? [address] : [];
-};
-
-const resolveRoleAddressSet = ({ config = {}, role }) => {
-  const normalizedRole = trim(role || 'admin').toLowerCase();
-  const addresses = new Set();
-  if (normalizedRole === 'admin') {
-    listRoleAddresses(config.adminAddress).forEach((address) => addresses.add(address));
-    listRoleAddresses(config.adminAddresses).forEach((address) => addresses.add(address));
-    listRoleAddresses(config.admin?.addresses).forEach((address) => addresses.add(address));
-  }
-  const roleMaps = [config.workerRoles, config.roles, config.authorization?.roles].filter(isObj);
-  roleMaps.forEach((roles) => {
-    listRoleAddresses(roles[normalizedRole]).forEach((address) => addresses.add(address));
-  });
-  return addresses;
-};
-
-export const resolveSessionAdminAddresses = (config = {}) => resolveRoleAddressSet({ config, role: 'admin' });
-
-const isEnvelopeExportAuthorized = ({ config, requesterAddress, authScopes }) => {
+const isEnvelopeExportAuthorized = ({ config, requesterAddress, authScopes, deps }) => {
   if (isObj(authScopes) && authScopes.admin === true) return true;
   const address = normalizeAddress(requesterAddress);
   if (!address) return false;
-  return resolveSessionAdminAddresses(config).has(address);
+  return resolveSessionAdminAddresses(config, { agentKey: agentKeyIn(deps) }).has(address);
 };
 
-const evaluateWorkerRoleCondition = ({ condition, config, requesterAddress }) => {
+const evaluateWorkerRoleCondition = ({ condition, config, requesterAddress, deps }) => {
   const role = trim(condition.role || condition.name || 'admin').toLowerCase();
   const address = normalizeAddress(requesterAddress);
   if (!address) return { ok: false, reason: 'missing_principal' };
-  const roleAddresses = resolveRoleAddressSet({ config, role });
+  const roleAddresses = resolveRoleAddressSet({ config, role, agentKey: agentKeyIn(deps) });
   if (roleAddresses.has(address)) {
     return { ok: true, matchedCondition: { kind: 'worker_role', role } };
   }
@@ -898,7 +882,7 @@ const evaluateWorkerGroupCondition = async ({
 
 const evaluateAccessCondition = async ({ condition, env, slug, config, requesterAddress, authScopes, deps }) => {
   const kind = trim(condition?.kind).toLowerCase();
-  if (kind === 'worker_role') return evaluateWorkerRoleCondition({ condition, config, requesterAddress });
+  if (kind === 'worker_role') return evaluateWorkerRoleCondition({ condition, config, requesterAddress, deps });
   if (kind === 'agent_grant_scope') return evaluateAgentGrantScopeCondition({ condition, authScopes });
   if (kind === 'sbt_onchain') return evaluateSbtOnchainCondition({ condition, config, requesterAddress, deps });
   if (kind === 'worker_group') {
@@ -1070,6 +1054,7 @@ const authorizeWorkerRoleAccess = ({ config, requesterAddress, baseHeaders, deps
     condition: resolveBareRoleGateCondition(config),
     config,
     requesterAddress,
+    deps,
   });
   if (!roleAccess.ok) {
     return {
@@ -1100,12 +1085,12 @@ const admittedByReadInvite = (matched) =>
 
 const membersSeeAllResponses = (config) => config?.sessionModeProfile?.results?.visibility === 'session_member_full';
 
-const canReadPrivateResponse = ({ config, resource, metadata, requesterAddress, authScopes, operation }) => {
+const canReadPrivateResponse = ({ config, resource, metadata, requesterAddress, authScopes, operation, deps }) => {
   if (operation === 'upload' || !hasPrivateResponsePolicy({ config, resource })) return true;
 
   const scopes = isObj(authScopes) ? authScopes : {};
   const address = normalizeAddress(requesterAddress);
-  if (address && resolveRoleAddressSet({ config, role: 'admin' }).has(address)) return true;
+  if (address && resolveSessionAdminAddresses(config, { agentKey: agentKeyIn(deps) }).has(address)) return true;
 
   // A participant's route scope permits submission, not reading everyone else's
   // answers, unless the session shows every answer to its members. List
@@ -1145,7 +1130,7 @@ const authorizeCloudflareStorageAccess = async ({
   // session gate admits them by.
   const asInvitee = !normalizeAddress(requesterAddress) && !!deps?.[STORAGE_GROUP_READ_INVITE] &&
     membersSeeAllResponses(config) && hasPrivateResponsePolicy({ config, resource });
-  if (!asInvitee && !canReadPrivateResponse({ config, resource, metadata, requesterAddress, authScopes, operation })) {
+  if (!asInvitee && !canReadPrivateResponse({ config, resource, metadata, requesterAddress, authScopes, operation, deps })) {
     return privateResponseRefusal();
   }
   // Payload restrictions are additional to the session gate, never a replacement.
@@ -1676,8 +1661,9 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
     return responseJson(deps, { error: answerCheck.error, reason: answerCheck.reason }, answerCheck.status, baseHeaders);
   }
   const owned = isOwnedStorageResource(resource);
-  const uploaderIsAdmin = owned && resolveSessionAdminAddresses(config).has(uploader);
-  const contextUploaderIsAdmin = resolveSessionAdminAddresses(config).has(uploader);
+  const admins = resolveSessionAdminAddresses(config, { agentKey: agentKeyIn(deps) });
+  const uploaderIsAdmin = owned && admins.has(uploader);
+  const contextUploaderIsAdmin = admins.has(uploader);
   const contextCheck = resource === 'docsContext'
     ? checkContextSourceUpload({
       payload,
@@ -1827,7 +1813,7 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
       // Server-authored: only an upload the policy passed with a context role is context.
       ...(contextCheck.role ? {
         contextSource: true,
-        uploadAuthority: resolveSessionAdminAddresses(config).has(contextAdder) ? 'admin' : 'author',
+        uploadAuthority: admins.has(contextAdder) ? 'admin' : 'author',
         uploader: contextAdder,
         ...(payload.contextOrigin === 'worker' ? { contextOrigin: 'worker' } : {}),
       } : {}),
@@ -2242,7 +2228,7 @@ const handleCloudflareRead = async ({ request, env, config, slug, uploaderAddres
     const bytes = new Uint8Array(await new Response(responseBody).arrayBuffer());
     const forReader = answerPayloadForReader(decoder.decode(bytes), {
       reads: readsResearchFields({
-        metadata, requesterAddress: uploaderAddress, authScopes, adminAddresses: resolveSessionAdminAddresses(config),
+        metadata, requesterAddress: uploaderAddress, authScopes, adminAddresses: resolveSessionAdminAddresses(config, { agentKey: agentKeyIn(deps) }),
       }),
     });
     responseBody = forReader?.withheld ? forReader.text : bytes;
@@ -3239,8 +3225,10 @@ export const removeCloudflareStorageRecords = async ({ env, slug, rows = [], mar
 
 export const storageRoute = async ({
   path, method, request, env, config, slug, uploaderAddress, authScopes, expectedAuthority, baseHeaders, checkFetchAccess, checkAiAccess, deps,
-  answersChecked = false,
+  answersChecked = false, agentKey = false,
 } = {}) => {
+  if (agentKey) deps = { ...(deps || {}), [STORAGE_AGENT_KEY]: true };
+  const admins = resolveSessionAdminAddresses(config, { agentKey });
   // Never read or write a coordinator-format session's answers in KV.
   if (usesCoordinatorAnswers(config) && !sessionAnswersRouted(env, slug)) noteSessionAnswerStore(env, slug, config);
   // A read invite opens reads only: never an upload, a context addition or a field key.
@@ -3253,7 +3241,7 @@ export const storageRoute = async ({
     const routeDeps = createStorageRouteGateDeps({ config, env, slug, deps });
     return responseFieldKeyRoute({
       path, request, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps: routeDeps,
-      isAdmin: principal => resolveRoleAddressSet({ config, role: 'admin' }).has(principal),
+      isAdmin: principal => admins.has(principal),
       authorizeSession: () => authorizeCloudflareStorageGate({
         env, config, slug, resource: 'responses', requesterAddress: uploaderAddress, authScopes, baseHeaders, deps: routeDeps,
       }),
@@ -3266,8 +3254,8 @@ export const storageRoute = async ({
       authorizeSession: () => authorizeCloudflareStorageGate({
         env, config, slug, resource: 'responses', requesterAddress: uploaderAddress, authScopes, baseHeaders, deps: routeDeps,
       }),
-      // The check a config change passes: the creator or an admin-hat wearer.
-      isConfigAdmin: (principal) => deps?.validateAdmin?.({ env, slug, address: principal, config, body: {} }),
+      // The check a config change passes: any session admin or the admin-hat wearer.
+      isConfigAdmin: (principal) => !agentKey && deps?.validateAdmin?.({ env, slug, address: principal, config, body: {} }),
     });
   }
   if (path === '/storage/upload' && method === 'POST') {
@@ -3282,23 +3270,31 @@ export const storageRoute = async ({
       payloadEncrypted: payload.payloadEncrypted === true,
     });
     if (!checked.ok) return responseJson(deps, { error: checked.error }, checked.status, baseHeaders);
-    // A link that signs someone in is for one person: nothing the session stores may carry one.
-    if (checked.payload && AGENT_SIGN_IN_CODE_IN_TEXT.test(JSON.stringify(checked.payload))) {
+    // A link that signs someone in is for one person: nothing the session stores may carry one,
+    // neither a record nor a text file such as a context note.
+    if (checked.payload ? AGENT_SIGN_IN_CODE_IN_TEXT.test(JSON.stringify(checked.payload)) : textUploadCarriesSignInCode(payload)) {
       return responseJson(deps, {
         error: 'This holds a sign-in link, which is for one person only. Take it out and send again.', reason: 'sign_in_link_in_content',
       }, 400, baseHeaders);
     }
     // A session with its agent functions off stores nothing that says an agent made it, whoever sends it.
     if (!agentParticipationOn(config) && checked.payload?.participant?.kind === 'agent' &&
-        !resolveRoleAddressSet({ config, role: 'admin' }).has(normalizeAddress(uploaderAddress))) {
+        !admins.has(normalizeAddress(uploaderAddress))) {
       return responseJson(deps, { error: 'This session has its agent functions switched off.', reason: 'agent_participation_off' }, 403, baseHeaders);
     }
     // A record that says an admin entered it by hand is stored only with an admin's grant for its source.
     const manualInput = await checkManualInputUpload({
       env, request, config, slug, payload: checked.payload, deps,
-      isAdmin: (address) => resolveRoleAddressSet({ config, role: 'admin' }).has(normalizeAddress(address)),
+      isAdmin: (address) => admins.has(normalizeAddress(address)),
     });
     if (!manualInput.ok) return responseJson(deps, manualInput.body, manualInput.status, baseHeaders);
+    // A field another account encrypted, stored here, would read as this account's answer.
+    if (trim(payload.resource) === 'responses' &&
+        [...responseFieldKeyOwners(checked.payload)].some((owner) => owner !== normalizeAddress(uploaderAddress))) {
+      return responseJson(deps, {
+        error: 'An answer can carry only fields its own account encrypted.', reason: 'response_field_owner_mismatch',
+      }, 403, baseHeaders);
+    }
     const backend = resolveConfiguredStorageBackend({
       config,
       requestedBackend: payload.backend,
@@ -3370,7 +3366,7 @@ export const storageRoute = async ({
     });
   }
   if (path === '/storage/export-envelopes' && (method === 'GET' || method === 'POST')) {
-    if (!isEnvelopeExportAuthorized({ config, requesterAddress: uploaderAddress, authScopes })) {
+    if (!isEnvelopeExportAuthorized({ config, requesterAddress: uploaderAddress, authScopes, deps })) {
       return responseJson(deps, { error: 'Encrypted-envelope export requires a session admin.' }, 403, baseHeaders);
     }
     const url = new URL(request.url);

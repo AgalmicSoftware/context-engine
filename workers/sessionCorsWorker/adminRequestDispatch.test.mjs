@@ -836,7 +836,7 @@ test('dispatchAdminRequest rejects secret-like Lit descriptor merges before conf
       bootstrapLitChipotleSession: async () => ({
         ok: true,
         litCredentials: {
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litAccountApiKey: 'lit-secret-must-not-persist',
         },
       }),
@@ -1186,7 +1186,7 @@ test('dispatchAdminRequest reads Lit Chipotle status from worker config plus ses
         existingConfig: {
           adminAddress: '0xabc',
           litCredentials: {
-            litApiBase: 'https://api.chipotle.litprotocol.com',
+            litApiBase: 'https://api2.chipotle.litprotocol.com',
             litGroupId: 'group_123',
             litPkpId: 'pkp_123',
             litActionCid: 'bafy123',
@@ -1201,7 +1201,7 @@ test('dispatchAdminRequest reads Lit Chipotle status from worker config plus ses
         assert.equal(config.litCredentials.litGroupId, 'group_123');
         assert.equal(secrets.litUsageApiKey, 'lit-secret');
         return {
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litUsageApiKey: 'lit-secret',
           apiKeySource: 'session-secret',
           litGroupId: 'group_123',
@@ -1243,7 +1243,7 @@ test('dispatchAdminRequest rejects unsafe Lit Chipotle status API bases before s
         existingConfig: {
           adminAddress: '0xabc',
           litCredentials: {
-            litApiBase: 'https://api.chipotle.litprotocol.com',
+            litApiBase: 'https://api2.chipotle.litprotocol.com',
             litGroupId: 'group_123',
             litPkpId: 'pkp_123',
             litActionCid: 'bafy123',
@@ -1842,7 +1842,7 @@ test('dispatchAdminRequest provisions Lit Chipotle actions through the worker ad
         existingConfig: {
           adminAddress: '0xabc',
           litCredentials: {
-            litApiBase: 'https://api.chipotle.litprotocol.com',
+            litApiBase: 'https://api2.chipotle.litprotocol.com',
             litGroupId: 'ce-session-content-prod',
             litPkpId: '0xpkp123',
           },
@@ -1858,7 +1858,7 @@ test('dispatchAdminRequest provisions Lit Chipotle actions through the worker ad
         assert.equal(body.actionName, 'ce-sbt-gated-crypto-v3');
         assert.equal(env.LIT_ACCOUNT_API_KEY, 'account-key');
         return {
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litManagementApiKey: 'session-account-key',
           apiKeySource: 'session-secret',
           litGroupId: 'ce-session-content-prod',
@@ -1870,7 +1870,7 @@ test('dispatchAdminRequest provisions Lit Chipotle actions through the worker ad
         assert.equal(request.actionCode, 'async function main() { return { ok: true }; }');
         return {
           ok: true,
-          apiBase: 'https://api.chipotle.litprotocol.com',
+          apiBase: 'https://api2.chipotle.litprotocol.com',
           litActionCid: 'QmAction123',
           litGroupId: '7',
           litPkpId: '0xpkp123',
@@ -1883,7 +1883,7 @@ test('dispatchAdminRequest provisions Lit Chipotle actions through the worker ad
   });
 
   assert.deepEqual(persistedConfig?.incomingConfig?.litCredentials, {
-    litApiBase: 'https://api.chipotle.litprotocol.com',
+    litApiBase: 'https://api2.chipotle.litprotocol.com',
     litGroupId: '7',
     litPkpId: '0xpkp123',
     litActionCid: 'QmAction123',
@@ -1891,7 +1891,7 @@ test('dispatchAdminRequest provisions Lit Chipotle actions through the worker ad
   assert.deepEqual(result, {
     body: {
       ok: true,
-      apiBase: 'https://api.chipotle.litprotocol.com',
+      apiBase: 'https://api2.chipotle.litprotocol.com',
       litActionCid: 'QmAction123',
       litGroupId: '7',
       litPkpId: '0xpkp123',
@@ -1907,7 +1907,7 @@ test('dispatchAdminRequest bootstraps a per-session Lit account and writes both 
   const result = await dispatchAdminRequest({
     request: {
       json: async () => createSignedBody({
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         sessionName: 'Session A',
         actionCode: 'async function main() { return { ok: true }; }',
         actionName: 'ce-sbt-gated-crypto-v3',
@@ -1923,7 +1923,7 @@ test('dispatchAdminRequest bootstraps a per-session Lit account and writes both 
         existingConfig: {
           adminAddress: '0xabc',
           litCredentials: {
-            litApiBase: 'https://api.chipotle.litprotocol.com',
+            litApiBase: 'https://api2.chipotle.litprotocol.com',
           },
         },
         headers: { 'Access-Control-Allow-Origin': 'https://allowed.example.test' },
@@ -1931,14 +1931,14 @@ test('dispatchAdminRequest bootstraps a per-session Lit account and writes both 
       }),
       getSessionSecrets: async () => ({ openaiKey: 'sk-existing' }),
       bootstrapLitChipotleSession: async ({ config, secrets, request, sessionSlug }) => {
-        assert.equal(config.litCredentials.litApiBase, 'https://api.chipotle.litprotocol.com');
+        assert.equal(config.litCredentials.litApiBase, 'https://api2.chipotle.litprotocol.com');
         assert.equal(secrets.openaiKey, 'sk-existing');
         assert.equal(request.actionName, 'ce-sbt-gated-crypto-v3');
         assert.equal(sessionSlug, 'session-a');
         return {
           ok: true,
           bootstrapMode: 'session-account',
-          apiBase: 'https://api.chipotle.litprotocol.com',
+          apiBase: 'https://api2.chipotle.litprotocol.com',
           litActionCid: 'QmAction123',
           litGroupId: '7',
           litPkpId: '0xpkp123',
@@ -1948,7 +1948,7 @@ test('dispatchAdminRequest bootstraps a per-session Lit account and writes both 
             balance_display: '$0.00',
           },
           litCredentials: {
-            litApiBase: 'https://api.chipotle.litprotocol.com',
+            litApiBase: 'https://api2.chipotle.litprotocol.com',
             litActionCid: 'QmAction123',
             litGroupId: '7',
             litPkpId: '0xpkp123',
@@ -1995,11 +1995,11 @@ test('dispatchAdminRequest bootstraps a per-session Lit account and writes both 
     ['mergeWorkerConfigRecords', {
       adminAddress: '0xabc',
       litCredentials: {
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
       },
     }, {
       litCredentials: {
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litActionCid: 'QmAction123',
         litGroupId: '7',
         litPkpId: '0xpkp123',
@@ -2009,7 +2009,7 @@ test('dispatchAdminRequest bootstraps a per-session Lit account and writes both 
       merged: true,
       incomingConfig: {
         litCredentials: {
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litActionCid: 'QmAction123',
           litGroupId: '7',
           litPkpId: '0xpkp123',
@@ -2022,7 +2022,7 @@ test('dispatchAdminRequest bootstraps a per-session Lit account and writes both 
     body: {
       ok: true,
       bootstrapMode: 'session-account',
-      apiBase: 'https://api.chipotle.litprotocol.com',
+      apiBase: 'https://api2.chipotle.litprotocol.com',
       litActionCid: 'QmAction123',
       litGroupId: '7',
       litPkpId: '0xpkp123',
@@ -2050,7 +2050,7 @@ test('dispatchAdminRequest bootstraps a per-session Lit account and writes both 
 test('dispatchAdminRequest persists a signed Lit descriptor through the real config store', async () => {
   const env = { GROUP_KV: createMemoryKv() };
   const litCredentials = {
-    litApiBase: 'https://api.chipotle.litprotocol.com',
+    litApiBase: 'https://api2.chipotle.litprotocol.com',
     litGroupId: 'group_123',
     litPkpId: 'pkp_123',
     litActionCid: 'bafy123',
@@ -2203,7 +2203,7 @@ test('dispatchAdminRequest provisions Lit descriptors through the real worker co
     slug: 'session-a',
     adminAddress: '0xabc',
     litCredentials: {
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litGroupId: 'group_123',
       litPkpId: 'pkp_123',
     },
@@ -2233,14 +2233,14 @@ test('dispatchAdminRequest provisions Lit descriptors through the real worker co
       mergeWorkerConfigRecords,
       putSessionConfig,
       resolveLitChipotleProvisioningRuntime: () => ({
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litManagementApiKey: 'account-key',
         litGroupId: 'group_123',
         litPkpId: 'pkp_123',
       }),
       provisionLitChipotleAction: async () => ({
         ok: true,
-        apiBase: 'https://api.chipotle.litprotocol.com',
+        apiBase: 'https://api2.chipotle.litprotocol.com',
         litActionCid: 'bafy123',
         litGroupId: 'group_123',
         litPkpId: 'pkp_123',
@@ -2250,7 +2250,7 @@ test('dispatchAdminRequest provisions Lit descriptors through the real worker co
 
   assert.equal(result.status, 200);
   assert.deepEqual((await getSessionConfig(env, 'session-a'))?.litCredentials, {
-    litApiBase: 'https://api.chipotle.litprotocol.com',
+    litApiBase: 'https://api2.chipotle.litprotocol.com',
     litGroupId: 'group_123',
     litPkpId: 'pkp_123',
     litActionCid: 'bafy123',
@@ -2266,7 +2266,7 @@ test('dispatchAdminRequest bootstraps Lit config and secrets through the real wo
     slug: 'session-a',
     adminAddress: '0xabc',
     litCredentials: {
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
     },
   };
   await putSessionConfig(env, 'session-a', existingConfig);
@@ -2275,7 +2275,7 @@ test('dispatchAdminRequest bootstraps Lit config and secrets through the real wo
   const result = await dispatchAdminRequest({
     request: {
       json: async () => createSignedBody({
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         sessionName: 'Session A',
       }),
     },
@@ -2297,12 +2297,12 @@ test('dispatchAdminRequest bootstraps Lit config and secrets through the real wo
       bootstrapLitChipotleSession: async () => ({
         ok: true,
         bootstrapMode: 'session-account',
-        apiBase: 'https://api.chipotle.litprotocol.com',
+        apiBase: 'https://api2.chipotle.litprotocol.com',
         litActionCid: 'bafy123',
         litGroupId: 'group_123',
         litPkpId: 'pkp_123',
         litCredentials: {
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litActionCid: 'bafy123',
           litGroupId: 'group_123',
           litPkpId: 'pkp_123',
@@ -2317,7 +2317,7 @@ test('dispatchAdminRequest bootstraps Lit config and secrets through the real wo
 
   assert.equal(result.status, 200);
   assert.deepEqual((await getSessionConfig(env, 'session-a'))?.litCredentials, {
-    litApiBase: 'https://api.chipotle.litprotocol.com',
+    litApiBase: 'https://api2.chipotle.litprotocol.com',
     litActionCid: 'bafy123',
     litGroupId: 'group_123',
     litPkpId: 'pkp_123',
@@ -2411,7 +2411,7 @@ test('manual Lit provisioning strips generated secret outputs and persists only 
   const existingConfig = { slug: 'session-a', adminAddress: '0xabc', litCredentials: {} };
   await putSessionConfig(env, 'session-a', existingConfig);
   const privateKey = `0x${'12'.repeat(32)}`;
-  const credentials = { litApiBase: 'https://api.chipotle.litprotocol.com', litGroupId: '8', litPkpId: 'fresh-pkp', litActionCid: 'fresh-action',
+  const credentials = { litApiBase: 'https://api2.chipotle.litprotocol.com', litGroupId: '8', litPkpId: 'fresh-pkp', litActionCid: 'fresh-action',
     litAuthorizationVersion: 'worker-signed-v1', litAuthorizationSigner: '0x00000000000000000000000000000000000000aa' };
   const result = await dispatchAdminRequest({
     request: { json: async () => createSignedBody() }, env, baseHeaders: {}, slug: '', action: 'lit-chipotle-provision',

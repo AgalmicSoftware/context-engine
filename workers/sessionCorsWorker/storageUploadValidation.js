@@ -75,6 +75,35 @@ const validateResponseItem = (item, label) => {
   return null;
 };
 
+const WORKER_FIELD_RECIPIENT = 'worker-response-field-v1';
+const MAX_ANSWER_DEPTH = 12;
+
+// Readers find an envelope under several field names, as a string or an object, so every value
+// of an answer is searched for a Worker recipient. One hidden deeper than any answer nests counts
+// as another account's.
+const collectFieldKeyOwners = (value, owners, depth) => {
+  if (typeof value === 'string') {
+    const text = value.trim();
+    if (!text.startsWith('{')) return;
+    try { value = JSON.parse(text); } catch { return; }
+  }
+  if (!value || typeof value !== 'object') return;
+  if (depth > MAX_ANSWER_DEPTH) {
+    if (JSON.stringify(value).includes(WORKER_FIELD_RECIPIENT)) owners.add('');
+    return;
+  }
+  if (value.type === WORKER_FIELD_RECIPIENT) owners.add(String(value.policy?.owner ?? '').toLowerCase());
+  for (const child of Object.values(value)) collectFieldKeyOwners(child, owners, depth + 1);
+};
+
+// The accounts an answer's Worker-wrapped field keys were wrapped for. The wrap route names the
+// signed-in account, so each of an answer's own fields names the account that uploads it.
+export const responseFieldKeyOwners = (payload) => {
+  const owners = new Set();
+  collectFieldKeyOwners(payload, owners, 0);
+  return owners;
+};
+
 // Size and basic shape checks for the JSON records readers depend on. Returns
 // the parsed payload and its resource id so callers do not parse twice.
 export const validateStorageUploadPayload = ({ resource, bytes, payloadEncrypted = false } = {}) => {

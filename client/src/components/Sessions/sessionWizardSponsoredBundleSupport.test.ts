@@ -17,7 +17,7 @@ describe('sessionWizardSponsoredBundleSupport', () => {
         anthropicKey: 'sk-anthropic',
         openrouterKey: 'sk-openrouter',
         arweaveJwk: '{"kty":"RSA"}',
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litAccountApiKey: 'account-secret',
         litUsageApiKey: 'lit-secret',
         deployGrantToken: 'deploy-token',

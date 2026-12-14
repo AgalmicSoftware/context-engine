@@ -597,10 +597,10 @@ Admin test panel:
   not use admin credentials.
 - Debate atlases are built apart from the generated Results views.
   `POST /admin/debate-atlas/build` (signed admin action `debate-atlas/build`)
-  accepts the session's admin or an admin hat wearer, as other admin actions
-  do, and also `adminAddresses` and `resultsAdminAddresses` (at most 20,
-  editable in Session Settings without signing anyone out); those lists grant
-  no other admin action. It reads only the responses the Worker stores, through
+  accepts any session admin (the creator, the co-admins in `adminAddresses`,
+  or an admin hat wearer), as other admin actions do, and also
+  `resultsAdminAddresses` (each list at most 20, editable in Session Settings
+  without signing anyone out); results admins get no other admin action. It reads only the responses the Worker stores, through
   the same sanitizer as the Results views. One planning call groups the
   answered questions into at most 5 branches and 12 topics, then one call per
   topic and one per branch of several topics, at most 6 at once and within 4
@@ -1482,6 +1482,9 @@ data under the deployment KEK, with a separate domain from storage envelope keys
 Unwrap requires successful authorization and a durable key-release audit before
 returning a key with `Cache-Control: private, no-store`. The browser resolves the
 Worker from the active session config, never from a URL inside ciphertext.
+An answer upload whose field carries a `worker-response-field-v1` recipient for
+another account is refused (`403`, `response_field_owner_mismatch`): stored under
+the uploader, a copied field would read as their answer.
 Worker-recipient plaintext is not reused from the cryptography decrypt cache.
 Session-audience field-key wraps and unwraps share the lazy private-RPC secret
 lookup and chain attestation used by storage reads/lists. Secret-store failures
@@ -2564,7 +2567,7 @@ Vars:
 - `DEPLOY_HELPER_ENABLED` (optional; on when unset. `0` turns off the embedded deploy endpoints and sponsored deploy grants)
 - `CE_OPENAI_TRANSCRIBE_URL` (optional; defaults to `https://api.openai.com/v1/audio/transcriptions`)
 - `LIT_ACCOUNT_API_KEY` or `LIT_USAGE_API_KEY` (optional; used for worker-mediated Lit Chipotle execution when no per-session Lit account or usage key has been stored yet, or when a sponsor intentionally runs a shared-account model)
-- `LIT_API_BASE` (optional; defaults to `https://api.chipotle.litprotocol.com`; production requests are restricted to the approved Chipotle API host)
+- `LIT_API_BASE` (optional; defaults to `https://api2.chipotle.litprotocol.com`; production requests are restricted to the approved Chipotle API host)
 - `LIT_CHIPOTLE_ALLOW_LOCAL_API_BASE` (optional; dev/test only, allows `LIT_API_BASE` to target localhost/loopback Chipotle stubs over `http` or `https`)
 
 For local `wrangler dev` placeholders, see `workers/sessionCorsWorker/.dev.vars.example`. Keep real `.dev.vars` files untracked.
@@ -3078,9 +3081,10 @@ token. The body carries `address`, `signature`, `action`, `slug`, `bodyHash`,
 
 - The signed body adds `{ "resource": "questions" | "surveys", "id": "<payload id>", "hidden": true | false }`.
 - It needs a session configured for Cloudflare storage; other sessions get `400`.
-- This uses the signed-admin boundary: the configured `adminAddress` or
-  configured admin Hat after chain verification. Role-map upload privileges
-  alone do not authorize this endpoint.
+- This uses the signed-admin boundary: any address on the session's admin list
+  (`adminAddress`, `adminAddresses`, `admin.addresses`, a role map's `admin`) or
+  the configured admin Hat after chain verification. Other role-map entries do
+  not authorize this endpoint.
 - It is a soft hide. Every stored version stays readable by its storage id,
   but `/storage/list` returns only a hidden marker for it, and the interview
   catalog and results analysis skip the id. Only a session admin can upload a
@@ -3239,8 +3243,9 @@ Never return secrets in responses.
   requested admin and either the deployment's `BOOTSTRAP_ADMIN_ADDRESS` or, on a
   registry-wired Worker without that binding, the on-chain admin of a registered
   slug. Any other signer gets `Admin authorization failed.`
-- With a config, the signer must be the configured `adminAddress` or wear the
-  configured admin Hat (`isWearerOfHat(...)`), read through an RPC attested against
+- With a config, the signer must be on the session's admin list (the configured
+  `adminAddress`, `adminAddresses`, `admin.addresses` or a role map's `admin`)
+  or wear the configured admin Hat (`isWearerOfHat(...)`), read through an RPC attested against
   the exact registry chain. Incomplete Hats config, or no configured RPC that can
   prove the wearer, fails closed.
 - `audience` must match the request's `Origin` and be a session `allowOrigins`

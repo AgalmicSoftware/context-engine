@@ -142,9 +142,7 @@ describe('useSessionHeaderPreview', () => {
     });
     expect(accepted).toBe(false);
     expect(result.current.sessionHeaderFile).toBeNull();
-    expect(result.current.sessionHeaderUploadStatus).toBe(
-      'Unsupported header image format. Use png, jpg, jpeg, or gif.',
-    );
+    expect(result.current.sessionHeaderUploadStatus).toBe('Unsupported logo format. Use png, jpg, jpeg, or gif.');
     expect(result.current.sessionHeaderUploadStatusTone).toBe('error');
 
     await act(async () => {
@@ -293,9 +291,7 @@ describe('useSessionHeaderPreview', () => {
 
     expect(result.current.sessionHeaderMode).toBe('url');
     expect(result.current.sessionHeaderFile).toBeNull();
-    expect(result.current.sessionHeaderUploadStatus).toBe(
-      'This hosting profile accepts a header image URL, not a local file.',
-    );
+    expect(result.current.sessionHeaderUploadStatus).toBe('This hosting profile accepts a logo URL, not a local file.');
     expect(result.current.sessionHeaderUploadStatusTone).toBe('error');
     expect(updateDraftSessionHeader).not.toHaveBeenCalled();
   });

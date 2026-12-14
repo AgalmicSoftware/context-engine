@@ -45,7 +45,6 @@ const renderEncryptionPanel = (props: Partial<EncryptionPanelProps> = {}) =>
       t={t}
       renderSessionWizardInfoTooltip={() => null}
       launchCreateSbtModal={() => {}}
-      pendingWorkerGroupMemberCeiling={1000}
       activeCreateSbtTargetGateId="gate-1"
       activeCreateSbtTargetGate={{ id: 'gate-1', label: 'Gate A' }}
       encryptionGates={[
@@ -90,11 +89,11 @@ describe('EncryptionPanel', () => {
     expect(screen.getByTestId(E2E_TESTIDS.WIZARD_CREATE_SBT)).toBeInTheDocument();
   });
 
-  it('shows the Worker Group drafts without redundant Session Access copy', () => {
-    renderEncryptionPanel({ isWorkerCanonical: true, showOnChainGateControls: false });
+  it('shows nothing for a Worker session with no on-chain gates, whose groups are set up under Groups', () => {
+    const { container } = renderEncryptionPanel({ isWorkerCanonical: true, showOnChainGateControls: false });
 
-    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_WORKER_GROUP_DRAFTS)).toBeInTheDocument();
-    expect(screen.queryByText(/Session access uses passkeys and Worker roles/i)).not.toBeInTheDocument();
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByTestId(E2E_TESTIDS.WIZARD_WORKER_GROUP_DRAFTS)).not.toBeInTheDocument();
   });
 
   it('updates gate mode controls without touching selector handlers', () => {

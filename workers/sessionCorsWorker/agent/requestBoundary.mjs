@@ -12,6 +12,7 @@ import { handleAgentHttpRequest } from './dispatch.mjs';
 import { aggregateResultsEnabledForAgent, authorizeSessionMemberAggregateResults } from './results.mjs';
 import { createAgentServices } from './services.mjs';
 import { evaluatePrivateSessionAccess } from '../privateSessionAccess.js';
+import { STORAGE_AGENT_KEY } from '../storageRouteExecution.js';
 import { agentParticipationOn } from '../../../shared/agentSignIn.mjs';
 
 export const dispatchAgentHttpRequest = async ({ request, env, deps, baseHeaders = {} }) => {
@@ -112,16 +113,20 @@ export const dispatchAgentHttpRequest = async ({ request, env, deps, baseHeaders
     if (auth.signed) rawInput = { ...inputFromRequest(new Request(`${url.origin}${url.pathname}`, { method }), body), sessionSlug: slug };
     ctx.auth = auth;
     ctx.address = auth.address || '';
+    // A key made from a person's sign-in, and the routes that make one, act as the account, never as an
+    // admin: the admin list neither gives them scopes nor lets them past a rule (agent/services.mjs).
+    ctx.agentKey = access === 'participant' || !!auth.delegation?.sourceParticipant;
     if (ctx.address) {
-      try { ctx.scopes = await deps.computeScopesForLogin({ env, slug, config, address: ctx.address }); }
+      try { ctx.scopes = await deps.computeScopesForLogin({ env, slug, config, address: ctx.address, agentKey: ctx.agentKey }); }
       catch { throw authorityError('agent_membership_denied'); }
     }
     // A private session serves an agent, or a participant's credential for
-    // one, only if its rule admits that account. Public routes carry no
-    // session content; admin routes are the session's own admins.
-    if (['agent', 'wrapped', 'participant'].includes(access)) {
+    // one, only if its rule admits that account; so does the exchange, which
+    // mints a sign-in. Public routes carry no session content; admin routes
+    // are the session's own admins.
+    if (['agent', 'wrapped', 'participant', 'exchange'].includes(access)) {
       const privateAccess = await evaluatePrivateSessionAccess({
-        env, slug, config, request, requesterAddress: ctx.address, authScopes: ctx.scopes,
+        env, slug, config, request, requesterAddress: ctx.address, authScopes: ctx.scopes, deps: { [STORAGE_AGENT_KEY]: ctx.agentKey },
       });
       if (!privateAccess.ok) throw authorityError(privateAccess.reason, privateAccess.status);
     }

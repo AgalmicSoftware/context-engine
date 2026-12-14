@@ -38,7 +38,10 @@ A signed-in participant makes a key for their own agent at
 **On my behalf**). It is a user credential for their address with
 `read_questions` and `draft_answers`, so what it submits is their answer. Like
 a member credential it is bound to the participant JWT it came from and ends
-with it; a new key stops the last. It never carries the person's admin powers.
+with it; a new key stops the last. It never carries the person's admin powers:
+it gets the scopes, rules and storage reads the same account would get if it
+were not an admin, and so does the Wrapped member key (the agent services pass
+`agentKey` to the scope check and the storage route).
 On chain it only drafts, since the Worker would sign its answers with an account
 it derives for the agent, not the person's. A JWT that an agent credential made
 gets 403 `agent_delegate_person_required`.

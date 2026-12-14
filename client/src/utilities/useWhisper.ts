@@ -2,17 +2,13 @@
  * @file useWhisper.js
  * @module useWhisper
  * @description React hook for audio recording and Whisper transcription — manages microphone access,
- *              voice activity detection, and streaming speech-to-text via the worker.
+ *              voice activity detection, and transcription of the finished recording via the worker.
  *
  * Key exports: useWhisper, RECORDING_STATUS
  */
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { transcribeAudio } from './ai/aiClient.js';
-import { getEffectiveTranscriptionConfig } from './ai/aiSettings.js';
-import { getCorsProxyUrlOrThrow } from './worker/corsProxy.js';
-import { fetchWorkerWithAuth } from './worker/workerAuth.js';
-import { defaultStrictAllowDemoFallback } from './worker/workerSessionResolution.js';
-import { normalizeBaseUrl } from './urlUtils.js';
+import type { getEffectiveTranscriptionConfig } from './ai/aiSettings.js';
 import { createLogger } from './logging.js';
 import { requestPreferredSpeechMicrophone } from './audio/microphoneSelection.js';
 import { mergeTranscript } from './audio/mergeTranscript.js';
@@ -34,8 +30,6 @@ type UseWhisperOptions = {
   context?: TranscriptionOptions['context'];
   workerUrl?: string;
   silenceDetection?: boolean;
-  timeSlice?: number;
-  onTranscriptionUpdate?: (transcript: string) => void;
   onTranscriptionComplete?: (transcript: string) => void;
   onError?: (error: unknown) => void;
   onRecordingStop?: (blob: Blob | null, mimeType: string) => void;
@@ -92,7 +86,6 @@ const FADE_DURATION_MS = 300;
 const SILENCE_THRESHOLD_DB = -45;
 const SILENCE_DURATION_MS = 1500;
 const MIN_RECORDING_DURATION_MS = 500;
-const STREAMING_TIME_SLICE_MS = 1000;
 
 // Recording state machine
 export const RECORDING_STATUS = {
@@ -103,17 +96,7 @@ export const RECORDING_STATUS = {
   RECORDING: 'recording',
   PAUSED: 'paused',
   PROCESSING: 'processing',
-  STREAMING: 'streaming',
   ERROR: 'error',
-};
-
-const resolveAudioExtension = (blob: { type?: unknown } | null | undefined): string => {
-  const type = String(blob?.type || '').toLowerCase();
-  if (type.includes('wav')) return 'wav';
-  if (type.includes('webm')) return 'webm';
-  if (type.includes('ogg')) return 'ogg';
-  if (type.includes('mpeg') || type.includes('mp3')) return 'mp3';
-  return 'wav';
 };
 
 const readErrorField = (error: unknown, field: 'message' | 'name'): string => {
@@ -140,8 +123,6 @@ export const useWhisper = ({
   context,
   workerUrl,
   silenceDetection = true,
-  timeSlice = STREAMING_TIME_SLICE_MS,
-  onTranscriptionUpdate = () => {},
   onTranscriptionComplete = () => {},
   onError = () => {},
   onRecordingStop = () => {},
@@ -153,18 +134,17 @@ export const useWhisper = ({
   const effectiveSessionSlug = sessionSlug;
   const effectiveSessionConfig = sessionConfig;
   const [status, setStatus] = useState(RECORDING_STATUS.IDLE);
-  const [transcript, setTranscript] = useState({ live: '', final: '' });
+  const [transcript, setTranscript] = useState({ final: '' });
   // Mirrors the latest transcript so callbacks run outside state updaters, which
   // React may call during render (updating the parent) or more than once.
-  const transcriptRef = useRef({ live: '', final: '' });
-  const writeTranscript = useCallback((next: { live: string; final: string }) => {
+  const transcriptRef = useRef({ final: '' });
+  const writeTranscript = useCallback((next: { final: string }) => {
     transcriptRef.current = next;
     setTranscript(next);
   }, []);
   const [isRecording, setIsRecording] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [isStreaming, setIsStreaming] = useState(false);
   const [lastRecordingTimestamp, setLastRecordingTimestamp] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -175,12 +155,10 @@ export const useWhisper = ({
   const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const speechMonitorRef = useRef<ReturnType<HarkFactory> | null>(null);
   const fadeGainNodeRef = useRef<GainNode | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const streamAbortControllerRef = useRef<AbortController | null>(null);
   // NEW: expose last session's raw recording (native recorder format)
   const lastRecordingBlobRef = useRef<{ blob: Blob | null; mimeType: string }>({ blob: null, mimeType: '' });
 
-  // NEW: abort controller for final (non-streaming) transcription
+  // NEW: abort controller for the final transcription
   const finalAbortControllerRef = useRef<AbortController | null>(null);
 
   // NEW: gating/throttle + config + unmount guard
@@ -193,21 +171,9 @@ export const useWhisper = ({
     isPausedRef.current = isPaused;
   }, [isPaused]);
 
-  // NEW: live refs to avoid stale-closure reads during streaming gates
-  const isStreamingRef = useRef(false);
-  useEffect(() => {
-    isStreamingRef.current = isStreaming;
-  }, [isStreaming]);
-  const isProcessingRef = useRef(false);
-  useEffect(() => {
-    isProcessingRef.current = isProcessing;
-  }, [isProcessing]);
-
   // NEW: keep latest stopRecording for timeouts/handlers to avoid stale closures
   const stopRecordingRef = useRef<(() => Promise<void>) | null>(null);
 
-  const speechSinceLastSliceRef = useRef(false);
-  const lastStreamAtRef = useRef(0);
   const abortedRef = useRef(false);
   const recordingAttemptRef = useRef(0);
   const startingRef = useRef(false);
@@ -221,7 +187,6 @@ export const useWhisper = ({
   const effectiveSilenceDurationMsRef = useRef(
     typeof silenceDurationMs === 'number' ? silenceDurationMs : SILENCE_DURATION_MS,
   );
-  const MIN_STREAM_INTERVAL_MS = 3500;
 
   useEffect(() => {
     if (typeof silenceThresholdDb === 'number') {
@@ -266,15 +231,6 @@ export const useWhisper = ({
         finalAbortControllerRef.current = null;
       }
 
-      if (streamAbortControllerRef.current) {
-        try {
-          streamAbortControllerRef.current.abort();
-        } catch (e) {
-          whisperLog.warn('useWhisper: cleanup', e);
-        }
-        streamAbortControllerRef.current = null;
-      }
-
       if (speechMonitorRef.current) {
         try {
           speechMonitorRef.current.stop!();
@@ -309,7 +265,6 @@ export const useWhisper = ({
         });
       }
       fadeGainNodeRef.current = null;
-      chunksRef.current = [];
       // NEW: reset surfaced blob when tearing down
       lastRecordingBlobRef.current = { blob: null, mimeType: '' };
 
@@ -317,7 +272,6 @@ export const useWhisper = ({
         setIsRecording(false);
         setIsPaused(false);
         setIsProcessing(false);
-        setIsStreaming(false);
         setStatus((prev) =>
           prev === RECORDING_STATUS.PERMISSION_DENIED ? RECORDING_STATUS.PERMISSION_DENIED : RECORDING_STATUS.IDLE,
         );
@@ -410,8 +364,6 @@ export const useWhisper = ({
       speechMonitorRef.current.on('speaking', () => {
         if (!ownsRecordingAttempt(attempt)) return;
         clearSilenceTimer();
-        // NEW: mark that speech occurred since the last slice
-        speechSinceLastSliceRef.current = true;
       });
 
       speechMonitorRef.current.on('stopped_speaking', () => {
@@ -434,168 +386,11 @@ export const useWhisper = ({
     [clearSilenceTimer, ownsRecordingAttempt],
   );
 
-  // Live slices are small, and a failed one leaves the recording going.
-  const callWhisperViaWorker = useCallback(
-    async (audioBlob: Blob) => {
-      const attempt = recordingAttemptRef.current;
-      if (!ownsRecordingAttempt(attempt)) return null;
-      if (!audioBlob || audioBlob.size < 100) return null;
-
-      const formData = new FormData();
-      const ext = resolveAudioExtension(audioBlob);
-      formData.append('file', audioBlob, `audio_${Date.now()}.${ext}`);
-
-      let transcriptionCfg;
-      try {
-        // A hook-level model default would override the configured Worker/local
-        // model even when the caller made no explicit model selection.
-        transcriptionCfg = await getEffectiveTranscriptionConfig({
-          sessionSlug: effectiveSessionSlug,
-          sessionConfig: effectiveSessionConfig,
-          model,
-          apiKey,
-          context,
-          ...(signInPrompt === false ? { preferLocal: false } : {}),
-        });
-      } catch (err) {
-        const msg = getErrorMessage(err, tr('Failed to resolve transcription settings.'));
-        if (ownsRecordingAttempt(attempt)) {
-          setErrorMessage(msg);
-          onError(new Error(msg));
-        }
-        return null;
-      }
-
-      if (!ownsRecordingAttempt(attempt)) return null;
-      if (transcriptionCfg.provider === 'local') {
-        const msg = tr('Local transcription is not configured in this build.');
-        if (ownsRecordingAttempt(attempt)) {
-          setErrorMessage(msg);
-          onError(new Error(msg));
-        }
-        return null;
-      }
-      if (transcriptionCfg.provider) formData.append('provider', transcriptionCfg.provider);
-      if (transcriptionCfg.model) formData.append('model', transcriptionCfg.model);
-      const useLocalOverride = transcriptionCfg.apiKeySource === 'local';
-      if (useLocalOverride && transcriptionCfg.apiKey) {
-        formData.append('apiKey', transcriptionCfg.apiKey);
-      }
-      if (transcriptionCfg.provider === 'custom' && transcriptionCfg.rpcUrl) {
-        formData.append('rpcUrl', transcriptionCfg.rpcUrl);
-      }
-
-      const controller = new AbortController();
-      // Abort any in-flight streaming before starting a new one
-      if (streamAbortControllerRef.current) {
-        try {
-          streamAbortControllerRef.current.abort();
-        } catch (e) {
-          whisperLog.warn('useWhisper: cleanup', e);
-        }
-      }
-      streamAbortControllerRef.current = controller;
-      if (ownsRecordingAttempt(attempt)) setIsStreaming(true);
-
-      try {
-        const explicitWorkerUrl = normalizeBaseUrl(workerUrl || '');
-        const corsWorkerUrl =
-          explicitWorkerUrl ||
-          (await getCorsProxyUrlOrThrow({
-            sessionSlug: effectiveSessionSlug,
-            sessionConfig: effectiveSessionConfig,
-            context,
-            allowDemoFallback: defaultStrictAllowDemoFallback(),
-          }));
-        if (!ownsRecordingAttempt(attempt) || controller.signal.aborted) return null;
-        const endpoint = corsWorkerUrl.endsWith('/transcribe')
-          ? corsWorkerUrl
-          : `${corsWorkerUrl.replace(/\/+$/, '')}/transcribe`;
-
-        const fetchOpts: RequestInit = { method: 'POST', body: formData, signal: controller.signal };
-
-        const baseUrl = corsWorkerUrl.replace(/\/+$/, '').replace(/\/transcribe$/i, '');
-        // Regression guard: nonce auth and transcription must share the resolved config;
-        // re-resolving by slug can bind a different session identity and return 409.
-        const res = await fetchWorkerWithAuth(endpoint, fetchOpts, {
-          sessionSlug: effectiveSessionSlug,
-          sessionConfig: effectiveSessionConfig,
-          context,
-          workerUrl: baseUrl,
-          // Match file uploads: anonymous access is optional, and signed-in
-          // holders can authenticate to use the session's AI key.
-          preferAnonymous: true,
-          fallbackOnGateUnavailable: true,
-          allowDemoFallback: defaultStrictAllowDemoFallback(),
-          ...(signInPrompt === false ? { prompt: false } : {}),
-        });
-
-        if (!ownsRecordingAttempt(attempt)) return null;
-        let data = null;
-        try {
-          data = await res.json();
-        } catch {
-          data = null;
-        }
-
-        if (!ownsRecordingAttempt(attempt)) return null;
-        if (!res.ok) {
-          let message =
-            (data && (typeof data.error === 'string' ? data.error : data?.error?.message || data?.message)) ||
-            (res.status === 403
-              ? tr('Forbidden (CORS): origin not allowed by server.')
-              : res.status === 401
-                ? tr('Unauthorized: server missing/invalid OpenAI key.')
-                : tr('Transcription failed ({status}).', { status: String(res.status) }));
-          throw new Error(String(message || tr('Transcription failed.')));
-        }
-
-        // A success without text is a lost reply, not silence.
-        if (!data || typeof data.text !== 'string') throw new Error(tr('The transcription reply could not be read.'));
-        return data.text;
-      } catch (err) {
-        if (getErrorName(err) === 'AbortError') return null;
-        const msg = getErrorMessage(err, tr('Transcription error'));
-        if (ownsRecordingAttempt(attempt)) {
-          setErrorMessage(msg);
-          onError(new Error(msg));
-        }
-        return null;
-      } finally {
-        if (streamAbortControllerRef.current === controller) {
-          streamAbortControllerRef.current = null;
-        }
-        if (ownsRecordingAttempt(attempt)) setIsStreaming(false);
-      }
-    },
-    [
-      apiKey,
-      context,
-      effectiveSessionConfig,
-      effectiveSessionSlug,
-      model,
-      onError,
-      workerUrl,
-      ownsRecordingAttempt,
-      signInPrompt,
-    ],
-  );
-
   // The finished recording goes through the shared pipeline, which cuts audio too large or long for one
   // request: as one upload, this 16-bit WAV passes the provider's 25 MB limit at about five minutes.
   const transcribeRecording = useCallback(
     async (audioBlob: Blob) => {
       if (audioBlob.size < 100) throw new Error(tr('Audio blob too small'));
-      // Ensure no lingering streaming call
-      if (streamAbortControllerRef.current) {
-        try {
-          streamAbortControllerRef.current.abort();
-        } catch (e) {
-          whisperLog.warn('useWhisper: cleanup', e);
-        }
-        streamAbortControllerRef.current = null;
-        setIsStreaming(false);
-      }
       finalAbortControllerRef.current?.abort();
       const controller = new AbortController();
       finalAbortControllerRef.current = controller;
@@ -621,59 +416,8 @@ export const useWhisper = ({
     [apiKey, context, effectiveSessionConfig, effectiveSessionSlug, model, workerUrl, signInPrompt],
   );
 
-  const handleStreamingTranscription = useCallback(async () => {
-    const attempt = recordingAttemptRef.current;
-    if (!ownsRecordingAttempt(attempt)) return;
-    // Use live refs for guards to avoid stale-closure churn
-    if (
-      isStreamingRef.current ||
-      isProcessingRef.current ||
-      isPausedRef.current ||
-      statusRef.current !== RECORDING_STATUS.RECORDING
-    )
-      return;
-
-    // Speech gate: if no speech since last slice, drop the buffered chunks to avoid waste
-    if (!speechSinceLastSliceRef.current) {
-      if (chunksRef.current.length) chunksRef.current = [];
-      return;
-    }
-
-    // Throttle uploads to avoid request storms during long sessions
-    const now = Date.now();
-    if (now - lastStreamAtRef.current < MIN_STREAM_INTERVAL_MS) return;
-
-    if (chunksRef.current.length === 0) return;
-
-    const chunksToProcess = [...chunksRef.current];
-    chunksRef.current = [];
-    lastStreamAtRef.current = now;
-
-    // Use the most recent slice only. Concatenating WAVs can produce multi-header blobs.
-    const wavBlob = chunksToProcess[chunksToProcess.length - 1];
-    if (!wavBlob || wavBlob.size < 500) return;
-
-    try {
-      if (ownsRecordingAttempt(attempt)) setIsStreaming(true);
-      const streamingText = await callWhisperViaWorker(wavBlob);
-      if (!ownsRecordingAttempt(attempt)) return;
-      if (typeof streamingText === 'string' && streamingText.length > 0) {
-        const newLive = mergeTranscript(transcriptRef.current.live, streamingText);
-        writeTranscript({ ...transcriptRef.current, live: newLive });
-        onTranscriptionUpdate(newLive);
-      }
-    } finally {
-      // Reset the speech flag only after we attempted an upload
-      if (ownsRecordingAttempt(attempt)) {
-        speechSinceLastSliceRef.current = false;
-        setIsStreaming(false);
-      }
-    }
-  }, [callWhisperViaWorker, onTranscriptionUpdate, ownsRecordingAttempt, writeTranscript]);
-
   const startRecording = async () => {
-    if (abortedRef.current || startingRef.current || recorderRef.current || isRecording || isProcessing || isStreaming)
-      return;
+    if (abortedRef.current || startingRef.current || recorderRef.current || isRecording || isProcessing) return;
     if (status === RECORDING_STATUS.PAUSED) return;
     startingRef.current = true;
     const attempt = ++recordingAttemptRef.current;
@@ -696,12 +440,9 @@ export const useWhisper = ({
     }
 
     setErrorMessage('');
-    writeTranscript({ live: '', final: '' });
-    chunksRef.current = [];
+    writeTranscript({ final: '' });
     // NEW: clear last surfaced blob at session start
     lastRecordingBlobRef.current = { blob: null, mimeType: '' };
-    speechSinceLastSliceRef.current = false;
-    lastStreamAtRef.current = 0;
 
     try {
       const stream = await requestMicrophonePermission(attempt);
@@ -731,20 +472,6 @@ export const useWhisper = ({
         recorderType: RecordRTC.StereoAudioRecorder,
         sampleRate: 44100,
         numberOfAudioChannels: 1,
-        timeSlice: timeSlice && timeSlice > 0 ? timeSlice : 0,
-        ondataavailable: (blob: Blob) => {
-          if (
-            ownsRecordingAttempt(attempt) &&
-            statusRef.current === RECORDING_STATUS.RECORDING &&
-            !isPausedRef.current &&
-            blob.size > 0 &&
-            timeSlice &&
-            timeSlice > 0
-          ) {
-            chunksRef.current.push(blob);
-            handleStreamingTranscription();
-          }
-        },
       });
       recorderRef.current.startRecording();
       startingRef.current = false;
@@ -855,11 +582,6 @@ export const useWhisper = ({
             lastRecordingBlobRef.current = { blob: null, mimeType: '' };
           }
 
-          // NEW: clear any residual buffered chunks now that the blob is composed
-          chunksRef.current = [];
-          speechSinceLastSliceRef.current = false;
-          lastStreamAtRef.current = 0;
-
           // NEW: extend onRecordingStop additively with (blob, mimeType)
           try {
             onRecordingStop?.(finalWavBlob || null, finalWavBlob ? 'audio/wav' : '');
@@ -876,9 +598,8 @@ export const useWhisper = ({
             try {
               const finalText = await transcribeRecording(finalWavBlob);
               if (finalText === null || !ownsRecordingAttempt(attempt)) return;
-              const { live, final } = transcriptRef.current;
-              const merged = mergeTranscript(live || final || '', finalText);
-              writeTranscript({ final: merged, live: '' });
+              const merged = mergeTranscript(transcriptRef.current.final, finalText);
+              writeTranscript({ final: merged });
               onTranscriptionComplete(merged);
               // Only a transcript returns to ready; a failed one keeps its error below.
               if (ownsRecordingAttempt(attempt)) setStatus(RECORDING_STATUS.READY);
@@ -888,11 +609,11 @@ export const useWhisper = ({
                 setErrorMessage(tr('Couldn’t transcribe the recording. Try again.'));
                 setStatus(RECORDING_STATUS.ERROR);
                 onError(apiErr);
-                writeTranscript({ final: '', live: '' });
+                writeTranscript({ final: '' });
               }
             }
           } else {
-            writeTranscript({ live: '', final: '' });
+            writeTranscript({ final: '' });
             setStatus(RECORDING_STATUS.READY);
           }
 
@@ -935,7 +656,7 @@ export const useWhisper = ({
   }, [stopRecording]);
 
   const pauseRecording = useCallback(async () => {
-    if (!isRecording || isPaused || isProcessing || isStreaming) return;
+    if (!isRecording || isPaused || isProcessing) return;
     clearSilenceTimer();
 
     if (!recorderRef.current) return;
@@ -973,10 +694,10 @@ export const useWhisper = ({
       setStatus(RECORDING_STATUS.ERROR);
       onError(error);
     }
-  }, [clearSilenceTimer, isRecording, isPaused, isProcessing, isStreaming, onError, ownsRecordingAttempt]);
+  }, [clearSilenceTimer, isRecording, isPaused, isProcessing, onError, ownsRecordingAttempt]);
 
   const resumeRecording = useCallback(async () => {
-    if (!isPaused || isRecording || isProcessing || isStreaming) return;
+    if (!isPaused || isRecording || isProcessing) return;
 
     if (!recorderRef.current) return;
 
@@ -1018,16 +739,7 @@ export const useWhisper = ({
       setStatus(RECORDING_STATUS.ERROR);
       onError(error);
     }
-  }, [
-    isPaused,
-    isRecording,
-    isProcessing,
-    isStreaming,
-    setupSilenceDetection,
-    silenceDetection,
-    onError,
-    ownsRecordingAttempt,
-  ]);
+  }, [isPaused, isRecording, isProcessing, setupSilenceDetection, silenceDetection, onError, ownsRecordingAttempt]);
 
   useEffect(() => () => cleanupResources(true), [cleanupResources]);
 
@@ -1039,7 +751,6 @@ export const useWhisper = ({
     isRecording,
     isPaused,
     isProcessing,
-    isStreaming,
     transcript,
     errorMessage,
     startRecording,

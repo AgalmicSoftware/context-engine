@@ -181,6 +181,9 @@ describe('the Context section for participants', () => {
     fireEvent.click(add);
     expect(add).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByTestId('ce-session-context-participant')).toBeVisible();
+    // It reuses the setup page's look, but not the session-colour strip /new and Settings take.
+    expect(screen.getByTestId('ce-session-context-participant')).toHaveClass('page');
+    expect(screen.getByTestId('ce-session-context-participant')).not.toHaveClass('sessionColored');
     const notes = new File(['notes'], 'notes.txt', { type: 'text/plain' });
     fireEvent.change(screen.getByTestId('ce-session-context-file-input'), { target: { files: [notes] } });
     fireEvent.click(screen.getByTestId('ce-session-context-access'));

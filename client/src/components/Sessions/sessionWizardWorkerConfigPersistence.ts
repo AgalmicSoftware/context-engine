@@ -1,4 +1,5 @@
 import { ANALYSIS_CARD_FEATURE } from '@ce-shared/analysisCardSaved.mjs';
+import { MANUAL_INPUT_FEATURE } from '@ce-shared/manualInput.mjs';
 import {
   PUBLIC_WORKER_AI_FIELDS,
   PUBLIC_WORKER_CONFIG_FIELDS,
@@ -356,7 +357,32 @@ const CLEARED_WHEN_LEFT_OUT = { agentInstructions: '', sessionAgent: null } as c
 //   ticked default; the deploy seed carries it for a session /new deploys.
 // Without this, pointing /new at a session that exists would turn its analysis
 // card on, since the box always starts ticked, or its Context cards off.
-const CARD_SWITCHES = ['contextCardsEnabled', 'analysisCardEnabled'] as const;
+// Manual input starts unticked and is treated as Context cards are.
+const CARD_SWITCHES = ['contextCardsEnabled', 'analysisCardEnabled', 'manualInputEnabled'] as const;
+// The switches that start unticked. A tick is a choice the admin made on the
+// page, so a Worker that cannot be asked, or is too old, stops the save and says so.
+const TICKED_CHOICES = {
+  contextCardsEnabled: {
+    feature: 'context_cards_v1',
+    unasked: () =>
+      tr("The Session Worker couldn't be checked for Context cards, so the settings weren't saved. Try again."),
+    tooOld: () =>
+      tr(
+        'This Session Worker is too old to keep Context cards. Untick Context cards under Context, or update the Worker, then try again.',
+      ),
+  },
+  manualInputEnabled: {
+    feature: MANUAL_INPUT_FEATURE,
+    unasked: () =>
+      tr("The Session Worker couldn't be checked for Manual input, so the settings weren't saved. Try again."),
+    tooOld: () =>
+      tr(
+        'This Session Worker is too old for Manual input. Untick Manual input under Participation, or update the Worker, then try again.',
+      ),
+  },
+} as const;
+type TickedChoice = keyof typeof TICKED_CHOICES;
+const TICKED_CHOICE_FIELDS = Object.keys(TICKED_CHOICES) as TickedChoice[];
 
 // What the Worker says it has; null when it cannot be asked. Asked afresh each
 // time, so a Worker just updated is not judged by an earlier answer. A Worker
@@ -383,9 +409,9 @@ const readWorkerFeatures = async (
 
 // A switch this page turns on is sent only to a Worker that says it has the
 // feature: an older one would refuse the whole save, naming only the field.
-// Context cards are a choice the admin made on the page, so a Worker too old
-// for them, or one that cannot be asked, stops the save and says so. The
-// analysis card is on only because its box starts ticked, and every new
+// Context cards and Manual input are choices the admin made on the page, so a
+// Worker too old for one, or one that cannot be asked, stops the save and says
+// so. The analysis card is on only because its box starts ticked, and every new
 // session passes here: unless the Worker says it has the card, the switch is
 // left out and the session is made without one (an admin can turn it on in
 // Settings). A check that fails must never be what stops a session being made.
@@ -399,20 +425,11 @@ const withSwitchesTheWorkerHas = async <T extends UnknownRecord>(
   const asked = fromPage.filter((field) => config[field] === true);
   if (!asked.length) return config;
   const features = await readWorkerFeatures(workerOrigin, slug, fetchImpl);
-  if (asked.includes('contextCardsEnabled')) {
-    if (!features) {
-      throw new Error(
-        tr("The Session Worker couldn't be checked for Context cards, so the settings weren't saved. Try again."),
-      );
-    }
-    if (!features.includes('context_cards_v1')) {
-      throw new Error(
-        tr(
-          'This Session Worker is too old to keep Context cards. Untick Context cards under Context, or update the Worker, then try again.',
-        ),
-      );
-    }
-  }
+  TICKED_CHOICE_FIELDS.filter((field) => asked.includes(field)).forEach((field) => {
+    const { feature, unasked, tooOld } = TICKED_CHOICES[field];
+    if (!features) throw new Error(unasked());
+    if (!features.includes(feature)) throw new Error(tooOld());
+  });
   if (!asked.includes('analysisCardEnabled') || features?.includes(ANALYSIS_CARD_FEATURE)) return config;
   const { analysisCardEnabled: _none, ...rest } = config;
   return rest as T;
@@ -525,11 +542,11 @@ const storedConfigKept = async <T extends UnknownRecord>({
       : { ...config };
   const held = (field: string): boolean | undefined =>
     typeof stored[field] === 'boolean' ? (stored[field] as boolean) : undefined;
-  // Context cards left out: what the Worker holds stays. Ticked is this page's choice, checked below.
-  const cardsTicked = switches.includes('contextCardsEnabled') && has('contextCardsEnabled');
-  if (switches.includes('contextCardsEnabled') && !cardsTicked && held('contextCardsEnabled') !== undefined) {
-    next.contextCardsEnabled = held('contextCardsEnabled');
-  }
+  // Context cards or Manual input left out: what the Worker holds stays. Ticked is this page's choice, checked below.
+  const ticked = TICKED_CHOICE_FIELDS.filter((field) => switches.includes(field) && has(field));
+  TICKED_CHOICE_FIELDS.forEach((field) => {
+    if (switches.includes(field) && !ticked.includes(field) && held(field) !== undefined) next[field] = held(field);
+  });
   // The analysis card ticked: what the Worker holds stays, and a session that never saved it is given none.
   // Unticked: turned off where the Worker holds it.
   if (switches.includes('analysisCardEnabled')) {
@@ -548,7 +565,7 @@ const storedConfigKept = async <T extends UnknownRecord>({
       next[field] = CLEARED_WHEN_LEFT_OUT[field];
     });
   // What the Worker already holds it could already take: only this page's own tick is checked.
-  return withSwitchesTheWorkerHas(next as T, cardsTicked ? ['contextCardsEnabled'] : [], workerOrigin, slug, fetchImpl);
+  return withSwitchesTheWorkerHas(next as T, ticked, workerOrigin, slug, fetchImpl);
 };
 
 // prepared: the config about to be written; otherwise the one the Worker read back.

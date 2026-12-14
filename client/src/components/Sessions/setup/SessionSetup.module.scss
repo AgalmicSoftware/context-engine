@@ -129,6 +129,30 @@
   }
 }
 
+// A short control on its label's line. Where the line is too narrow, the control wraps under the label.
+// Written to outrank .field's full-width controls above.
+.field.fieldInline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+
+  > select,
+  > input:not([type='checkbox']):not([type='radio']),
+  > .toggle,
+  > .swatches {
+    flex: 0 1 auto;
+    width: auto;
+    max-width: 100%;
+    margin: 0;
+  }
+
+  // Room for a placeholder such as "Unlimited".
+  > input[type='number'] {
+    min-width: 9rem;
+  }
+}
+
 .fieldLabelRow {
   display: flex;
   align-items: center;
@@ -289,12 +313,89 @@
   min-width: 0;
 }
 
+// As the top left of session pages draws the logo: as tall as the header's logo box (100px, 80px up to 768px
+// wide, 70px up to 465px), at most 2.4 times as wide and a quarter of the screen, on the page's own surface.
 .headerPicturePreview {
-  max-width: 100%;
-  max-height: 96px;
+  width: auto;
+  height: 100px;
+  max-width: min(240px, 25vw);
+  padding: 4px;
+  box-sizing: content-box;
+  background: var(--ce-surface);
   border: 1px solid var(--ce-card-border);
   border-radius: var(--ce-radius-4, 4px);
   object-fit: contain;
+
+  @media (max-width: 768px) {
+    height: 80px;
+    max-width: min(192px, 25vw);
+  }
+
+  @media (max-width: 465px) {
+    height: 70px;
+    max-width: min(168px, 25vw);
+  }
+}
+
+// Colors: one swatch per scheme. Each sets its scheme's attribute, so its chip shows that scheme's colours.
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 12px 6px 8px;
+  border: 1.5px solid var(--ce-card-border);
+  border-radius: var(--ce-radius-8, 8px);
+  background: var(--ce-control-face);
+  color: var(--ce-panel-text);
+  cursor: pointer;
+
+  // The radio stays in the page for keyboards and screen readers; the border shows the choice.
+  input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+
+  &:has(input:checked) {
+    border: 2px solid var(--ce-action-accent);
+    font-weight: 600;
+  }
+
+  &:has(input:focus-visible) {
+    outline: 2px solid var(--ce-action-accent);
+    outline-offset: 2px;
+  }
+}
+
+.swatchChip {
+  flex-shrink: 0;
+  width: 2rem;
+  height: 1.25rem;
+  border-radius: var(--ce-radius-4, 4px);
+  border: 1px solid var(--ce-card-border);
+  background: linear-gradient(90deg, var(--ce-session-chrome) 50%, var(--ce-session-accent) 50%);
+}
+
+// Where /new or Settings sits in an active session colour scope (SessionColorSchemeScope), it takes
+// the session's colours: a strip of its accent, and its chrome on /new's step numbers. Session
+// pages reuse .page for their context panels, which keep their own look.
+:global([data-ce-session-color-scope='active']) {
+  .sessionColored {
+    border-top: 4px solid var(--ce-session-accent);
+  }
+
+  .newPage .sectionTitle::before {
+    background: var(--ce-session-chrome);
+    color: var(--ce-session-chrome-contrast);
+  }
 }
 
 // "Set up with AI" in the page header: its button sits beside the title and
@@ -303,21 +404,57 @@
   display: contents;
 }
 
-.aiSetupToggle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
+// Set up with AI: a dialog on the page's own surface, its two routes one under the other.
+.aiDialog {
+  // Themes colour every dialog from these, and their rule outranks this one.
+  --ce-surface-raised: var(--ce-surface);
+  --ce-text: var(--ce-panel-text);
+  --ce-border-raised: var(--ce-card-border);
+  background: var(--ce-surface);
+  color: var(--ce-panel-text);
+  border: 1px solid var(--ce-card-border);
+  border-radius: var(--ce-radius-14, 14px);
+
+  // As on the page, the theme's input colours outrank the dialog's own.
+  input:not([type='checkbox']):not([type='radio']),
+  textarea {
+    background: var(--ce-input-bg) !important;
+    border-color: var(--ce-input-border-strong) !important;
+    color: var(--ce-panel-text) !important;
+    -webkit-text-fill-color: var(--ce-panel-text);
+  }
 }
 
-.aiSetupChoices {
-  order: 1;
-  flex-basis: 100%;
+.aiDialogHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
 
-  // .banner's display would otherwise show it while closed.
-  &[hidden] {
-    display: none;
-  }
+.aiDialogTitle {
+  // A global heading colour would otherwise be unreadable on dark themes.
+  color: var(--ce-panel-text);
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.aiRoute {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--ce-card-border);
+}
+
+.aiRouteTitle {
+  // A global heading colour would otherwise be unreadable on dark themes.
+  color: var(--ce-panel-text);
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0;
 }
 
 .bannerTitle {
@@ -355,6 +492,24 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+// Files Suggest questions reads for its drafts only.
+.pickedFiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+
+  > li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
 }
 
 // The new question's type: the site's question-type tiles, in this page's colours so the title
@@ -454,6 +609,21 @@ a.button {
   font-weight: 600;
   padding: 10px 18px;
   font-size: 1rem;
+}
+
+// Applied with .button: a square button holding only an icon, named by its aria-label.
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+}
+
+// A button row centred on one line: the header's icon actions with their status, or Suggest questions with its "?".
+.centeredRow {
+  align-items: center;
 }
 
 // Applied with .button, for one that starts a line of text.
@@ -559,6 +729,10 @@ a.button {
   .moreButton {
     font-size: 0.95rem;
     padding: 7px 14px;
+  }
+
+  .button.iconButton {
+    padding: 0;
   }
 }
 

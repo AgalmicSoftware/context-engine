@@ -43,9 +43,7 @@ type UseWhisperResult = {
   isRecording: boolean;
   isPaused: boolean;
   isProcessing: boolean;
-  isStreaming: boolean;
   transcript: {
-    live?: string;
     final?: string;
   };
   errorMessage: string;
@@ -63,12 +61,10 @@ type UseWhisperResult = {
 type UseWhisperOptions = {
   apiKey?: string;
   silenceDetection?: boolean;
-  timeSlice?: number;
   sessionSlug?: string;
   sessionConfig?: SessionConfig | null;
   context?: unknown;
   workerUrl?: string;
-  onTranscriptionUpdate?: (transcript: string) => void;
   onTranscriptionComplete?: (finalText: string) => void;
   onError?: (err: unknown) => void;
   onRecordingStop?: (blob?: Blob | null, mimeType?: string) => void;
@@ -277,7 +273,6 @@ const AudioInput = ({
     isRecording,
     isPaused,
     isProcessing,
-    isStreaming,
     errorMessage,
     startRecording,
     stopRecording,
@@ -291,13 +286,10 @@ const AudioInput = ({
   } = useWhisperHook({
     apiKey: '',
     silenceDetection: false,
-    timeSlice: 0,
     sessionSlug: effectiveSessionSlug,
     sessionConfig: effectiveSessionConfig,
     context,
     workerUrl,
-    // Live words are distracting - do not inject into textarea while recording
-    onTranscriptionUpdate: () => {},
     // Final text appends to the latest edit without invoking parent callbacks during render.
     onTranscriptionComplete: (finalText: string) => {
       if (disabled || abortedRef.current || callbackScope.generation !== inputGenerationRef.current) return;
@@ -748,7 +740,6 @@ const AudioInput = ({
     isRecording ||
     isPaused ||
     isProcessing ||
-    isStreaming ||
     status === RECORDING_STATUS.REQUESTING_PERMISSION ||
     status === RECORDING_STATUS.PROCESSING;
   const handleAiRewrite = async () => {

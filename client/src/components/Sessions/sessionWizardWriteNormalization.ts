@@ -198,8 +198,9 @@ export const sanitizeSessionWizardMetadataPayload = (
   let next = cloneValue(metadata) as AnyRecord;
   next = stripAuthoritativeSessionGateFields(next) as AnyRecord;
   next = stripWorkerOnlyMetadataFields(next) as AnyRecord;
-  // Context cards are a Session Worker setting; no published metadata carries the switch.
+  // Context cards and Manual input are Session Worker settings; no published metadata carries either switch.
   delete next.contextCardsEnabled;
+  delete next.manualInputEnabled;
   next = normalizeLitMetadataNetwork(next) as AnyRecord;
   next = normalizeSessionNaming(next) as AnyRecord;
   next.sessionName = trimString(next.sessionName);
@@ -520,6 +521,8 @@ export const buildSessionWizardWorkerConfigPayload = ({
     // Context cards. Off is left out, as older Workers refuse the field; the
     // config writers then keep whatever the Worker's config already holds.
     if (resolvedDraft.contextCardsEnabled === true) next.contextCardsEnabled = true;
+    // Manual input, the same way: only a ticked box is sent.
+    if (resolvedDraft.manualInputEnabled === true) next.manualInputEnabled = true;
     // Blank sets no ceiling and is left out, so a Worker without the setting takes the session.
     const ceiling = trimString(resolvedDraft.groupMemberCeiling);
     if (ceiling) {

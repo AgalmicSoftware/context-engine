@@ -563,6 +563,20 @@ export const getCreateSurveyValidationError = ({
       label: duplicateOption.label,
     });
   }
+  // Publishing keeps one question per id, so a repeated question would be dropped without a word.
+  const firstIndexById = new Map<string, number>();
+  for (const [index, question] of (Array.isArray(questions) ? questions : []).entries()) {
+    const id = String(question?.id || '').toLowerCase();
+    if (!id) continue;
+    const first = firstIndexById.get(id);
+    if (first !== undefined) {
+      return tr('Question {number} is the same as question {first}. Remove one of them.', {
+        number: index + 1,
+        first: first + 1,
+      });
+    }
+    firstIndexById.set(id, index);
+  }
   return '';
 };
 

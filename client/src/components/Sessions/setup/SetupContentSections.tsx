@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Input } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCaretDown, faCaretUp, faPlus } from '@fortawesome/free-solid-svg-icons';
@@ -19,7 +19,7 @@ import {
   DEFAULT_NEW_SESSION_GROUP_CREATION_POLICY,
   normalizeGroupCreationPolicy,
 } from '../../../utilities/session/groupCreationPolicy';
-import { SetupCheck, SetupField, SetupHelp, SetupSection, setupHelpId } from './SetupPrimitives';
+import { SetupCheck, SetupField, SetupHelp, SetupSection, setupFieldClass, setupHelpId } from './SetupPrimitives';
 import SetupContextHtmlField from './SetupContextHtmlField';
 import SetupAgentInstructionsField from './SetupAgentInstructionsField';
 import SetupQuestionTypes from './SetupQuestionTypes';
@@ -49,6 +49,34 @@ const NAME_HELP = tr(
 );
 const COLORS_HELP = tr(
   'Accent colours on this session’s pages, the same for everyone who opens it. Each person’s site theme stays as they set it.',
+);
+
+// The session's colour schemes as swatches, each drawn in its own colours. Choosing one recolours the page
+// around it at once, where the page sits in a session colour scope.
+const SetupColorSwatches = ({ value, onChange }: { value: string; onChange: (id: string) => void }) => (
+  <div className={setupFieldClass(true)}>
+    <div className={styles.fieldLabelRow}>
+      <span id="ce-setup-colors-label" className={styles.fieldLabel}>
+        {tr('Colors')}
+      </span>
+      <SetupHelp id="ce-setup-colors" label={tr('Colors')} help={COLORS_HELP} />
+    </div>
+    <div
+      role="radiogroup"
+      aria-labelledby="ce-setup-colors-label"
+      aria-describedby={setupHelpId('ce-setup-colors')}
+      className={styles.swatches}
+      data-testid={E2E_TESTIDS.WIZARD_SESSION_COLOR_SCHEME}
+    >
+      {SESSION_COLOR_SCHEME_REGISTRY.map(({ id, label }) => (
+        <label key={id} className={styles.swatch} data-ce-session-color-scheme={id}>
+          <input type="radio" name="ce-setup-colors" value={id} checked={id === value} onChange={() => onChange(id)} />
+          <span className={styles.swatchChip} aria-hidden="true" />
+          {label}
+        </label>
+      ))}
+    </div>
+  </div>
 );
 
 export const SetupBasicsSection = ({
@@ -97,11 +125,13 @@ export const SetupBasicsSection = ({
           // A picture uploaded on /new is kept with the session, too long to show or edit as a link.
           <SetupField
             id="ce-setup-header-image"
-            label={tr('Header image')}
-            help={tr('A picture kept with the session. Remove it to give an image link instead.')}
+            label={tr('Logo')}
+            help={tr(
+              "The session's logo, a picture kept with the session, shown at the top left of the session's pages in place of the Context Engine logo, and on its admin page. Remove it to give an image link instead.",
+            )}
           >
             <div className={styles.headerPicture}>
-              <img className={styles.headerPicturePreview} src={text(draft.sessionHeader)} alt={tr('Header image')} />
+              <img className={styles.headerPicturePreview} src={text(draft.sessionHeader)} alt={tr('Logo')} />
               <button
                 type="button"
                 className={styles.button}
@@ -113,7 +143,13 @@ export const SetupBasicsSection = ({
             </div>
           </SetupField>
         ) : (
-          <SetupField id="ce-setup-header-image" label={tr('Header image')} help={tr('An https:// image link.')}>
+          <SetupField
+            id="ce-setup-header-image"
+            label={tr('Logo')}
+            help={tr(
+              "The session's logo, shown at the top left of the session's pages in place of the Context Engine logo, and on its admin page. An https:// image link.",
+            )}
+          >
             <Input
               id="ce-setup-header-image"
               type="url"
@@ -138,22 +174,10 @@ export const SetupBasicsSection = ({
         </button>
         {appearanceOpen ? (
           <div id="ce-setup-appearance" className={styles.disclosureBody}>
-            <SetupField id="ce-setup-colors" label={tr('Colors')} help={COLORS_HELP}>
-              <Input
-                id="ce-setup-colors"
-                type="select"
-                value={colorSchemeId}
-                aria-describedby={setupHelpId('ce-setup-colors')}
-                data-testid={E2E_TESTIDS.WIZARD_SESSION_COLOR_SCHEME}
-                onChange={(event) => onChange(['appearance'], { colorSchemeId: event.target.value })}
-              >
-                {SESSION_COLOR_SCHEME_REGISTRY.map(({ id, label }) => (
-                  <option key={id} value={id}>
-                    {label}
-                  </option>
-                ))}
-              </Input>
-            </SetupField>
+            <SetupColorSwatches
+              value={colorSchemeId}
+              onChange={(next) => onChange(['appearance'], { colorSchemeId: next })}
+            />
           </div>
         ) : null}
       </div>
@@ -220,15 +244,11 @@ const ADD_TEXT_HELP = tr(
 const ADD_FILE_HELP = tr(
   'Add file: a PDF, a text or data file, or with AI analyze on an image, added after Create for the people you choose in its Visible to.',
 );
-const CONTEXT_HELP = tr(
-  'Text and links show on the session page to everyone who can open it, and the session’s AI reads them. Files are added after Create.',
+const ADD_HTML_HELP = tr(
+  'Add HTML: one .html file shown on the session page instead of text and links. Choosing one kind removes the other, after asking.',
 );
-// The edit page lists its files and admins-only links below, under their own heading.
-const SETTINGS_CONTEXT_HELP = tr(
-  'Paragraphs and links show on the session page to everyone who can open it, and the session’s AI reads them. Files and admins-only links go below.',
-);
-const FORMAT_HELP = tr(
-  'Text shows the paragraphs and links below. An HTML file replaces them, under the same title. Switching discards the other one, after asking.',
+const TITLE_HELP = tr(
+  'Names the context for screen readers, and the session’s AI reads it. It isn’t shown as a heading on the session page.',
 );
 const PARAGRAPH_HELP = tr(
   'Plain text, up to {count} characters, shown on the session page in this order. The session’s AI reads it too.',
@@ -276,9 +296,9 @@ const NEW_LINK_URL_HELP = tr(
 const LEAVE_TEXT = tr('Use an HTML file instead? The paragraphs and links will be removed.');
 const LEAVE_HTML = tr('Use typed text instead? The HTML file will be removed.');
 
-// sessionContext's title, paragraphs and links, then the session's files and
-// links for its AI. Without `sources`, file names from a template come back
-// as a reminder to attach them again.
+// sessionContext's paragraphs, links or HTML page, and its title once there is an entry, then the session's
+// files and links for its AI. The add row shows while the section is closed; on the edit page its files and
+// links wait under More. Without `sources`, file names from a template come back as a reminder to attach them.
 export const SetupContextSection = ({
   draft,
   onChange,
@@ -302,6 +322,14 @@ export const SetupContextSection = ({
   const [chosenFormat, setChosenFormat] = useState<'text' | 'html'>(context.html ? 'html' : 'text');
   // Stored or imported HTML always shows as the HTML form.
   const format = context.html.trim() ? 'html' : chosenFormat;
+  // The title is offered once there is something for it to name.
+  const hasEntry = format === 'html' || context.paragraphs.length > 0 || context.links.length > 0;
+  const [titleChosen, setTitleChosen] = useState(false);
+  const showTitle = !!context.title || titleChosen;
+  const titleRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (titleChosen) titleRef.current?.focus();
+  }, [titleChosen]);
   // A link's https problem shows beside the link itself.
   const problems = contextProblems(draft).filter((problem) => !LINK_URL_PATH.test(problem.path));
   const files = asList(draft.contextFiles)
@@ -314,100 +342,106 @@ export const SetupContextSection = ({
   };
   const setLink = (index: number, patch: Partial<ContextLink>) =>
     save({ links: context.links.map((link, at) => (at === index ? { ...link, ...patch } : link)) });
-  return (
-    <SetupSection
-      sectionKey="context"
-      title={tr('Context')}
-      summary={summarizeContext(draft)}
-      open={open}
-      onToggle={onToggle}
-      quick={publisher}
-    >
-      <SetupField
-        id="ce-setup-context-heading"
-        label={tr('Title')}
-        help={fileInputId ? CONTEXT_HELP : SETTINGS_CONTEXT_HELP}
+  // One kind replaces the other only after asking, as long as the other holds something.
+  const addTyped = (next: Partial<typeof context>) => {
+    if (format === 'html' && context.html.trim() && !window.confirm(LEAVE_HTML)) return;
+    setChosenFormat('text');
+    save({ ...next, html: '' });
+  };
+  const addHtml = () => {
+    if (hasText && !window.confirm(LEAVE_TEXT)) return;
+    setChosenFormat('html');
+    save({ paragraphs: [], links: [] });
+  };
+  const addRow = (
+    <div className={styles.addRow} role="group" aria-label={tr('Add to the context')}>
+      <button
+        type="button"
+        className={styles.button}
+        data-testid="ce-setup-context-add-paragraph"
+        aria-describedby={setupHelpId('ce-setup-context-add')}
+        disabled={format === 'text' && context.paragraphs.length >= SESSION_CONTEXT_LIMITS.paragraphs}
+        onClick={() => addTyped({ paragraphs: [...(format === 'text' ? context.paragraphs : []), ''] })}
       >
-        <Input
-          id="ce-setup-context-heading"
-          value={context.title}
-          maxLength={SESSION_CONTEXT_LIMITS.titleChars}
-          aria-describedby={setupHelpId('ce-setup-context-heading')}
-          onChange={(event) => save({ title: event.target.value })}
-        />
-      </SetupField>
-      <SetupField id="ce-setup-context-format" label={tr('Format')} help={FORMAT_HELP}>
-        <Input
-          id="ce-setup-context-format"
-          type="select"
-          value={format}
-          aria-describedby={setupHelpId('ce-setup-context-format')}
-          data-testid="ce-setup-context-format"
-          onChange={(event) => {
-            const next = event.target.value === 'html' ? 'html' : 'text';
-            if (next === format) return;
-            if (next === 'html' && hasText && !window.confirm(LEAVE_TEXT)) return;
-            if (next === 'text' && context.html.trim() && !window.confirm(LEAVE_HTML)) return;
-            setChosenFormat(next);
-            save(next === 'html' ? { paragraphs: [], links: [] } : { html: '' });
-          }}
+        <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add text')}
+      </button>
+      <button
+        type="button"
+        className={styles.button}
+        data-testid="ce-setup-context-add-link"
+        aria-describedby={setupHelpId('ce-setup-context-add')}
+        disabled={format === 'text' && context.links.length >= SESSION_CONTEXT_LIMITS.links}
+        onClick={() => addTyped({ links: [...(format === 'text' ? context.links : []), { label: '', url: '' }] })}
+      >
+        <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add URL')}
+      </button>
+      {fileInputId ? (
+        // The file input sits with the files in `sources`; this opens its picker.
+        <button
+          type="button"
+          className={styles.button}
+          data-testid="ce-setup-context-add-file"
+          aria-describedby={setupHelpId('ce-setup-context-add')}
+          onClick={() => document.getElementById(fileInputId)?.click()}
         >
-          <option value="text">{tr('Text')}</option>
-          <option value="html">{tr('HTML file')}</option>
-        </Input>
-      </SetupField>
+          <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add file')}
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className={styles.button}
+        data-testid="ce-setup-context-add-html"
+        aria-describedby={setupHelpId('ce-setup-context-add')}
+        disabled={format === 'html'}
+        onClick={addHtml}
+      >
+        <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add HTML')}
+      </button>
+      <SetupHelp
+        id="ce-setup-context-add"
+        label={tr('adding to the context')}
+        help={[ADD_TEXT_HELP, fileInputId ? ADD_FILE_HELP : '', ADD_HTML_HELP].filter(Boolean).join(' ')}
+      />
+    </div>
+  );
+  const entries = (
+    <>
+      {showTitle ? (
+        <SetupField id="ce-setup-context-heading" label={tr('Title')} help={TITLE_HELP}>
+          <Input
+            id="ce-setup-context-heading"
+            innerRef={titleRef}
+            value={context.title}
+            maxLength={SESSION_CONTEXT_LIMITS.titleChars}
+            aria-describedby={setupHelpId('ce-setup-context-heading')}
+            data-testid="ce-setup-context-title"
+            onChange={(event) => {
+              // Typing keeps the field, so clearing a stored title to retype it doesn't take the field away.
+              setTitleChosen(true);
+              save({ title: event.target.value });
+            }}
+          />
+        </SetupField>
+      ) : hasEntry ? (
+        <div className={styles.addRow}>
+          <button
+            type="button"
+            className={styles.button}
+            data-testid="ce-setup-context-add-title"
+            aria-describedby={setupHelpId('ce-setup-context-add-title')}
+            onClick={() => setTitleChosen(true)}
+          >
+            <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add title')}
+          </button>
+          <SetupHelp id="ce-setup-context-add-title" label={tr('Add title')} help={TITLE_HELP} />
+        </div>
+      ) : null}
       {format === 'html' ? (
         <SetupContextHtmlField
           html={context.html}
           onChange={(html) => save({ html })}
           colorSchemeId={normalizeSessionColorSchemeId(asRecord(draft.appearance).colorSchemeId)}
         />
-      ) : null}
-      {/* Only the buttons this page and format offer, and help about those. */}
-      {format === 'text' || fileInputId ? (
-        <div className={styles.addRow} role="group" aria-label={tr('Add to the context')}>
-          {format === 'text' ? (
-            <>
-              <button
-                type="button"
-                className={styles.button}
-                data-testid="ce-setup-context-add-paragraph"
-                aria-describedby={setupHelpId('ce-setup-context-add')}
-                disabled={context.paragraphs.length >= SESSION_CONTEXT_LIMITS.paragraphs}
-                onClick={() => save({ paragraphs: [...context.paragraphs, ''] })}
-              >
-                <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add text')}
-              </button>
-              <button
-                type="button"
-                className={styles.button}
-                data-testid="ce-setup-context-add-link"
-                aria-describedby={setupHelpId('ce-setup-context-add')}
-                disabled={context.links.length >= SESSION_CONTEXT_LIMITS.links}
-                onClick={() => save({ links: [...context.links, { label: '', url: '' }] })}
-              >
-                <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add URL')}
-              </button>
-            </>
-          ) : null}
-          {fileInputId ? (
-            // The file input sits with the files in `sources`; this opens its picker.
-            <button
-              type="button"
-              className={styles.button}
-              data-testid="ce-setup-context-add-file"
-              aria-describedby={setupHelpId('ce-setup-context-add')}
-              onClick={() => document.getElementById(fileInputId)?.click()}
-            >
-              <FontAwesomeIcon icon={faPlus} aria-hidden="true" /> {tr('Add file')}
-            </button>
-          ) : null}
-          <SetupHelp
-            id="ce-setup-context-add"
-            label={tr('adding to the context')}
-            help={[format === 'text' ? ADD_TEXT_HELP : '', fileInputId ? ADD_FILE_HELP : ''].filter(Boolean).join(' ')}
-          />
-        </div>
       ) : null}
       {format === 'text' &&
         context.paragraphs.map((paragraph, index) => (
@@ -492,17 +526,35 @@ export const SetupContextSection = ({
           ))}
         </ul>
       ) : null}
-      {sources && fileInputId ? (
-        sources
-      ) : sources ? (
+    </>
+  );
+  return (
+    <SetupSection
+      sectionKey="context"
+      title={tr('Context')}
+      summary={summarizeContext(draft)}
+      open={open}
+      onToggle={onToggle}
+      quick={
+        <>
+          {addRow}
+          {entries}
+          {/* /new: the files sit beside the row whose Add file opens their picker. */}
+          {sources && fileInputId ? sources : null}
+          {!sources && files.length ? (
+            <p className={styles.hint} data-testid="ce-setup-context-files">
+              {tr('Attach these files again after setup: {files}.', { files: files.join(', ') })}
+            </p>
+          ) : null}
+          {publisher}
+        </>
+      }
+    >
+      {sources && !fileInputId ? (
         <>
           <h3 className={styles.subheading}>{tr('Files and links for the AI')}</h3>
           {sources}
         </>
-      ) : files.length ? (
-        <p className={styles.hint} data-testid="ce-setup-context-files">
-          {tr('Attach these files again after setup: {files}.', { files: files.join(', ') })}
-        </p>
       ) : null}
     </SetupSection>
   );
@@ -549,7 +601,7 @@ const QUESTION_TYPE_HELP = tr(
   'How people answer: Agree or disagree, an open answer in their own words, a rating, one of several options, or a quadratic vote, where they spread a budget of votes across options.',
 );
 const QUESTION_PROMPT_HELP = tr(
-  'One statement or question, in plain words. Add question puts it in the list above, where you can still edit it; it reaches the session after Create.',
+  'One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.',
 );
 const QUESTION_OPTIONS_HELP = tr('The choices people pick from, at least two, one per line.');
 
@@ -564,7 +616,8 @@ export const SetupQuestionsSection = ({
   suggest = null,
 }: QuestionsProps) => {
   const questions = readSetupQuestions(draft);
-  const [newType, setNewType] = useState('binary');
+  // No type is chosen at first: the new question's fields appear once one is.
+  const [newType, setNewType] = useState('');
   const [newPrompt, setNewPrompt] = useState('');
   const [newOptions, setNewOptions] = useState('');
   const save = (next: SetupQuestion[]) => onChange(['questions'], next);
@@ -599,39 +652,43 @@ export const SetupQuestionsSection = ({
         </div>
         <SetupQuestionTypes value={newType} onChange={setNewType} describedBy={setupHelpId('ce-setup-question-type')} />
       </div>
-      <SetupField id="ce-setup-question-prompt" label={tr('New question')} help={QUESTION_PROMPT_HELP}>
-        <Input
-          id="ce-setup-question-prompt"
-          type="textarea"
-          value={newPrompt}
-          aria-describedby={setupHelpId('ce-setup-question-prompt')}
-          placeholder={tr('Write your question')}
-          data-testid="ce-setup-question-prompt"
-          onChange={(event) => setNewPrompt(event.target.value)}
-        />
-      </SetupField>
-      {setupQuestionUsesOptions(newType) ? (
-        <SetupField id="ce-setup-question-options" label={tr('Options, one per line')} help={QUESTION_OPTIONS_HELP}>
-          <Input
-            id="ce-setup-question-options"
-            type="textarea"
-            value={newOptions}
-            aria-describedby={setupHelpId('ce-setup-question-options')}
-            onChange={(event) => setNewOptions(event.target.value)}
-          />
-        </SetupField>
+      {newType ? (
+        <>
+          <SetupField id="ce-setup-question-prompt" label={tr('New question')} help={QUESTION_PROMPT_HELP}>
+            <Input
+              id="ce-setup-question-prompt"
+              type="textarea"
+              value={newPrompt}
+              aria-describedby={setupHelpId('ce-setup-question-prompt')}
+              placeholder={tr('Write your question')}
+              data-testid="ce-setup-question-prompt"
+              onChange={(event) => setNewPrompt(event.target.value)}
+            />
+          </SetupField>
+          {setupQuestionUsesOptions(newType) ? (
+            <SetupField id="ce-setup-question-options" label={tr('Options, one per line')} help={QUESTION_OPTIONS_HELP}>
+              <Input
+                id="ce-setup-question-options"
+                type="textarea"
+                value={newOptions}
+                aria-describedby={setupHelpId('ce-setup-question-options')}
+                onChange={(event) => setNewOptions(event.target.value)}
+              />
+            </SetupField>
+          ) : null}
+          <div className={styles.buttonRow}>
+            <button
+              type="button"
+              className={`${styles.button} ${styles.primaryButton}`}
+              disabled={!canAdd}
+              data-testid="ce-setup-question-add"
+              onClick={add}
+            >
+              {tr('Add question')}
+            </button>
+          </div>
+        </>
       ) : null}
-      <div className={styles.buttonRow}>
-        <button
-          type="button"
-          className={`${styles.button} ${styles.primaryButton}`}
-          disabled={!canAdd}
-          data-testid="ce-setup-question-add"
-          onClick={add}
-        >
-          {tr('Add question')}
-        </button>
-      </div>
       {suggest}
       {questions.map((question, index) => (
         <div key={`question-${index}`} className={styles.listRow} data-testid="ce-setup-question">
@@ -688,30 +745,133 @@ const toLocalDateTime = (value: unknown): string => {
 const GROUP_CREATION_HELP = tr(
   'Anyone in the session: every signed-in participant can start a group for others to join. Admins only: only admins start groups, and participants join them.',
 );
+const summarizeGroups = (draft: SetupSectionProps['draft'], toCreate = 0): string =>
+  [
+    normalizeGroupCreationPolicy(draft.groupCreationPolicy, DEFAULT_NEW_SESSION_GROUP_CREATION_POLICY) === 'admin_only'
+      ? tr('Admins create groups')
+      : tr('Anyone creates groups'),
+    toCreate ? trPlural(toCreate, '{count} group to create', '{count} groups to create', { count: toCreate }) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+type GroupsProps = SetupSectionProps & {
+  /** The group size limit applies only to Worker-hosted sessions. */
+  workerHosted: boolean;
+  /** False when the session's Worker predates group join choices, which brought the ceiling. */
+  groupCeilingSupported?: boolean;
+  /** /new on a Session Worker: the groups Create makes, and how many there are. */
+  toCreate?: React.ReactNode;
+  toCreateCount?: number;
+};
+
+// Groups and the rules for making them. A decentralized session's SBT groups stay under Access and identity.
+export const SetupGroupsSection = ({
+  draft,
+  onChange,
+  open,
+  onToggle,
+  workerHosted,
+  groupCeilingSupported = true,
+  toCreate = null,
+  toCreateCount = 0,
+}: GroupsProps) => (
+  <SetupSection
+    sectionKey="groups"
+    title={tr('Groups')}
+    summary={summarizeGroups(draft, toCreateCount)}
+    open={open}
+    onToggle={onToggle}
+  >
+    {toCreate}
+    <SetupField id="ce-setup-group-creation" label={tr('Who can create groups')} help={GROUP_CREATION_HELP} inline>
+      <Input
+        id="ce-setup-group-creation"
+        type="select"
+        value={normalizeGroupCreationPolicy(draft.groupCreationPolicy, DEFAULT_NEW_SESSION_GROUP_CREATION_POLICY)}
+        aria-describedby={setupHelpId('ce-setup-group-creation')}
+        data-testid={E2E_TESTIDS.WIZARD_GROUP_CREATION_POLICY}
+        onChange={(event) => onChange(['groupCreationPolicy'], event.target.value)}
+      >
+        <option value="participants">{tr('Anyone in the session')}</option>
+        <option value="admin_only">{tr('Admins only')}</option>
+      </Input>
+    </SetupField>
+    <SetupField
+      id="ce-setup-group-tags"
+      label={tr('Group tags')}
+      help={tr('Suggested when someone creates a group. Separate with commas.')}
+    >
+      <Input
+        id="ce-setup-group-tags"
+        value={text(draft.defaultGroupTags)}
+        aria-describedby={setupHelpId('ce-setup-group-tags')}
+        onChange={(event) => onChange(['defaultGroupTags'], event.target.value)}
+      />
+    </SetupField>
+    {workerHosted && groupCeilingSupported ? (
+      <SetupField
+        id="ce-setup-group-member-ceiling"
+        inline
+        label={tr('Most members in a group')}
+        help={tr('The largest any group may be, up to {maxSize}. Leave blank for no limit.', {
+          maxSize: WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString(displayLocale('en-US')),
+        })}
+      >
+        <Input
+          id="ce-setup-group-member-ceiling"
+          type="number"
+          min="1"
+          max={WORKER_GROUP_MEMBER_CEILING_MAX}
+          step="1"
+          placeholder={tr('Unlimited')}
+          value={text(draft.groupMemberCeiling)}
+          aria-describedby={setupHelpId('ce-setup-group-member-ceiling')}
+          onChange={(event) => onChange(['groupMemberCeiling'], event.target.value)}
+        />
+      </SetupField>
+    ) : null}
+  </SetupSection>
+);
 
 export const summarizeParticipation = (draft: SetupSectionProps['draft']): string => {
   const interview = draft.interviewModeEnabled !== false;
-  const groups =
-    normalizeGroupCreationPolicy(draft.groupCreationPolicy, DEFAULT_NEW_SESSION_GROUP_CREATION_POLICY) === 'admin_only'
-      ? tr('admins create groups')
-      : tr('anyone creates groups');
   const endsAt = text(draft.sessionEndsAt).trim();
   const ends =
     endsAt && Number.isFinite(new Date(endsAt).getTime())
       ? tr('ends {time}', { time: new Date(endsAt).toLocaleString(displayLocale()) })
       : '';
-  return [interview ? tr('Voice interviews and AI prefill on') : tr('Voice interviews off'), groups, ends]
+  return [interview ? tr('Voice interviews and AI prefill on') : tr('Voice interviews off'), ends]
     .filter(Boolean)
     .join(' · ');
 };
 
+// Whether the session's admins may enter answers that were given somewhere else, each marked with where it
+// came from. In setup and in settings; off unless ticked.
+export const ManualInputChoice = ({
+  id,
+  draft,
+  onChange,
+}: Pick<SetupSectionProps, 'draft' | 'onChange'> & { id: string }) => (
+  <SetupCheck
+    id={id}
+    label={tr('Manual input')}
+    help={tr(
+      'Lets this session’s admins enter answers that were given somewhere else, such as replies to a post. Each one says where it came from.',
+    )}
+    checked={draft.manualInputEnabled === true}
+    testId={id}
+    onChange={(checked) => onChange(['manualInputEnabled'], checked)}
+  />
+);
+
 type ParticipationProps = SetupSectionProps & {
   /** End times and instructions for AI agents apply only to Worker-hosted sessions. */
   workerHosted: boolean;
+  /** /new: true when the session's Worker takes manual input. Settings has its own switch and leaves this out. */
+  manualInputSupported?: boolean;
   /** False when the session's Worker predates keeping AI draft text for admins. */
   draftTextSupported?: boolean;
-  /** False when the session's Worker predates group join choices, which brought the ceiling. */
-  groupCeilingSupported?: boolean;
   /** False when the session's Worker would refuse the note on where research data goes. */
   dataNoteSupported?: boolean;
   /** False when the session's Worker would refuse gpt-live-1.1 as the interview voice model. */
@@ -727,9 +887,10 @@ export const SetupParticipationSection = ({
   onChange,
   open,
   onToggle,
+  mode,
   workerHosted,
+  manualInputSupported = false,
   draftTextSupported,
-  groupCeilingSupported = true,
   dataNoteSupported = true,
   gptLive11Supported = true,
   voiceContextSupported = null,
@@ -766,37 +927,13 @@ export const SetupParticipationSection = ({
         questionOrderSupported={questionOrderSupported}
       />
     ) : null}
-    <SetupField id="ce-setup-group-creation" label={tr('Who can create groups')} help={GROUP_CREATION_HELP}>
-      <Input
-        id="ce-setup-group-creation"
-        type="select"
-        value={normalizeGroupCreationPolicy(draft.groupCreationPolicy, DEFAULT_NEW_SESSION_GROUP_CREATION_POLICY)}
-        aria-describedby={setupHelpId('ce-setup-group-creation')}
-        data-testid={E2E_TESTIDS.WIZARD_GROUP_CREATION_POLICY}
-        onChange={(event) => onChange(['groupCreationPolicy'], event.target.value)}
-      >
-        <option value="participants">{tr('Anyone in the session')}</option>
-        <option value="admin_only">{tr('Admins only')}</option>
-      </Input>
-    </SetupField>
-    <SetupField
-      id="ce-setup-group-tags"
-      label={tr('Group tags')}
-      help={tr('Suggested when someone creates a group. Separate with commas.')}
-    >
-      <Input
-        id="ce-setup-group-tags"
-        value={text(draft.defaultGroupTags)}
-        aria-describedby={setupHelpId('ce-setup-group-tags')}
-        onChange={(event) => onChange(['defaultGroupTags'], event.target.value)}
-      />
-    </SetupField>
     {workerHosted ? (
       <>
         <SetupField
           id="ce-setup-ends-at"
           label={tr('End time')}
           help={tr('Optional. Answers and group changes stop at this time; results stay readable.')}
+          inline
         >
           <Input
             id="ce-setup-ends-at"
@@ -807,31 +944,14 @@ export const SetupParticipationSection = ({
             onChange={(event) => onChange(['sessionEndsAt'], event.target.value)}
           />
         </SetupField>
-        {groupCeilingSupported ? (
-          <SetupField
-            id="ce-setup-group-member-ceiling"
-            label={tr('Most members in a group')}
-            help={tr('The largest any group may be, up to {maxSize}. Leave blank for no limit.', {
-              maxSize: WORKER_GROUP_MEMBER_CEILING_MAX.toLocaleString(displayLocale('en-US')),
-            })}
-          >
-            <Input
-              id="ce-setup-group-member-ceiling"
-              type="number"
-              min="1"
-              max={WORKER_GROUP_MEMBER_CEILING_MAX}
-              step="1"
-              placeholder={tr('Unlimited')}
-              value={text(draft.groupMemberCeiling)}
-              aria-describedby={setupHelpId('ce-setup-group-member-ceiling')}
-              onChange={(event) => onChange(['groupMemberCeiling'], event.target.value)}
-            />
-          </SetupField>
-        ) : null}
         <SetupAgentInstructionsField
           value={text(draft.agentInstructions)}
           onChange={(value) => onChange(['agentInstructions'], value)}
         />
+        {/* /new only: Settings has its own switch. A box ticked before the Worker changed stays, so it can be unticked. */}
+        {mode === 'create' && (manualInputSupported || draft.manualInputEnabled === true) ? (
+          <ManualInputChoice id="ce-setup-manual-input" draft={draft} onChange={onChange} />
+        ) : null}
       </>
     ) : null}
   </SetupSection>

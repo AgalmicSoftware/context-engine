@@ -184,6 +184,7 @@ export const SetupAiSection = ({
       {modelSelect('thinking', tr('Thinking model'), thinking, tr('Used for harder tasks such as analysis.'))}
       <SetupField
         id="ce-setup-ai-effort"
+        inline
         label={tr('Reasoning effort')}
         help={tr(
           'How long a model that reasons thinks before it answers. Higher can give better questions and analysis, but is slower and costs more; low suits most sessions.',

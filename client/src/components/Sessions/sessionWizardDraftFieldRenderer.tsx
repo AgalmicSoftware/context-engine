@@ -633,7 +633,7 @@ export const buildSessionWizardDraftFieldRenderer = ({
         <LockableFieldFrame
           key={keyString}
           {...fieldFrameProps}
-          label={tr('Image')}
+          label={tr('Logo')}
           labelPrefix={<FontAwesomeIcon icon={faImage} className={styles.compactSessionHeaderIcon} />}
         >
           <SessionHeaderField

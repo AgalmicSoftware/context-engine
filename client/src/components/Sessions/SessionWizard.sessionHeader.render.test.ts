@@ -156,10 +156,10 @@ describe('SessionWizard session header image controls', () => {
       throw new Error('Expected the compact image bar to stay within its form group.');
     }
 
-    expect(within(imageGroup).getByText('Image')).toBeInTheDocument();
+    expect(within(imageGroup).getByText('Logo')).toBeInTheDocument();
     expect(imageGroup.querySelector('svg[data-icon="question-circle"]')).not.toBeNull();
     expect(within(imageGroup).getByTestId('mock-wizard-gate-lock')).toBeInTheDocument();
-    expect(within(imageBar).queryByText('Image')).not.toBeInTheDocument();
+    expect(within(imageBar).queryByText('Logo')).not.toBeInTheDocument();
     expect(imageBar.querySelector('svg[data-icon="question-circle"]')).toBeNull();
     expect(within(imageBar).queryByTestId('mock-wizard-gate-lock')).not.toBeInTheDocument();
     expect(within(imageBar).getByTestId(E2E_TESTIDS.WIZARD_SESSION_HEADER_URL_TOGGLE)).toBeInTheDocument();
@@ -190,7 +190,7 @@ describe('SessionWizard session header image controls', () => {
 
       await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME);
       expect(screen.queryByRole('img', { name: 'Session header preview' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Expand session header image' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Expand session logo' })).not.toBeInTheDocument();
 
       await act(async () => {
         fireEvent.click(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_HEADER_PASTE));
@@ -208,13 +208,13 @@ describe('SessionWizard session header image controls', () => {
 
       const previewImage = await screen.findByRole('img', { name: 'Session header preview' });
       expect(previewImage).toHaveAttribute('src', 'https://example.example.test/session-header.png');
-      expect(screen.getByRole('button', { name: 'Remove session header image' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Remove session logo' })).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Remove session header image' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove session logo' }));
 
       await waitFor(() => {
         expect(screen.queryByRole('img', { name: 'Session header preview' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Remove session header image' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Remove session logo' })).not.toBeInTheDocument();
         expect(screen.queryByTestId(E2E_TESTIDS.WIZARD_SESSION_HEADER_URL)).not.toBeInTheDocument();
       });
     } finally {
@@ -320,7 +320,7 @@ describe('SessionWizard session header image controls', () => {
       const previewImage = await screen.findByRole('img', { name: 'Session header preview' }, { timeout: 8000 });
       expect(previewImage).toHaveAttribute('src', 'blob:clipboard-session-header-preview');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Expand session header image' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Expand session logo' }));
       expect(await screen.findByRole('img', { name: 'Expanded session header preview' })).toHaveAttribute(
         'src',
         'blob:clipboard-session-header-preview',

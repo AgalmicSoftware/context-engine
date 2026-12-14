@@ -49,6 +49,7 @@ export type DraftState = UnknownRecord &
     groupCreationPolicy?: string;
     interviewModeEnabled?: boolean;
     contextCardsEnabled?: boolean;
+    manualInputEnabled?: boolean;
     interviewMode?: Partial<import('../../../../shared/interviewSettings.mjs').InterviewSettings> & {
       enabled?: boolean;
       provider?: string;

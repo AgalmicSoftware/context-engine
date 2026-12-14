@@ -38,6 +38,16 @@ const MAX_ERROR_DETAIL = 300;
 
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 const encoder = new TextEncoder();
+// The text a request would send: its address, its JSON body, and a form's fields and text files
+// (a note, Markdown, CSV or JSON). A PDF or an image is not read.
+const sentText = async (path, body, form) => {
+  const parts = [path, body === undefined ? '' : JSON.stringify(body)];
+  for (const [, value] of form ? form.entries() : []) {
+    if (typeof value === 'string') parts.push(value);
+    else if (/^(?:text\/|application\/(?:[\w.-]+\+)?json\b)/i.test(value?.type || '')) parts.push(await value.text());
+  }
+  return parts.join('\n');
+};
 // A stored record's text as read() gives it: JSON, a JSON string holding JSON, or null.
 const parseRecordText = (raw) => {
   let data;
@@ -106,12 +116,12 @@ const explainFailure = (status, error, path, reason = '') => {
   return detail || `Worker request failed (${status}).`;
 };
 
-export const readLimitedText = async (response, maxBytes = MAX_RESPONSE_BYTES) => {
+export const readLimitedText = async (response, maxBytes = MAX_RESPONSE_BYTES, tooLarge = 'The Worker response is too large.') => {
   const declared = Number(response.headers?.get?.('content-length'));
-  if (Number.isFinite(declared) && declared > maxBytes) throw new WorkerRequestError('The Worker response is too large.');
+  if (Number.isFinite(declared) && declared > maxBytes) throw new WorkerRequestError(tooLarge);
   if (!response.body?.getReader) {
     const body = await response.text();
-    if (Buffer.byteLength(body) > maxBytes) throw new WorkerRequestError('The Worker response is too large.');
+    if (Buffer.byteLength(body) > maxBytes) throw new WorkerRequestError(tooLarge);
     return body;
   }
   const reader = response.body.getReader();
@@ -123,7 +133,7 @@ export const readLimitedText = async (response, maxBytes = MAX_RESPONSE_BYTES) =
     size += value.byteLength;
     if (size > maxBytes) {
       await reader.cancel().catch(() => {});
-      throw new WorkerRequestError('The Worker response is too large.');
+      throw new WorkerRequestError(tooLarge);
     }
     chunks.push(value);
   }
@@ -239,7 +249,7 @@ export const createWorkerClient = ({
     checkpoint();
     // A sign-in link is for one person, in the conversation. Nothing this agent sends a session may carry one,
     // whatever asked for it: an answer, a comment, a statement, a name or a note would show it to others.
-    if (AGENT_SIGN_IN_CODE_IN_TEXT.test(`${path}${body === undefined ? '' : JSON.stringify(body)}`)) {
+    if (AGENT_SIGN_IN_CODE_IN_TEXT.test(await sentText(path, body, form))) {
       throw new WorkerRequestError('This would put a sign-in link where other people could read it, so it was not sent. A sign-in link goes only to the person you work for, in the conversation.');
     }
     // Signed out, a request that would carry the sign-in names its session instead.
@@ -347,6 +357,16 @@ export const createWorkerClient = ({
     return config;
   };
 
+  // A sign-in reply that names a session must name this one, as the browser checks. A Worker names the
+  // session in a nonce only for a session it holds the identity of, so a reply that names none passes.
+  const assertSameSession = (reply) => {
+    const named = text(reply?.sessionSlug).toLowerCase();
+    const namedId = registryConfigLoader ? '' : text(reply?.sessionId);
+    if ((named && named !== slug) || (namedId && normalizeSessionIdHex(namedId) !== sessionId)) {
+      throw new WorkerRequestError('The Worker answered for a different session.');
+    }
+  };
+
   // A message signed with the agent's key and a nonce the Worker takes once: a sign-in, or what `statement` asks.
   const signedRequest = async (statement) => {
     if (signedOut) throw new WorkerRequestError('This session was opened to read without joining; join it with join_session to do this.');
@@ -362,6 +382,7 @@ export const createWorkerClient = ({
     });
     const nonce = text(nonceData?.nonce);
     if (!/^[A-Za-z0-9]{8,200}$/.test(nonce)) throw new WorkerRequestError('The Worker did not issue a usable sign-in nonce.');
+    assertSameSession(nonceData);
     const issued = new Date(now());
     const message = buildSiweMessage({
       address,
@@ -395,6 +416,7 @@ export const createWorkerClient = ({
     const asked = await signedRequest('');
     const loginData = await request('/auth/login', { method: 'POST', headers: asked.headers, body: asked.body });
     if (!text(loginData?.token)) throw new WorkerRequestError('The Worker did not issue a session token.');
+    assertSameSession(loginData);
     token = loginData.token;
     const exp = Number(loginData.exp);
     tokenExp = Number.isFinite(exp) && exp > 0 ? exp : Math.floor(now() / 1000) + 3 * 60 * 60;

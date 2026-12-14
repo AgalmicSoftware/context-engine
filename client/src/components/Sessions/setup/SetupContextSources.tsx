@@ -61,7 +61,7 @@ export const readContextFiles = (draft: SetupDraft): ContextFileEntry[] =>
 export type SetupGroupOption = { groupId: string; label: string };
 
 const FILE_VISIBILITY_HELP = tr(
-  '{fileAccessHelp} Groups set up under Access and identity are made at Create, before these files are added.',
+  '{fileAccessHelp} Groups set up in the Groups section are made at Create, before these files are added.',
   { fileAccessHelp: FILE_ACCESS_HELP },
 );
 

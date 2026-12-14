@@ -21,8 +21,6 @@ declare module 'recordrtc' {
       recorderType: unknown;
       sampleRate: number;
       numberOfAudioChannels: number;
-      timeSlice: number;
-      ondataavailable: (blob: Blob) => void;
     }
   }
   class RecordRTC {

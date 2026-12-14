@@ -21,13 +21,13 @@ describe('sessionWizardWorkerSecretSupport', () => {
         ...DEFAULT_WORKER_SECRETS,
         openaiKey: ' sk-openai ',
         customRpcKey: '[redacted]',
-        litApiBase: ' https://api.chipotle.litprotocol.com ',
+        litApiBase: ' https://api2.chipotle.litprotocol.com ',
       }),
     ).toEqual(
       expect.objectContaining({
         openaiKey: 'sk-openai',
         customRpcKey: '',
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
       }),
     );
   });
@@ -35,7 +35,7 @@ describe('sessionWizardWorkerSecretSupport', () => {
   it('builds worker Lit credentials from the non-secret Chipotle fields only', () => {
     expect(
       buildWorkerLitCredentialsConfig({
-        litApiBase: ' https://api.chipotle.litprotocol.com ',
+        litApiBase: ' https://api2.chipotle.litprotocol.com ',
         litGroupId: ' group_123 ',
         litPkpId: ' pkp_123 ',
         litActionCid: ' bafy123 ',
@@ -43,7 +43,7 @@ describe('sessionWizardWorkerSecretSupport', () => {
         litUsageApiKey: 'sk-secret',
       }),
     ).toEqual({
-      litApiBase: 'https://api.chipotle.litprotocol.com',
+      litApiBase: 'https://api2.chipotle.litprotocol.com',
       litGroupId: 'group_123',
       litPkpId: 'pkp_123',
       litActionCid: 'bafy123',
@@ -67,7 +67,7 @@ describe('sessionWizardWorkerSecretSupport', () => {
     });
     expect(
       resolveSessionWizardLitCredentialPathReadiness({
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: 'group-1',
         litPkpId: 'pkp-1',
         litActionCid: 'action-1',
@@ -105,7 +105,7 @@ describe('sessionWizardWorkerSecretSupport', () => {
         helperWritesSecrets: true,
         requiresLit: true,
         litCredentials: {
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litGroupId: 'group-1',
           litPkpId: 'pkp-1',
           litActionCid: 'action-1',
@@ -124,7 +124,7 @@ describe('sessionWizardWorkerSecretSupport', () => {
         helperWritesSecrets: true,
         requiresLit: true,
         litCredentials: {
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litGroupId: 'group-1',
           litPkpId: 'pkp-1',
           litActionCid: 'action-1',
@@ -143,7 +143,7 @@ describe('sessionWizardWorkerSecretSupport', () => {
         helperWritesSecrets: true,
         requiresLit: true,
         litCredentials: {
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litGroupId: 'group-1',
           litPkpId: 'pkp-1',
           litActionCid: 'action-1',
@@ -169,7 +169,7 @@ describe('sessionWizardWorkerSecretSupport', () => {
         resolvedWorkerUrl: ' https://worker.example.test/ ',
         draft: { slug: ' My Session ', title: 'Example' },
         workerSecrets: {
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litGroupId: 'group_123',
           litPkpId: 'pkp_123',
           litActionCid: 'bafy123',
@@ -181,7 +181,7 @@ describe('sessionWizardWorkerSecretSupport', () => {
       workerUrl: 'https://worker.example.test',
       sessionSlug: 'My Session',
       litCredentials: {
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: 'group_123',
         litPkpId: 'pkp_123',
         litActionCid: 'bafy123',
@@ -191,7 +191,7 @@ describe('sessionWizardWorkerSecretSupport', () => {
         title: 'Example',
         corsWorkerUrl: 'https://worker.example.test',
         litCredentials: {
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litGroupId: 'group_123',
           litPkpId: 'pkp_123',
           litActionCid: 'bafy123',
@@ -203,7 +203,7 @@ describe('sessionWizardWorkerSecretSupport', () => {
       resolveSessionWizardChipotleHookConfig({
         resolvedWorkerUrl: 'https://worker.example.test',
         workerSecrets: {
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litPkpId: 'pkp_123',
         },
       }),
@@ -213,7 +213,7 @@ describe('sessionWizardWorkerSecretSupport', () => {
         workerSecretsEnabled: false,
         resolvedWorkerUrl: 'https://worker.example.test',
         workerSecrets: {
-          litApiBase: 'https://api.chipotle.litprotocol.com',
+          litApiBase: 'https://api2.chipotle.litprotocol.com',
           litPkpId: 'pkp_123',
           litActionCid: 'bafy123',
         },
@@ -224,7 +224,7 @@ describe('sessionWizardWorkerSecretSupport', () => {
   it('normalizes worker secrets and strips hidden scoped Chipotle fields when account authority is present', () => {
     expect(
       sanitizeSessionWizardWorkerSecretsForLitMode({
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: 'group_123',
         litPkpId: 'pkp_123',
         litActionCid: 'bafy123',
@@ -246,7 +246,7 @@ describe('sessionWizardWorkerSecretSupport', () => {
   it('preserves a returned bootstrap tuple with account authority for same-worker recovery', () => {
     expect(
       sanitizeSessionWizardWorkerSecretsForLitMode({
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: 'group_123',
         litPkpId: 'pkp_123',
         litActionCid: 'bafy123',
@@ -255,7 +255,7 @@ describe('sessionWizardWorkerSecretSupport', () => {
       }),
     ).toEqual(
       expect.objectContaining({
-        litApiBase: 'https://api.chipotle.litprotocol.com',
+        litApiBase: 'https://api2.chipotle.litprotocol.com',
         litGroupId: 'group_123',
         litPkpId: 'pkp_123',
         litActionCid: 'bafy123',
@@ -372,7 +372,7 @@ describe('sessionWizardWorkerSecretSupport', () => {
 
 test('legacy public IDs and scoped usage credentials do not imply Worker authorization readiness', () => {
   const legacy = {
-    litApiBase: 'https://api.chipotle.litprotocol.com',
+    litApiBase: 'https://api2.chipotle.litprotocol.com',
     litGroupId: '7',
     litPkpId: 'old-pkp',
     litActionCid: 'old-action',

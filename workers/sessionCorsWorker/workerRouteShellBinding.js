@@ -112,6 +112,9 @@ export const createWorkerRouteShellWithWorkerDeps = ({
   const dispatchInterviewCatalogTicketRequest = (
     deps?.dispatchInterviewCatalogTicketRequest || dispatchInterviewCatalogTicketRequestBoundary
   );
+  const dispatchSignedOutSessionAgent = (
+    deps?.dispatchSignedOutSessionAgentRequest || dispatchSignedOutSessionAgentRequest
+  );
   const dispatchAdminRequest = deps?.dispatchAdminRequest || dispatchAdminRequestBoundary;
   const dispatchAdminAbuseSummaryRequest = (
     deps?.dispatchAdminAbuseSummaryRequest || dispatchAdminAbuseSummaryRequestBoundary
@@ -245,13 +248,15 @@ export const createWorkerRouteShellWithWorkerDeps = ({
       }
 
       if (routeSelection.kind === 'session-agent-signed-out') {
-        return await dispatchSignedOutSessionAgentRequest({
+        return await dispatchSignedOutSessionAgent({
           request,
           env,
           path: routeSelection.path,
           slugHint: envSlug,
           baseHeaders: routeBaseHeaders,
           deps: {
+            // As a signed-in question does, an answer starts reading the session's saved links.
+            readSessionLinks: deps?.readSessionLinks,
             resolveRequestSlugWithoutToken: deps?.resolveRequestSlugWithoutToken,
             readCurrentSessionConfig: deps?.readCurrentSessionConfig,
             getCorsContext: deps?.getCorsContext,

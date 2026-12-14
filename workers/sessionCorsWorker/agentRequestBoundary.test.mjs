@@ -301,3 +301,16 @@ test('a private session serves an agent only if its rule admits the account behi
   // Session meta carries no content, so it answers anyone.
   assert.equal((await f.request('/api/agent/session-meta?sessionSlug=fixture')).status, 200);
 });
+
+test('a private session mints no sign-in from an agent key whose account its rule does not admit', async () => {
+  const f = fixture(); const { token } = await f.credential();
+  const exchange = async () => {
+    const response = await f.request('/api/agent/client-login/exchange', { method: 'POST', body: { token, sessionSlug: 'fixture' } });
+    return [response.status, (await response.json()).reason];
+  };
+  f.config.storageProfile = { backend: 'cloudflare', payloadAccessControl: { gate: 'role_gate', encryption: 'none',
+    accessConditions: { match: 'any', conditions: [{ kind: 'worker_role', role: 'admin' }, { kind: 'worker_group', groupIds: ['salon'] }] } } };
+  assert.equal((await exchange())[0], 200); // the account is the session's admin
+  f.config.adminAddress = `0x${'cc'.repeat(20)}`;
+  assert.deepEqual(await exchange(), [503, 'private_session_unavailable']);
+});

@@ -543,6 +543,9 @@ test('upload policies retain optional values, mode strings, and legacy aliases i
 });
 
 test('storage upload policy parser persists all conditions and enforces them on subsequent reads', async () => {
+	// Sign-in subjects are always full addresses; the admin list reads only those.
+	const ADMIN_ABC = `0x${'ab'.repeat(20)}`;
+	const OTHER_DEF = `0x${'de'.repeat(20)}`;
 	for (const encoding of ['json', 'multipart']) {
 		const kv = createMockKv();
 		const common = {
@@ -550,7 +553,7 @@ test('storage upload policy parser persists all conditions and enforces them on 
 			slug: 'session-a',
 			baseHeaders: {},
 			config: {
-				adminAddress: '0xabc',
+				adminAddress: ADMIN_ABC,
 				storageProfile: { backend: 'cloudflare', payloadAccessControl: { gate: 'none', encryption: 'none' } },
 			},
 			deps: { json, randomBytes: fixedRandomBytes },
@@ -566,7 +569,7 @@ test('storage upload policy parser persists all conditions and enforces them on 
 			...common,
 			path: '/storage/upload',
 			method: 'POST',
-			uploaderAddress: '0xabc',
+			uploaderAddress: ADMIN_ABC,
 			authScopes: { storage: true },
 			request: createPolicyUploadRequest(encoding, { accessConditions: null, conditions: accessConditions }),
 		});
@@ -574,9 +577,9 @@ test('storage upload policy parser persists all conditions and enforces them on 
 		const { id } = await readJson(uploaded);
 		assert.deepEqual((await readStorageIndexMetadata(kv, 'session-a', 'docsContext', id)).accessConditions, accessConditions);
 		for (const [uploaderAddress, authScopes, status] of [
-			['0xabc', {}, 403],
-			['0xdef', { storage: true }, 403],
-			['0xabc', { storage: true }, 200],
+			[ADMIN_ABC, {}, 403],
+			[OTHER_DEF, { storage: true }, 403],
+			[ADMIN_ABC, { storage: true }, 200],
 		]) {
 			const read = await storageRoute({
 				...common,

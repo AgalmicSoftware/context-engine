@@ -26,7 +26,6 @@ export default function SessionDictation({ options, onWords, onBusy, testId }: P
   const { status, isRecording, isProcessing, errorMessage, startRecording, stopRecording } = useWhisper({
     apiKey: '',
     silenceDetection: false,
-    timeSlice: 0,
     sessionSlug: options.sessionSlug,
     sessionConfig: options.sessionConfig,
     context: { account: options.account },

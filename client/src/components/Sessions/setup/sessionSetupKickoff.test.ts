@@ -125,8 +125,10 @@ describe('templates an AI returns', () => {
     expect(shared.fragment.length).toBeLessThanOrEqual(SESSION_TEMPLATE_LINK_MAX_LENGTH);
     expect(plain.length).toBeGreaterThan(12000);
     expect(plain.length).toBeLessThan(15000);
-    await expect(decodeSessionTemplateLink(shared.fragment)).resolves.toEqual(exported);
-    await expect(decodeSessionTemplateLink(plain)).resolves.toEqual(exported);
+    for (const hash of [shared.fragment, plain]) {
+      const decoded = await decodeSessionTemplateLink(hash);
+      expect(decoded?.ok && decoded.template).toEqual(exported.template);
+    }
   });
 
   it('a template with a secret, an unknown field or a wrong type is refused, naming each field', async () => {
