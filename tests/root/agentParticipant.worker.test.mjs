@@ -829,6 +829,49 @@ test('a session that changes identity behind the same link does not reuse rememb
   assert.equal(listed.answeredByMe, 0);
 });
 
+test('an answer given in one session is never offered in another that has the same question', async () => {
+  const OTHER = 'second-hall';
+  const OTHER_ID = '0xffeeddccbbaa99887766554433221100';
+  const env = createEnv([sessionConfig(), sessionConfig({ slug: OTHER, sessionId: OTHER_ID })]);
+  const { participant, wallet } = await createAgent(env, 'visitor', []);
+  await participant.joinSession({ link: LINK });
+  const first = await participant.addStatement({ prompt: 'Same words in two sessions.' });
+  await participant.answer({ answers: [{ questionId: first.questionId, value: 'Agree' }] });
+
+  await participant.joinSession({ link: LINK.replace(SLUG, OTHER) });
+  const second = await participant.addStatement({ prompt: 'Same words in two sessions.' });
+  assert.equal(second.created, true);
+  assert.equal(second.questionId, first.questionId, 'the same words make the same id in sessions of this kind');
+
+  // A stray copy of the first session's answer under the second session's keys,
+  // as a mistaken upload to an earlier Worker could have left it.
+  const store = env.CE_STORAGE_INDEX_KV.store;
+  const moved = (text) => text.split(`:${SLUG}:`).join(`:${OTHER}:`).split(`"${SLUG}"`).join(`"${OTHER}"`).split(SESSION_ID).join(OTHER_ID);
+  let planted = 0;
+  for (const [key, value] of [...store.entries()]) {
+    if (key.startsWith(`ce-storage:${SLUG}:responses:`)) {
+      const meta = JSON.parse(value);
+      const payload = JSON.parse(store.get(`ce-storage-payload:${SLUG}:${meta.id}`));
+      store.set(moved(key), moved(value));
+      store.set(`ce-storage-payload:${OTHER}:${meta.id}`, JSON.stringify({ ...payload, metadata: JSON.parse(moved(JSON.stringify(payload.metadata))) }));
+      planted += 1;
+    }
+  }
+  assert.equal(planted, 1);
+
+  // The agent as it is, and restarted with an empty state folder, where only the Worker's rows could offer it.
+  const restarted = await createAgent(env, 'visitor', [], null, { wallet });
+  await restarted.participant.joinSession({ link: LINK.replace(SLUG, OTHER) });
+  for (const agent of [participant, restarted.participant]) {
+    const listed = await agent.listQuestions({ filter: 'all' });
+    assert.equal(listed.total, 1);
+    assert.equal(listed.answeredByMe, 0);
+    assert.equal(listed.questions[0].myAnswer, undefined);
+  }
+  const results = await participant.getResults();
+  assert.equal(results.questions.find((question) => question.questionId === second.questionId)?.responses || 0, 0);
+});
+
 test('an agent restarted after its session changed identity is asked to join again', async (t) => {
   const env = createEnv([sessionConfig()]);
   const first = await createAgent(env, 'mover', []);
