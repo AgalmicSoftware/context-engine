@@ -38,6 +38,7 @@ export type VoiceForm = {
   draft: Fields;
   groups?: PendingWorkerGroupDraft[];
   googleSignInSupported?: boolean;
+  googleSignInSiteConfigured?: boolean;
   manualInputSupported?: boolean;
   registryChainId?: number | null;
 };
@@ -160,7 +161,13 @@ function encryptedReaders(profile: ReturnType<typeof defaultSessionSetupProfile>
   return conditions.length === 1 && rule.kind === 'worker_role' && rule.role === 'admin' ? 'admins_only' : 'custom';
 }
 
-export function readVoiceOptions({ draft, groups, googleSignInSupported, manualInputSupported }: VoiceForm) {
+export function readVoiceOptions({
+  draft,
+  groups,
+  googleSignInSupported,
+  googleSignInSiteConfigured = true,
+  manualInputSupported,
+}: VoiceForm) {
   const profile = isSessionModeProfile(draft.sessionModeProfile)
     ? draft.sessionModeProfile
     : defaultSessionSetupProfile();
@@ -182,19 +189,24 @@ export function readVoiceOptions({ draft, groups, googleSignInSupported, manualI
     hideSmallGroups: profile.results.exposure?.anonymizedGroupsEnabled === true,
     minGroupSize: profile.results.exposure?.minGroupSize,
     sbtPermissions: profile.authorization.mechanisms.includes('sbt_onchain'),
-    googleSignInEnabled:
-      hosted && (googleSignInSupported || draft.googleSignInEnabled === false)
-        ? draft.googleSignInEnabled !== false
-        : undefined,
+    googleSignInEnabled: hosted ? draft.googleSignInEnabled !== false : undefined,
+    googleSignInAvailability: hosted
+      ? !googleSignInSiteConfigured
+        ? 'site_not_configured'
+        : googleSignInSupported
+          ? 'available'
+          : 'worker_support_unconfirmed'
+      : undefined,
     manualInputEnabled:
       hosted && (manualInputSupported || draft.manualInputEnabled === true)
         ? draft.manualInputEnabled === true
         : undefined,
     colorScheme: (draft.appearance as { colorSchemeId?: string } | undefined)?.colorSchemeId,
     groupMemberCeiling: draft.groupMemberCeiling || 0,
-    groups: groups?.map(({ label, joinMode, memberVisibility, memberLimit, removalAuth, joinEndsAt }, i) => ({
+    groups: groups?.map(({ label, tags, joinMode, memberVisibility, memberLimit, removalAuth, joinEndsAt }, i) => ({
       number: i + 1,
       name: safe(label) ? label : '',
+      tags: tags.filter(safe),
       joinMode,
       memberVisibility,
       memberLimit,
@@ -363,8 +375,18 @@ export function applyVoiceOptions(form: VoiceForm, input: Fields) {
     isSessionModeProfile(draft.sessionModeProfile) && draft.sessionModeProfile.authority.mode === 'worker_canonical';
   if (input.googleSignInEnabled !== undefined) {
     const restoresDefault = draft.googleSignInEnabled === false && input.googleSignInEnabled === true;
-    if (!hosted || (!form.googleSignInSupported && !restoresDefault))
-      throw new Error('Google sign-in is unavailable here.');
+    if (!hosted) throw new Error('Only Worker-hosted sessions have a Google sign-in setting.');
+    if (!form.googleSignInSupported && !restoresDefault) {
+      const preference =
+        draft.googleSignInEnabled === false
+          ? 'The draft has Google sign-in turned off.'
+          : 'The draft already allows Google sign-in by default.';
+      const availability =
+        form.googleSignInSiteConfigured === false
+          ? 'This site has no Google sign-in configured.'
+          : 'The Session Worker must support this setting before participants can use Google sign-in.';
+      throw new Error(preference + ' ' + availability);
+    }
     draft.googleSignInEnabled = input.googleSignInEnabled;
     sections.add('access');
   }

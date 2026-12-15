@@ -52,6 +52,7 @@ export type SessionWizardShellProps = {
   manualInputSupported?: boolean;
   /** True where this site offers Google sign-in and the Worker keeps the choice to leave it out. */
   googleSignInSupported?: boolean;
+  googleSignInSiteConfigured?: boolean;
   renderField: SessionWizardRenderField;
   slugPreview: React.ReactNode;
   questionsPublisher?: React.ReactNode;
@@ -107,6 +108,7 @@ const SessionWizardShell = ({
   isWorkerCanonical,
   manualInputSupported = false,
   googleSignInSupported = false,
+  googleSignInSiteConfigured,
   renderField,
   slugPreview,
   questionsPublisher = null,
@@ -190,6 +192,7 @@ const SessionWizardShell = ({
               {...section('access')}
               {...policy}
               googleSignInSupported={googleSignInSupported}
+              googleSignInSiteConfigured={googleSignInSiteConfigured}
               gates={
                 <>
                   <EncryptionPanel {...encryptionPanelProps} />

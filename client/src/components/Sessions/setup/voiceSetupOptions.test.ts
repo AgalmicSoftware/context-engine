@@ -149,6 +149,27 @@ describe('voice editing the new session draft', () => {
       applyVoiceOptions({ ...form(), googleSignInSupported: false }, { googleSignInEnabled: true }),
     ).toThrow();
   });
+  it('reports the draft preference separately from site and Worker availability', () => {
+    const unsupported = { ...form(), googleSignInSupported: false };
+    const local = { ...unsupported, googleSignInSiteConfigured: false };
+    expect(readVoiceOptions(local)).toMatchObject({
+      googleSignInEnabled: true,
+      googleSignInAvailability: 'site_not_configured',
+    });
+    expect(() => applyVoiceOptions(local, { googleSignInEnabled: true })).toThrow(
+      /draft already allows Google sign-in.*site has no Google sign-in configured/i,
+    );
+    expect(readVoiceOptions(unsupported)).toMatchObject({
+      googleSignInEnabled: true,
+      googleSignInAvailability: 'worker_support_unconfirmed',
+    });
+    expect(() => applyVoiceOptions(unsupported, { googleSignInEnabled: false })).toThrow(/Worker.*support/i);
+    expect(readVoiceOptions(form())).toMatchObject({
+      googleSignInEnabled: true,
+      googleSignInAvailability: 'available',
+    });
+  });
+
   it('can undo stale Worker options by voice when their capability switches disappear', () => {
     const current = form();
     const stale = {
@@ -163,7 +184,7 @@ describe('voice editing the new session draft', () => {
     expect(next.draft).toMatchObject(changes);
     expect(stale.draft).toMatchObject({ googleSignInEnabled: false, manualInputEnabled: true });
     const corrected = { ...stale, draft: next.draft };
-    expect(readVoiceOptions(corrected).googleSignInEnabled).toBeUndefined();
+    expect(readVoiceOptions(corrected).googleSignInEnabled).toBe(true);
     expect(readVoiceOptions(corrected).manualInputEnabled).toBeUndefined();
     expect(() => applyVoiceOptions(corrected, { googleSignInEnabled: false })).toThrow();
     expect(() => applyVoiceOptions(corrected, { manualInputEnabled: true })).toThrow();

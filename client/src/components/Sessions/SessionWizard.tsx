@@ -2531,6 +2531,8 @@ const SessionWizard = ({
     deployVerifiedInUi ? displayedWorkerUrl || resolvedWorkerBaseUrl : '',
     toStr(draft.slug || resolvedActiveSessionSlug).trim(),
   );
+  const googleSignInSiteConfigured = !!googleClientId();
+  const googleSignInSupported = googleSignInSiteConfigured && workerHasGoogleSignInSwitch;
   const allowNativeWorkerVerification =
     sessionModeRequirements.selected &&
     sessionModeRequirements.usesWorkerRuntime &&
@@ -2882,7 +2884,8 @@ const SessionWizard = ({
                     : undefined,
                 registryChainId,
                 manualInputSupported,
-                googleSignInSupported: workerHasGoogleSignInSwitch && !!googleClientId(),
+                googleSignInSupported,
+                googleSignInSiteConfigured,
                 onGroups: setPendingWorkerGroupDrafts,
                 onOptions: (next) => {
                   const profile = next.sessionModeProfile as SessionModeProfile | undefined;
@@ -2990,7 +2993,8 @@ const SessionWizard = ({
       onRegistryChainIdChange={handleRegistryChainIdChange}
       isWorkerCanonical={sessionModeRequirements.isWorkerCanonical}
       manualInputSupported={manualInputSupported}
-      googleSignInSupported={workerHasGoogleSignInSwitch && !!googleClientId()}
+      googleSignInSupported={googleSignInSupported}
+      googleSignInSiteConfigured={googleSignInSiteConfigured}
       renderField={renderField}
       slugPreview={
         <SetupSlugPreview

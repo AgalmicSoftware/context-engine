@@ -11,12 +11,14 @@ const Harness = ({
   initial,
   results = false,
   googleSignInSupported = false,
+  googleSignInSiteConfigured = true,
   googleSignInEnabled,
   onChange = jest.fn(),
 }: {
   initial: SessionModeProfile;
   results?: boolean;
   googleSignInSupported?: boolean;
+  googleSignInSiteConfigured?: boolean;
   googleSignInEnabled?: boolean;
   onChange?: (path: string[], value: unknown) => void;
 }) => {
@@ -36,7 +38,11 @@ const Harness = ({
     <SetupResultsSection {...props} />
   ) : (
     <>
-      <SetupAccessSection {...props} googleSignInSupported={googleSignInSupported} />
+      <SetupAccessSection
+        {...props}
+        googleSignInSupported={googleSignInSupported}
+        googleSignInSiteConfigured={googleSignInSiteConfigured}
+      />
       <SetupHostingSection {...props} />
     </>
   );
@@ -105,11 +111,25 @@ describe('settings Runs on decides', () => {
     expect(onChange).toHaveBeenCalledWith(['googleSignInEnabled'], false);
   });
 
+  it('shows the draft default and explains a site without Google sign-in', () => {
+    render(<Harness initial={defaultSessionSetupProfile()} googleSignInSiteConfigured={false} />);
+    const checkbox = screen.getByRole('checkbox', { name: 'Offer Google sign-in' });
+    expect(checkbox).toBeChecked();
+    expect(checkbox).toBeDisabled();
+    expect(screen.getByText('This site has no Google sign-in configured.')).toBeVisible();
+    expect(checkbox).toHaveAccessibleDescription(/This site has no Google sign-in configured/);
+  });
+
   it('keeps an earlier opt-out reversible on a Session Worker when support is unavailable', () => {
     const onChange = jest.fn();
     const initial = defaultSessionSetupProfile();
     const { rerender } = render(<Harness initial={initial} onChange={onChange} />);
-    expect(screen.queryByRole('checkbox', { name: 'Offer Google sign-in' })).not.toBeInTheDocument();
+    const initialChoice = screen.getByRole('checkbox', { name: 'Offer Google sign-in' });
+    expect(initialChoice).toBeChecked();
+    expect(initialChoice).toBeDisabled();
+    expect(
+      screen.getByText('The Session Worker must support this setting before participants can use Google sign-in.'),
+    ).toBeVisible();
 
     rerender(<Harness initial={initial} googleSignInEnabled={false} onChange={onChange} />);
     const checkbox = screen.getByRole('checkbox', { name: 'Offer Google sign-in' });
