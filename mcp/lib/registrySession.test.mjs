@@ -358,6 +358,41 @@ test('an on-chain call of more than 25 answers sends a transaction for each 25',
   assert.deepEqual(sent.results.map((result) => result.questionId), ids);
 });
 
+test('an on-chain session with random question ids tells a repeated statement by its wording', async (t) => {
+  const stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ce-registry-random-ids-'));
+  t.after(() => fs.rm(stateDir, { recursive: true, force: true }));
+  const f = fixture({ questionIds: 'random' });
+  const uploads = [];
+  const participant = createParticipant({ config: readConfig({ CE_MCP_STATE_DIR: stateDir }), wallet, registry: f.options,
+    fetchImpl: async (url, init) => {
+      if (new URL(url).hostname !== 'w.example.dev') return f.fetchImpl(url, init);
+      const pathname = new URL(url).pathname;
+      if (pathname === '/resource-presence') return Response.json({ resources: {} });
+      if (pathname === '/auth/nonce') return Response.json({ nonce: 'nonce123456' });
+      if (pathname === '/auth/login') return Response.json({ token: 'e30.sig', exp: 9999999999 });
+      if (pathname === '/arweave/upload') {
+        uploads.push(String(init.body));
+        return Response.json({ id: Buffer.alloc(32, 2).toString('base64url') });
+      }
+      throw new Error(`Unexpected route ${pathname}`);
+    },
+  });
+  await participant.joinSession({ link: 'https://contextengine.sh/session/town' });
+  // The chain holds this statement under an id that says nothing about its words.
+  const existing = `0x${'ab'.repeat(32)}`;
+  f.addQuestion(existing, { sessionSlug: 'town', prompt: 'Parks need shade.', type: 'binary' });
+  const repeat = await participant.addStatement({ prompt: '  parks need SHADE. ' });
+  assert.deepEqual([repeat.created, repeat.alreadyExists, repeat.questionId], [false, true, existing]);
+  assert.equal(uploads.length, 0);
+
+  const added = await participant.addStatement({ prompt: 'Parks need benches.' });
+  assert.equal(added.created, true);
+  assert.match(added.questionId, /^0x[0-9a-f]{64}$/);
+  assert.notEqual(added.questionId, ethers.utils.id('binary:parks need benches.'));
+  assert.equal(uploads.length, 1);
+  assert.ok(uploads[0].includes(ethers.utils.id('binary:parks need benches.')), 'the stored statement keeps its content hash');
+});
+
 test('remembered answers share block checks and remain visible during RPC gaps', async (t) => {
   const stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ce-registry-block-checks-'));
   t.after(() => fs.rm(stateDir, { recursive: true, force: true }));

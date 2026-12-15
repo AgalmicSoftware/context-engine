@@ -5,7 +5,7 @@ import { compareChainOrder } from './registryChain.mjs';
 import { normalizeLabel } from './config.mjs';
 import { describeError, withToolImages } from './mcpServer.mjs';
 import { readAgentState, updateAgentState } from './agentState.mjs';
-import { buildQuestionRecord, buildResponseRecord, closestQuestionId, isLockedQuestion, isSingleSelect, LOCKED_QUESTION_ERROR, ratingScaleFor } from './records.mjs';
+import { buildQuestionRecord, buildResponseRecord, closestQuestionId, generateQuestionId, isLockedQuestion, isSingleSelect, LOCKED_QUESTION_ERROR, ratingScaleFor } from './records.mjs';
 import { isPreferredStorageVersion } from '../../shared/storage/canonicalStorageVersions.mjs';
 import { htmlToPlainText, normalizeSessionContext } from '../../shared/sessionContext.mjs';
 import { SESSION_AGENT_LIMITS, sessionAgentAskersMustHaveAnswered, sessionAgentOpenToAnyone } from '../../shared/sessionAgent.mjs';
@@ -1996,9 +1996,22 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
           sessionName: text(sessionConfig.sessionName).slice(0, MAX_TITLE_LENGTH),
         },
         profile: profile(),
+        sessionConfig,
       });
       if (!built.ok) throw new Error(built.error);
+      const alreadyExists = (existing) => ({
+        session: ctx.info.slug,
+        questionId: existing.id,
+        created: false,
+        alreadyExists: true,
+        prompt: existing.prompt,
+        ...(sameAuthoringInputs(existing, built.record) ? {} : { note: 'The existing statement differs only in capitalization or spacing.' }),
+      });
       if (ctx.registry) {
+        // With random ids the chain no longer tells a repeated statement, so the session's own statements do.
+        const same = built.contentHash && (await loadQuestions(ctx)).find((question) => !isLockedQuestion(question) &&
+          generateQuestionId(question.type, text(question.prompt), stringOptions(question), isSingleSelect(question), Number(question.voiceCredits ?? 99)) === built.contentHash);
+        if (same) return alreadyExists(same);
         const result = await ctx.registry.addStatement({ client: ctx.client, record: built.record,
           fund: () => requestTestEth({ ctx, signal }), signal });
         (ctx.addedStatements ||= new Map()).set(built.id, now());
@@ -2017,28 +2030,24 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
         (ctx.addedStatements ||= new Map()).set(built.id, now());
         return { session: ctx.info.slug, questionId: built.id, created: true, prompt: built.record.prompt, next: NEW_STATEMENT_NOTE };
       } catch (error) {
-        if (error instanceof WorkerRequestError && error.status === 409 && /hidden/i.test(`${error.code} ${error.message}`)) {
+        if (error instanceof WorkerRequestError && error.status === 409 && (error.details?.hidden || /hidden/i.test(`${error.code} ${error.message}`))) {
           throw new Error('A session admin removed this statement, so it cannot be added again.');
         }
         if (error instanceof WorkerRequestError && error.status === 409) {
-          // Another author owns this id. It already exists only when readers can
-          // see a version of it; otherwise (for example an admin hid it) the refusal stands.
+          // Another author owns this id, or with random ids the session has the
+          // same statement under another one, which its Worker names. It already
+          // exists only when readers can see a version of it; otherwise (for
+          // example an admin hid it) the refusal stands.
+          const existingId = (error.code === 'question_content_exists' && text(error.details?.questionId).toLowerCase()) || built.id;
           const current = await loadQuestions(ctx);
-          const existing = current.find((question) => question.id === built.id);
-          if (!existing && current.lockedIds.has(built.id)) {
+          const existing = current.find((question) => question.id === existingId);
+          if (!existing && current.lockedIds.has(existingId)) {
             throw new Error('A statement with this wording already exists, locked to certain members.');
           }
           if (!existing) {
             throw new Error('A statement with this wording exists but is not available to participants (an admin may have removed it).');
           }
-          return {
-            session: ctx.info.slug,
-            questionId: built.id,
-            created: false,
-            alreadyExists: true,
-            prompt: existing.prompt,
-            ...(sameAuthoringInputs(existing, built.record) ? {} : { note: 'The existing statement differs only in capitalization or spacing.' }),
-          };
+          return alreadyExists(existing);
         }
         throw error;
       }

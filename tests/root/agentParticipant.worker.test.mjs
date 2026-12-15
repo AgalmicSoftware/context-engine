@@ -634,6 +634,37 @@ test('results count only participants with a valid answer, and cleared answers d
   assert.deepEqual(results.questions[0].counts, { Agree: 1, Unsure: 0, Disagree: 0 });
 });
 
+test('in a session with random question ids a statement gets an id of its own, and a repeat is told by its wording', async () => {
+  const env = createEnv([{ ...sessionConfig(), questionIds: 'random' }]);
+  const { participant: author } = await createAgent(env, 'author', []);
+  const { participant: other } = await createAgent(env, 'other', []);
+  await author.joinSession({ link: LINK });
+  await other.joinSession({ link: LINK });
+  const derived = ethers.utils.id('binary:same words, new ids.');
+  const created = await author.addStatement({ prompt: 'Same words, new ids.' });
+  assert.equal(created.created, true);
+  assert.match(created.questionId, /^0x[0-9a-f]{64}$/);
+  assert.notEqual(created.questionId, derived);
+  // The stored statement keeps what its id would have been, so its Worker can tell a repeat.
+  const store = env.CE_STORAGE_INDEX_KV.store;
+  const row = storedRecords(env, 'questions').find((meta) => meta.resourceId === created.questionId && meta.id);
+  const { payloadBase64url } = JSON.parse(store.get(`ce-storage-payload:${SLUG}:${row.id}`));
+  assert.equal(JSON.parse(Buffer.from(payloadBase64url, 'base64url').toString()).contentHash, derived);
+
+  for (const [agent, prompt] of [[other, '  SAME words, new ids. '], [author, 'Same words, new ids.']]) {
+    const duplicate = await agent.addStatement({ prompt });
+    assert.deepEqual({ created: duplicate.created, alreadyExists: duplicate.alreadyExists, questionId: duplicate.questionId },
+      { created: false, alreadyExists: true, questionId: created.questionId });
+  }
+  assert.equal((await other.listQuestions({ filter: 'all' })).total, 1);
+  assert.equal((await other.addStatement({ prompt: 'Other words.' })).created, true);
+
+  // A statement an admin hid keeps its wording: it is not reported as existing, and not added again.
+  const [indexKey, rawMeta] = [...store.entries()].find(([key, value]) => key.startsWith(`ce-storage:${SLUG}:questions:`) && value.includes(created.questionId));
+  store.set(indexKey, JSON.stringify({ ...JSON.parse(rawMeta), hidden: true }));
+  await assert.rejects(other.addStatement({ prompt: 'Same words, new ids.' }), /not available to participants/);
+});
+
 test('a statement an admin hid is not reported as already existing', async () => {
   const env = createEnv([sessionConfig()]);
   const { participant: author } = await createAgent(env, 'author', []);

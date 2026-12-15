@@ -310,7 +310,8 @@ export const createWorkerClient = ({
       throw new WorkerRequestError(explainFailure(response.status, error, path, isRecord(data) ? text(data.reason) : ''), {
         status: response.status,
         code: isRecord(data) ? text(data.code) || text(data.reason) || error : '',
-        details: { balanceEth: text(data?.balanceEth), thresholdEth: text(data?.thresholdEth) },
+        // questionId, hidden: the question a repeated one says the same as, in a session with random ids.
+        details: { balanceEth: text(data?.balanceEth), thresholdEth: text(data?.thresholdEth), questionId: text(data?.questionId), hidden: data?.hidden === true },
       });
     }
     return asText ? raw : data;
