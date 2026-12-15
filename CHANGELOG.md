@@ -23,6 +23,12 @@ All notable changes to this project will be documented in this file.
 - **A record made for another session is refused.** An uploaded question, survey or answer that names another session (in the record or in any answer of a batch) answers `400` `record_names_another_session`, where it was stored and then left out by every reader. A record that names no session is taken as before.
 - **Not changed.** A session without the setting, which is every session made so far, keeps its content-derived IDs, stores nothing new and gets no repeat check; nothing stored is rewritten. Updating a session's Worker does not turn the setting on.
 
+- **Answer retries and counts.** If the coordinator is busy, a participant can retry as soon as it is ready. An oversized answer releases its request ID immediately. A retried agent submission reports the outcome of an interrupted attempt. AI Views, Debate Atlas, Risk Matrix and the tally include answers to questions proposed by agents.
+- **Group setup and agents.** A rejected group setting no longer blocks the group list or backups. Group agents respect the session’s requirement to answer first and report when the session has AI turned off. The deploy helper carries the group agent and Google sign-in choices into new sessions.
+- **Worker updates.** The default update source accepts only this project’s published releases. Updating preserves the response queue and enables `global_fetch_strictly_public` on older Workers.
+- **Uploads.** Text uploads, context links and cards, and upload tags reject one-time agent sign-in codes.
+- **OpenRouter replies.** Requests to Claude omit an unsupported JSON format when there is no schema. A model that exhausts its limit before answering returns `422 ai_empty`.
+
 ### Site — available when the site deploys
 
 - Dictation, spoken answers and uploads go to every model in pieces of at most five minutes, where a session on `whisper-1` sent a recording whole: `gpt-transcribe` can stop short on long audio. Audio the browser cannot decode still goes whole, as it already did for `gpt-transcribe` sessions.
@@ -49,6 +55,13 @@ All notable changes to this project will be documented in this file.
 - **Authoring follows the session.** In a session with random IDs the set-up page, the question editor, the generator, listening questions and questions suggested in an interview give each new question an ID of its own; editing a draft keeps its ID; a readable question is sent with its content hash. Two drafts with the same content are still caught before sending, by their content. A question the Worker reports as already there is linked, not added twice, and one an admin hid is reported as hidden. A published question reworded in the editor is sent as a new question, as rewording always made one.
 - **A stored question is checked against its content** by its content hash in such a session and by its ID in every other, so a version that changed the wording can still be told from one that did not.
 - **Answers saved for another session are left out with a notice.** The interview's saved answers that belong to another session are skipped as they load, and the page says how many; recently asked questions are remembered per session.
+
+- **Create adds drafted questions** to a Worker-hosted session. Check the count in Create. If some are missing, retry there, even after a reload in the same tab. When a signed step reaches the sign-in limit, Create shows the wait and tries that step again after a minute.
+- **Session links and templates.** Setup links, Set up with AI and Create another session keep the answer store and pull settings. Group access rules must include the admin role and match any rule. Settings keeps existing values for template options the Worker cannot save.
+- **Results and exports.** Exports wait until the selected group loads. If loading fails, the report still offers Filter. CSV and standard JSON exports omit cleared answers. The inline report counts standalone comments and ratings and shows comments alongside written answers.
+- **AI settings.** Changing one provider preserves the other models, including the Session Agent’s. Settings checks Worker support for OpenRouter. Templates carry the agent model and retention choice. Estimates include interview openings, flag missing prices and share the selected model and effort without changing the recipient’s draft. Create checks for an OpenAI key for voice interviews.
+- **Google sign-in.** Signed-out users can choose an account. Cancelling a Google prompt clears the pending request, including during renewal. Disconnect also cancels a pending download. Setup can turn Google off before deployment.
+- **Hosting.** The update dialog can ask for a Cloudflare account ID, offers a published release on previews and refreshes the feature list after an update. The backup panel reports a completed restore and its counts.
 
 ### MCP — ships by an npm publish
 
