@@ -49,13 +49,31 @@ export const readAiTextModels = (draft: SetupSectionProps['draft']) => {
   return { fast: entry('fast'), thinking: entry('thinking') };
 };
 
+const providerName = (value: string) => AI_PROVIDER_OPTIONS.find((option) => option.value === value)?.label || value;
+
+// "OpenAI a and b", or each model with its own provider when the two differ.
+export const describeAiModels = (draft: SetupSectionProps['draft']): string => {
+  const { fast, thinking } = readAiTextModels(draft);
+  const named = (entry: { provider: string; model: string }) => `${providerName(entry.provider)} ${entry.model}`.trim();
+  if (fast.provider !== thinking.provider && fast.model && thinking.model) {
+    return tr('{fast} and {thinking}', { fast: named(fast), thinking: named(thinking) });
+  }
+  const models =
+    fast.model && thinking.model && fast.model !== thinking.model
+      ? tr('{fast} and {thinking}', { fast: fast.model, thinking: thinking.model })
+      : fast.model || thinking.model;
+  return `${providerName(fast.provider)} ${models}`.trim();
+};
+
 type Props = Pick<SetupSectionProps, 'draft' | 'onChange'> & {
   /** The Session Agent is on, so its row shows. */
   sessionAgent?: boolean;
+  /** Cloudflare's open model can be chosen for the Session Agent; one already chosen stays listed. */
+  cloudflare?: boolean;
 };
 
 // What each kind of AI work runs on: one row per use, with its provider and model.
-export const AiUseTable = ({ draft, onChange, sessionAgent = false }: Props) => {
+export const AiUseTable = ({ draft, onChange, sessionAgent = false, cloudflare = true }: Props) => {
   const ai = asRecord(draft.ai);
   const models = asRecord(ai.models);
   const chosen = readAiTextModels(draft);
@@ -143,7 +161,7 @@ export const AiUseTable = ({ draft, onChange, sessionAgent = false }: Props) => 
         onChange={(event) => setProvider(role, event.target.value)}
       >
         {AI_PROVIDER_OPTIONS.map((option) => (
-          <option key={option.value} value={option.value} disabled={option.disabled}>
+          <option key={option.value} value={option.value} disabled={option.disabled && option.value !== provider}>
             {option.label}
           </option>
         ))}
@@ -203,7 +221,7 @@ export const AiUseTable = ({ draft, onChange, sessionAgent = false }: Props) => 
                   {option.label}
                 </option>
               ))}
-              <option value={CLOUDFLARE}>{CLOUDFLARE_NAME}</option>
+              {cloudflare || onCloudflare ? <option value={CLOUDFLARE}>{CLOUDFLARE_NAME}</option> : null}
             </Input>,
             onCloudflare ? (
               fixed(agent.model.split('/').pop() || '', tr('no key needed'))

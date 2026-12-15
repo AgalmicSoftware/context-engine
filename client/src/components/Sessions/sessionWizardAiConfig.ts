@@ -128,10 +128,6 @@ export const getSessionAgentModelOptions = (provider: string): string[] => [
   ...new Set([...getAiModelOptions('fast', provider), ...getAiModelOptions('thinking', provider)]),
 ];
 
-/** The models with the Session Agent answering on Cloudflare's open model, or on the session's own. */
-export const withSessionAgentOnCloudflare = (models: unknown, on: boolean): Record<string, unknown> =>
-  withSessionAgentModel(models, on ? { provider: WORKERS_AI_PROVIDER, model: DEFAULT_WORKERS_AI_MODEL } : null);
-
 export const normalizeAiModels = (
   raw: AnyRecord | null | undefined,
   fallbackProvider: string,

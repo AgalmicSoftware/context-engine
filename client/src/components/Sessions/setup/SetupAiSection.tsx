@@ -1,38 +1,14 @@
 import React from 'react';
 import { Input } from 'reactstrap';
 
-import {
-  AI_PROVIDER_OPTIONS,
-  readSessionAgentModel,
-  sessionAgentOnCloudflare,
-  withSessionAgentOnCloudflare,
-} from '../sessionWizardAiConfig';
-import { DEFAULT_WORKERS_AI_MODEL } from '../../../../../shared/workersAiModels.mjs';
+import { readSessionAgentModel } from '../sessionWizardAiConfig';
 import { SetupCheck, SetupField, SetupSection, setupHelpId } from './SetupPrimitives';
 import AiCostCalculator from './AiCostCalculator';
-import AiUseTable, { readAiTextModels } from './AiUseTable';
+import AiUseTable, { describeAiModels, readAiTextModels } from './AiUseTable';
 import SetupAiPrompts from './SetupAiPrompts';
 import { asRecord, text, type SetupSectionProps } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
 import { tr } from '../../../utilities/i18n/translate';
-
-const CLOUDFLARE_MODEL_NAME = DEFAULT_WORKERS_AI_MODEL.split('/').pop();
-
-// Under the Session Agent's settings, in setup and in settings: whether it
-// answers with Cloudflare's open model instead of the session's AI provider.
-export const SessionAgentModelChoice = ({ draft, onChange }: Pick<SetupSectionProps, 'draft' | 'onChange'>) => (
-  <SetupCheck
-    id="ce-ai-session-agent-cloudflare"
-    label={tr('Answer with an open model on Cloudflare')}
-    testId="ce-ai-session-agent-cloudflare"
-    help={tr(
-      "The Session Agent answers with {model}, an open model, on the Cloudflare account that hosts the session's Worker, billed to that account, with no key to add. Cloudflare says it doesn't train on prompts or keep them after the reply. Everything else, including voice, transcription and drafting, keeps the session's AI provider. A Worker deployed before this release needs a redeploy first.",
-      { model: CLOUDFLARE_MODEL_NAME || '' },
-    )}
-    checked={sessionAgentOnCloudflare(draft.ai)}
-    onChange={(on) => onChange(['ai', 'models'], withSessionAgentOnCloudflare(asRecord(draft.ai).models, on))}
-  />
-);
 
 // Whether OpenRouter may send the session's requests only to providers that keep nothing. A draft that says nothing
 // means on, as the Session Worker reads a config that says nothing.
@@ -70,23 +46,6 @@ export const AnalysisCardChoice = ({
   />
 );
 
-const providerLabel = (value: string) => AI_PROVIDER_OPTIONS.find((option) => option.value === value)?.label || value;
-
-// "OpenAI a and b", or each model with its own provider when the two differ.
-const describeModels = (draft: SetupSectionProps['draft']): string => {
-  const { fast, thinking } = readAiTextModels(draft);
-  const named = (entry: { provider: string; model: string }) =>
-    `${providerLabel(entry.provider)} ${entry.model}`.trim();
-  if (fast.provider !== thinking.provider && fast.model && thinking.model) {
-    return tr('{fast} and {thinking}', { fast: named(fast), thinking: named(thinking) });
-  }
-  const models =
-    fast.model && thinking.model && fast.model !== thinking.model
-      ? tr('{fast} and {thinking}', { fast: fast.model, thinking: thinking.model })
-      : fast.model || thinking.model;
-  return `${providerLabel(fast.provider)} ${models}`.trim();
-};
-
 // The efforts' names in the list and in the section's summary; the saved value stays the English word.
 const EFFORT_NAMES: Record<string, string> = { low: tr('low'), medium: tr('medium'), high: tr('high') };
 const EFFORT_SUMMARIES: Record<string, string> = {
@@ -97,7 +56,7 @@ const EFFORT_SUMMARIES: Record<string, string> = {
 
 const summarizeAi = (draft: SetupSectionProps['draft']): string => {
   const effort = text(asRecord(draft.ai).reasoningEffort) || 'low';
-  return [describeModels(draft), EFFORT_SUMMARIES[effort] || tr('{effort} effort', { effort })].join(' · ');
+  return [describeAiModels(draft), EFFORT_SUMMARIES[effort] || tr('{effort} effort', { effort })].join(' · ');
 };
 
 type AiProps = SetupSectionProps & {

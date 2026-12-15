@@ -650,7 +650,9 @@ describe('SessionSettingsPage', () => {
     });
     expect(mockRunsWorkersAi).toHaveBeenCalledWith(WORKER, 'edit-salon', undefined);
     expect(screen.getByTestId('ce-setup-session-agent')).toBeChecked();
-    expect(screen.queryByTestId('ce-ai-session-agent-cloudflare')).not.toBeInTheDocument();
+    const providers = () =>
+      [...(screen.getByTestId('ce-ai-session-agent-provider') as HTMLSelectElement).options].map((o) => o.value);
+    expect(providers()).not.toContain('cloudflare');
     cleanup();
 
     mockUpsertBootstrap.mockClear();
@@ -658,7 +660,8 @@ describe('SessionSettingsPage', () => {
     renderPage({ sessionConfig: config });
     await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
     fireEvent.click(screen.getByTestId('ce-setup-more-ai'));
-    fireEvent.click(await screen.findByTestId('ce-ai-session-agent-cloudflare'));
+    await waitFor(() => expect(providers()).toContain('cloudflare'));
+    fireEvent.change(screen.getByTestId('ce-ai-session-agent-provider'), { target: { value: 'cloudflare' } });
     await act(async () => {
       fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE));
     });
@@ -669,7 +672,40 @@ describe('SessionSettingsPage', () => {
     });
   });
 
-  it('keeps a saved Cloudflare choice untickable on a Worker without the binding, and unticking removes it', async () => {
+  it('keeps each use on its own provider, and the Session Agent’s own model, when an AI field is edited', async () => {
+    const models = {
+      fast: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+      thinking: { provider: 'openrouter', model: 'deepseek/deepseek-v4-pro' },
+      'session-agent': { provider: 'openai', model: 'gpt-6.1-sol' },
+    };
+    const config = workerConfig({
+      ai: { models },
+      setConfigMergesAi: true,
+      sessionAgentReady: true,
+      sessionAgent: { audiences: [] },
+    });
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(config));
+    renderPage({ sessionConfig: config });
+    await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('ce-setup-more-ai'));
+    });
+    // Each row shows what is saved, the thinking model with its own provider's list.
+    expect(screen.getByTestId('ce-setup-ai-thinking-provider')).toHaveValue('openrouter');
+    expect(screen.getByTestId('ce-setup-ai-thinking')).toHaveValue('deepseek/deepseek-v4-pro');
+    expect(screen.getByTestId('ce-ai-session-agent-provider')).toHaveValue('openai');
+    expect(screen.getByTestId('ce-setup-ai-agent')).toHaveValue('gpt-6.1-sol');
+    fireEvent.change(screen.getByTestId('ce-setup-ai-fast'), { target: { value: 'claude-haiku-5-5' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE));
+    });
+    const write = posted.find((entry) => String(entry.url).endsWith('/admin/set-config'));
+    expect((write?.body as Record<string, unknown>).config).toEqual({
+      ai: { models: { ...models, fast: { provider: 'anthropic', model: 'claude-haiku-5-5' } } },
+    });
+  });
+
+  it('keeps a saved Cloudflare choice changeable on a Worker without the binding, and leaving it removes it', async () => {
     const models = {
       fast: { provider: 'openai', model: 'gpt-5.6-terra' },
       thinking: { provider: 'openai', model: 'gpt-5.6-sol' },
@@ -686,11 +722,11 @@ describe('SessionSettingsPage', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('ce-setup-more-ai'));
     });
-    const box = screen.getByTestId('ce-ai-session-agent-cloudflare');
-    expect(box).toBeChecked();
+    const provider = screen.getByTestId('ce-ai-session-agent-provider');
+    expect(provider).toHaveValue('cloudflare');
     expect(screen.getByTestId('ce-ai-session-agent-cloudflare-redeploy')).toHaveTextContent('Redeploy the Worker');
-    fireEvent.click(box);
-    expect(screen.queryByTestId('ce-ai-session-agent-cloudflare')).not.toBeInTheDocument();
+    fireEvent.change(provider, { target: { value: 'openai' } });
+    expect(screen.queryByTestId('ce-ai-session-agent-cloudflare-redeploy')).not.toBeInTheDocument();
     await act(async () => {
       fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE));
     });
