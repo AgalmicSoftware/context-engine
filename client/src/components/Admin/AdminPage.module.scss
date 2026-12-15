@@ -235,8 +235,7 @@ $card-shadow: var(--ce-card-shadow);
   gap: 10px;
 }
 
-.heroCardHeaderWithTooltip,
-.heroCardHeaderActions {
+.heroCardHeaderWithTooltip {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -489,26 +488,6 @@ $card-shadow: var(--ce-card-shadow);
   gap: 10px;
 }
 
-.heroMedia {
-  display: flex;
-  align-items: stretch;
-  min-height: 100%;
-  padding: 8px;
-  border-radius: var(--ce-radius-16);
-  // border: 1px solid color-mix(in srgb, var(--ce-text-inverse) 10%, transparent);
-  // background: linear-gradient(180deg, color-mix(in srgb, var(--ce-text-inverse) 8%, transparent), color-mix(in srgb, var(--ce-text-inverse) 3%, transparent));
-}
-
-.sessionHeaderImage {
-  width: 100%;
-  min-height: 220px;
-  max-height: 280px;
-  object-fit: cover;
-  mix-blend-mode: luminosity;
-  border-radius: var(--ce-radius-12);
-  opacity: 0.92;
-}
-
 .sectionStack {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -521,42 +500,101 @@ $card-shadow: var(--ce-card-shadow);
   grid-column: 1 / -1;
 }
 
-// The console's parts, as a row of tabs that scrolls sideways where it doesn't fit.
-.consoleTabs {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 16px;
-  overflow-x: auto;
-  border-bottom: 1px solid $admin-border;
+// A panel put out of sight stays out of sight, whatever its layout.
+.panel[hidden] {
+  display: none;
 }
 
-.consoleTab {
-  flex: none;
-  min-height: 44px;
-  padding: 8px 16px;
+// Hosting: one list of rows, each a panel that opens from its header. In the list a panel is a row, not a card.
+.rowList {
+  grid-column: 1 / -1;
+  border: 1px solid $admin-border;
+  border-radius: var(--ce-radius-16);
+  background: $admin-surface;
+  box-shadow: $card-shadow;
+  overflow: hidden;
+}
+
+.rowList > .panel {
+  gap: 12px;
+  padding: 14px 20px;
   border: 0;
-  border-bottom: 3px solid transparent;
+  border-radius: 0;
   background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.rowList > .panel + .panel {
+  border-top: 1px solid $admin-border;
+}
+
+.rowList .panelTitle {
+  font-size: 1.15rem;
+}
+
+.rowTitle {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  min-width: 0;
+}
+
+.rowStatus {
+  min-width: 0;
   color: $admin-muted;
-  font: inherit;
-  font-weight: 700;
-}
-
-.consoleTab:hover {
-  color: $admin-text;
-}
-
-.consoleTab[aria-selected='true'] {
-  border-bottom-color: $admin-accent;
-  color: $admin-text;
-}
-
-.adminList {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding-left: 1.2em;
+  font-family: var(--ce-font-body);
   overflow-wrap: anywhere;
+}
+
+// Something to see to. The shape says it; the colour is the theme's own warning.
+.rowNotice {
+  color: var(--ce-status-warning);
+}
+
+.rowBody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rowBody[hidden] {
+  display: none;
+}
+
+// What a row holds was a card with a title of its own; in a row it is neither. Some of those cards are styled
+// by other stylesheets, so they are named here by what they are. A title that carries its own help stays, smaller.
+.rowBody > section,
+.rowBody > .inlineResourceCard {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.rowBody > section > h3:first-child:not(:has(*)),
+.rowBody > .panel > .panelTitle:not(:has(*)),
+.rowBody > .inlineResourceCard > .inlineResourceBalance:first-child {
+  display: none;
+}
+
+.rowBody > .panel > .panelTitle {
+  font-size: 1rem;
+}
+
+// Content: the list of what the part holds, then the one thing shown.
+.sectionStack[data-part='content'] {
+  grid-template-columns: minmax(200px, 280px) minmax(0, 1fr);
+  align-items: start;
+}
+
+.sectionStack[data-part='content'] > :not(nav) {
+  grid-column: 2;
 }
 
 .gatePanel,
@@ -1262,8 +1300,13 @@ $card-shadow: var(--ce-card-shadow);
     grid-template-columns: 1fr;
   }
 
-  .sectionStack {
+  .sectionStack,
+  .sectionStack[data-part='content'] {
     grid-template-columns: 1fr;
+  }
+
+  .sectionStack[data-part='content'] > :not(nav) {
+    grid-column: auto;
   }
 
   .metadataPanel,

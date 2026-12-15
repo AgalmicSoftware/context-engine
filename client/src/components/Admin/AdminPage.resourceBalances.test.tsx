@@ -189,8 +189,8 @@ describe('AdminPage resource balance previews', () => {
   let sessionEntries: [string, AdminConfigFixture][];
 
   beforeEach(() => {
-    // These panels sit in the console's Advanced part.
-    window.history.replaceState({}, '', '/admin?part=advanced');
+    // These panels sit in the console's Hosting part; the Worker URL row is the one these tests work in.
+    window.history.replaceState({}, '', '/admin?part=hosting&open=workerUrl');
     jest.clearAllMocks();
     fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(

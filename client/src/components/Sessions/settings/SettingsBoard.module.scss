@@ -1,0 +1,92 @@
+/* @file SettingsBoard.module.scss: the settings page inside the Admin console, as a board of cards. */
+
+// The tag in each selector lifts it over the page's own rules, whichever stylesheet loads last.
+div.wide {
+  max-width: none;
+  padding: 0;
+}
+
+// Basics and Save take the full width; any other section is one card of three, and takes the width while open.
+div.board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+div.board > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+div.board > section {
+  padding: 16px 18px;
+  border: 1px solid var(--ce-card-border);
+  border-radius: var(--ce-radius-14, 14px);
+  background: var(--ce-card-bg);
+  box-shadow: var(--ce-card-shadow);
+}
+
+// A section is one card of the row unless it is Basics, Save, or open.
+div.board
+  > section:not([id='ce-setup-basics'], [data-testid='ce-settings-save']):not(
+    :has(> div > button[aria-expanded='true'], > div > span > button[aria-expanded='true'])
+  ) {
+  grid-column: auto;
+}
+
+// The template's export and import sit at the top right, on the line of the link to the session.
+div.board > header {
+  grid-row: 1;
+  grid-column: 2 / -1;
+  justify-self: end;
+  margin: 0;
+}
+
+div.board > header + div {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+// Content's Questions is this page's Questions section, shown alone; Settings shows the rest, and Questions
+// too once an imported template's questions wait there to be added. The sections are named by attribute,
+// since a stylesheet of this kind renames an id it is given.
+div.board[data-show='questions'] > :not([id='ce-setup-questions']):not([data-testid='ce-settings-save']),
+div.board[data-show='settings']:not([data-waiting]) > [id='ce-setup-questions'] {
+  display: none;
+}
+
+// Shown alone, Questions is open and has nothing to fold into. Its one-line summary counts the questions waiting
+// to be added, which beside the session's own count reads as if it had none.
+div.board[data-show='questions'] > [id='ce-setup-questions'] button[aria-controls='ce-setup-questions-more'],
+div.board[data-show='questions'] > [id='ce-setup-questions'] [data-testid='ce-setup-summary-questions'] {
+  display: none;
+}
+
+// Save stays in reach under a long board.
+div.board > [data-testid='ce-settings-save'] {
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
+}
+
+@media (max-width: 1100px) {
+  div.board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  div.board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  div.board > header,
+  div.board > header + div {
+    grid-row: auto;
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}

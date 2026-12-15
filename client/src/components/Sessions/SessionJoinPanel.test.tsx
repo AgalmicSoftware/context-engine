@@ -199,3 +199,35 @@ it.each([
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(expected));
   expect(await screen.findByRole('status')).toHaveTextContent('Copied.');
 });
+
+it('lays the links out as rows on a page, each with the same Copy button, beside the code', async () => {
+  render(
+    <SessionJoinPanel
+      layout="page"
+      isAdmin
+      sessionUrl="https://site.example/session/workshop?token=private"
+      workerUrl="https://worker.example/"
+      sessionConfig={{ sessionModeProfile: { authority: { mode: 'worker_canonical' } } }}
+    />,
+  );
+  // Nothing to unfold: the page shows its links at once.
+  expect(screen.queryByRole('button', { name: 'Interview & share' })).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Copy AI prompt' })).toBeEnabled());
+  expect(
+    screen.getByRole('link', { name: 'site.example/session/workshop?worker=https%3A%2F%2Fworker.example' }),
+  ).toHaveAttribute('href', cleanUrl);
+  const open = screen.getByRole('link', { name: 'Open' });
+  expect(open).toHaveAttribute('href', `${cleanUrl}&mode=voice`);
+  expect(open).toHaveAttribute('target', '_blank');
+  expect(screen.getByTestId('qr')).toHaveAttribute('data-value', `${cleanUrl}&mode=voice`);
+  const copies = ['Copy join link', 'Copy voice link', 'Copy AI prompt', 'Copy group recorder link'].map((name) =>
+    screen.getByRole('button', { name }),
+  );
+  // One look for every copy button: the same word, the same icon, no class of its own.
+  expect(copies.map((button) => button.textContent?.trim())).toEqual(['Copy', 'Copy', 'Copy', 'Copy']);
+  expect(new Set(copies.map((button) => button.className)).size).toBe(1);
+  fireEvent.click(copies[1]);
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${cleanUrl}&mode=voice`));
+  fireEvent.click(copies[3]);
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${cleanUrl}&mode=groupRecording`));
+});

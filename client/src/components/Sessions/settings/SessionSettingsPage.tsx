@@ -20,7 +20,8 @@ import {
   withoutPublishedQuestions,
 } from '../setup/SetupContentSections';
 import { SetupAccessSection, SetupHostingSection, SetupResultsSection } from '../setup/SetupPolicySections';
-import { SetupField, type SetupSectionKey } from '../setup/SetupPrimitives';
+import { SetupBoard, SetupField, type SetupSectionKey } from '../setup/SetupPrimitives';
+import board from './SettingsBoard.module.scss';
 import { editSessionSetupProfile } from '../setup/sessionSetupProfile';
 import type { SetupDraft } from '../setup/setupSectionTypes';
 import { buildSessionWizardAdminUrl, buildSessionWizardSessionUrl } from '../sessionWizardUrlSupport';
@@ -97,6 +98,10 @@ type SessionSettingsPageProps = {
   about?: boolean;
   /** Inside the Admin page's Settings part: no page title, and an admin stays here rather than being sent there. */
   embedded?: boolean;
+  /** Embedded, which sections show: all but Questions, or Questions alone. Save shows with either. */
+  show?: 'settings' | 'questions';
+  /** Raised by the console when it changes the session's settings itself, so they are read again. */
+  revision?: number;
 };
 
 const CLOSED: Record<SetupSectionKey, boolean> = {
@@ -165,6 +170,8 @@ const SessionSettingsPage = ({
   fetchImpl,
   about = false,
   embedded = false,
+  show = 'settings',
+  revision = 0,
 }: SessionSettingsPageProps): React.ReactElement => {
   const capabilities = resolveSessionCapabilityProjection(sessionConfig);
   const onChain = capabilities.isRegistryCanonical;
@@ -238,6 +245,11 @@ const SessionSettingsPage = ({
     };
   }, [refresh]);
 
+  // Unsaved edits stay: the fresh copy goes under them, as after a save.
+  useEffect(() => {
+    if (revision) refresh().catch(() => undefined);
+  }, [refresh, revision]);
+
   const worker = useSessionSettingsWorker(workerOrigin, sessionSlug, fetchImpl);
 
   // An on-chain session's config arrives through the registry cache.
@@ -275,6 +287,13 @@ const SessionSettingsPage = ({
       ...prev,
       sessionModeProfile: editSessionSetupProfile(prev.sessionModeProfile, mutate).profile,
     }));
+  // Questions a template brought in wait in the Questions section, so in the console Settings shows that section
+  // from then on: after they are added it still holds the line that says so.
+  const [questionsWaited, setQuestionsWaited] = useState(false);
+  const questionsWaiting = readSetupQuestions(draft).length > 0;
+  useEffect(() => {
+    if (questionsWaiting) setQuestionsWaited(true);
+  }, [questionsWaiting]);
   const section = (key: SetupSectionKey) => ({
     draft,
     onChange: updateDraft,
@@ -288,9 +307,10 @@ const SessionSettingsPage = ({
   const linkWorker = onChain ? '' : workerOrigin;
   const sessionUrl = buildSessionWizardSessionUrl({ slug: sessionSlug, workerOrigin: linkWorker });
   // An admin edits settings in the console's Settings part: /settings sends them there once the sign-in is known.
-  const consoleUrl = (part: string, worker = linkWorker) => {
+  const consoleUrl = (part: string, worker = linkWorker, open = '') => {
     const url = new URL(buildSessionWizardAdminUrl({ sessionSlug, workerOrigin: worker }));
     url.searchParams.set('part', part);
+    if (open) url.searchParams.set('open', open);
     return url.toString();
   };
   const toConsole = editing && editable && !embedded ? consoleUrl('settings') : '';
@@ -505,323 +525,337 @@ const SessionSettingsPage = ({
   return (
     // The page takes the colours being edited at once, over the saved ones its route shows.
     <SessionColorSchemeScope active sessionConfig={draft}>
-      <div className={wizardStyles.groupWizard} data-testid={E2E_TESTIDS.SESSION_SETTINGS_PAGE}>
-        <div className={`${styles.page} ${styles.sessionColored}`}>
-          {header}
-          <div className={styles.buttonRow}>
-            <a data-app-link className={styles.button} data-ce-control-appearance="raised" href={sessionUrl}>
-              {tr('Open the session')}
-            </a>
-          </div>
-          <SetupBasicsSection
-            draft={draft}
-            onChange={updateDraft}
-            link={
-              <p className={styles.hint}>
-                {trRich('Link: {url}', { url: <span className={styles.readOnlyValue}>{sessionUrl}</span> })}
-                {worker.release ? (
-                  <>
-                    <br />
-                    {trRich('Session Worker release: {release}', {
-                      release: (
-                        <span className={styles.readOnlyValue} data-testid="ce-settings-worker-release">
-                          {worker.release}
-                        </span>
-                      ),
-                    })}
-                  </>
-                ) : null}
-              </p>
-            }
-          />
-          <SetupContextSection
-            {...section('context')}
-            {...support.context}
-            sources={
-              <>
-                <SetupField
-                  id="ce-setting-context-addition"
-                  inline
-                  label={tr('Who can add files')}
-                  help={tr('Each file shows who added it, and admins can remove any of them. Only admins add links.')}
-                >
-                  <Input
-                    id="ce-setting-context-addition"
-                    type="select"
-                    value={draft.contextAdditionPolicy === 'admin_only' ? 'admin_only' : 'participants'}
-                    data-testid="ce-setting-context-addition"
-                    onChange={(event) => updateDraft(['contextAdditionPolicy'], event.target.value)}
-                  >
-                    <option value="participants">{tr('Anyone in the session')}</option>
-                    <option value="admin_only">{tr('Admins only')}</option>
-                  </Input>
-                </SetupField>
-                {worker.keepsCards && !onChain ? (
-                  <SettingsContextCardsField draft={draft} onChange={updateDraft} />
-                ) : null}
-                <ContextSourcesPanel
-                  sessionSlug={sessionSlug}
-                  sessionConfig={saved}
-                  account={account}
-                  list={contextSources}
-                  groups={groups}
-                  showSignIn
-                />
-              </>
-            }
-          />
-          <SetupQuestionsSection
-            {...section('questions')}
-            publisher={
-              <>
-                {onChain ? (
-                  <p className={styles.hint}>
-                    {trRich('An on-chain session’s questions are added and edited on its <link>session page</link>.', {
-                      link: (words) => (
-                        <a data-app-link href={sessionUrl}>
-                          {words}
-                        </a>
-                      ),
-                    })}
-                  </p>
-                ) : (
-                  <>
-                    <SetupQuestionsPublisher
-                      questions={readSetupQuestions(draft)}
-                      sessionConfig={saved}
-                      sessionSlug={sessionSlug}
-                      account={account}
-                      provider={provider}
-                      onPublished={(published) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          questions: withoutPublishedQuestions(prev.questions, published),
-                        }))
-                      }
-                    />
-                    <p className={styles.hint}>
-                      {trRich('Questions already in the session are edited on the <link>session page</link>.', {
-                        link: (words) => (
-                          <a data-app-link href={sessionUrl}>
-                            {words}
-                          </a>
+      <SetupBoard.Provider value={embedded}>
+        <div
+          className={`${wizardStyles.groupWizard} ${embedded ? board.wide : ''}`}
+          data-testid={E2E_TESTIDS.SESSION_SETTINGS_PAGE}
+        >
+          <div
+            className={`${styles.page} ${styles.sessionColored} ${embedded ? board.board : ''}`}
+            data-show={embedded ? show : undefined}
+            data-waiting={questionsWaited ? '' : undefined}
+          >
+            {header}
+            <div className={styles.buttonRow}>
+              <a data-app-link className={styles.button} data-ce-control-appearance="raised" href={sessionUrl}>
+                {tr('Open the session')}
+              </a>
+            </div>
+            <SetupBasicsSection
+              draft={draft}
+              onChange={updateDraft}
+              link={
+                <p className={styles.hint}>
+                  {trRich('Link: {url}', { url: <span className={styles.readOnlyValue}>{sessionUrl}</span> })}
+                  {worker.release ? (
+                    <>
+                      <br />
+                      {trRich('Session Worker release: {release}', {
+                        release: (
+                          <span className={styles.readOnlyValue} data-testid="ce-settings-worker-release">
+                            {worker.release}
+                          </span>
                         ),
                       })}
+                    </>
+                  ) : null}
+                </p>
+              }
+            />
+            <SetupContextSection
+              {...section('context')}
+              {...support.context}
+              sources={
+                <>
+                  <SetupField
+                    id="ce-setting-context-addition"
+                    inline
+                    label={tr('Who can add files')}
+                    help={tr('Each file shows who added it, and admins can remove any of them. Only admins add links.')}
+                  >
+                    <Input
+                      id="ce-setting-context-addition"
+                      type="select"
+                      value={draft.contextAdditionPolicy === 'admin_only' ? 'admin_only' : 'participants'}
+                      data-testid="ce-setting-context-addition"
+                      onChange={(event) => updateDraft(['contextAdditionPolicy'], event.target.value)}
+                    >
+                      <option value="participants">{tr('Anyone in the session')}</option>
+                      <option value="admin_only">{tr('Admins only')}</option>
+                    </Input>
+                  </SetupField>
+                  {worker.keepsCards && !onChain ? (
+                    <SettingsContextCardsField draft={draft} onChange={updateDraft} />
+                  ) : null}
+                  <ContextSourcesPanel
+                    sessionSlug={sessionSlug}
+                    sessionConfig={saved}
+                    account={account}
+                    list={contextSources}
+                    groups={groups}
+                    showSignIn
+                  />
+                </>
+              }
+            />
+            <SetupQuestionsSection
+              {...section('questions')}
+              // Shown alone, under the console's Content, it is open: there is nothing else to look at.
+              {...(embedded && show === 'questions' ? { open: true, onToggle: undefined } : {})}
+              publisher={
+                <>
+                  {onChain ? (
+                    <p className={styles.hint}>
+                      {trRich(
+                        'An on-chain session’s questions are added and edited on its <link>session page</link>.',
+                        {
+                          link: (words) => (
+                            <a data-app-link href={sessionUrl}>
+                              {words}
+                            </a>
+                          ),
+                        },
+                      )}
                     </p>
-                  </>
-                )}
-                {openSections.questions ? (
-                  <SettingsQuestionListFields
+                  ) : (
+                    <>
+                      <SetupQuestionsPublisher
+                        questions={readSetupQuestions(draft)}
+                        sessionConfig={saved}
+                        sessionSlug={sessionSlug}
+                        account={account}
+                        provider={provider}
+                        onPublished={(published) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            questions: withoutPublishedQuestions(prev.questions, published),
+                          }))
+                        }
+                      />
+                      <p className={styles.hint}>
+                        {trRich('Questions already in the session are edited on the <link>session page</link>.', {
+                          link: (words) => (
+                            <a data-app-link href={sessionUrl}>
+                              {words}
+                            </a>
+                          ),
+                        })}
+                      </p>
+                    </>
+                  )}
+                  {openSections.questions || (embedded && show === 'questions') ? (
+                    <SettingsQuestionListFields
+                      draft={draft}
+                      onChange={updateDraft}
+                      listsLockedReason={onChain || workerMergesAi(saved) ? '' : LISTS_LOCKED_REASON}
+                    />
+                  ) : null}
+                </>
+              }
+            />
+            <SetupGroupsSection {...section('groups')} {...support.groups} />
+            <SetupParticipationSection {...section('participation')} {...support.participation} />
+            <SetupResultsSection
+              {...section('results')}
+              {...support.results}
+              editProfile={editProfile}
+              names={support.namesPublic ? <SettingsNamesPublicField draft={draft} onChange={updateDraft} /> : null}
+              admins={
+                !onChain && workerTakesResultsAdmins(saved) ? (
+                  <SettingsResultsAdminsField
+                    value={Array.isArray(draft.resultsAdminAddresses) ? (draft.resultsAdminAddresses as string[]) : []}
+                    onChange={(next) => updateDraft(['resultsAdminAddresses'], next)}
+                  />
+                ) : null
+              }
+            />
+            <SetupAccessSection
+              {...section('access')}
+              {...support.policy}
+              editProfile={editProfile}
+              gates={
+                onChain || usesSbtDefaults(draft) ? (
+                  <SettingsSbtFields draft={draft} onChange={updateDraft} onChain={onChain} />
+                ) : null
+              }
+            />
+            <SetupHostingSection
+              {...section('hosting')}
+              {...support.policy}
+              editProfile={editProfile}
+              locked={
+                onChain ? (
+                  <SettingsChainFacts config={saved} sessionSlug={sessionSlug} workerOrigin={workerOrigin} />
+                ) : (
+                  <dl className={styles.hint} data-testid="ce-settings-locked">
+                    <dt>{tr('Link name')}</dt>
+                    <dd className={styles.readOnlyValue}>{sessionSlug}</dd>
+                    <dt>{tr('Session ID')}</dt>
+                    <dd className={styles.readOnlyValue}>{resolveWorkerCanonicalSessionIdHex(saved)}</dd>
+                    <dt>{tr('Session Worker')}</dt>
+                    <dd className={styles.readOnlyValue}>{workerOrigin}</dd>
+                    <dt>{tr('Runs on')}</dt>
+                    <dd className={styles.readOnlyValue}>{tr('Session Worker (fixed once published)')}</dd>
+                  </dl>
+                )
+              }
+              deployment={
+                onChain ? (
+                  <SettingsChainFields
+                    config={saved}
                     draft={draft}
                     onChange={updateDraft}
-                    listsLockedReason={onChain || workerMergesAi(saved) ? '' : LISTS_LOCKED_REASON}
+                    needsContractCheck={needsContractCheck}
                   />
-                ) : null}
-              </>
-            }
-          />
-          <SetupGroupsSection {...section('groups')} {...support.groups} />
-          <SetupParticipationSection {...section('participation')} {...support.participation} />
-          <SetupResultsSection
-            {...section('results')}
-            {...support.results}
-            editProfile={editProfile}
-            names={support.namesPublic ? <SettingsNamesPublicField draft={draft} onChange={updateDraft} /> : null}
-            admins={
-              !onChain && workerTakesResultsAdmins(saved) ? (
-                <SettingsResultsAdminsField
-                  value={Array.isArray(draft.resultsAdminAddresses) ? (draft.resultsAdminAddresses as string[]) : []}
-                  onChange={(next) => updateDraft(['resultsAdminAddresses'], next)}
-                />
-              ) : null
-            }
-          />
-          <SetupAccessSection
-            {...section('access')}
-            {...support.policy}
-            editProfile={editProfile}
-            gates={
-              onChain || usesSbtDefaults(draft) ? (
-                <SettingsSbtFields draft={draft} onChange={updateDraft} onChain={onChain} />
-              ) : null
-            }
-          />
-          <SetupHostingSection
-            {...section('hosting')}
-            {...support.policy}
-            editProfile={editProfile}
-            locked={
-              onChain ? (
-                <SettingsChainFacts config={saved} sessionSlug={sessionSlug} workerOrigin={workerOrigin} />
-              ) : (
-                <dl className={styles.hint} data-testid="ce-settings-locked">
-                  <dt>{tr('Link name')}</dt>
-                  <dd className={styles.readOnlyValue}>{sessionSlug}</dd>
-                  <dt>{tr('Session ID')}</dt>
-                  <dd className={styles.readOnlyValue}>{resolveWorkerCanonicalSessionIdHex(saved)}</dd>
-                  <dt>{tr('Session Worker')}</dt>
-                  <dd className={styles.readOnlyValue}>{workerOrigin}</dd>
-                  <dt>{tr('Runs on')}</dt>
-                  <dd className={styles.readOnlyValue}>{tr('Session Worker (fixed once published)')}</dd>
-                </dl>
-              )
-            }
-            deployment={
-              onChain ? (
-                <SettingsChainFields
-                  config={saved}
-                  draft={draft}
-                  onChange={updateDraft}
-                  needsContractCheck={needsContractCheck}
-                />
-              ) : null
-            }
-          />
-          <SettingsAiSection
-            draft={draft}
-            onChange={updateDraft}
-            open={openSections.ai}
-            onToggle={() => setOpenSections((prev) => ({ ...prev, ai: !prev.ai }))}
-            lockedReason={onChain || workerMergesAi(saved) ? '' : AI_LOCKED_REASON}
-            {...support.ai}
-            workerHosted={!onChain}
-            analysisCard={
-              support.analysisCard ? (
-                <AnalysisCardChoice id="ce-settings-analysis-card" draft={draft} onChange={updateDraft} />
-              ) : null
-            }
-            sessionAgent={
-              onChain ? null : support.sessionAgent ? (
-                <SetupSessionAgent
-                  value={draft.sessionAgent}
-                  onChange={(next) => updateDraft(['sessionAgent'], next)}
-                  groups={groups}
-                  sbtChainId={usesSbtDefaults(draft) ? Number(saved?.networkChainId) || 0 : 0}
-                  recordChatsSupported={worker.agentOptions.recordChats}
-                  anyoneCanAskSupported={worker.agentOptions.anyoneCanAsk}
-                  answeredOnlySupported={worker.agentOptions.answeredOnly}
-                />
-              ) : (
-                <p className={styles.hint} data-testid="ce-settings-session-agent-locked">
-                  {SESSION_AGENT_LOCKED_REASON}
+                ) : null
+              }
+            />
+            <SettingsAiSection
+              draft={draft}
+              onChange={updateDraft}
+              open={openSections.ai}
+              onToggle={() => setOpenSections((prev) => ({ ...prev, ai: !prev.ai }))}
+              lockedReason={onChain || workerMergesAi(saved) ? '' : AI_LOCKED_REASON}
+              {...support.ai}
+              workerHosted={!onChain}
+              analysisCard={
+                support.analysisCard ? (
+                  <AnalysisCardChoice id="ce-settings-analysis-card" draft={draft} onChange={updateDraft} />
+                ) : null
+              }
+              sessionAgent={
+                onChain ? null : support.sessionAgent ? (
+                  <SetupSessionAgent
+                    value={draft.sessionAgent}
+                    onChange={(next) => updateDraft(['sessionAgent'], next)}
+                    groups={groups}
+                    sbtChainId={usesSbtDefaults(draft) ? Number(saved?.networkChainId) || 0 : 0}
+                    recordChatsSupported={worker.agentOptions.recordChats}
+                    anyoneCanAskSupported={worker.agentOptions.anyoneCanAsk}
+                    answeredOnlySupported={worker.agentOptions.answeredOnly}
+                  />
+                ) : (
+                  <p className={styles.hint} data-testid="ce-settings-session-agent-locked">
+                    {SESSION_AGENT_LOCKED_REASON}
+                  </p>
+                )
+              }
+              keys={
+                <p className={styles.hint}>
+                  {trRich('API keys live on the Session Worker. Change them in <link>Admin</link>.', {
+                    link: (words) => (
+                      <a data-app-link href={consoleUrl('hosting', workerOrigin, 'workerSecrets')}>
+                        {words}
+                      </a>
+                    ),
+                  })}
                 </p>
-              )
-            }
-            keys={
-              <p className={styles.hint}>
-                {trRich('API keys live on the Session Worker. Change them in <link>Admin</link>.', {
-                  link: (words) => (
-                    <a data-app-link href={consoleUrl('advanced', workerOrigin)}>
-                      {words}
-                    </a>
-                  ),
-                })}
-              </p>
-            }
-          />
-          <SettingsAgentsSection draft={draft} onChange={updateDraft} {...support.agents} />
-          {capabilities.isWorkerCanonical && worker.takesFeedback ? (
-            <SettingsFeedbackPanel
-              admin={{
-                workerOrigin,
-                sessionSlug,
-                sessionConfig: saved,
-                sessionIdHex: resolveWorkerCanonicalSessionIdHex(saved),
-                account,
-                provider,
-                chainId: Number(network?.id || 1) || 1,
-                ...(fetchImpl ? { fetchImpl } : {}),
-              }}
-            >
-              <SettingsFeedbackField draft={draft} onChange={updateDraft} />
-            </SettingsFeedbackPanel>
-          ) : null}
-          <section className={styles.section} aria-labelledby="ce-settings-save-title" data-testid="ce-settings-save">
-            <h2 id="ce-settings-save-title" className={styles.sectionTitle}>
-              {tr('Save')}
-            </h2>
-            {pending.error ? <p className={styles.errorText}>{pending.error}</p> : null}
-            {conflicts.length ? (
-              <p className={styles.conflict}>{tr('Resolve the conflicts above before saving.')}</p>
-            ) : null}
-            {chainBlocker ? <p className={styles.conflict}>{chainBlocker}</p> : null}
-            {hasChanges && changes ? (
-              <>
-                <ChangeList
-                  title={tr('Keeps everyone signed in')}
-                  paths={changes.content}
-                  testId={E2E_TESTIDS.SESSION_SETTINGS_CONTENT_CHANGES}
-                />
-                <ChangeList
-                  title={tr('Signs participants out: they sign in again')}
-                  paths={changes.authority}
-                  testId={E2E_TESTIDS.SESSION_SETTINGS_AUTHORITY_CHANGES}
-                />
-              </>
-            ) : (
-              <p className={styles.hint}>{tr('No changes yet.')}</p>
-            )}
-            {onChain ? (
-              <p className={styles.hint} data-testid="ce-settings-chain-needs">
-                {tr(
-                  'Saving uploads new metadata to Arweave, then asks the registry admin’s wallet to sign a transaction on {chain}.',
-                  { chain: registryChain },
-                )}
-              </p>
-            ) : null}
-            <div className={styles.buttonRow}>
-              <button
-                type="button"
-                className={`${styles.button} ${styles.primaryButton}`}
-                disabled={!hasChanges || conflicts.length > 0 || !!chainBlocker || saving}
-                data-testid={E2E_TESTIDS.SESSION_SETTINGS_SAVE}
-                onClick={() => void save()}
+              }
+            />
+            <SettingsAgentsSection draft={draft} onChange={updateDraft} {...support.agents} />
+            {capabilities.isWorkerCanonical && worker.takesFeedback ? (
+              <SettingsFeedbackPanel
+                admin={{
+                  workerOrigin,
+                  sessionSlug,
+                  sessionConfig: saved,
+                  sessionIdHex: resolveWorkerCanonicalSessionIdHex(saved),
+                  account,
+                  provider,
+                  chainId: Number(network?.id || 1) || 1,
+                  ...(fetchImpl ? { fetchImpl } : {}),
+                }}
               >
-                {saving
-                  ? tr('Saving…')
-                  : changes?.signsParticipantsOut
-                    ? tr('Save and sign participants out')
-                    : tr('Save')}
-              </button>
-              {retrySync ? (
+                <SettingsFeedbackField draft={draft} onChange={updateDraft} />
+              </SettingsFeedbackPanel>
+            ) : null}
+            <section className={styles.section} aria-labelledby="ce-settings-save-title" data-testid="ce-settings-save">
+              <h2 id="ce-settings-save-title" className={styles.sectionTitle}>
+                {tr('Save')}
+              </h2>
+              {pending.error ? <p className={styles.errorText}>{pending.error}</p> : null}
+              {conflicts.length ? (
+                <p className={styles.conflict}>{tr('Resolve the conflicts above before saving.')}</p>
+              ) : null}
+              {chainBlocker ? <p className={styles.conflict}>{chainBlocker}</p> : null}
+              {hasChanges && changes ? (
+                <>
+                  <ChangeList
+                    title={tr('Keeps everyone signed in')}
+                    paths={changes.content}
+                    testId={E2E_TESTIDS.SESSION_SETTINGS_CONTENT_CHANGES}
+                  />
+                  <ChangeList
+                    title={tr('Signs participants out: they sign in again')}
+                    paths={changes.authority}
+                    testId={E2E_TESTIDS.SESSION_SETTINGS_AUTHORITY_CHANGES}
+                  />
+                </>
+              ) : (
+                <p className={styles.hint}>{tr('No changes yet.')}</p>
+              )}
+              {onChain ? (
+                <p className={styles.hint} data-testid="ce-settings-chain-needs">
+                  {tr(
+                    'Saving uploads new metadata to Arweave, then asks the registry admin’s wallet to sign a transaction on {chain}.',
+                    { chain: registryChain },
+                  )}
+                </p>
+              ) : null}
+              <div className={styles.buttonRow}>
                 <button
                   type="button"
-                  className={styles.button}
-                  disabled={saving}
-                  data-testid="ce-settings-retry-sync"
-                  onClick={() => void retryWorkerSync()}
+                  className={`${styles.button} ${styles.primaryButton}`}
+                  disabled={!hasChanges || conflicts.length > 0 || !!chainBlocker || saving}
+                  data-testid={E2E_TESTIDS.SESSION_SETTINGS_SAVE}
+                  onClick={() => void save()}
                 >
-                  {tr('Retry the Worker sync')}
+                  {saving
+                    ? tr('Saving…')
+                    : changes?.signsParticipantsOut
+                      ? tr('Save and sign participants out')
+                      : tr('Save')}
                 </button>
-              ) : null}
-            </div>
-            {steps.length ? (
-              <ol className={styles.hint} data-testid="ce-settings-chain-steps">
-                {steps.map(({ step, state, detail }) => (
-                  <li key={step} data-state={state}>
-                    {tr('{step}: {state}', { step: stepLabel(step), state: STATE_LABELS[state] })}
-                    {step === 'registry' && state === 'running' ? ` ${tr('Confirm in your wallet.')}` : ''}
-                    {detail ? ` ${detail}` : ''}
-                  </li>
-                ))}
-              </ol>
-            ) : null}
-            {status ? (
-              <p className={styles.statusText} role="status" data-testid={E2E_TESTIDS.SESSION_SETTINGS_STATUS}>
-                {status}
-                {txUrl ? (
-                  <>
-                    {' '}
-                    <a href={txUrl} target="_blank" rel="noreferrer" data-testid="ce-settings-chain-tx">
-                      {tr('View the transaction')}
-                    </a>
-                  </>
+                {retrySync ? (
+                  <button
+                    type="button"
+                    className={styles.button}
+                    disabled={saving}
+                    data-testid="ce-settings-retry-sync"
+                    onClick={() => void retryWorkerSync()}
+                  >
+                    {tr('Retry the Worker sync')}
+                  </button>
                 ) : null}
-              </p>
-            ) : null}
-          </section>
+              </div>
+              {steps.length ? (
+                <ol className={styles.hint} data-testid="ce-settings-chain-steps">
+                  {steps.map(({ step, state, detail }) => (
+                    <li key={step} data-state={state}>
+                      {tr('{step}: {state}', { step: stepLabel(step), state: STATE_LABELS[state] })}
+                      {step === 'registry' && state === 'running' ? ` ${tr('Confirm in your wallet.')}` : ''}
+                      {detail ? ` ${detail}` : ''}
+                    </li>
+                  ))}
+                </ol>
+              ) : null}
+              {status ? (
+                <p className={styles.statusText} role="status" data-testid={E2E_TESTIDS.SESSION_SETTINGS_STATUS}>
+                  {status}
+                  {txUrl ? (
+                    <>
+                      {' '}
+                      <a href={txUrl} target="_blank" rel="noreferrer" data-testid="ce-settings-chain-tx">
+                        {tr('View the transaction')}
+                      </a>
+                    </>
+                  ) : null}
+                </p>
+              ) : null}
+            </section>
+          </div>
         </div>
-      </div>
+      </SetupBoard.Provider>
     </SessionColorSchemeScope>
   );
 };

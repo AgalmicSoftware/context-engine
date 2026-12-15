@@ -200,6 +200,34 @@ describe('AdminWorkerGroupsPanel', () => {
     );
   });
 
+  it('keeps the form for a new group behind a button when asked to, under the groups it lists', async () => {
+    const postSignedRequest = jest.fn().mockResolvedValue({ ok: true, data: { groups: [] } });
+    render(
+      <AdminWorkerGroupsPanel
+        canAdminWorker={true}
+        adminAddress={ADDRESS}
+        autoLoad
+        createFolded
+        sessionId={SESSION_ID}
+        sessionSlug="alpha"
+        workerUrl="https://session-worker.example"
+        postSignedRequest={postSignedRequest}
+      />,
+    );
+    // The list loads without a press of Refresh.
+    await waitFor(() =>
+      expect(postSignedRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'groups/list', path: '/admin/groups/list' }),
+      ),
+    );
+    expect(screen.queryByTestId('ce-admin-worker-group-create-label')).not.toBeInTheDocument();
+    const add = screen.getByTestId('ce-admin-worker-group-new');
+    expect(add).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(add);
+    expect(add).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('ce-admin-worker-group-create-label')).toBeInTheDocument();
+  });
+
   it('manages the supported group and membership operations through signed worker requests', async () => {
     const buildGroup = (group: Record<string, unknown> = {}) => {
       const built: Record<string, unknown> = {

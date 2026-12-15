@@ -88,6 +88,8 @@ export type AdminWorkerGroupsPanelProps = {
   postSignedRequest: PostSignedWorkerGroupRequest;
   autoLoad?: boolean;
   createOnly?: boolean;
+  /** Keeps the form for a new group behind a "New group" button, under the groups there are. */
+  createFolded?: boolean;
   onGroupsChanged?: () => void;
   title?: string;
   description?: string;
@@ -188,6 +190,7 @@ const AdminWorkerGroupsPanel = ({
   postSignedRequest,
   autoLoad = false,
   createOnly = false,
+  createFolded = false,
   onGroupsChanged,
   title = tr('Worker access groups'),
   description = tr('Manage each group, who can join it and its members.'),
@@ -217,6 +220,7 @@ const AdminWorkerGroupsPanel = ({
   const [adminsGroupId, setAdminsGroupId] = useState('');
   const [revealed, setRevealed] = useState<{ group: WorkerGroup; password: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [status, setStatus] = useState('');
   const signedAccount = String(asRecord(workerAuthContext).account || '').trim();
 
@@ -697,7 +701,7 @@ const AdminWorkerGroupsPanel = ({
         </Button>
       </div>
 
-      {onlyGroupId ? null : createForm}
+      {onlyGroupId || createFolded ? null : createForm}
       {reveal}
 
       <div className={styles.grid}>
@@ -844,6 +848,21 @@ const AdminWorkerGroupsPanel = ({
           </div>
         ))}
       </div>
+      {createFolded && !onlyGroupId && createForm ? (
+        <>
+          <div>
+            <Button
+              className={styles.actionButton}
+              aria-expanded={creating}
+              data-testid="ce-admin-worker-group-new"
+              onClick={() => setCreating((open) => !open)}
+            >
+              {tr('New group')}
+            </Button>
+          </div>
+          {creating ? createForm : null}
+        </>
+      ) : null}
 
       {(() => {
         const group = groups.find((candidate) => candidate.groupId === invitesGroupId);

@@ -1,19 +1,12 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Button } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons';
 import CETooltip from '../Shared/CETooltip';
 import { buildCloudflareWorkerKeyTemplateUrl } from '../Sessions/cloudflareTokenTemplate';
-import {
-  KNOWN_WORKER_FEATURES,
-  readWorkerCapabilities,
-  type WorkerCapabilities,
-} from '../../utilities/worker/workerCapabilities';
-import {
-  planWorkerUpdate,
-  WORKER_SELF_UPDATE_FEATURE,
-  type WorkerReleaseTarget,
-} from '../../domains/worker/workerUpdatePlan';
+import { KNOWN_WORKER_FEATURES } from '../../utilities/worker/workerCapabilities';
+import { WORKER_SELF_UPDATE_FEATURE, type WorkerReleaseTarget } from '../../domains/worker/workerUpdatePlan';
+import { useWorkerRelease, type WorkerUpdated } from './useWorkerRelease';
 import styles from './AdminPage.module.scss';
 import { tr } from '../../utilities/i18n/translate';
 
@@ -27,7 +20,6 @@ const workerNameOf = (workerUrl: string): string => {
     return '';
   }
 };
-const appRelease = (): string => (typeof __CE_APP_RELEASE__ === 'string' ? __CE_APP_RELEASE__ : '');
 
 type Props = {
   workerUrl: string;
@@ -39,31 +31,20 @@ type Props = {
     path: string;
     body: Record<string, unknown>;
   }) => Promise<{ data?: unknown }>;
+  /** Told what an update made here left the Worker running. */
+  onUpdated?: (done: WorkerUpdated) => void;
 };
 
-const AdminWorkerCapabilities = ({ workerUrl, sessionSlug, canAdminWorker = false, postSignedRequest }: Props) => {
-  const [result, setResult] = useState<{ target: string; capabilities: WorkerCapabilities } | null>(null);
+const AdminWorkerCapabilities = ({
+  workerUrl,
+  sessionSlug,
+  canAdminWorker = false,
+  postSignedRequest,
+  onUpdated,
+}: Props) => {
   const [dialog, setDialog] = useState<{ direction: 'update' | 'back'; target: WorkerReleaseTarget } | null>(null);
-  // What an update in this visit left the Worker running; the capabilities read is cached for minutes.
-  const [updated, setUpdated] = useState<{ target: string; release: string; bundle: string } | null>(null);
-  const target = JSON.stringify([workerUrl, sessionSlug]);
-  useEffect(() => {
-    let active = true;
-    if (workerUrl)
-      void readWorkerCapabilities(workerUrl, sessionSlug).then((capabilities) => {
-        if (active) setResult({ target, capabilities });
-      });
-    return () => {
-      active = false;
-    };
-  }, [workerUrl, sessionSlug, target]);
+  const { capabilities, plan, noteUpdated } = useWorkerRelease(workerUrl, sessionSlug);
   if (!workerUrl) return null;
-  const read = result?.target === target ? result.capabilities : null;
-  const capabilities = read && updated?.target === target ? { ...read, ...updated } : read;
-  const plan =
-    capabilities && !capabilities.unavailable
-      ? planWorkerUpdate({ workerRelease: capabilities.release || '', appRelease: appRelease() })
-      : null;
   const updatesItself = !!capabilities?.features.includes(WORKER_SELF_UPDATE_FEATURE);
   const workerName = workerNameOf(workerUrl);
   // The Worker finds its own script by its workers.dev name; on another address it cannot be updated from here.
@@ -168,7 +149,9 @@ const AdminWorkerCapabilities = ({ workerUrl, sessionSlug, canAdminWorker = fals
             postSignedRequest={postSignedRequest}
             onClose={(done) => {
               setDialog(null);
-              if (done) setUpdated({ target, ...done });
+              if (!done) return;
+              noteUpdated(done);
+              onUpdated?.(done);
             }}
           />
         </Suspense>

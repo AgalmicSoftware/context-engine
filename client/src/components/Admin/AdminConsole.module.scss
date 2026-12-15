@@ -1,0 +1,515 @@
+/* @file AdminConsole.module.scss: the Admin console's header, tabs and the layout of each part. */
+
+$text: var(--ce-panel-text);
+$muted: var(--ce-panel-text-muted);
+$border: var(--ce-card-border);
+$surface: var(--ce-card-bg);
+$accent: var(--ce-action-accent);
+// Tints of the panel's own text, so they stay light behind dark text and dark behind light text.
+$tint: color-mix(in srgb, var(--ce-panel-text) 6%, transparent);
+$tint-strong: color-mix(in srgb, var(--ce-panel-text) 12%, transparent);
+
+@mixin card {
+  border: 1px solid $border;
+  border-radius: var(--ce-radius-16);
+  background: $surface;
+  color: $text;
+  box-shadow: var(--ce-card-shadow);
+}
+
+@mixin label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: $muted;
+}
+
+// One row: the title, the session picker, its two buttons and who is signed in. Notes take a row of their own.
+.header {
+  @include card;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+  padding: 12px 18px;
+}
+
+.headerTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.headerTitle h1 {
+  margin: 0;
+  font-size: clamp(1.4rem, 3vw, 1.9rem);
+  line-height: 1.1;
+  // A global h1 colour would otherwise turn it white on light themes.
+  color: $text;
+}
+
+.headerSession {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.headerActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.headerNotes {
+  display: flex;
+  flex: 1 0 100%;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.headerNotes:empty {
+  display: none;
+}
+
+// The console's parts. The row wraps where it doesn't fit.
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 16px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid $border;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 2px solid transparent;
+  border-radius: var(--ce-radius-12);
+  // The tabs stand on the page, not on a card, so they wear a control's own face and text: on a theme whose
+  // page is coloured, a card's text colours do not read there.
+  background: var(--ce-control-face);
+  color: var(--ce-control-text);
+  font: inherit;
+  font-weight: 700;
+}
+
+.tab:hover,
+.tab[aria-selected='true'] {
+  background: color-mix(in srgb, var(--ce-control-text) 12%, var(--ce-control-face));
+}
+
+// The themes give every button its border, so the chosen tab is marked with an outline, which they leave alone.
+.tab[aria-selected='true'] {
+  outline: 2px solid $accent;
+  outline-offset: -2px;
+}
+
+.tab:focus-visible,
+.sideItem:focus-visible,
+.adminOpen:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+// Something to see to. The shape says it; the colour is the theme's own warning.
+.notice {
+  color: var(--ce-status-warning);
+}
+
+.muted {
+  color: $muted;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: $text;
+}
+
+.cardTitleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.card {
+  @include card;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 18px 20px;
+}
+
+// A neutral button, the same on every card. Its colours are the theme's control face and text.
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--ce-input-border-strong);
+  border-radius: var(--ce-radius-12);
+  background: var(--ce-control-face);
+  color: var(--ce-control-text);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.button:hover:not(:disabled) {
+  border-color: $text;
+  color: var(--ce-control-text);
+  text-decoration: none;
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+// Content: a list of what the part holds beside the one thing shown.
+.sideList {
+  @include card;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
+}
+
+.sideItem {
+  padding: 10px 14px;
+  border: 0;
+  border-left: 4px solid transparent;
+  border-radius: var(--ce-radius-12);
+  background: none;
+  color: $muted;
+  font: inherit;
+  font-family: var(--ce-font-body);
+  text-align: left;
+}
+
+.sideItem:hover {
+  color: $text;
+}
+
+.sideItem[aria-current='true'] {
+  border-left-color: $accent;
+  background: $tint-strong;
+  color: $text;
+  font-weight: 700;
+}
+
+.pane {
+  min-width: 0;
+}
+
+// Admins: one row a person.
+.adminTable {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.adminTable th {
+  @include label;
+  padding: 8px 10px;
+  border-bottom: 1px solid $border;
+  text-align: left;
+}
+
+.adminTable td {
+  padding: 12px 10px;
+  border-bottom: 1px solid $border;
+  vertical-align: middle;
+}
+
+.adminRow {
+  cursor: pointer;
+}
+
+.adminRow:hover {
+  background: $tint;
+}
+
+.adminOpen {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.adminWho {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.adminWho img {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--ce-radius-6);
+}
+
+.adminAddress {
+  overflow-wrap: anywhere;
+  color: $text;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border: 1px solid $border;
+  border-radius: var(--ce-radius-pill);
+  background: $tint;
+  color: $text;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ce-radius-6);
+  background: none;
+  color: $muted;
+}
+
+.iconButton:hover {
+  color: $text;
+}
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid $border;
+  border-radius: var(--ce-radius-12);
+}
+
+.choice input[type='radio'] {
+  flex: none;
+  width: auto;
+  margin-top: 4px;
+  padding: 0;
+}
+
+.choice strong {
+  display: block;
+}
+
+.choiceList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.warning {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--ce-status-warning) 40%, transparent);
+  border-radius: var(--ce-radius-12);
+  background: color-mix(in srgb, var(--ce-status-warning) 10%, transparent);
+  color: $text;
+}
+
+.buttonRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+// Overview: a row of figures, then a card for each thing an admin looks after.
+.overview {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.stats {
+  display: grid;
+  grid-column: 1 / -1;
+  // Four in a row where there is room, two on a phone.
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 16px;
+}
+
+.statCard {
+  @include card;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 18px;
+  border-top: 4px solid $accent;
+}
+
+.statCard[data-tone='warning'] {
+  border-top-color: var(--ce-status-warning);
+}
+
+.statCard:hover {
+  background: $tint;
+}
+
+.statLabel {
+  @include label;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.statValue {
+  padding: 0;
+  background: none;
+  color: $text;
+  font: inherit;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: left;
+}
+
+// The button's reach is the whole card.
+.statValue::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.statValue:focus-visible {
+  outline: none;
+}
+
+.statCard:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.statNote {
+  color: $muted;
+  font-family: var(--ce-font-body);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.plainList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plainList li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid $border;
+  font-family: var(--ce-font-body);
+  overflow-wrap: anywhere;
+}
+
+.changes {
+  margin: 0;
+  padding-left: 1.2em;
+  font-family: var(--ce-font-body);
+}
+
+.updateChip {
+  @extend .chip;
+  border-color: color-mix(in srgb, var(--ce-status-warning) 50%, transparent);
+  background: color-mix(in srgb, var(--ce-status-warning) 16%, transparent);
+}
+
+@media (max-width: 1100px) {
+  .overview {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .header {
+    padding: 12px;
+  }
+
+  // Three to a row, each a button of its own.
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .tab {
+    justify-content: center;
+    padding: 8px 6px;
+  }
+
+  .sideList {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .sideItem {
+    padding: 8px 12px;
+    border: 1px solid $border;
+    border-left-width: 1px;
+  }
+
+  .sideItem[aria-current='true'] {
+    border-color: $accent;
+  }
+
+  // Each admin becomes a block: who, then the role and what it allows.
+  .adminTable thead {
+    display: none;
+  }
+
+  .adminTable tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid $border;
+  }
+
+  .adminTable td {
+    padding: 0;
+    border: 0;
+  }
+
+  .adminTable td:first-child {
+    flex: 1 0 100%;
+  }
+}

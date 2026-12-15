@@ -409,6 +409,9 @@ describe('SessionSettingsPage', () => {
     expect(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME)).toHaveValue('From a template');
     expect(screen.getByTestId('ce-setup-summary-questions')).toHaveTextContent('1 question');
     expect(screen.getByTestId('ce-setup-questions-publish')).toHaveTextContent('Add 1 question to the session');
+    // In the console, Settings shows the Questions section while a template's questions wait there.
+    const board = screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_PAGE).querySelector('[data-show]');
+    expect(board).toHaveAttribute('data-waiting');
     expect(screen.getByTestId('ce-settings-content-changes')).toHaveTextContent('Name');
     mockFetchBootstrap.mockResolvedValue(bootstrapOf(workerConfig({ sessionName: 'From a template' })));
     const save = screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE);
@@ -438,6 +441,8 @@ describe('SessionSettingsPage', () => {
       expect.objectContaining({ config: expect.objectContaining({ sessionName: 'Edit salon' }) }),
     ]);
     expect(screen.queryByTestId('ce-setup-questions-publish')).not.toBeInTheDocument();
+    // The section stays, with the line that says the question was added.
+    expect(board).toHaveAttribute('data-waiting');
   });
 
   it('keeps a question edited while the questions upload', async () => {
@@ -520,12 +525,74 @@ describe('SessionSettingsPage', () => {
     window.history.replaceState({}, '', '/');
   });
 
-  it('sends the API keys link to the console’s Advanced part', async () => {
+  it('sends the API keys link to the Worker secrets row of the console’s Hosting part', async () => {
     renderPage();
     const keys = await screen.findByRole('link', { name: 'Admin' });
     const url = new URL(keys.getAttribute('href') || '');
     expect(url.pathname).toBe('/admin');
-    expect(url.searchParams.get('part')).toBe('advanced');
+    expect(url.searchParams.get('part')).toBe('hosting');
+    expect(url.searchParams.get('open')).toBe('workerSecrets');
+  });
+
+  it('is a board in the console: sections open with Edit, and the console says which of them show', async () => {
+    const view = renderPage();
+    const page = screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_PAGE);
+    // Settings shows every section but Questions; Content shows Questions alone. The same page serves both, so
+    // an edit made under one is still there, unsaved, under the other.
+    expect(page.querySelector('[data-show]')).toHaveAttribute('data-show', 'settings');
+    // On the board the template's buttons say what they do.
+    expect(await screen.findByRole('button', { name: 'Export as template' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import template' })).toBeInTheDocument();
+    const more = screen.getByTestId('ce-setup-more-hosting');
+    expect(more).toHaveTextContent('Edit');
+    fireEvent.click(more);
+    expect(more).toHaveTextContent('Done');
+    fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), { target: { value: 'Typed' } });
+    view.rerender(
+      <SessionSettingsPage
+        embedded
+        show="questions"
+        account={ADMIN}
+        loginComplete
+        toggleLoginModal={jest.fn()}
+        sessionSlug="edit-salon"
+        sessionConfig={workerConfig()}
+        workerOrigin={WORKER}
+      />,
+    );
+    expect(page.querySelector('[data-show]')).toHaveAttribute('data-show', 'questions');
+    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME)).toHaveValue('Typed');
+    // Questions alone shows the question lists too, which nothing else in the console reaches.
+    expect(screen.getByTestId('ce-settings-default-filters')).toBeInTheDocument();
+  });
+
+  it('reads the Worker’s copy again when the console changed the session, keeping unsaved edits', async () => {
+    const props = {
+      embedded: true,
+      account: ADMIN,
+      loginComplete: true,
+      toggleLoginModal: jest.fn(),
+      sessionSlug: 'edit-salon',
+      sessionConfig: workerConfig(),
+      workerOrigin: WORKER,
+    };
+    const view = render(<SessionSettingsPage {...props} />);
+    await waitFor(() => expect(mockFetchBootstrap).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), { target: { value: 'Typed first' } });
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(workerConfig({ sessionInfo: 'Changed in the console.' })));
+    view.rerender(<SessionSettingsPage {...props} revision={1} />);
+    await waitFor(() => expect(mockFetchBootstrap).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME)).toHaveValue('Typed first');
+    expect(screen.getByTestId('ce-settings-content-changes')).toHaveTextContent('Name');
+    expect(screen.getByTestId('ce-settings-content-changes')).not.toHaveTextContent('Description');
+  });
+
+  it('keeps More and Less, and shows every section, away from the console', async () => {
+    renderPage({ embedded: false, account: OTHER_ACCOUNT });
+    expect(await screen.findByRole('heading', { name: 'About this session', level: 1 })).toBeInTheDocument();
+    expect(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_PAGE).querySelector('[data-show]')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   });
 
   it('edits AI only when the Worker says it merges ai, keeping a saved model that is not offered', async () => {

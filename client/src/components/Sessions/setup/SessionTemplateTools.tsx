@@ -26,6 +26,7 @@ import { copyText } from '../../../utilities/ui/copyText';
 import { publishSetupQuestions } from './setupQuestionsPublish';
 import type { SetupQuestion } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
+import { SetupBoard } from './SetupPrimitives';
 import { tr, trPlural } from '../../../utilities/i18n/translate';
 
 const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
@@ -109,6 +110,22 @@ type IconActionProps = {
 // the browser's own title shows it instead, so the name never depends on them.
 const IconAction = ({ id, icon, label, testId, onClick, expanded, disabled }: IconActionProps) => {
   const tooltipsEnabled = useSessionWizardTooltipPreference(useContext(ReactReduxContext)?.store ?? null);
+  // On the settings board there is room for the words, so the button says what it does.
+  const board = useContext(SetupBoard);
+  if (board)
+    return (
+      <button
+        type="button"
+        id={id}
+        className={styles.button}
+        aria-expanded={expanded}
+        disabled={disabled}
+        data-testid={testId}
+        onClick={onClick}
+      >
+        <FontAwesomeIcon icon={icon} aria-hidden="true" /> {label}
+      </button>
+    );
   return (
     <>
       <button
@@ -175,6 +192,7 @@ export const SessionTemplateActions = ({
   fileName,
   linkBase,
 }: SessionTemplateActionsProps) => {
+  const board = useContext(SetupBoard);
   const [importOpen, setImportOpen] = useState(false);
   const [pasted, setPasted] = useState('');
   const [candidate, setCandidate] = useState<{
@@ -303,7 +321,7 @@ export const SessionTemplateActions = ({
       <IconAction
         id="ce-template-export"
         icon={faFileExport}
-        label={tr('Export')}
+        label={board ? tr('Export as template') : tr('Export')}
         testId={E2E_TESTIDS.SETUP_TEMPLATE_EXPORT}
         disabled={!!exportBlocker}
         onClick={exportFile}
@@ -311,7 +329,7 @@ export const SessionTemplateActions = ({
       <IconAction
         id="ce-template-import"
         icon={faFileImport}
-        label={tr('Import')}
+        label={board ? tr('Import template') : tr('Import')}
         testId={E2E_TESTIDS.SETUP_TEMPLATE_IMPORT}
         expanded={importOpen}
         onClick={() => setImportOpen((open) => !open)}

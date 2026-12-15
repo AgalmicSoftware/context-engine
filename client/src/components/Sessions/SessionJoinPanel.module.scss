@@ -49,3 +49,117 @@
   color: var(--ce-panel-text);
   background: var(--ce-input-bg);
 }
+
+// The page layout: every link in the open, a row each, beside the code to scan.
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  color: var(--ce-panel-text);
+  overflow-wrap: anywhere;
+}
+.pageLinks,
+.pageCode {
+  background: var(--ce-card-bg);
+  border: 1px solid var(--ce-card-border);
+  border-radius: var(--ce-radius-16);
+  box-shadow: var(--ce-card-shadow);
+  padding: 18px 20px;
+}
+.pageCode {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  svg {
+    max-width: 100%;
+    height: auto;
+  }
+  p {
+    margin: 0;
+  }
+}
+.pageTitle {
+  margin: 0 0 6px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: inherit;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 0;
+  border-top: 1px solid var(--ce-card-border);
+}
+.rowLabel {
+  flex: 0 0 11rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ce-panel-text-muted);
+}
+.rowLink {
+  flex: 1 1 12rem;
+  min-width: 0;
+  color: inherit;
+}
+.row [role='alert'],
+.row [role='status'] {
+  flex: 1 0 100%;
+}
+// One look for every button here; Open alone takes the accent, since it is the one that goes somewhere.
+.page button,
+.open {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--ce-input-border-strong);
+  border-radius: var(--ce-radius-12);
+  background: var(--ce-control-face);
+  color: var(--ce-control-text);
+  font-weight: 700;
+  text-decoration: none;
+}
+.page button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.page .open,
+.page .open:hover {
+  border-color: transparent;
+  background: var(--ce-action-accent);
+  color: var(--ce-action-accent-text);
+  text-decoration: none;
+}
+.page .help {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.page button:focus-visible,
+.page a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.page textarea {
+  width: 100%;
+  color: var(--ce-panel-text);
+  background: var(--ce-input-bg);
+}
+@media (max-width: 760px) {
+  .page {
+    grid-template-columns: 1fr;
+  }
+  .rowLabel {
+    flex-basis: 100%;
+  }
+}

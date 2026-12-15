@@ -29,7 +29,6 @@ export type AdminMockTypes = {
   mockFetchSessionFromRegistry: FixtureCall<Registry['fetchSessionFromRegistry']>;
   mockUploadDataToArweave: FixtureCall<Arweave['uploadDataToArweave']>;
   mockBuildArweaveGatewayUrl: Arweave['buildArweaveGatewayUrl'];
-  mockNormalizeSessionMediaUrl: typeof import('../../domains/sessions/sessionMediaUrls').normalizeSessionMediaUrl;
   mockReadArweaveWalletBalance: FixtureCall<Arweave['readArweaveWalletBalance']>;
   mockFormatWinstonToAr: Arweave['formatWinstonToAr'];
   mockGetReadProviderForChain: FixtureCall<typeof import('../../utilities/web3/rpcProviders').getReadProviderForChain>;
