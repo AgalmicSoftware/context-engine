@@ -35,13 +35,18 @@ const TEXT_PRICES: Record<string, Record<string, readonly [number, number]>> = {
   },
 };
 
-/** US dollars per minute. */
+/**
+ * US dollars per minute. The gpt-realtime models are listed by the token only, with no per-minute price or
+ * tokens-a-minute figure, so a voice interview on one of them has no price here.
+ */
 const VOICE_PRICES: Record<string, number> = { 'gpt-live-1.1': 0.05, 'gpt-live-1': 0.05 };
 
 // Tokens one call reads and writes, and how often it runs.
 const USAGE = {
   questionGeneration: { input: 6000, output: 3000 },
   contextCard: { input: 4000, output: 300, sources: 5 },
+  // One call a person: the question that opens their interview.
+  interviewOpening: { input: 3000, output: 150 },
   // One call a person: what they said in an interview, or their own AI's prefill, turned into answers.
   interviewMap: { input: 4000, inputPerAnswer: 120, output: 300, outputPerAnswer: 80 },
   personalAnalysis: { input: 2000, inputPerAnswer: 150, output: 1200 },
@@ -92,13 +97,13 @@ export const estimateAiCost = (input: AiCostInput): AiCostEstimate => {
   const answers = people * count(input.answersEach);
   const u = USAGE;
 
+  const mapped = input.interviews ? 1 : 0;
   const fast = textCost(
     input.fast,
-    u.contextCard.input * u.contextCard.sources,
-    u.contextCard.output * u.contextCard.sources,
+    u.contextCard.input * u.contextCard.sources + mapped * people * u.interviewOpening.input,
+    u.contextCard.output * u.contextCard.sources + mapped * people * u.interviewOpening.output,
     input.effort,
   );
-  const mapped = input.interviews ? 1 : 0;
   const thinking = textCost(
     input.thinking,
     u.questionGeneration.input +

@@ -34,8 +34,12 @@ describe('AiCostCalculator', () => {
     expect(screen.getByTestId('ce-ai-cost-line-thinking')).toHaveTextContent('z-ai/glm-5.4');
     // The Session Agent is on and not on Cloudflare, so it answers with the everyday model.
     expect(screen.getByTestId('ce-ai-cost-line-sessionAgent')).toHaveTextContent('z-ai/glm-5.3');
-    expect(screen.queryByTestId('ce-ai-cost-line-voice')).toBeNull();
+    // Voice interviews are on for the session, so they are counted until unticked.
+    expect(screen.getByTestId('ce-ai-cost-voice')).toBeChecked();
+    expect(screen.getByTestId('ce-ai-cost-line-voice')).toHaveTextContent('$13');
     expect(total()).toMatch(/About \$\d/);
+    fireEvent.click(screen.getByTestId('ce-ai-cost-voice'));
+    expect(screen.queryByTestId('ce-ai-cost-line-voice')).toBeNull();
   });
 
   it('follows the number of people and the voice interview minutes', () => {
@@ -44,7 +48,6 @@ describe('AiCostCalculator', () => {
     const before = total();
     fireEvent.change(screen.getByTestId('ce-ai-cost-participants'), { target: { value: '500' } });
     expect(total()).not.toBe(before);
-    fireEvent.click(screen.getByTestId('ce-ai-cost-voice'));
     fireEvent.change(screen.getByTestId('ce-ai-cost-minutes'), { target: { value: '10' } });
     // The plus and minus buttons move it five minutes at a time.
     fireEvent.click(screen.getByRole('button', { name: 'More minutes' }));
@@ -61,7 +64,18 @@ describe('AiCostCalculator', () => {
     render(<AiCostCalculator draft={custom} onChange={onChange} sessionAgent />);
     fireEvent.click(screen.getByTestId('ce-ai-cost-open'));
     expect(screen.getByTestId('ce-ai-cost-line-fast')).toHaveTextContent('no list price');
-    expect(screen.getByTestId('ce-ai-cost-dialog')).toHaveTextContent('left out of the total');
+    // The total names what it leaves out, so it never passes for the whole.
+    expect(total()).toMatch(/About \$[\d.]+ \+ Everyday, Thinking, Session Agent \(no list price\) for this session/);
+  });
+
+  it('names a voice model with no per-minute price in the total', () => {
+    const realtime = { ...draft, interviewMode: { realtimeModel: 'gpt-realtime-2.1' } };
+    render(<AiCostCalculator draft={realtime} onChange={onChange} sessionAgent />);
+    fireEvent.click(screen.getByTestId('ce-ai-cost-open'));
+    expect(screen.getByTestId('ce-ai-cost-line-voice')).toHaveTextContent('no list price');
+    expect(total()).toContain('+ Voice interview (no list price)');
+    fireEvent.click(screen.getByTestId('ce-ai-cost-voice'));
+    expect(total()).not.toContain('no list price');
   });
 
   it('opens from its own address and clears it on close', () => {
@@ -111,28 +125,31 @@ describe('AiCostCalculator', () => {
     fireEvent.click(screen.getByTestId('ce-ai-cost-share'));
     expect(await screen.findByText(/Link copied/)).toBeInTheDocument();
     expect(copyText).toHaveBeenCalledWith(
-      `${window.location.origin}${window.location.pathname}#ai-cost&p=120&a=40&q=0.5&m=1&fast=openrouter%3Az-ai%2Fglm-5.3&thinking=openrouter%3Az-ai%2Fglm-5.4`,
+      `${window.location.origin}${window.location.pathname}#ai-cost&p=120&a=40&v=5&q=0.5&m=1&fast=openrouter%3Az-ai%2Fglm-5.3&thinking=openrouter%3Az-ai%2Fglm-5.4&agent=openrouter%3Az-ai%2Fglm-5.3&effort=low&voice=gpt-live-1.1`,
     );
   });
 
-  it('opens a shared estimate with its numbers and gives the page its models', () => {
+  it('opens a shared estimate with its numbers and models, and leaves the page’s own as they are', () => {
     window.history.replaceState(
       null,
       '',
-      `${window.location.pathname}#ai-cost&p=120&a=25&v=15&fast=openai%3Agpt-6.1-terra&thinking=nobody%3Amade-up`,
+      `${window.location.pathname}#ai-cost&p=120&a=25&v=15&q=2&fast=openai%3Agpt-6.1-terra&thinking=nobody%3Amade-up&agent=openai%3Agpt-6.1-sol&effort=high`,
     );
     render(<AiCostCalculator draft={draft} onChange={onChange} sessionAgent />);
     expect(screen.getByTestId('ce-ai-cost-participants')).toHaveValue(120);
     expect(screen.getByTestId('ce-ai-cost-answers')).toHaveValue(25);
     expect(screen.getByTestId('ce-ai-cost-minutes')).toHaveValue(15);
-    // No q in the link: the sender left the Session Agent out.
-    expect(screen.getByTestId('ce-ai-cost-agent')).not.toBeChecked();
-    // A model no provider lists is ignored; the listed one reaches the page.
-    expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenCalledWith(['ai', 'models'], {
-      fast: { provider: 'openai', model: 'gpt-6.1-terra' },
-      thinking: { provider: 'openrouter', model: 'z-ai/glm-5.4' },
-    });
+    expect(screen.getByTestId('ce-ai-cost-questions')).toHaveValue(2);
+    // The estimate is priced with the sender's models and effort; a model no provider lists is ignored.
+    expect(screen.getByTestId('ce-ai-cost-line-fast')).toHaveTextContent('OpenAI');
+    expect(screen.getByTestId('ce-ai-cost-model-fast')).toHaveValue('gpt-6.1-terra');
+    expect(screen.getByTestId('ce-ai-cost-model-thinking')).toHaveValue('z-ai/glm-5.4');
+    const agent = screen.getByTestId('ce-ai-cost-model-sessionAgent') as HTMLSelectElement;
+    expect(agent.options[agent.selectedIndex].text).toBe('gpt-6.1-sol');
+    // 120 people × 2 questions on gpt-6.1-sol: 1.92M tokens in at $2 and 120k out at $10.
+    expect(screen.getByTestId('ce-ai-cost-line-sessionAgent')).toHaveTextContent('$5.04');
+    // Opening a link someone sent changes nothing on the page.
+    expect(onChange).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(window.location.hash).toBe('');
   });
@@ -150,7 +167,7 @@ describe('AiCostCalculator', () => {
     expect(screen.queryByTestId('ce-ai-cost-months')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Hide Participation' }));
     expect(screen.getByTestId('ce-ai-cost-part-participation')).toHaveTextContent(
-      'ParticipationParticipants 50 · Answers each 40 · Session Agent',
+      'ParticipationParticipants 50 · Answers each 40 · Voice interviews · Session Agent',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Show Participation' }));
     expect(screen.getByTestId('ce-ai-cost-participants')).toHaveValue(50);

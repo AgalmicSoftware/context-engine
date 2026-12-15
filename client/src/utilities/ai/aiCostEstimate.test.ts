@@ -41,7 +41,8 @@ describe('estimateAiCost', () => {
     const estimate = estimateAiCost({ ...openrouter, interviews: true });
     // 50 people: 4,000 + 40 × 120 tokens in and 300 + 40 × 80 out each, on the thinking model.
     expect(estimate.lines[1].cost).toBeCloseTo(((775_000 + 440_000) * 1.4 + (81_000 + 175_000) * 4.4) / 1e6, 6);
-    expect(estimate.lines[0].cost).toBe(estimateAiCost(openrouter).lines[0].cost);
+    // And one interview opening a person on the everyday model: 3,000 tokens in and 150 out each.
+    expect(estimate.lines[0].cost).toBeCloseTo(((20_000 + 150_000) * 0.07 + (1_500 + 7_500) * 1.4) / 1e6, 6);
   });
 
   it('adds the Session Agent and voice interviews only when they are on', () => {
