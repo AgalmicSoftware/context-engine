@@ -60,6 +60,7 @@ import {
   googleSignInOffered,
   openGoogleWindow,
   readGoogleKeptAccount,
+  rememberGoogleKeptAccount,
 } from '../../utilities/session/googleSignIn';
 import { readWorkerCapabilities } from '../../utilities/worker/workerCapabilities';
 import {
@@ -495,6 +496,10 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       if (request.signal.aborted) return;
       closeGoogleWindow(googleWindow);
       accountLog.error('Login file download error:', error);
+      // The Google account named did not hold this account's file: its email goes, so the next press lets the
+      // person choose another.
+      if ((error as { reason?: unknown } | null)?.reason === 'no_file')
+        rememberGoogleKeptAccount({ address: account, email: '' });
       notify.error(getErrorMessage(error) || tr('The login file could not be downloaded.'));
     } finally {
       if (this._googleDownload === request) this._googleDownload = null;

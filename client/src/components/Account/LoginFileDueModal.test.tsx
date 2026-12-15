@@ -97,6 +97,24 @@ describe('LoginFileDueModal', () => {
     expect(mockCloseGoogleWindow).toHaveBeenCalledTimes(1);
     expect(onSignedIn).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeEnabled();
+    expect(mockRememberGoogle).not.toHaveBeenCalled();
+  });
+
+  it("drops the noted email when that Google account does not hold this account's file", async () => {
+    mockGoogleClientId = 'client-1';
+    mockGoogleKept = { address: ACCOUNT, email: '[redacted-email]' };
+    mockGoogleSignIn.mockRejectedValue(
+      Object.assign(new Error("That Google account does not keep this account's login file."), {
+        name: 'GoogleSignInError',
+        reason: 'no_file',
+      }),
+    );
+    renderModal();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+    });
+    // With no email noted the next press names no account, and Google asks which.
+    expect(mockRememberGoogle).toHaveBeenCalledWith({ address: ACCOUNT, email: '' });
   });
 
   it('offers no Google to an account that was not signed in with it, or on a site with no Google client', () => {

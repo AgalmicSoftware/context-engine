@@ -76,7 +76,8 @@ export const buildGoogleAuthorizeUrl = ({
     scope: SCOPES.join(' '),
     state,
   });
-  // With no account known, Google always asks which one: on a shared computer the last person's is not taken.
+  // Google asks which account unless one is named. Only a signed-in page names one, its own (the 7-day renewal
+  // and the file's download); the log-in window never does, so a shared computer's last person is not taken.
   if (loginHint) params.set('login_hint', loginHint);
   else params.set('prompt', 'select_account');
   return `${AUTHORIZE_URL}?${params.toString()}`;

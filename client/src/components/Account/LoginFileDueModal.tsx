@@ -83,6 +83,10 @@ const LoginFileDueModal = ({ account, onSignedIn, onClose }: LoginFileDueModalPr
     } catch (failure) {
       closeGoogleWindow(googleWindow);
       accountLog.error('Google sign-in error:', failure);
+      // The Google account named did not hold this account's file: its email goes, so the next press lets the
+      // person choose another.
+      if ((failure as { reason?: unknown } | null)?.reason === 'no_file')
+        rememberGoogleKeptAccount({ address: account, email: '' });
       const message = String((failure as { message?: unknown } | null)?.message || '');
       setError(
         KNOWN.includes(message) || (failure as { name?: unknown } | null)?.name === 'GoogleSignInError'

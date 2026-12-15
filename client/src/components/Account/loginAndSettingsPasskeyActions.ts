@@ -3,6 +3,7 @@ import { buildPasskeyWalletNetwork } from './passkeyLoginRestore';
 import { tr } from '../../utilities/i18n/translate';
 import {
   closeGoogleWindow,
+  forgetGoogleKeptAccount,
   googleClientId,
   openGoogleWindow,
   readGoogleKeptAccount,
@@ -158,6 +159,9 @@ export const createLoginPasskeyActions = (deps: LoginPasskeyActionsDeps): LoginP
       const passkeyNetwork = getPasskeyWalletNetwork();
       const address = await action();
       if (!deps.isCurrentAction(passkeyActionId)) return false;
+      // Signed in another way, to an account other than the one this browser noted as kept with Google: that
+      // note, with its email, was someone else's and goes.
+      if (mode !== 'google' && !readGoogleKeptAccount(String(address || ''))) forgetGoogleKeptAccount();
       _finalizePasskeyWalletLogin(address, passkeyNetwork);
       deps.setActionMode('');
       return true;
@@ -216,7 +220,8 @@ export const createLoginPasskeyActions = (deps: LoginPasskeyActionsDeps): LoginP
             clientId: googleClientId(),
             googleWindow,
             signInWithLoginFile: deps.passkeyWallet.signInWithLoginFile,
-            loginHint: readGoogleKeptAccount()?.email,
+            // No account is named: signed out, Google always asks which one, so a shared computer's last person is
+            // not taken, and someone with two Google accounts reaches either.
             signal: request.signal,
           });
           rememberGoogleKeptAccount({ address, email });

@@ -5,13 +5,15 @@ const mockSignInWithGoogle = jest.fn();
 const mockOpenGoogleWindow = jest.fn();
 const mockCloseGoogleWindow = jest.fn();
 const mockRemember = jest.fn();
+const mockForget = jest.fn();
 let mockKept: { address: string; email: string } | null = null;
 
 jest.mock('../../utilities/session/googleSignIn', () => ({
   googleClientId: () => 'client-1',
   openGoogleWindow: () => mockOpenGoogleWindow(),
   closeGoogleWindow: (...args: unknown[]) => mockCloseGoogleWindow(...args),
-  readGoogleKeptAccount: () => mockKept,
+  readGoogleKeptAccount: (account?: string) => (!account || mockKept?.address === account ? mockKept : null),
+  forgetGoogleKeptAccount: () => mockForget(),
   rememberGoogleKeptAccount: (...args: unknown[]) => mockRemember(...args),
 }));
 jest.mock('../../utilities/session/googleLoginFile', () => ({
@@ -68,7 +70,6 @@ describe('Continue with Google, in the log-in window', () => {
         clientId: 'client-1',
         googleWindow,
         signInWithLoginFile: deps.passkeyWallet.signInWithLoginFile,
-        loginHint: undefined,
       }),
     );
     expect(mockRemember).toHaveBeenCalledWith({ address: ADDRESS, email: '[redacted-email]' });
@@ -85,12 +86,25 @@ describe('Continue with Google, in the log-in window', () => {
     });
   });
 
-  it('goes straight to the Google account this browser signed in with before', async () => {
+  it('names no Google account, even one this browser signed in with before, so Google asks which', async () => {
     mockKept = { address: ADDRESS, email: '[redacted-email]' };
     mockSignInWithGoogle.mockResolvedValue({ address: ADDRESS, email: '[redacted-email]' });
     const { actions } = makeActions();
     await actions.handleGoogleSignIn();
-    expect(mockSignInWithGoogle).toHaveBeenCalledWith(expect.objectContaining({ loginHint: '[redacted-email]' }));
+    expect(mockSignInWithGoogle.mock.calls[0][0].loginHint).toBeUndefined();
+    expect(mockForget).not.toHaveBeenCalled();
+  });
+
+  it('forgets the noted Google account when someone signs in another way to another account', async () => {
+    mockKept = { address: ADDRESS, email: '[redacted-email]' };
+    const { actions, deps } = makeActions();
+    // The same account, by its file: the note still holds.
+    deps.passkeyWallet.signInWithLoginFile.mockResolvedValue(ADDRESS);
+    await actions.handleLoginFileSignIn('file text');
+    expect(mockForget).not.toHaveBeenCalled();
+    deps.passkeyWallet.unlockPasskeyWallet.mockResolvedValue('0x00000000000000000000000000000000000000bb');
+    await actions.handlePasskeyWalletSignIn();
+    expect(mockForget).toHaveBeenCalledTimes(1);
   });
 
   it('says why it failed, signs no one in, and leaves no window behind', async () => {
