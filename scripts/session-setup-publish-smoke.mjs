@@ -642,8 +642,12 @@ try {
   adminUrl.searchParams.set('sessionId', adminClient.sessionId);
   adminUrl.searchParams.set('sessionSlug', slug);
   adminUrl.searchParams.set('worker', workerOrigin);
+  // Backups and diagnostics are rows of the console's Hosting part; the address opens the first.
+  adminUrl.searchParams.set('part', 'hosting');
+  adminUrl.searchParams.set('open', 'backup');
   await page.goto(adminUrl.href, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('ce-admin-session-backup').waitFor();
+  await page.getByRole('button', { name: 'Toggle Session diagnostics section' }).click();
   const diagnostics = page.getByTestId('ce-admin-session-diagnostics');
   await diagnostics.getByTestId('ce-admin-diagnostics-refresh').click();
   await diagnostics.getByText('Settled upload receipts', { exact: true }).waitFor();
