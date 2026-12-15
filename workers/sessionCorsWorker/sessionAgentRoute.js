@@ -274,6 +274,8 @@ export const readMemberAnswers = async ({ env, slug, config, optedOut, minAnswer
   }
   const leftOut = { optedOut: 0, withoutAddress: 0, belowMinAnswers: 0 };
   const questions = source.snapshot.questions.map((question) => ({ ...question, scale: scaleText(question) }));
+  // A sample is of the whole session's answers, so a reader held to some of them never reads one.
+  if (source.tally && (writers || members)) return TOO_MUCH_STORED;
   if (source.tally) return await memberAnswersFromTally({ env, slug, source, questions, optedOut, minAnswers, ids }) || TOO_MANY_STORED;
   const byQuestion = new Map(questions.map((question) => [
     question.id,

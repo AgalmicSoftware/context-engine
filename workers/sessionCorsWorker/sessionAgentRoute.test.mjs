@@ -1316,6 +1316,32 @@ test('a group’s audiences choose among its members and never admit anyone else
   assert.doesNotMatch(reply.prompt, /CIRCLEVIEW|OTHERVIEW/);
 });
 
+test('a group’s agent reads every answer or none: a large session’s sample is never read for it', async () => {
+  const h = await groupSeeded();
+  const whole = groupDeps().loadWorkerCanonicalResultsAnalysisSource;
+  const asked = [];
+  const circle = await askGroup(h, 'circle', { address: MEMBER, deps: {
+    loadWorkerCanonicalResultsAnalysisSource: async (args) => { asked.push(args.sample); return whole(args); } } });
+  assert.match(circle.prompt, /CIRCLEVIEW 0/);
+  // The Session Agent's own reading may take a sample; a group's asks for every answer.
+  h.state.config.sessionAgent = { audiences: [{ who: everyone, answers: 'detailed' }] };
+  await ask(h, { address: MEMBER, deps: { loadWorkerCanonicalResultsAnalysisSource: async (args) => { asked.push(args.sample); return whole(args); } } });
+  assert.deepEqual(asked, [false, 'written']);
+  // Where the session is too large to read whole, the group's agent answers from its files and says so.
+  const tooLarge = await askGroup(h, 'circle', { address: MEMBER, deps: { loadWorkerCanonicalResultsAnalysisSource: async () => ({
+    ok: false, status: 503, reason: 'results_analysis_snapshot_limit', limit: 'rows' }) } });
+  assert.equal(tooLarge.status, 200);
+  assert.match(tooLarge.prompt, /CIRCLE notes/);
+  assert.doesNotMatch(tooLarge.prompt, /CIRCLEVIEW|OTHERVIEW/);
+  assert.match(tooLarge.body.note, /weren’t read/);
+  // A sample that came back all the same holds anyone's answers, so none of it is read.
+  const sampled = await askGroup(h, 'circle', { address: MEMBER, deps: { loadWorkerCanonicalResultsAnalysisSource: async (args) => ({
+    ...(await whole(args)), tally: { people: new Set(), questions: {} } }) } });
+  assert.equal(sampled.status, 200);
+  assert.doesNotMatch(sampled.prompt, /CIRCLEVIEW|OTHERVIEW|CIRCLEKEEP|OTHERKEEP/);
+  assert.match(sampled.body.note, /weren’t read/);
+});
+
 test('a group’s agent reads its own members’ answers and never anyone else’s', async () => {
   const h = await groupSeeded();
   const listed = [];

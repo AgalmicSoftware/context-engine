@@ -3891,6 +3891,11 @@ Signed login/bootstrap requests:
     answered without members' answers and with a note saying so. The list is
     in Workers KV, as the group's record is, so a join, a removal or a changed
     setting can take about a minute to show.
+  - A session too large to read whole. Where the session's coordinator keeps
+    its answers, the Session Agent can then read counts and a sample of
+    members' answers; a sample is drawn from the whole session, not from one
+    group, so a group's agent never reads one. It answers from the context and
+    files it may read, with a note that members' answers weren't read.
   - A person's opt-out and the `askersMustHaveAnswered` rule are the session's:
     one switch keeps their answers and files from every agent, and an answer
     anywhere in the session counts.
