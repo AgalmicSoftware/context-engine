@@ -269,6 +269,38 @@ test('the format is chosen when the session is created and never changes', async
   assert.equal(answered.kvKeys(ANSWER_KEYS).length, 2);
 });
 
+test('a fresh native session and a legacy helper seed accept the signed coordinator choice on the preliminary save', async () => {
+  const deploymentId = 'c1'.repeat(32);
+  for (const native of [true, false]) {
+    const made = createSessionEnv({ configOverrides: {
+      ...KV,
+      ...(!native ? { workerGroupsBootstrap: { version: 2, state: 'fresh_empty', bootstrapId: deploymentId } } : {}),
+    } });
+    const env = withoutNonceLimit(made.env);
+    Object.assign(env, { ADMIN_TRUSTED_ORIGINS: APP_ORIGIN, BOOTSTRAP_ADMIN_ADDRESS: made.admin.address });
+    if (native) {
+      env.GROUP_KV.values.clear();
+    }
+    const capabilities = await fetchWorker(makeRequest(`/capabilities?slug=${SLUG}`), env).then(readJson);
+    assert.equal(capabilities.body.session.readiness.configAuthority, native ? 'seeding' : 'ok');
+    assert.ok(capabilities.body.features.includes('answer_store_coordinator_v1'));
+    const read = async () => (await fetchWorker(makeRequest(`/session-config?slug=${SLUG}`), env).then(readJson)).body.config;
+    const write = (config) => signedAdminRequest({ env, wallet: made.admin, action: 'set-config', body: { config } });
+    const draft = fullConfig(made.config, { configRevision: undefined });
+    assert.equal((await write({ ...draft, ...COORDINATOR })).status, 200);
+    assert.equal((await read()).answerStore, 'coordinator-v1');
+    assert.equal((await write({ ...draft, ...COORDINATOR })).status, 200, 'retrying the preliminary save keeps the format');
+    assert.equal((await write({ ...draft, configRevision: 'published-1' })).status, 200);
+    assert.equal((await read()).answerStore, 'coordinator-v1');
+    const token = await login({ env, wallet: made.admin });
+    const question = await uploadJson({ env, token, resource: 'questions', data: { id: 'q-0', type: 'binary', prompt: 'Statement', ...session } });
+    assert.equal(question.status, 200);
+    const response = await uploadJson({ env, token, resource: 'responses', data: answer('q-0') });
+    assert.equal(response.status, 200);
+    assert.ok(!env.CE_STORAGE_INDEX_KV.values.has(ANSWER_KEYS + response.body.id));
+  }
+});
+
 // The coordinator's answer calls fail, or answer as `respond` says, while `on` is true.
 const withAnswerCalls = (s, operation, respond) => {
   const binding = s.env.CE_SESSION_COORDINATOR;

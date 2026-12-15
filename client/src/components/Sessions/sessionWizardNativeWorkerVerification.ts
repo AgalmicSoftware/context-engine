@@ -177,6 +177,7 @@ export const verifyNativeSessionWorker = async ({
       adminAddress: resolvedAdmin,
       config: workerConfig,
       isWorkerCanonical: modeRequirements.isWorkerCanonical,
+      newWorkerConfig: {},
       signAdminAction: (input) => signTypedAdminAction({ ...input, accountOverride: resolvedAdmin }),
     });
     const secretsSyncStatus = await syncWorkerSecretsAfterDeploy({

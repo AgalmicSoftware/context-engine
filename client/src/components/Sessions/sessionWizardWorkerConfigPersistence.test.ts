@@ -140,6 +140,42 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
     await expect(dropped).rejects.toThrow('missing groupAgents');
   });
 
+  it('preserves the answer store selected by preliminary setup and repeats the publication revision', async () => {
+    const revisions: unknown[] = [];
+    const publish = (finalizePublication: boolean) => {
+      let signed: Record<string, unknown> = {};
+      return persistAndVerifySessionWizardWorkerConfig({
+        workerUrl: WORKER_ORIGIN,
+        slug: 'worker-session',
+        sessionId: SESSION_ID,
+        adminAddress: ADMIN_ADDRESS,
+        config: baseConfig(),
+        signAdminAction: async (input) => {
+          signed = input.body.config;
+          revisions.push(signed.configRevision);
+          expect(signed).not.toHaveProperty('answerStore');
+          return { address: ADMIN_ADDRESS, message: 'signed set-config message', signature: '0xsigned' };
+        },
+        fetchImpl: jest.fn(async (_url, init) =>
+          init?.method === 'POST'
+            ? jsonResponse(200, { ok: true })
+            : jsonResponse(200, { config: { ...signed, answerStore: 'coordinator-v1' } }),
+        ),
+        retryDelaysMs: [],
+        finalizePublication,
+      });
+    };
+    window.history.pushState({}, '', '/new');
+    try {
+      await expect(publish(false)).resolves.toMatchObject({ publicConfig: { answerStore: 'coordinator-v1' } });
+      await expect(publish(true)).resolves.toMatchObject({ publicConfig: { answerStore: 'coordinator-v1' } });
+      await expect(publish(true)).resolves.toMatchObject({ publicConfig: { answerStore: 'coordinator-v1' } });
+      expect(revisions[1]).toEqual(revisions[2]);
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
   it('signs and writes non-secret config, then returns only an exactly verified public config', async () => {
     let signedConfig: Record<string, unknown> | null = null;
     const signAdminAction = jest.fn(async (_input: SessionWizardWorkerConfigSignInput) => ({
@@ -563,6 +599,44 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
       expect(await written(null)).toMatch(/couldn't be reached, so the settings weren't saved/);
       window.history.pushState({}, '', '/new?answerStore=other');
       expect(await written(['answer_store_coordinator_v1'])).toBeUndefined();
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
+  test('plain setup asks for coordinator answers only on a blank Worker or its matching deploy-helper seed', async () => {
+    const stored = (configRevision: string) => ({ slug: 'worker-session', configRevision });
+    const supported = ['answer_store_coordinator_v1'];
+    const written = (
+      config: Record<string, unknown> | null,
+      newWorkerConfig: { seedRevision?: string } | undefined,
+      features: string[] | null = supported,
+      configAuthority = config ? 'ok' : 'seeding',
+    ) =>
+      withStoredConfigKept({
+        config: baseConfig(),
+        workerOrigin: WORKER_ORIGIN,
+        slug: 'worker-session',
+        newWorkerConfig,
+        fetchImpl: async (url) =>
+          String(url).includes('/capabilities')
+            ? jsonResponse(features ? 200 : 503, { features, session: { readiness: { configAuthority } } })
+            : config
+              ? jsonResponse(200, { config })
+              : jsonResponse(404, {}),
+      }).then((prepared) => prepared.answerStore);
+
+    window.history.pushState({}, '', '/new');
+    try {
+      expect(await written(null, {})).toBe('coordinator-v1');
+      expect(await written(stored('seed-revision'), { seedRevision: 'seed-revision' })).toBe('coordinator-v1');
+      expect(await written(stored('published-revision'), { seedRevision: 'seed-revision' })).toBeUndefined();
+      expect(await written(stored('seed-revision'), {})).toBeUndefined();
+      expect(await written(stored('seed-revision'), undefined)).toBeUndefined();
+      expect(await written(null, {}, supported, 'ok')).toBeUndefined();
+      expect(await written(null, {}, supported, 'migration_required')).toBeUndefined();
+      expect(await written(null, {}, [])).toBeUndefined();
+      await expect(written(null, {}, null)).rejects.toThrow("couldn't be reached");
     } finally {
       window.history.pushState({}, '', '/');
     }

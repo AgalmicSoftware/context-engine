@@ -37,6 +37,7 @@ export type SessionWizardWorkerConfigWriteBody = {
 export type SessionWizardWorkerConfigSignPort = (input: SessionWizardWorkerConfigSignInput) => Promise<UnknownRecord>;
 
 export type SessionWizardWorkerConfigFetchPort = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+export type SessionWizardNewWorkerConfig = { seedRevision?: string };
 
 export type PersistAndVerifySessionWizardWorkerConfigInput = {
   workerUrl: unknown;
@@ -47,6 +48,7 @@ export type PersistAndVerifySessionWizardWorkerConfigInput = {
   signAdminAction: SessionWizardWorkerConfigSignPort;
   fetchImpl?: SessionWizardWorkerConfigFetchPort;
   configRevision?: unknown;
+  newWorkerConfig?: SessionWizardNewWorkerConfig;
   finalizePublication?: boolean;
   sleep?: ((delayMs: number) => Promise<void>) | null;
   retryDelaysMs?: readonly number[];
@@ -83,9 +85,9 @@ const WORKER_MANAGED_PUBLIC_CONFIG_FIELDS = Object.freeze([
 ]);
 // Only a finalizing write claims a revision. Before that, a stored revision
 // (such as one the deploy helper staged) is not part of the checked config.
-// Whether groups may have agents has no control on the page. set-config merges, so a save that leaves the
-// setting out keeps what the Worker holds, and the readback skips it; a save that states it is checked.
-const KEPT_WHEN_LEFT_OUT = Object.freeze(['groupAgents']);
+// set-config preserves stored group agents and the answer store selected
+// during setup. Explicit settings are checked.
+const KEPT_WHEN_LEFT_OUT = Object.freeze(['groupAgents', 'answerStore']);
 const resolveIgnoredPublicConfigFields = (finalizePublication: boolean, config: UnknownRecord): readonly string[] => [
   ...WORKER_MANAGED_PUBLIC_CONFIG_FIELDS,
   ...KEPT_WHEN_LEFT_OUT.filter((field) => !Object.prototype.hasOwnProperty.call(config, field)),
@@ -395,11 +397,11 @@ const TICKED_CHOICE_FIELDS = Object.keys(TICKED_CHOICES) as TickedChoice[];
 // What the Worker says it has; null when it cannot be asked. Asked afresh each
 // time, so a Worker just updated is not judged by an earlier answer. A Worker
 // from before capabilities answers 404: it has neither kind of card.
-const readWorkerFeatures = async (
+const readWorkerCapabilities = async (
   workerOrigin: string,
   slug: string,
   fetchImpl: SessionWizardWorkerConfigFetchPort,
-): Promise<unknown[] | null> => {
+): Promise<{ features: unknown[]; configAuthority?: unknown } | null> => {
   try {
     const response = await fetchImpl(`${workerOrigin}/capabilities?slug=${encodeURIComponent(slug)}`, {
       method: 'GET',
@@ -408,12 +410,25 @@ const readWorkerFeatures = async (
       cache: 'no-store',
       headers: { Accept: 'application/json' },
     });
-    const features = response.ok ? (await readResponseJson(response)).features : response.status === 404 ? [] : null;
-    return Array.isArray(features) ? features : null;
+    if (response.status === 404) return { features: [] };
+    if (!response.ok) return null;
+    const body = await readResponseJson(response);
+    const session = body.session as { readiness?: { configAuthority?: unknown } } | undefined;
+    return Array.isArray(body.features)
+      ? {
+          features: body.features,
+          configAuthority: session?.readiness?.configAuthority,
+        }
+      : null;
   } catch {
     return null;
   }
 };
+const readWorkerFeatures = async (
+  workerOrigin: string,
+  slug: string,
+  fetchImpl: SessionWizardWorkerConfigFetchPort,
+): Promise<unknown[] | null> => (await readWorkerCapabilities(workerOrigin, slug, fetchImpl))?.features ?? null;
 
 // A switch this page turns on is sent only to a Worker that says it has the
 // feature: an older one would refuse the whole save, naming only the field.
@@ -482,24 +497,34 @@ const withGoogleSignInKept = <T extends UnknownRecord>(config: T, held: boolean 
   return kept as T;
 };
 
-// A session made from `/new?answerStore=coordinator-v1` keeps its answers in
-// its coordinator. The Worker accepts the key only as the session is made and
-// never lets it change, so it is sent only when the address asks, and a Worker
-// that cannot keep answers there stops the save rather than quietly using KV.
+// The Worker accepts the answer store only during session creation. An
+// explicit link requires support. For a proven new deployment the wizard
+// also sends the setting if the Worker advertises support.
 const withAnswerStoreAsked = async <T extends UnknownRecord>(
   config: T,
   workerOrigin: string,
   slug: string,
   fetchImpl: SessionWizardWorkerConfigFetchPort,
+  newWorkerState?: 'unconfigured' | 'helper-seed',
 ): Promise<T> => {
   const { answerStore } = readSetupAddressChoices();
-  if (!answerStore) return config;
-  const features = await readWorkerFeatures(workerOrigin, slug, fetchImpl);
-  if (!features) {
+  const profile = config.sessionModeProfile as { storage?: { backend?: unknown } } | undefined;
+  const storage = config.storageProfile as { backend?: unknown } | undefined;
+  const hostedCreation =
+    newWorkerState && profile?.storage?.backend === 'cloudflare' && storage?.backend === 'cloudflare';
+  if (!answerStore && !hostedCreation) return config;
+  const capabilities = await readWorkerCapabilities(workerOrigin, slug, fetchImpl);
+  if (!capabilities) {
     throw new Error(tr("The Session Worker couldn't be reached, so the settings weren't saved. Try again."));
   }
-  if (!features.includes('answer_store_coordinator_v1')) throw new Error(tr('Worker update required'));
-  return { ...config, answerStore };
+  if (!capabilities.features.includes('answer_store_coordinator_v1')) {
+    if (answerStore) throw new Error(tr('Worker update required'));
+    return config;
+  }
+  // /session-config can also hide non-Worker-canonical data with a 404.
+  // Only the coordinator's seeding state proves it holds no config.
+  if (!answerStore && newWorkerState === 'unconfigured' && capabilities.configAuthority !== 'seeding') return config;
+  return { ...config, answerStore: 'coordinator-v1' };
 };
 
 // Whether people's own software may read the session's answers as data
@@ -547,17 +572,13 @@ type StoredConfigKeptInput<T> = {
   workerOrigin: string;
   slug: string;
   fetchImpl: SessionWizardWorkerConfigFetchPort;
+  newWorkerConfig?: SessionWizardNewWorkerConfig;
 };
 
 export const withStoredConfigKept = async <T extends UnknownRecord>(input: StoredConfigKeptInput<T>): Promise<T> => {
   const profile = input.config.sessionModeProfile as { authority?: { mode?: unknown } } | undefined;
   if (profile?.authority?.mode !== 'worker_canonical') return input.config;
-  const kept = await withAnswerStoreAsked(
-    await storedConfigKept(input),
-    input.workerOrigin,
-    input.slug,
-    input.fetchImpl,
-  );
+  const kept = await storedConfigKept(input);
   const asked = await withQuestionIdsAsked(
     await withAnswersPullAsked(kept, input.workerOrigin, input.slug, input.fetchImpl),
     input.workerOrigin,
@@ -615,6 +636,7 @@ const storedConfigKept = async <T extends UnknownRecord>({
   workerOrigin,
   slug,
   fetchImpl,
+  newWorkerConfig,
 }: StoredConfigKeptInput<T>): Promise<T> => {
   const profile = config.sessionModeProfile as { authority?: { mode?: unknown } } | undefined;
   if (profile?.authority?.mode !== 'worker_canonical') return config;
@@ -630,7 +652,9 @@ const storedConfigKept = async <T extends UnknownRecord>({
   // needs the look at what is stored. Unstated, it is settled below with that look, which every save from
   // /new makes: its card switches are each left out or on.
   const googleSaidOn = config.googleSignInEnabled === true;
-  if (!leftOut.length && !switches.length && !keepsAiLimit && !googleSaidOn) return config;
+  if (!leftOut.length && !switches.length && !keepsAiLimit && !googleSaidOn && !newWorkerConfig) {
+    return withAnswerStoreAsked(config, workerOrigin, slug, fetchImpl);
+  }
   let response: Response;
   try {
     response = await fetchImpl(`${workerOrigin}/session-config`, {
@@ -644,7 +668,14 @@ const storedConfigKept = async <T extends UnknownRecord>({
   }
   // No session there yet: it is made as the page says.
   if (response.status === 404) {
-    return withSwitchesTheWorkerHas(withGoogleSignInKept(config, undefined), switches, workerOrigin, slug, fetchImpl);
+    const kept = await withSwitchesTheWorkerHas(
+      withGoogleSignInKept(config, undefined),
+      switches,
+      workerOrigin,
+      slug,
+      fetchImpl,
+    );
+    return withAnswerStoreAsked(kept, workerOrigin, slug, fetchImpl, newWorkerConfig ? 'unconfigured' : undefined);
   }
   if (!response.ok) {
     throw new Error(
@@ -687,7 +718,17 @@ const storedConfigKept = async <T extends UnknownRecord>({
       next[field] = CLEARED_WHEN_LEFT_OUT[field];
     });
   // What the Worker already holds it could already take: only this page's own tick is checked.
-  return withSwitchesTheWorkerHas(next as T, ticked, workerOrigin, slug, fetchImpl);
+  const kept = await withSwitchesTheWorkerHas(next as T, ticked, workerOrigin, slug, fetchImpl);
+  // A helper can replay a prior deployment receipt. Only its original seed
+  // revision authorizes selection, and a different revision stays as stored.
+  const seedRevision = newWorkerConfig?.seedRevision;
+  return withAnswerStoreAsked(
+    kept,
+    workerOrigin,
+    slug,
+    fetchImpl,
+    seedRevision && stored.configRevision === seedRevision ? 'helper-seed' : undefined,
+  );
 };
 
 // prepared: the config about to be written; otherwise the one the Worker read back.
@@ -793,6 +834,7 @@ export const persistAndVerifySessionWizardWorkerConfig = async ({
   signAdminAction,
   fetchImpl = globalThis.fetch.bind(globalThis),
   configRevision,
+  newWorkerConfig,
   finalizePublication = true,
   sleep = defaultSleep,
   retryDelaysMs = SESSION_WIZARD_WORKER_CONFIG_VISIBILITY_RETRY_DELAYS_MS,
@@ -826,6 +868,7 @@ export const persistAndVerifySessionWizardWorkerConfig = async ({
     workerOrigin,
     slug: normalizedSlug,
     fetchImpl,
+    newWorkerConfig,
   });
 
   const revisionConfig = { ...publicConfig };
