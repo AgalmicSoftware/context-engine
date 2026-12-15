@@ -3,6 +3,12 @@ import { act, renderHook } from '@testing-library/react';
 import useWorkerTakesManualInput, { useWorkerHasGoogleSignInSwitch } from './useWorkerTakesManualInput';
 import { readWorkerHasGoogleSignInSwitch, readWorkerTakesManualInput } from '../../../domains/worker/workerRelease';
 
+const mockDeploys = { ownRelease: false };
+jest.mock('../../../variables/publicDeploymentConfig', () => ({
+  get DEPLOYS_OWN_RELEASE_WORKER() {
+    return mockDeploys.ownRelease;
+  },
+}));
 jest.mock('../../../domains/worker/workerRelease', () => ({
   readWorkerHasGoogleSignInSwitch: jest.fn(),
   readWorkerTakesManualInput: jest.fn(),
@@ -14,6 +20,14 @@ const readGoogle = readWorkerHasGoogleSignInSwitch as jest.MockedFunction<typeof
 describe('useWorkerHasGoogleSignInSwitch', () => {
   afterEach(() => {
     readGoogle.mockReset();
+    mockDeploys.ownRelease = false;
+  });
+
+  it("says yes with no Worker verified where Create deploys the site's own release, as the hosted site does", () => {
+    mockDeploys.ownRelease = true;
+    const { result } = renderHook(() => useWorkerHasGoogleSignInSwitch('', 'lib'));
+    expect(result.current).toBe(true);
+    expect(readGoogle).not.toHaveBeenCalled();
   });
 
   it('says no while no Worker is verified, and asks a verified one', async () => {
@@ -21,7 +35,7 @@ describe('useWorkerHasGoogleSignInSwitch', () => {
     const { result, rerender } = renderHook(({ url }) => useWorkerHasGoogleSignInSwitch(url, 'lib'), {
       initialProps: { url: '' },
     });
-    // The Worker Create deploys is the release before this one: not yet known to keep the choice.
+    // The Worker Create deploys here is the pinned one, of the release before this: not yet known to keep the choice.
     expect(result.current).toBe(false);
     expect(readGoogle).not.toHaveBeenCalled();
     rerender({ url: 'https://worker.example' });

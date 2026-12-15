@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { readWorkerHasGoogleSignInSwitch, readWorkerTakesManualInput } from '../../../domains/worker/workerRelease';
+import { DEPLOYS_OWN_RELEASE_WORKER } from '../../../variables/publicDeploymentConfig';
 
 type AskWorker = (workerOrigin: string, sessionSlug: string) => Promise<boolean>;
 
@@ -34,12 +35,12 @@ const useWorkerTakesManualInput = (verifiedWorkerUrl: string, slug: string): boo
   useWorkerTakes(readWorkerTakesManualInput, verifiedWorkerUrl, slug, true);
 
 /**
- * The choice to leave out "Continue with Google". Create deploys the Worker of the release before this one,
- * which is only known to keep the choice once a release has shipped the Worker that does: until
- * `deployedTakes` here is made true, /new offers the choice only for a verified Worker that says it keeps it.
- * Create asks the Worker again before it saves an unticked box.
+ * The choice to leave out "Continue with Google". The hosted site's Create deploys the Worker of the site's own
+ * release, which keeps the choice. Any other build deploys the pinned Worker, of the release before this one,
+ * which is only known to keep it once a release has shipped the Worker that does: there /new offers the choice
+ * only for a verified Worker that says it keeps it. Create asks the Worker again before it saves an unticked box.
  */
 export const useWorkerHasGoogleSignInSwitch = (verifiedWorkerUrl: string, slug: string): boolean =>
-  useWorkerTakes(readWorkerHasGoogleSignInSwitch, verifiedWorkerUrl, slug, false);
+  useWorkerTakes(readWorkerHasGoogleSignInSwitch, verifiedWorkerUrl, slug, DEPLOYS_OWN_RELEASE_WORKER);
 
 export default useWorkerTakesManualInput;

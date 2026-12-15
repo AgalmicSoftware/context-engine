@@ -28,6 +28,14 @@ export const CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT = normalizeCloudflareNativeD
   readPublicEnv('REACT_APP_CE_CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT', workerReleasePin.commit),
 );
 
+/**
+ * Whether Create deploys a Worker other than the pinned one: the hosted site's, built from the site's own commit.
+ * A build with no commit of its own deploys the pinned Worker, of the release before this one.
+ */
+export const DEPLOYS_OWN_RELEASE_WORKER =
+  !!CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT &&
+  CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT !== normalizeCloudflareNativeDeployCommit(workerReleasePin.commit);
+
 const WORKER_RELEASE_TAG = CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT
   ? `worker-bundles-${CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT}`
   : '';

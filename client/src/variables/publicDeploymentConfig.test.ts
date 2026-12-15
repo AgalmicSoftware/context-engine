@@ -93,6 +93,8 @@ describe('publicDeploymentConfig', () => {
         releaseAssetUrl(workerReleasePin.commit, 'worker-release-manifest.json'),
       );
       expect(config.CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT).toBe(workerReleasePin.commit);
+      // The pinned Worker is the release before this one's.
+      expect(config.DEPLOYS_OWN_RELEASE_WORKER).toBe(false);
       expect(decodeURIComponent(config.CLOUDFLARE_NATIVE_DEPLOY_URL)).toContain(
         `/tree/${workerReleasePin.commit}/deploy/cloudflare/session-worker`,
       );
@@ -111,6 +113,8 @@ describe('publicDeploymentConfig', () => {
       );
       expect(config.WORKER_BUNDLE_URL).toBe(releaseAssetUrl(commit, 'sessionCorsWorker.bundle.js'));
       expect(config.WORKER_RELEASE_MANIFEST_URL).toBe(releaseAssetUrl(commit, 'worker-release-manifest.json'));
+      // A commit of the build's own, as the hosted site's: Create deploys this release's Worker.
+      expect(config.DEPLOYS_OWN_RELEASE_WORKER).toBe(true);
     });
   });
 
