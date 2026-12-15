@@ -228,9 +228,9 @@ export const dispatchAgentSubmissionJournal = (coordinator, operation, payload) 
     assertExpectedSessionAuthority(authority, payload.expectedAuthority, payload.slug);
     if (existing && (existing.status === 'direct_submitted' || existing.onChain?.safeToRetry !== true)) {
       next = existing; replayed = true;
-    } else if (existing?.status === 'direct_submit_in_progress') {
-      // Hosted receipt replay is safe, but must reuse the first admitted bytes.
-      next = existing;
+    // A retry reuses the first admitted bytes, and takes over as the attempt
+    // whose outcome is recorded: one that kept an interrupted attempt's id
+    // could never record its own refusal, and reported "in progress" for ever.
     } else if (existing) next = withPreviousUpload({ ...record, createdAt: existing.createdAt,
       draftProvenance: existing.draftProvenance, responsePayload: existing.responsePayload }, existing);
   } else {

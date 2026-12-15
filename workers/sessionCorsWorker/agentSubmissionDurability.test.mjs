@@ -36,6 +36,7 @@ async function submissionFixture({ registry = false, queued = false } = {}) {
         state.uploads++; state.payloads.push(payload.data); state.uploadRequestIds.push(payload.requestId);
         if (state.hold) { const hold = state.hold; state.hold = null; hold.entered(); await hold.released; }
         if (state.pending) { state.pending = false; return Response.json({ reason: 'upload_in_progress' }, { status: 503 }); }
+        if (state.refuse) return Response.json({ reason: state.refuse }, { status: 403 });
         const response = registry ? Response.json({ id: pointer, backend: 'arweave', storageRef: { backend: 'arweave', id: pointer } }) : await real.storageRoute(input);
         if (!registry && state.bump) { state.bump = false; state.revision++; }
         if (state.lostReply && response.ok) { state.lostReply = false; return Response.json({ reason: 'fixture_lost_reply' }, { status: 503 }); }
@@ -158,6 +159,41 @@ test('hosted receipt in-progress is retryable and reuses the original payload ti
   assert.equal(requestRecords(f)[0].onChain.reconciliationRequired, false);
   const retry = await submit(); assert.equal(retry.status, 200, await retry.clone().text());
   assert.deepEqual(state.payloads[0], state.payloads[1]); assert.equal(storedResponses(f), 1);
+});
+
+test('a retry refused after an interrupted hosted attempt reports its refusal, and the answer is stored once', async () => {
+  const { f, state, submit, coordinated } = await submissionFixture();
+  const journal = () => [...coordinated.durable.entries()].find(([key]) => key.startsWith('ce-agent-submit:'))[1];
+  // The first attempt is admitted and refused, and is cut off before its outcome is recorded.
+  const put = coordinated.storage.put;
+  let interrupt = true;
+  coordinated.storage.put = async (key, value) => {
+    if (interrupt && key.startsWith('ce-agent-submit:') && value.status === 'direct_submit_failed') {
+      interrupt = false; throw new Error('Fixture request cut off');
+    }
+    return put(key, value);
+  };
+  state.refuse = 'gate_not_met';
+  await submit();
+  assert.equal(interrupt, false);
+  assert.equal(journal().status, 'direct_submit_in_progress');
+  const admitted = journal().onChain.submissionAttemptId;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const refused = (await (await submit()).json()).skipped[0];
+    // As for a refusal with no interrupted attempt before it: not "in progress, send it again".
+    assert.deepEqual([refused.reason, refused.retryable === true], ['hosted_submit_failed', false], JSON.stringify(refused));
+    assert.equal(journal().status, 'direct_submit_failed');
+    assert.notEqual(journal().onChain.submissionAttemptId, admitted);
+  }
+  state.refuse = '';
+  const stored = await submit();
+  assert.equal(stored.status, 200, await stored.clone().text());
+  assert.equal((await stored.json()).submitted.length, 1);
+  assert.equal(journal().status, 'direct_submitted');
+  // Every attempt sent the bytes the first one was admitted with, under one upload id.
+  assert.ok(state.payloads.every(payload => JSON.stringify(payload) === JSON.stringify(state.payloads[0])));
+  assert.equal(new Set(state.uploadRequestIds).size, 1);
+  assert.equal(storedResponses(f), 1);
 });
 
 test('a draft whose history cannot be read is skipped as retryable, and a retry submits it', async () => {
