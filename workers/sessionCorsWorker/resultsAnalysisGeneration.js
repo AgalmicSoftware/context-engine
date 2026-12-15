@@ -45,6 +45,8 @@ import { formatValidAnalysisAnswer, readStoredRating } from './resultsAnalysisAn
 import { agentQuestionFields, normalizeQuestionType } from '../../shared/questions/questionFields.mjs';
 import { hasRatingScaleMetadata } from '../../shared/questions/ratingScale.mjs';
 import { RESULTS_ANALYSIS_SCAN_LIMITS, RESULTS_BUILD_PAYLOAD_BYTES, createResultsAnalysisScanBudget, isStorageReadLimitError, jsonByteLength } from './storageScanBudget.js';
+import { listAgentProposedQuestionsForSession } from './agent/agentQuestionProposals.mjs';
+import { createAgentStorage } from './agent/storage.mjs';
 
 
 const readCoordinatedResultsAnalysisStatusDefault = async (args = {}) => (
@@ -565,8 +567,27 @@ export const storedResponseRow = async ({ metadata, readPayload, config, budget 
 export const answersHiddenQuestion = (metadata, hiddenQuestionIds) =>
   [metadata?.answerQuestionId, metadata?.questionId].some((id) => !!trim(id) && hiddenQuestionIds.has(lower(id)));
 
-// The session's questions as a build reads them: each one's current version,
-// hidden and withheld ones left out. With the ids of hidden and blocked questions.
+// The questions agents proposed and the session still shows. They are kept
+// under the session's agent prefix, apart from its own questions, while the
+// answers to them are stored like any other (responseAnswerValidation.js). A
+// list that cannot be read to its end throws, so a build stops.
+const readProposedQuestions = async ({ env, slug, config, budget }) => {
+  let kv = null;
+  try {
+    kv = createAgentStorage({ kv: env.GROUP_KV, sessionId: trim(config?.sessionId), cursorSecret: env.TOKEN_HMAC_SECRET });
+  } catch { /* no agent storage for this session: nothing was proposed in it */ }
+  if (!kv) return [];
+  const counted = (read) => (...args) => { budget.operation(); return read(...args); };
+  return listAgentProposedQuestionsForSession({
+    AGENT_ACTION_KV: { list: counted(kv.list), get: counted(kv.get) },
+    // With a reader the listing fetches a page's records in one call, not one each.
+    AGENT_SERVICES: { questionReader: () => null },
+  }, slug);
+};
+
+// The session's questions as a build reads them: each one's current version
+// and the questions agents proposed, hidden and withheld ones left out. With
+// the ids of hidden and blocked questions.
 export const readQuestionsAndHiddenIds = async ({ env, index, slug, config, budget }) => {
   const readPayloads = storedPayloadReader({ env, index, slug, budget });
   const questionRows = await listCloudflareMetadataRows({ index, slug, resource: 'questions', budget, strict: true });
@@ -611,6 +632,15 @@ export const readQuestionsAndHiddenIds = async ({ env, index, slug, config, budg
   const questions = selectCanonicalStorageVersions(candidates)
     .filter((candidate) => !candidate.withheld)
     .map((candidate) => candidate.question);
+  // A stored question keeps its id, withheld or not, over a proposal of the same id.
+  const stored = new Set(candidates.map((candidate) => lower(candidate.resourceId)));
+  for (const proposed of await readProposedQuestions({ env, slug, config, budget })) {
+    const question = normalizeQuestionRecord(proposed);
+    const id = lower(question?.questionId);
+    if (!id || stored.has(id) || hiddenQuestionIds.has(id)) continue;
+    stored.add(id);
+    questions.push(question);
+  }
   return { questions, hiddenQuestionIds };
 };
 

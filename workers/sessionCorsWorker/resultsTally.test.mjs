@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { persistAgentProposedQuestion } from './agent/agentQuestionProposals.mjs';
+import { createAgentStorage } from './agent/storage.mjs';
 import { callAnswerStore } from './answerStore.js';
 import { buildDebateAtlas } from './debateAtlasBuild.js';
 import { generateResultsAnalysisDraft, loadWorkerCanonicalResultsAnalysisSource } from './resultsAnalysisGeneration.js';
@@ -182,6 +184,44 @@ test('answers uploaded to a question since blocked or hidden are left out unread
     assert.deepEqual(comparable(tallied), whole, how);
     assert.deepEqual([whole.counts.responseCount, whole.counts.excludedCount, whole.counts.lockedCount], [3, 3, 0], how);
   }
+});
+
+test('answers to a question an agent proposed are built with the rest, a hidden one’s left out', async () => {
+  const { Wallet } = await import('ethers');
+  const s = await setup();
+  const agentKv = { AGENT_ACTION_KV: createAgentStorage({ kv: s.env.GROUP_KV, sessionId: SESSION_ID }) };
+  const propose = async (prompt) => {
+    const proposed = await persistAgentProposedQuestion({ env: agentKv, sessionSlug: SLUG, prompt, questionType: 'binary' });
+    assert.equal(proposed.ok, true, JSON.stringify(proposed));
+    return proposed.questionId;
+  };
+  const shown = await propose('Should agents vote?');
+  const hidden = await propose('Should this proposal be hidden?');
+  for (const value of ['Agree', 'Disagree', 'Agree']) {
+    const token = await login({ env: s.env, wallet: Wallet.createRandom() });
+    for (const questionID of ['q-bin', shown, hidden]) {
+      const stored = await uploadJson({ env: s.env, token, resource: 'responses', data: { questionID, answer: { value, encrypted: false }, ...session } });
+      assert.equal(stored.status, 200, JSON.stringify(stored.body));
+    }
+  }
+  const config = { ...s.config, BLOCKED_QUESTION_IDS: ['q-hidden', hidden] };
+
+  const whole = await s.whole({ config });
+  assert.equal(whole.ok, true, JSON.stringify(whole));
+  assert.deepEqual([whole.counts.responseCount, whole.counts.excludedCount, whole.counts.lockedCount], [6, 3, 0]);
+  const answered = (source) => [...new Set(source.snapshot.responses.map((response) => response.questionId))].sort();
+  assert.deepEqual(answered(whole), ['q-bin', shown].sort());
+  assert.equal(JSON.stringify(whole.snapshot).includes(hidden), false);
+  const tallied = await s.tallied({ config });
+  assert.equal(tallied.ok, true, JSON.stringify(tallied));
+  assert.deepEqual(comparable(tallied), whole);
+
+  // A list of proposals that cannot be read to its end stops the build: their answers are not dropped unseen.
+  const list = s.env.GROUP_KV.list.bind(s.env.GROUP_KV);
+  s.env.GROUP_KV.list = async (options = {}) => (String(options.prefix || '').includes('proposed-question')
+    ? { ...await list(options), list_complete: false, cursor: 'more' } : list(options));
+  const refused = await s.whole({ config });
+  assert.deepEqual([refused.ok, refused.reason], [false, 'results_analysis_snapshot_unavailable']);
 });
 
 test('the Session Agent reads the same counts, floors and opt-outs from the tally as from the whole read', async () => {
