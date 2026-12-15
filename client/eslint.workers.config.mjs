@@ -35,4 +35,10 @@ export default [
     },
     rules: sharedRules,
   },
+  {
+    // The directory imports the reserved names with a JSON import attribute.
+    // Its standalone bundle still targets ES2022.
+    files: ['workers/sessionDirectory/index.mjs'],
+    languageOptions: { ecmaVersion: 2025 },
+  },
 ];
