@@ -429,32 +429,36 @@ describe('SessionSettingsPage', () => {
     [false, undefined],
     [false, true],
     [true, false],
-  ] as const)('preserves research settings unless explicitly imported (saved %s, template %s)', async (saved, sharing) => {
-    const config = workerConfig({ interviewMode: { shareDraftChangesByDefault: saved } });
-    mockFetchBootstrap.mockResolvedValue(bootstrapOf(config));
-    renderPage({ sessionConfig: config });
-    await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
-    fireEvent.click(screen.getByTestId('ce-template-import'));
-    fireEvent.change(screen.getByTestId('ce-template-paste'), {
-      target: {
-        value: JSON.stringify({
-          format: 'ce.session-template/v1',
-          sessionName: 'Imported session',
-          interviewMode: { steeringPrompt: 'Be brief', shareDraftChangesByDefault: sharing },
-        }),
-      },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
-    const changes = screen.getByTestId('ce-template-changes');
-    expect(changes.textContent?.includes('interviewMode.shareDraftChangesByDefault')).toBe(sharing !== undefined);
-    fireEvent.click(screen.getByTestId('ce-template-import-apply'));
-    fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE));
-    await waitFor(() => expect(posted.some(({ url }) => String(url).endsWith('/admin/set-config'))).toBe(true));
-    const write = posted.find(({ url }) => String(url).endsWith('/admin/set-config'));
-    expect(write?.body).toHaveProperty('config.interviewMode.steeringPrompt', 'Be brief');
-    if ((sharing ?? saved) === false) expect(write?.body).toHaveProperty('config.interviewMode.shareDraftChangesByDefault', false);
-    else expect(write?.body).not.toHaveProperty('config.interviewMode.shareDraftChangesByDefault');
-  });
+  ] as const)(
+    'preserves research settings unless explicitly imported (saved %s, template %s)',
+    async (saved, sharing) => {
+      const config = workerConfig({ interviewMode: { shareDraftChangesByDefault: saved } });
+      mockFetchBootstrap.mockResolvedValue(bootstrapOf(config));
+      renderPage({ sessionConfig: config });
+      await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+      fireEvent.click(screen.getByTestId('ce-template-import'));
+      fireEvent.change(screen.getByTestId('ce-template-paste'), {
+        target: {
+          value: JSON.stringify({
+            format: 'ce.session-template/v1',
+            sessionName: 'Imported session',
+            interviewMode: { steeringPrompt: 'Be brief', shareDraftChangesByDefault: sharing },
+          }),
+        },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+      const changes = screen.getByTestId('ce-template-changes');
+      expect(changes.textContent?.includes('interviewMode.shareDraftChangesByDefault')).toBe(sharing !== undefined);
+      fireEvent.click(screen.getByTestId('ce-template-import-apply'));
+      fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE));
+      await waitFor(() => expect(posted.some(({ url }) => String(url).endsWith('/admin/set-config'))).toBe(true));
+      const write = posted.find(({ url }) => String(url).endsWith('/admin/set-config'));
+      expect(write?.body).toHaveProperty('config.interviewMode.steeringPrompt', 'Be brief');
+      if ((sharing ?? saved) === false)
+        expect(write?.body).toHaveProperty('config.interviewMode.shareDraftChangesByDefault', false);
+      else expect(write?.body).not.toHaveProperty('config.interviewMode.shareDraftChangesByDefault');
+    },
+  );
 
   it('imports a template but keeps the session’s fixed hosting, and queues its questions', async () => {
     renderPage();

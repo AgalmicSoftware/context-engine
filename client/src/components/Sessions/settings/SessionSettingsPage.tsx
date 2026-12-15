@@ -419,7 +419,11 @@ const SessionSettingsPage = ({
     }
   };
 
-  const buildImportedSettingsDraft = (template: Record<string, unknown>, named: string[], given: SessionTemplateGiven) => {
+  const buildImportedSettingsDraft = (
+    template: Record<string, unknown>,
+    named: string[],
+    given: SessionTemplateGiven,
+  ) => {
     const applied = applyTemplateToSessionSettingsDraft(draft, template);
     const { keptHosting } = applied;
     const next = keepSettingsWorkerRefuses(applied.draft, draft, { ...support.participation, ...support.results });

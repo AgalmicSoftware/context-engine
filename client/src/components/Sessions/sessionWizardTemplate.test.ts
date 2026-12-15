@@ -74,7 +74,10 @@ describe('session templates and the setup draft', () => {
         given({ format: SESSION_TEMPLATE_FORMAT, interviewMode: { shareDraftChangesByDefault } }),
       );
       const updated = applySessionTemplateToDraft(partial, reload(imported));
-      expect(exportDraft(updated).interviewMode).toMatchObject({ steeringPrompt: 'Be brief', shareDraftChangesByDefault });
+      expect(exportDraft(updated).interviewMode).toMatchObject({
+        steeringPrompt: 'Be brief',
+        shareDraftChangesByDefault,
+      });
     }
     expect(buildSessionWizardInitialDraftFromCache().interviewMode.shareDraftChangesByDefault).toBe(false);
   });

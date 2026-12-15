@@ -1,4 +1,7 @@
-import { getSessionWizardInterviewValidationError, withNewSessionInterviewDefaults } from './sessionWizardInterviewValidation';
+import {
+  getSessionWizardInterviewValidationError,
+  withNewSessionInterviewDefaults,
+} from './sessionWizardInterviewValidation';
 import { normalizeHostedFaucetSelection } from './sessionWizardHostedFaucet';
 import { DEFAULT_TRANSCRIPTION_MODEL } from '../../../../shared/aiDefaults.mjs';
 import { normalizeInterviewSettings } from '../../../../shared/interviewSettings.mjs';
