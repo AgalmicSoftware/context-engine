@@ -63,6 +63,41 @@ describe('SetupAiSection', () => {
     expect(screen.getByLabelText('Transcription model')).toHaveAccessibleDescription(/Transcription uses OpenAI\./);
   });
 
+  it('offers the zero-data-retention choice only where OpenRouter is used on a Session Worker, ticked by default', () => {
+    const renderWith = (ai: SetupDraft['ai'], workerHosted = true) => {
+      cleanup();
+      const onChange = jest.fn();
+      render(
+        <SetupAiSection
+          draft={{ ...draft, ai }}
+          onChange={onChange}
+          mode="create"
+          open
+          onToggle={() => {}}
+          conflicts={[]}
+          workerHosted={workerHosted}
+        />,
+      );
+      return onChange;
+    };
+    const openai = { provider: 'openai', model: 'gpt-6.1-sol' };
+    const router = { provider: 'openrouter', model: 'z-ai/glm-5.3' };
+    renderWith({ models: { fast: openai, thinking: openai } });
+    expect(screen.queryByTestId('ce-setup-ai-openrouter-zdr')).toBeNull();
+    renderWith({ models: { fast: router, thinking: openai } }, false);
+    expect(screen.queryByTestId('ce-setup-ai-openrouter-zdr')).toBeNull();
+    // Any use on OpenRouter shows it, the Session Agent's own model included.
+    renderWith({ models: { fast: openai, thinking: openai, 'session-agent': router } });
+    expect(screen.getByTestId('ce-setup-ai-openrouter-zdr')).toBeChecked();
+    const onChange = renderWith({ models: { fast: router, thinking: openai } });
+    fireEvent.click(screen.getByTestId('ce-setup-ai-openrouter-zdr'));
+    expect(onChange).toHaveBeenCalledWith(['ai', 'openrouterZdr'], 'off');
+    const back = renderWith({ models: { fast: router, thinking: openai }, openrouterZdr: 'off' });
+    expect(screen.getByTestId('ce-setup-ai-openrouter-zdr')).not.toBeChecked();
+    fireEvent.click(screen.getByTestId('ce-setup-ai-openrouter-zdr'));
+    expect(back).toHaveBeenCalledWith(['ai', 'openrouterZdr'], 'only');
+  });
+
   it('offers the Analysis card on a Session Worker, ticked unless turned off, with what it does behind its "?"', () => {
     const renderCard = (extra: SetupDraft, workerHosted: boolean) => {
       cleanup();

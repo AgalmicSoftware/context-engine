@@ -408,10 +408,15 @@ OpenRouter key, with these models:
 | Thinking  | `z-ai/glm-5.4`, `deepseek/deepseek-v4-pro`, `moonshotai/kimi-k3.1-pro`, `openai/gpt-6.1-sol`, `anthropic/claude-opus-5.5`                  |
 
 Each takes tool calls and JSON-schema replies on OpenRouter. The Worker asks
-OpenRouter to route only to providers with zero data retention that take every
-parameter it sends (`provider: { zdr: true, data_collection: "deny",
-require_parameters: true }`); a model with no such provider at that moment
-fails rather than falling back. Reading context PDFs and images still needs
+OpenRouter to route only to providers that take every parameter it sends
+(`require_parameters: true`). **Only zero-data-retention providers**, under AI
+→ More while a model is on OpenRouter and ticked unless changed, also asks
+only for providers with zero data retention (`zdr: true, data_collection:
+"deny"`): a model with no such provider at that moment fails rather than
+falling back, and the error names the model. It is saved as
+`ai.openrouterZdr`, `"only"` or `"off"`; a config without it means `"only"`.
+People who use their own OpenRouter key in the session are held to the same
+choice. Unticked, OpenRouter may pass a request to any provider. Reading context PDFs and images still needs
 Claude or OpenAI.
 
 Each key is AES-GCM encrypted in the per-session

@@ -1,7 +1,12 @@
 import React from 'react';
 import { Input } from 'reactstrap';
 
-import { AI_PROVIDER_OPTIONS, sessionAgentOnCloudflare, withSessionAgentOnCloudflare } from '../sessionWizardAiConfig';
+import {
+  AI_PROVIDER_OPTIONS,
+  readSessionAgentModel,
+  sessionAgentOnCloudflare,
+  withSessionAgentOnCloudflare,
+} from '../sessionWizardAiConfig';
 import { DEFAULT_WORKERS_AI_MODEL } from '../../../../../shared/workersAiModels.mjs';
 import { SetupCheck, SetupField, SetupSection, setupHelpId } from './SetupPrimitives';
 import AiCostCalculator from './AiCostCalculator';
@@ -26,6 +31,21 @@ export const SessionAgentModelChoice = ({ draft, onChange }: Pick<SetupSectionPr
     )}
     checked={sessionAgentOnCloudflare(draft.ai)}
     onChange={(on) => onChange(['ai', 'models'], withSessionAgentOnCloudflare(asRecord(draft.ai).models, on))}
+  />
+);
+
+// Whether OpenRouter may send the session's requests only to providers that keep nothing. A draft that says nothing
+// means on, as the Session Worker reads a config that says nothing.
+const OpenRouterZdrChoice = ({ draft, onChange }: Pick<SetupSectionProps, 'draft' | 'onChange'>) => (
+  <SetupCheck
+    id="ce-setup-ai-openrouter-zdr"
+    label={tr('Only zero-data-retention providers')}
+    testId="ce-setup-ai-openrouter-zdr"
+    help={tr(
+      'OpenRouter passes each request to a provider that runs the model. Ticked, it uses only providers that keep no prompts or replies, and a request fails when the model has none. Unticked, it may use any provider. People who use their own OpenRouter key in this session are held to the same choice.',
+    )}
+    checked={asRecord(draft.ai).openrouterZdr !== 'off'}
+    onChange={(on) => onChange(['ai', 'openrouterZdr'], on ? 'only' : 'off')}
   />
 );
 
@@ -101,6 +121,10 @@ export const SetupAiSection = ({
   workerHosted = false,
 }: AiProps) => {
   const ai = asRecord(draft.ai);
+  const textModels = readAiTextModels(draft);
+  const onOpenRouter = [textModels.fast, textModels.thinking, readSessionAgentModel(ai.models)].some(
+    (entry) => entry?.provider === 'openrouter',
+  );
   return (
     <SetupSection
       sectionKey="ai"
@@ -146,6 +170,7 @@ export const SetupAiSection = ({
           ))}
         </Input>
       </SetupField>
+      {workerHosted && onOpenRouter ? <OpenRouterZdrChoice draft={draft} onChange={onChange} /> : null}
       <SetupAiPrompts draft={draft} onChange={onChange} workerHosted={workerHosted} />
       <SetupField
         inline
