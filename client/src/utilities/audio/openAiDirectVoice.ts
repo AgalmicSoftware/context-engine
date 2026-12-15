@@ -21,6 +21,9 @@ const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 const isAnswer = (sdp: unknown): sdp is string => typeof sdp === 'string' && /^v=0(?:\r?\n|$)/.test(sdp);
 const functions = (tools: DirectVoiceTool[]) => tools.map((tool) => ({ type: 'function', ...tool }));
+// The Responses API reads a function as strict unless told otherwise, and a strict one must require every field
+// and close every object. These tools have optional fields, so they say they are not strict.
+const looseFunctions = (tools: DirectVoiceTool[]) => functions(tools).map((tool) => ({ ...tool, strict: false }));
 const refused = async (response: Response) =>
   new Error(tr('OpenAI couldn’t start the call: {message}', { message: await readOpenAiError(response) }));
 const noAnswer = () => new Error(tr('OpenAI returned an invalid connection answer. Try again.'));
@@ -39,7 +42,7 @@ export const connectToOpenAi =
       const responses = {
         model: delegate.model,
         instructions: delegate.instructions,
-        tools: functions(tools),
+        tools: looseFunctions(tools),
         tool_choice: 'auto',
         parallel_tool_calls: false,
         ...(delegate.reasoning ? { reasoning: delegate.reasoning } : {}),
@@ -109,9 +112,19 @@ const LIVE_REPLY_WAIT_MS = 2000;
 /**
  * The data-channel listener that runs the voice's tool calls and answers them: once the model's turn has ended,
  * each call's result, then one request to go on. Live wraps its delegate's Responses events in response.event;
- * Realtime lists a turn's calls when the turn is done.
+ * Realtime lists a turn's calls when the turn is done. A turn that failed is told to `onFailed` with the reason
+ * OpenAI gave, since the voice itself may carry on as though the work was done.
  */
-export const answerToolCalls = (live: boolean, run: (name: string, args: string) => string) => {
+export const answerToolCalls = (
+  live: boolean,
+  run: (name: string, args: string) => string,
+  onFailed: (reason: string) => void = () => {},
+) => {
+  const failed = (response: unknown) => {
+    const record = asRecord(response);
+    const error = asRecord(record.error ?? asRecord(record.status_details).error);
+    onFailed(typeof error.message === 'string' ? error.message : '');
+  };
   const seen = new Set<string>();
   let waiting: ToolCall[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -139,6 +152,7 @@ export const answerToolCalls = (live: boolean, run: (name: string, args: string)
     }
     if (!live) {
       if (event.type === 'response.done') {
+        if (asRecord(event.response).status === 'failed') failed(event.response);
         const output = asRecord(event.response).output;
         (Array.isArray(output) ? output : []).forEach(add);
         reply(send);
@@ -153,7 +167,10 @@ export const answerToolCalls = (live: boolean, run: (name: string, args: string)
       add(inner.item);
       clearTimeout(timer);
       timer = setTimeout(() => reply(send), LIVE_REPLY_WAIT_MS);
-    } else if (TURN_ENDS.has(String(inner.type))) reply(send);
+    } else if (TURN_ENDS.has(String(inner.type))) {
+      if (inner.type === 'response.failed') failed(inner.response);
+      reply(send);
+    }
     return true;
   };
 };

@@ -48,7 +48,8 @@ describe('connecting a voice call straight to OpenAI', () => {
           responses: {
             model: 'gpt-6.1-terra',
             instructions: 'Edit the draft.',
-            tools: [{ type: 'function', ...TOOLS[0] }],
+            // Not strict: the Responses API would otherwise refuse tools with optional fields.
+            tools: [{ type: 'function', ...TOOLS[0], strict: false }],
             tool_choice: 'auto',
             parallel_tool_calls: false,
             reasoning: { effort: 'low' },
@@ -185,6 +186,28 @@ describe('answering the voice’s tool calls', () => {
       { type: 'response.create' },
     ]);
     expect(onEvent({ type: 'session.output_transcript.delta', delta: 'Done.' }, send)).toBe(false);
+  });
+
+  it('tells the page when a turn that makes the changes failed, on Live and on Realtime', () => {
+    const send = jest.fn((_message: unknown) => true);
+    const onFailed = jest.fn();
+    const live = answerToolCalls(true, () => '', onFailed);
+    const envelope = (event: unknown) => ({ type: 'response.event', delegation_id: 'd1', event });
+    live(envelope({ type: 'response.completed' }), send);
+    expect(onFailed).not.toHaveBeenCalled();
+    live(envelope({ type: 'response.failed', response: { error: { message: 'Model overloaded.' } } }), send);
+    expect(onFailed).toHaveBeenLastCalledWith('Model overloaded.');
+    const realtime = answerToolCalls(false, () => '', onFailed);
+    realtime({ type: 'response.done', response: { status: 'completed', output: [] } }, send);
+    expect(onFailed).toHaveBeenCalledTimes(1);
+    realtime(
+      { type: 'response.done', response: { status: 'failed', status_details: { error: { message: 'Quota.' } } } },
+      send,
+    );
+    expect(onFailed).toHaveBeenLastCalledWith('Quota.');
+    // With no reason given, the page is still told.
+    live(envelope({ type: 'response.failed' }), send);
+    expect(onFailed).toHaveBeenLastCalledWith('');
   });
 
   it('answers Live’s call after a short wait when the turn’s end does not come through', () => {

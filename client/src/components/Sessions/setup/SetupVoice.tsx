@@ -22,6 +22,7 @@ import { TemplateChanges } from './SessionTemplateTools';
 import { setupSectionDomId, type SetupSectionKey } from './SetupPrimitives';
 import {
   VOICE_SETUP_TOOLS,
+  VOICE_SETUP_OPENING,
   buildVoiceSetupBrief,
   buildVoiceSetupDelegateBrief,
   runVoiceSetupTool,
@@ -93,6 +94,8 @@ type Props = {
 export default function SetupVoice({ apiKey, model, draft, onApply, onChanged, onClose }: Props) {
   const [phase, setPhase] = useState<Phase>('connecting');
   const [error, setError] = useState('');
+  // A change OpenAI could not make during the call; the voice may not say so itself.
+  const [missed, setMissed] = useState('');
   const [turns, setTurns] = useState<RealtimeInterviewTurn[]>([]);
   const [startedFrom, setStartedFrom] = useState<SessionTemplate | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -128,6 +131,7 @@ export default function SetupVoice({ apiKey, model, draft, onApply, onChanged, o
     setPhase('connecting');
     setTurns([]);
     setError('');
+    setMissed('');
     const runTool = (name: string, args: string) => {
       // A call ended or replaced while its answer waited: nothing more from it reaches the page.
       // i18n-ignore: told to the AI, not shown
@@ -160,13 +164,16 @@ export default function SetupVoice({ apiKey, model, draft, onApply, onChanged, o
       });
     void startSessionRealtimeInterview({
       instructions: buildVoiceSetupBrief({ live, template: from }),
+      openingInstruction: VOICE_SETUP_OPENING,
       connect: connectToOpenAi({
         apiKey: key,
         model: voice,
         tools: VOICE_SETUP_TOOLS,
         delegate: { ...delegateOf(start), instructions: buildVoiceSetupDelegateBrief(from) },
       }),
-      onEvent: answerToolCalls(live, runTool),
+      onEvent: answerToolCalls(live, runTool, (reason) => {
+        if (!controller.signal.aborted) setMissed(reason || tr('OpenAI gave no reason.'));
+      }),
       audioElement: audioRef.current!,
       signal: controller.signal,
       onError: () => setPhase('dropped'),
@@ -213,7 +220,14 @@ export default function SetupVoice({ apiKey, model, draft, onApply, onChanged, o
       document.getElementById(setupSectionDomId(first))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   const ended = phase !== 'connecting' && phase !== 'live';
-  const message = PHASE_TEXT[phase] || (phase === 'failed' ? error : '');
+  const message =
+    PHASE_TEXT[phase] ||
+    (phase === 'failed' ? error : '') ||
+    (phase === 'live' && missed
+      ? tr('A change may not have been made: {reason} Check the page, and say it again if it is missing.', {
+          reason: missed,
+        })
+      : '');
 
   return (
     <section className={styles.voice} aria-labelledby="ce-setup-voice-title" data-testid="ce-setup-voice">

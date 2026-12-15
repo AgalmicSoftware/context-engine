@@ -603,6 +603,31 @@ describe('another way to connect', () => {
     await session.stop();
   });
 
+  it('opens with the caller’s own words where it gives them, on either protocol', async () => {
+    const opening = 'Ask what the session is for.';
+    const realtime = harness('realtime');
+    const connect = jest.fn(async () => ({ sdp: 'v=0\r\no=direct\r\n', protocol: 'realtime' as const }));
+    const first = await startSessionRealtimeInterview({
+      ...realtime.options,
+      workerUrl: '',
+      connect,
+      openingInstruction: opening,
+    });
+    expect(JSON.parse(realtime.channel.send.mock.calls.at(-1)![0])).toEqual({
+      type: 'response.create',
+      response: { output_modalities: ['audio'], instructions: opening },
+    });
+    await first.stop();
+    const live = harness();
+    const second = await startSessionRealtimeInterview({ ...live.options, openingInstruction: opening });
+    expect(JSON.parse(live.channel.send.mock.calls[0][0])).toEqual({
+      type: 'session.instructions.append',
+      delegation_id: null,
+      content: opening,
+    });
+    await second.stop();
+  });
+
   it('still needs a Worker address when nothing else connects', async () => {
     const h = harness();
     await expect(startSessionRealtimeInterview({ ...h.options, workerUrl: '' })).rejects.toThrow(/Worker URL/);
