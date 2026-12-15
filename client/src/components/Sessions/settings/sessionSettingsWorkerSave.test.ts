@@ -5,7 +5,7 @@ import { applySessionConfigMutation } from '../../../../../workers/sessionCorsWo
 import { resolveAiDailyLimit } from '../../../../../workers/sessionCorsWorker/aiRateLimitPolicy.js';
 import { projectPublicWorkerSessionConfig } from '../../../../../workers/shared/workerSessionConfig.mjs';
 import { WORKER_CANONICAL_SET_CONFIG_KEYS } from '@ce-shared/sessionConfigEdits.mjs';
-import { GROUP_JOIN_CHOICES_FIELD } from '@ce-shared/workerSessionPublicConfig.mjs';
+import { GROUP_AGENTS_READY_FIELD, GROUP_JOIN_CHOICES_FIELD } from '@ce-shared/workerSessionPublicConfig.mjs';
 import { readWorkerGroupMemberCeiling } from '@ce-shared/workerGroupJoin.mjs';
 import { cloneSessionModePreset, compileSessionModeProfile } from '../../../utilities/session/sessionModeProfile';
 import { buildSessionWizardDefaultTemplate } from '../sessionWizardDraftState';
@@ -15,7 +15,12 @@ import { editSessionSetupProfile, setEncryptionMode, setResultsVisibility } from
 import { normalizeInterviewSettings } from '@ce-shared/interviewSettings.mjs';
 import { normalizeResultsAnalysisSettings } from '@ce-shared/resultsAnalysisSettings.mjs';
 import { SESSION_TEMPLATE_FORMAT, sessionTemplateFromDraft } from '@ce-shared/sessionTemplate.mjs';
-import { SESSION_AGENT_DEFAULT_INSTRUCTIONS } from '@ce-shared/sessionAgent.mjs';
+import {
+  SESSION_AGENT_DEFAULT_INSTRUCTIONS,
+  type SessionAgentStyle,
+  groupAgentsCeiling,
+  validateGroupAgents,
+} from '@ce-shared/sessionAgent.mjs';
 import {
   applyTemplateToSessionSettingsDraft,
   buildSessionSettingsDraft,
@@ -1025,6 +1030,25 @@ describe('saving the edit page through the Session Worker', () => {
       draft.sessionName = 'Renamed';
     });
     expect(untouched.save.patch).toEqual({ sessionName: 'Renamed' });
+  });
+
+  // The page has no control for it yet. The site's code reads it with the shared names, which are typed.
+  it('reads whether a session’s groups may have agents, and leaves the setting as it is on a save', () => {
+    const allowed = workerSave(publishedSession(), { groupAgents: { answers: 'general' } });
+    expect(allowed).toMatchObject({ ok: true });
+    const stored = cacheFixtureObject(readCacheFixture(allowed, ['config']));
+    const shown = projectPublicWorkerSessionConfig(stored);
+    expect(shown[GROUP_AGENTS_READY_FIELD]).toBe(true);
+    const ceiling: SessionAgentStyle | null = groupAgentsCeiling(shown.groupAgents);
+    expect([ceiling, groupAgentsCeiling(undefined)]).toEqual(['general', null]);
+    const refused = validateGroupAgents({ answers: 'everything' });
+    expect(refused.ok ? '' : refused.error).toContain('General or Detailed');
+
+    const renamed = editAndSave(stored, (draft) => {
+      draft.sessionName = 'Renamed';
+    });
+    expect(renamed.save.patch).toEqual({ sessionName: 'Renamed' });
+    expect(readCacheFixture(renamed.result, ['config'])).toMatchObject({ groupAgents: { answers: 'general' } });
   });
 
   it('saves nothing when nothing changed', () => {

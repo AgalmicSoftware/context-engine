@@ -19,5 +19,7 @@ export const DEBATE_ATLAS_QUESTION_ANALYSIS_FIELD: 'debateAtlasQuestionAnalysis'
 export const GROUP_ADMINS_FIELD: 'groupAdmins';
 /** The public config field a Worker sets when a session without a member ceiling has none, and 0 clears one. */
 export const GROUP_CEILING_OPTIONAL_FIELD: 'groupCeilingOptional';
+/** The public config field a Worker sets when it answers a group's own agent and accepts the `groupAgents` setting. */
+export const GROUP_AGENTS_READY_FIELD: 'groupAgentsReady';
 /** Every "this Worker supports X" field: set on each public config read. */
 export const WORKER_SUPPORT_FIELDS: readonly string[];
