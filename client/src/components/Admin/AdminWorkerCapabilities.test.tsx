@@ -68,7 +68,7 @@ test('reports a transient read failure without recommending an upgrade', async (
 test('an admin is offered the update, and the card shows the new release once it is done', async () => {
   worker(['worker_self_update_v1']);
   offer({ update: '1.3.0' });
-  render(<AdminWorkerCapabilities workerUrl="https://admin-worker.test" sessionSlug="sample" {...admin} />);
+  render(<AdminWorkerCapabilities workerUrl="https://ce-sample.example.workers.dev" sessionSlug="sample" {...admin} />);
   expect(await screen.findByText('Release 1.3.0 is available.')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Go back/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Update Worker…' }));
@@ -82,7 +82,7 @@ test('an admin is offered the update, and the card shows the new release once it
 test('going back is offered only when the plan allows it', async () => {
   worker(['worker_self_update_v1']);
   offer({ back: '1.1.0' });
-  render(<AdminWorkerCapabilities workerUrl="https://admin-worker.test" sessionSlug="sample" {...admin} />);
+  render(<AdminWorkerCapabilities workerUrl="https://ce-sample.example.workers.dev" sessionSlug="sample" {...admin} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Go back to 1.1.0…' }));
   expect(await screen.findByRole('button', { name: 'dialog back 1.1.0' })).toBeInTheDocument();
 });
@@ -91,7 +91,7 @@ test('a Worker without the update route, or a visitor who is not an admin, gets 
   worker([]);
   offer({ update: '1.3.0', back: '1.1.0' });
   const { unmount } = render(
-    <AdminWorkerCapabilities workerUrl="https://admin-worker.test" sessionSlug="sample" {...admin} />,
+    <AdminWorkerCapabilities workerUrl="https://ce-sample.example.workers.dev" sessionSlug="sample" {...admin} />,
   );
   expect(await screen.findByText(/cannot update itself yet/)).toBeInTheDocument();
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
@@ -113,4 +113,12 @@ test('an admin gets a link to make a Cloudflare key for one Worker, with a warni
   expect(new URL(href).searchParams.get('permissionGroupKeys')).toBe('[{"key":"workers_scripts","type":"edit"}]');
   expect(new URL(href).searchParams.get('name')).toMatch(/^contextEngine-updateWorker-ce-town-hall-/);
   expect(screen.getByLabelText('Warning')).toBeInTheDocument();
+});
+
+test('a Worker on its own domain is not offered an update it could not make', async () => {
+  worker(['worker_self_update_v1']);
+  offer({ update: '1.3.0', back: '1.1.0' });
+  render(<AdminWorkerCapabilities workerUrl="https://sessions.example.org" sessionSlug="sample" {...admin} />);
+  expect(await screen.findByText('Release 1.3.0 is available.')).toBeInTheDocument();
+  expect(screen.queryByRole('button')).not.toBeInTheDocument();
 });

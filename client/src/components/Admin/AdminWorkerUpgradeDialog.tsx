@@ -39,7 +39,7 @@ type Props = {
   wait?: (ms: number) => Promise<void>;
 };
 type Step = 'ready' | 'working' | 'confirm' | 'done';
-type Saved = { pages: BackupPage[]; summary: BackupSummary; sha256: string };
+type Saved = { pages: BackupPage[]; summary: BackupSummary; sha256: string; confirmed: boolean };
 
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -107,14 +107,15 @@ const AdminWorkerUpgradeDialog = ({
   };
   const fail = (failure: unknown, uploading = false) => {
     if (!open.current) return;
-    const stillOld = !MAY_HAVE_CHANGED.includes(String(record(failure).reason));
+    const reason = String(record(failure).reason || '');
     setError(
-      record(failure).reason && stillOld
-        ? tr('{message} The old Worker is still running; nothing was changed.', { message: message(failure) })
-        : uploading && record(failure).noResponse
-          ? tr(
-              'No reply came back, so the update may still have gone through. Reload this page to see which release the Worker runs.',
-            )
+      // Sent, and no verdict from the Worker came back: it may have gone through.
+      uploading && !reason
+        ? tr(
+            'No reply came back, so the update may still have gone through. Reload this page to see which release the Worker runs.',
+          )
+        : reason && reason !== 'update_already_current' && !MAY_HAVE_CHANGED.includes(reason)
+          ? tr('{message} The old Worker is still running; nothing was changed.', { message: message(failure) })
           : message(failure),
     );
     setStatus('');
@@ -127,26 +128,33 @@ const AdminWorkerUpgradeDialog = ({
     setError('');
     try {
       setStatus(tr('Replacing the Worker’s code…'));
-      const result = record(
-        await request('update-worker', { cloudflareApiToken: token, ...release }).catch((failure) => {
-          throw Object.assign(failure, { uploading: true });
-        }),
-      );
+      let bundle = '';
+      try {
+        bundle = String(record(await request('update-worker', { cloudflareApiToken: token, ...release })).bundle || '');
+      } catch (failure) {
+        // After an earlier try whose reply was lost, the Worker already runs the release: that try went through.
+        if (record(failure).reason !== 'update_already_current')
+          throw Object.assign(failure as object, { uploading: true });
+      }
       setToken('');
-      const bundle = String(result.bundle || '');
-      setUpdated(bundle);
       setStatus(tr('Waiting for the new Worker to answer…'));
       const origin = new URL(workerUrl).origin;
       for (let attempt = 0; attempt < 10; attempt += 1) {
-        const seen = await fetchImpl(`${origin}/capabilities?slug=${encodeURIComponent(sessionSlug)}`, {
-          cache: 'no-store',
-          credentials: 'omit',
-        })
-          .then((response) => response.json())
-          .catch(() => null);
-        if (record(seen).bundle === bundle) break;
+        const seen = record(
+          await fetchImpl(`${origin}/capabilities?slug=${encodeURIComponent(sessionSlug)}`, {
+            cache: 'no-store',
+            credentials: 'omit',
+          })
+            .then((response) => response.json())
+            .catch(() => null),
+        );
+        if (bundle ? seen.bundle === bundle : seen.release === target.release) {
+          bundle = String(seen.bundle || '');
+          break;
+        }
         await wait(3000);
       }
+      setUpdated(bundle);
       try {
         const after = await readSession();
         if (open.current) setDifferences(compareBackupSummaries(saved.current!.summary, after.summary));
@@ -167,7 +175,7 @@ const AdminWorkerUpgradeDialog = ({
     }
   };
   const start = async () => {
-    if (saved.current) return update();
+    if (saved.current?.confirmed) return update();
     setStep('working');
     setError('');
     try {
@@ -175,8 +183,9 @@ const AdminWorkerUpgradeDialog = ({
       await request('update-worker', { cloudflareApiToken: token, dryRun: true, ...release });
       const { pages, summary } = await readSession();
       setStatus(tr('Checking the backup…'));
-      saved.current = { pages, summary, sha256: await sha256OfBlob(backupBlob(pages)) };
+      const sha256 = await sha256OfBlob(backupBlob(pages));
       saveBackupFile(pages, sessionSlug);
+      saved.current = { pages, summary, sha256, confirmed: false };
       if (!open.current) return;
       setBackedUp(true);
       setStatus('');
@@ -194,6 +203,7 @@ const AdminWorkerUpgradeDialog = ({
           name: backupFileName(sessionSlug),
         }),
       );
+    saved.current.confirmed = true;
     return update();
   };
 

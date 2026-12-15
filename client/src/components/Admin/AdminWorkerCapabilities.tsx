@@ -65,8 +65,9 @@ const AdminWorkerCapabilities = ({ workerUrl, sessionSlug, canAdminWorker = fals
       ? planWorkerUpdate({ workerRelease: capabilities.release || '', appRelease: appRelease() })
       : null;
   const updatesItself = !!capabilities?.features.includes(WORKER_SELF_UPDATE_FEATURE);
-  const mayUpdate = canAdminWorker && !!postSignedRequest && updatesItself;
   const workerName = workerNameOf(workerUrl);
+  // The Worker finds its own script by its workers.dev name; on another address it cannot be updated from here.
+  const mayUpdate = canAdminWorker && !!postSignedRequest && updatesItself && !!workerName;
   return (
     <div className={styles.inlineResourceCard} data-testid="ce-admin-worker-capabilities">
       <div className={styles.inlineResourceBalance}>{tr('Worker version')}</div>

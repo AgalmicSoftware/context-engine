@@ -146,11 +146,17 @@ export const checkBackup = async (pages: BackupPage[], slug: string): Promise<Ba
     chats: 0,
     settingsDigest: '',
   };
+  const last = pages[pages.length - 1];
+  const digest = String(last.snapshotDigest || '');
+  if (!/^[0-9a-f]{64}$/.test(digest) || pages.some((page) => page.snapshotDigest !== digest))
+    throw bad(tr('its pages do not belong together.'));
   const pieces = new Map<string, Uint8Array[]>();
   const headers: Record<string, unknown>[] = [];
   const counted = { records: 0, payloads: 0, owners: 0, hidden: 0, bytes: 0 };
   // Chats arrive in segments: the session's, then each group's, which says how many that group has in all.
   const chats = new Map<string, { found: number; total: number }>();
+  const historyCount = record(last.manifest).historyCount;
+  if (typeof historyCount === 'number') chats.set('', { found: 0, total: historyCount });
   for (const page of pages) {
     for (const raw of page.entries as unknown[]) {
       const entry = record(raw);
@@ -190,7 +196,15 @@ export const checkBackup = async (pages: BackupPage[], slug: string): Promise<Ba
     if (size !== Number(header.size) || (await sha256OfBlob(new Blob(parts as BlobPart[]))) !== header.sha256)
       throw bad(tr('a stored item is damaged.'));
   }
-  const last = pages[pages.length - 1];
+  // The settings, keys and groups travel in the first page, or as a stored item when they are large; either way they
+  // must hash to the digest every page carries.
+  const snapshot = pages[0].coordinator;
+  const settingsIntact =
+    record(snapshot).chunked === true
+      ? record(snapshot).sha256 === digest &&
+        headers.some((header) => header.target === 'coordinator' && header.sha256 === digest)
+      : !!snapshot && (await sha256OfBlob(new Blob([JSON.stringify(snapshot)]))) === digest;
+  if (!settingsIntact) throw bad(tr('a stored item is damaged.'));
   const counts = record(record(last.manifest).counts);
   const miscounted = (Object.keys(counted) as (keyof typeof counted)[]).some((key) => counts[key] !== counted[key]);
   if (miscounted || [...chats.values()].some(({ found, total }) => found !== total))
@@ -200,7 +214,7 @@ export const checkBackup = async (pages: BackupPage[], slug: string): Promise<Ba
   summary.hidden = counted.hidden;
   summary.bytes = counted.bytes;
   summary.chats = [...chats.values()].reduce((sum, { found }) => sum + found, 0);
-  summary.settingsDigest = String(last.snapshotDigest || '');
+  summary.settingsDigest = digest;
   return summary;
 };
 

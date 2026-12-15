@@ -52,7 +52,7 @@ const setup = (
     return { data: action === 'update-worker' ? await update(body) : await exportPage() };
   });
   const onClose = jest.fn();
-  render(
+  const { unmount } = render(
     <AdminWorkerUpgradeDialog
       workerUrl="https://ce-town-hall.example.workers.dev"
       sessionSlug={SLUG}
@@ -67,14 +67,19 @@ const setup = (
       earlier={false}
       postSignedRequest={postSignedRequest}
       onClose={onClose}
-      fetchImpl={jest.fn(async () => ({ json: async () => ({ bundle: NEW_BUNDLE }) })) as unknown as typeof fetch}
+      fetchImpl={
+        jest.fn(async () => ({
+          json: async () => ({ bundle: NEW_BUNDLE, release: '1.3.0' }),
+        })) as unknown as typeof fetch
+      }
       wait={async () => {}}
     />,
   );
   const uploads = () => calls.filter(({ action, body }) => action === 'update-worker' && !body.dryRun);
   const exports = () => calls.filter(({ action }) => action === 'export-session-backup');
-  return { calls, uploads, exports, onClose };
+  return { calls, uploads, exports, onClose, unmount };
 };
+const setupWith = setup;
 const begin = () => {
   fireEvent.change(screen.getByLabelText(/Cloudflare API token/), { target: { value: 'token-1' } });
   fireEvent.click(screen.getByRole('button', { name: 'Back up and update' }));
@@ -130,7 +135,7 @@ test('a Worker that is already current is left alone', async () => {
     throw refusal('update_already_current', 'This Worker already runs that release.');
   });
   begin();
-  expect(await screen.findByRole('alert')).toHaveTextContent(/already runs that release/);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^This Worker already runs that release\.$/);
   expect(exports()).toHaveLength(0);
   expect(uploads()).toHaveLength(0);
 });
@@ -200,4 +205,59 @@ test('differences between the backup and the session after the update are listed
   await choose('saved');
   expect(await screen.findByText('responses: 2 before, 1 after')).toBeInTheDocument();
   expect(screen.queryByText(/holds the same answers/)).not.toBeInTheDocument();
+});
+
+test('a retry after a lost reply finds the release in place and goes on to the check', async () => {
+  let attempts = 0;
+  const { uploads, exports, onClose } = setup((body) => {
+    if (body.dryRun) return { ok: true, ready: true };
+    attempts += 1;
+    if (attempts === 1) throw Object.assign(new Error('Failed to fetch'), { noResponse: true });
+    throw refusal('update_already_current', 'This Worker already runs that release.');
+  });
+  begin();
+  await choose('saved');
+  expect(await screen.findByRole('alert')).toHaveTextContent(/may still have gone through/);
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('The Worker now runs 1.3.0.')).toBeInTheDocument();
+  expect(screen.getByText(/holds the same answers/)).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(uploads()).toHaveLength(2);
+  expect(exports()).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(onClose).toHaveBeenCalledWith({ release: '1.3.0', bundle: NEW_BUNDLE });
+});
+
+test('an outcome Cloudflare has not confirmed, or one it undid, is not called "nothing changed"', async () => {
+  for (const [reason, text, expected] of [
+    ['update_unconfirmed', 'Cloudflare has not confirmed the update.', /^Cloudflare has not confirmed the update\.$/],
+    [
+      'update_bindings_lost',
+      'Roll back to version v1 in Cloudflare now.',
+      /^Roll back to version v1 in Cloudflare now\.$/,
+    ],
+    ['update_rolled_back', 'The previous version was put back.', /^The previous version was put back\.$/],
+  ] as const) {
+    const { unmount } = setupWith((body) => {
+      if (body.dryRun) return { ok: true, ready: true };
+      throw refusal(reason, text, { status: 502 });
+    });
+    begin();
+    await choose('saved');
+    expect(await screen.findByRole('alert')).toHaveTextContent(expected);
+    unmount();
+  }
+});
+
+test('a save that fails leaves nothing to reuse: the next try backs up and asks for the file again', async () => {
+  jest.mocked(saveBackupFile).mockImplementationOnce(() => {
+    throw new Error('The file could not be saved.');
+  });
+  const { uploads, exports } = setup();
+  begin();
+  expect(await screen.findByRole('alert')).toHaveTextContent('The file could not be saved.');
+  fireEvent.click(screen.getByRole('button', { name: 'Back up and update' }));
+  await screen.findByLabelText('Saved backup file');
+  expect(uploads()).toHaveLength(0);
+  expect(exports()).toHaveLength(2);
 });

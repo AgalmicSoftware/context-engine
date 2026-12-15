@@ -1877,10 +1877,14 @@ In Admin, the **Worker version** card offers the release the site installs:
 on the hosted site its own release, on other builds the pinned one. The dialog
 lists the changes from `client/src/variables/workerReleaseNotes.json`, makes a
 dry run with the token, downloads a backup and checks every stored item in it
-against its SHA-256 and the Worker's counts, asks for the saved file back to
+against its SHA-256 and the Worker's counts, and the settings, keys and groups
+against the digest every page carries, asks for the saved file back to
 prove it is on the device, updates, waits for `/capabilities` to report the new
 bundle, then exports again and compares the counts and the settings digest with
-the backup. **Go back** is offered to the pinned release only when every
+the backup. When a reply to the update is lost and a retry is answered
+`update_already_current`, the earlier try went through and the dialog goes on
+to that comparison. The card offers the update only to a Worker on its
+`workers.dev` address, where the Worker can name its own script. **Go back** is offered to the pinned release only when every
 release since has `canGoBack: true` in that file. **Create a Cloudflare key for
 someone else** opens Cloudflare's form for an account-owned token with Workers
 Scripts edit; the organiser limits it there to the one Worker (**Specified

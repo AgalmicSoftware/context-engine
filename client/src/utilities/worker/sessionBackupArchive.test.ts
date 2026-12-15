@@ -21,12 +21,15 @@ const item = (id: string, text: string, resource = 'responses') => {
     { kind: 'chunk', id, index: 1, base64url: bytes.subarray(half).toString('base64url') },
   ];
 };
+const SETTINGS = { configAuthority: { config: { sessionName: 'Town hall' } }, workerGroups: [] };
+const SETTINGS_DIGEST = sha(Buffer.from(JSON.stringify(SETTINGS)));
 const page = (pageNumber: number, entries: unknown[], complete: boolean, counts = {}): BackupPage => ({
   ok: true,
   archiveId: 'archive-1',
   pageNumber,
   nextCursor: complete ? '' : `cursor-${pageNumber + 1}`,
-  snapshotDigest: 'settings-1',
+  snapshotDigest: SETTINGS_DIGEST,
+  ...(pageNumber === 0 ? { coordinator: structuredClone(SETTINGS) } : {}),
   entries,
   manifest: {
     type: 'ce_session_backup',
@@ -55,7 +58,7 @@ test('a complete backup passes its check and reports what it holds', async () =>
     hidden: 0,
     bytes: 35,
     chats: 0,
-    settingsDigest: 'settings-1',
+    settingsDigest: SETTINGS_DIGEST,
   });
 });
 
@@ -75,6 +78,15 @@ test('a backup that is incomplete, mixed, damaged or miscounted fails its check'
   const miscounted = goodBackup();
   (miscounted[1].manifest as unknown as { counts: { records: number } }).counts.records = 4;
   await expect(checkBackup(miscounted, SLUG)).rejects.toThrow(/counts/);
+  const alteredSettings = goodBackup();
+  (alteredSettings[0].coordinator as typeof SETTINGS).configAuthority.config.sessionName = 'Another';
+  await expect(checkBackup(alteredSettings, SLUG)).rejects.toThrow(/damaged/);
+  const noSettings = goodBackup();
+  delete noSettings[0].coordinator;
+  await expect(checkBackup(noSettings, SLUG)).rejects.toThrow(/damaged/);
+  const otherDigest = goodBackup();
+  otherDigest[1].snapshotDigest = 'f'.repeat(64);
+  await expect(checkBackup(otherDigest, SLUG)).rejects.toThrow(/do not belong together/);
   const lostOwner = goodBackup();
   (lostOwner[0].entries as unknown[]).shift();
   await expect(checkBackup(lostOwner, SLUG)).rejects.toThrow(/counts/);
@@ -93,6 +105,26 @@ test('agent chats stored in segments are counted against the totals the Worker g
   };
   await expect(checkBackup(withChats([{ id: '1' }, { id: '2' }]), SLUG)).resolves.toMatchObject({ chats: 5 });
   await expect(checkBackup(withChats([{ id: '2' }]), SLUG)).rejects.toThrow(/counts/);
+  const noSegments = goodBackup();
+  noSegments.forEach((entry) => Object.assign(entry.manifest, { historyCount: 3 }));
+  await expect(checkBackup(noSegments, SLUG)).rejects.toThrow(/counts/);
+});
+
+test('large settings travel as a stored item and are held to the same digest', async () => {
+  const bytes = Buffer.from(JSON.stringify(SETTINGS));
+  const chunked = (sha256: string) => {
+    const pages = goodBackup();
+    pages[0].coordinator = { chunked: true, sha256: SETTINGS_DIGEST };
+    (pages[0].entries as unknown[]).push(
+      { kind: 'payload', id: 'coordinator', target: 'coordinator', size: bytes.length, sha256, chunkCount: 1 },
+      { kind: 'chunk', id: 'coordinator', target: 'coordinator', index: 0, base64url: bytes.toString('base64url') },
+    );
+    return pages;
+  };
+  await expect(checkBackup(chunked(SETTINGS_DIGEST), SLUG)).resolves.toMatchObject({ items: 3 });
+  const missing = goodBackup();
+  missing[0].coordinator = { chunked: true, sha256: SETTINGS_DIGEST };
+  await expect(checkBackup(missing, SLUG)).rejects.toThrow(/damaged/);
 });
 
 test('two summaries of an unchanged session compare equal, and each difference is named', async () => {
