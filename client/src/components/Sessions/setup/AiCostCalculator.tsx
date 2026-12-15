@@ -12,8 +12,8 @@ import {
   AI_PROVIDER_OPTIONS,
   getAiModelOptions,
   normalizeAiProvider,
-  sessionAgentOnCloudflare,
-  withSessionAgentOnCloudflare,
+  readSessionAgentModel,
+  withSessionAgentModel,
 } from '../sessionWizardAiConfig';
 import { SetupCheck, SetupHelp, setupHelpId } from './SetupPrimitives';
 import { asRecord, text, type SetupSectionProps } from './setupSectionTypes';
@@ -109,11 +109,7 @@ const readDraft = (draft: SetupSectionProps['draft'], sessionAgent: boolean) => 
     fast,
     thinking: entry('thinking'),
     effort: text(ai.reasoningEffort) || 'low',
-    sessionAgent: !sessionAgent
-      ? null
-      : sessionAgentOnCloudflare(ai)
-        ? { provider: WORKERS_AI_PROVIDER, model: DEFAULT_WORKERS_AI_MODEL }
-        : fast,
+    sessionAgent: sessionAgent ? readSessionAgentModel(ai.models) || fast : null,
     interviews: draft.interviewModeEnabled !== false,
     voiceModel: text(asRecord(draft.interviewMode).realtimeModel) || DEFAULT_REALTIME_INTERVIEW_MODEL,
   };
@@ -297,23 +293,39 @@ export const AiCostCalculator = ({ draft, onChange, sessionAgent = false }: Prop
     sessionAgent: providerName(chosen.sessionAgent?.provider || ''),
     voice: OPENAI_NAME,
   };
-  // Where the Session Agent answers: on the everyday model, or on Cloudflare's open model.
+  // What the Session Agent answers with: one of the page's two models, Cloudflare's open model, or its own choice.
+  const agentChoices = [
+    chosen.fast,
+    chosen.thinking,
+    { provider: WORKERS_AI_PROVIDER, model: DEFAULT_WORKERS_AI_MODEL },
+    ...(chosen.sessionAgent ? [chosen.sessionAgent] : []),
+  ].filter(
+    (entry, index, all) =>
+      all.findIndex((other) => other.provider === entry.provider && other.model === entry.model) === index,
+  );
   const agentSelect = (
     <Input
       type="select"
-      value={chosen.sessionAgent?.provider === WORKERS_AI_PROVIDER ? CLOUDFLARE : 'everyday'}
+      value={agentChoices.findIndex(
+        (entry) => entry.provider === chosen.sessionAgent?.provider && entry.model === chosen.sessionAgent?.model,
+      )}
       aria-label={tr('{use} model', { use: USES.sessionAgent.name })}
       aria-describedby={setupHelpId('ce-ai-cost-sessionAgent')}
       data-testid="ce-ai-cost-model-sessionAgent"
-      onChange={(event) =>
+      onChange={(event) => {
+        const picked = agentChoices[Number(event.target.value)];
+        // The everyday model is the Session Agent's default, so it is stored as no choice at all.
         onChange(
           ['ai', 'models'],
-          withSessionAgentOnCloudflare(asRecord(asRecord(draft.ai).models), event.target.value === CLOUDFLARE),
-        )
-      }
+          withSessionAgentModel(asRecord(asRecord(draft.ai).models), picked === chosen.fast ? null : picked),
+        );
+      }}
     >
-      <option value="everyday">{chosen.fast.model}</option>
-      <option value={CLOUDFLARE}>{DEFAULT_WORKERS_AI_MODEL.split('/').pop()}</option>
+      {agentChoices.map((entry, index) => (
+        <option key={`${entry.provider}:${entry.model}`} value={index}>
+          {entry.provider === WORKERS_AI_PROVIDER ? entry.model.split('/').pop() : entry.model}
+        </option>
+      ))}
     </Input>
   );
   const modelCell = (line: AiCostLine) =>

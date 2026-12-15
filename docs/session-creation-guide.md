@@ -392,6 +392,11 @@ the required mark, because Suggest questions, **Talk it through** and
 analysis-card portraits use OpenAI only. Without it, Create works and those
 features don't run.
 
+The Session Agent answers with the fast model unless its row names another:
+any model of a provider above, whose key is then required too, or an open
+model on Cloudflare, which needs no key. The choice is saved as
+`ai.models["session-agent"]`, with a `provider` and a `model`.
+
 **Provider** offers OpenAI, Anthropic and OpenRouter. OpenRouter runs every
 text task (question writing, AI views, the risk matrix and debate atlas,
 interview mapping and opening, context cards and the Session Agent) on one

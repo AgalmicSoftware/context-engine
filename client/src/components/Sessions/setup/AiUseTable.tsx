@@ -2,7 +2,7 @@ import React from 'react';
 import { Input } from 'reactstrap';
 
 import { DEFAULT_REALTIME_INTERVIEW_MODEL } from '../../../../../shared/realtimeInterviewConfig.mjs';
-import { DEFAULT_WORKERS_AI_MODEL } from '../../../../../shared/workersAiModels.mjs';
+import { DEFAULT_WORKERS_AI_MODEL, WORKERS_AI_PROVIDER } from '../../../../../shared/workersAiModels.mjs';
 import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import { tr } from '../../../utilities/i18n/translate';
 import {
@@ -10,8 +10,9 @@ import {
   getAiModelOptions,
   normalizeAiModelForProvider,
   normalizeAiProvider,
-  sessionAgentOnCloudflare,
-  withSessionAgentOnCloudflare,
+  getSessionAgentModelOptions,
+  readSessionAgentModel,
+  withSessionAgentModel,
 } from '../sessionWizardAiConfig';
 import { SetupHelp, setupHelpId } from './SetupPrimitives';
 import { asRecord, text, type SetupSectionProps } from './setupSectionTypes';
@@ -37,7 +38,6 @@ const ROLES: Record<TextRole, { label: string; hint: string; help: string }> = {
 const CLOUDFLARE = 'cloudflare';
 const OPENAI_NAME = 'OpenAI'; // i18n-ignore: brand name
 const CLOUDFLARE_NAME = 'Cloudflare'; // i18n-ignore: brand name
-const providerName = (value: string) => AI_PROVIDER_OPTIONS.find((option) => option.value === value)?.label || value;
 
 /** The provider and model of each text role, as the draft holds them. */
 export const readAiTextModels = (draft: SetupSectionProps['draft']) => {
@@ -59,7 +59,25 @@ export const AiUseTable = ({ draft, onChange, sessionAgent = false }: Props) => 
   const ai = asRecord(draft.ai);
   const models = asRecord(ai.models);
   const chosen = readAiTextModels(draft);
-  const onCloudflare = sessionAgentOnCloudflare(ai);
+  // The Session Agent's own model; without one it follows the everyday model.
+  const own = readSessionAgentModel(ai.models);
+  const agent = own || chosen.fast;
+  const onCloudflare = agent.provider === WORKERS_AI_PROVIDER;
+  const agentOptions = getSessionAgentModelOptions(agent.provider);
+  const setAgent = (provider: string, model: string) =>
+    onChange(
+      ['ai', 'models'],
+      withSessionAgentModel(
+        models,
+        provider === chosen.fast.provider && model === chosen.fast.model ? null : { provider, model },
+      ),
+    );
+  // A new provider starts on the page's model for it, else on its first everyday model.
+  const setAgentProvider = (value: string) => {
+    if (value === CLOUDFLARE) return setAgent(WORKERS_AI_PROVIDER, DEFAULT_WORKERS_AI_MODEL);
+    const pagesOwn = [chosen.fast, chosen.thinking].find((entry) => entry.provider === value);
+    return setAgent(value, pagesOwn?.model || getSessionAgentModelOptions(value)[0] || '');
+  };
 
   const moved = (role: TextRole, provider: string) => ({
     ...asRecord(models[role]),
@@ -169,25 +187,42 @@ export const AiUseTable = ({ draft, onChange, sessionAgent = false }: Props) => 
             agentLabel,
             tr('answers people’s questions'),
             tr(
-              'Where the Session Agent answers: on the everyday model with the session’s key, or on an open model on the Cloudflare account that hosts the session’s Worker, billed to that account, with no key to add.',
+              'The model the Session Agent answers with; it starts on the everyday model. Cloudflare is an open model on the account that hosts the session’s Worker, billed to that account, with no key to add.',
             ),
             <Input
               id="ce-setup-ai-agent-provider"
               type="select"
-              value={onCloudflare ? CLOUDFLARE : chosen.fast.provider}
+              value={onCloudflare ? CLOUDFLARE : agent.provider}
               aria-label={tr('{use} provider', { use: agentLabel })}
               aria-describedby={setupHelpId('ce-setup-ai-agent')}
               data-testid="ce-ai-session-agent-provider"
-              onChange={(event) =>
-                onChange(['ai', 'models'], withSessionAgentOnCloudflare(models, event.target.value === CLOUDFLARE))
-              }
+              onChange={(event) => setAgentProvider(event.target.value)}
             >
-              <option value={chosen.fast.provider}>{providerName(chosen.fast.provider)}</option>
+              {AI_PROVIDER_OPTIONS.filter((option) => !option.disabled).map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
               <option value={CLOUDFLARE}>{CLOUDFLARE_NAME}</option>
             </Input>,
-            onCloudflare
-              ? fixed(DEFAULT_WORKERS_AI_MODEL.split('/').pop() || '', tr('no key needed'))
-              : fixed(chosen.fast.model, tr('the everyday model')),
+            onCloudflare ? (
+              fixed(agent.model.split('/').pop() || '', tr('no key needed'))
+            ) : (
+              <Input
+                id="ce-setup-ai-agent"
+                type="select"
+                value={agent.model}
+                aria-label={tr('{use} model', { use: agentLabel })}
+                data-testid="ce-setup-ai-agent"
+                onChange={(event) => setAgent(agent.provider, event.target.value)}
+              >
+                {(agentOptions.includes(agent.model) ? agentOptions : [agent.model, ...agentOptions]).map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </Input>
+            ),
           )
         : null}
       {rowFor(

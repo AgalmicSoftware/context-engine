@@ -91,25 +91,46 @@ const normalizeAiTranscriptionEntry = (entry: AnyRecord | null | undefined): Any
 const asFields = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
 
-// The Session Agent's own model, when it answers on Cloudflare: a listed
-// Workers AI model, or nothing. Every other task uses the fast and thinking models.
-const readSessionAgentModel = (models: unknown): { provider: string; model: string } | null => {
+// The providers a session's key can pay for the Session Agent on.
+const SESSION_AGENT_KEY_PROVIDERS = ['openai', 'anthropic', 'openrouter'];
+
+/**
+ * The Session Agent's own model, or nothing while it follows the everyday model: a listed Workers AI model on
+ * Cloudflare, or a model on a provider the session holds a key for. Every other task uses the fast and thinking models.
+ */
+export const readSessionAgentModel = (models: unknown): { provider: string; model: string } | null => {
   const entry = asFields(asFields(models)?.[WORKERS_AI_TASK]);
-  if (!entry || normalizeAiProvider(entry.provider, '') !== WORKERS_AI_PROVIDER) return null;
-  const model = toStr(entry.model).trim();
-  return {
-    provider: WORKERS_AI_PROVIDER,
-    model: (WORKERS_AI_MODEL_IDS as readonly string[]).includes(model) ? model : DEFAULT_WORKERS_AI_MODEL,
-  };
+  const provider = entry ? normalizeAiProvider(entry.provider, '') : '';
+  const model = toStr(entry?.model).trim();
+  if (provider === WORKERS_AI_PROVIDER) {
+    return {
+      provider,
+      model: (WORKERS_AI_MODEL_IDS as readonly string[]).includes(model) ? model : DEFAULT_WORKERS_AI_MODEL,
+    };
+  }
+  return SESSION_AGENT_KEY_PROVIDERS.includes(provider) && model ? { provider, model } : null;
 };
 
-export const sessionAgentOnCloudflare = (ai: unknown): boolean => !!readSessionAgentModel(asFields(ai)?.models);
+export const sessionAgentOnCloudflare = (ai: unknown): boolean =>
+  readSessionAgentModel(asFields(ai)?.models)?.provider === WORKERS_AI_PROVIDER;
+
+/** The models with the Session Agent on a model of its own, or following the everyday model again. */
+export const withSessionAgentModel = (
+  models: unknown,
+  entry: { provider: string; model: string } | null,
+): Record<string, unknown> => {
+  const { [WORKERS_AI_TASK]: _previous, ...rest } = asFields(models) ?? {};
+  return entry ? { ...rest, [WORKERS_AI_TASK]: { provider: entry.provider, model: entry.model } } : rest;
+};
+
+/** The models a provider offers the Session Agent: its everyday ones, then its thinking ones. */
+export const getSessionAgentModelOptions = (provider: string): string[] => [
+  ...new Set([...getAiModelOptions('fast', provider), ...getAiModelOptions('thinking', provider)]),
+];
 
 /** The models with the Session Agent answering on Cloudflare's open model, or on the session's own. */
-export const withSessionAgentOnCloudflare = (models: unknown, on: boolean): Record<string, unknown> => {
-  const { [WORKERS_AI_TASK]: _previous, ...rest } = asFields(models) ?? {};
-  return on ? { ...rest, [WORKERS_AI_TASK]: { provider: WORKERS_AI_PROVIDER, model: DEFAULT_WORKERS_AI_MODEL } } : rest;
-};
+export const withSessionAgentOnCloudflare = (models: unknown, on: boolean): Record<string, unknown> =>
+  withSessionAgentModel(models, on ? { provider: WORKERS_AI_PROVIDER, model: DEFAULT_WORKERS_AI_MODEL } : null);
 
 export const normalizeAiModels = (
   raw: AnyRecord | null | undefined,

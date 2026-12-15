@@ -167,13 +167,20 @@ describe('normalizeAiModels and the Session Agent on Cloudflare', () => {
     expect(models['session-agent']).toEqual(cloudflare);
   });
 
-  it('drops a Session Agent entry on any other provider, and other task entries', () => {
+  it('keeps a Session Agent entry on a provider with a key, and drops other task entries', () => {
     const models = normalizeAiModels(
-      { 'session-agent': { provider: 'openai', model: 'gpt-5' }, summarize: cloudflare },
+      { 'session-agent': { provider: 'OpenAI', model: 'gpt-5' }, summarize: cloudflare },
       'openai',
       null,
     );
-    expect(Object.keys(models).sort()).toEqual(['fast', 'thinking', 'transcription']);
+    expect(Object.keys(models).sort()).toEqual(['fast', 'session-agent', 'thinking', 'transcription']);
+    expect(models['session-agent']).toEqual({ provider: 'openai', model: 'gpt-5' });
     expect(sessionAgentOnCloudflare({ models })).toBe(false);
+  });
+
+  it('drops a Session Agent entry with no model or on a provider that takes no key', () => {
+    for (const entry of [{ provider: 'openai' }, { provider: 'custom', model: 'x' }, 'gpt-5']) {
+      expect(normalizeAiModels({ 'session-agent': entry }, 'openai', null)).not.toHaveProperty('session-agent');
+    }
   });
 });

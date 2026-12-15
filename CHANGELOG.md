@@ -20,6 +20,7 @@ All notable changes to this project will be documented in this file.
 - **Estimate cost**, in the AI section's header, opens a calculator in folding parts (Participation, AI details with each model's provider, Hosting at Cloudflare's Workers Paid price by the month). It prices the chosen models for a number of participants, answers each and voice-interview minutes, and Session Agent questions each, from list prices read on a stated date. Its rows change the page's models, and Share estimate copies a link that carries the inputs. `/session/new#ai-cost` opens it directly.
 - **Key fields** have an eye button that shows what was typed, and take a row each where two do not fit side by side. The OpenAI key is required while voice interviews are on, since they run on OpenAI.
 - **Tidier `/new`.** The Runs on help is shorter, with a blank line between its two parts; Appearance is not offered on a new session; the Cloudflare token hint drops its second sentence.
+- **What each AI use runs on.** The AI section of `/new` lists Everyday, Thinking, Session Agent, Transcription and Voice interview before the key fields. Everyday and Thinking each take their own provider; the Session Agent starts on the everyday model and can take a provider and model of its own, or Cloudflare's open model; a provider only it uses has its key asked for too.
 
 ## [0.9.62] - 2026-12-14
 

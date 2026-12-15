@@ -1,6 +1,6 @@
 import { t } from '../../utilities/ui/terminology.js';
 import { tr } from '../../utilities/i18n/translate';
-import { normalizeAiProvider } from './sessionWizardAiConfig';
+import { normalizeAiProvider, readSessionAgentModel } from './sessionWizardAiConfig';
 
 type SessionWizardSecretFieldType = 'password' | 'text' | 'textarea';
 
@@ -156,8 +156,12 @@ export const resolveSessionWizardResourceSecretFields = (
 ): SessionWizardSecretField[] => {
   if (resourceKey !== 'ai') return [...(RESOURCE_SECRET_FIELDS[resourceKey] || [])];
   const providers = resolveSessionWizardAiModelProviders(ai);
-  const textProviders = [providers.fastProvider, providers.thinkingProvider];
-  return [...new Set([...textProviders, providers.transcriptionProvider])]
+  // The Session Agent's own model, where it has one, needs its provider's key too.
+  const agentProvider = readSessionAgentModel(isResourceRecord(ai) ? ai.models : null)?.provider || '';
+  const textProviders = [providers.fastProvider, providers.thinkingProvider, agentProvider];
+  return [
+    ...new Set([providers.fastProvider, providers.thinkingProvider, agentProvider, providers.transcriptionProvider]),
+  ]
     .map((provider) => {
       const field = AI_PROVIDER_SECRET_FIELDS[provider];
       if (!field) return null;

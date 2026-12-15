@@ -48,11 +48,39 @@ describe('AiUseTable', () => {
     const onChange = renderTable({ ai: { models } }, true);
     const agent = screen.getByTestId('ce-ai-session-agent-provider') as HTMLSelectElement;
     expect(agent.value).toBe('openai');
-    expect(screen.getByTestId('ce-setup-ai-uses')).toHaveTextContent('the everyday model');
+    // Without a choice of its own it shows the everyday model.
+    expect(screen.getByTestId('ce-setup-ai-agent')).toHaveValue(models.fast.model);
     fireEvent.change(agent, { target: { value: 'cloudflare' } });
     const next = onChange.mock.calls[0][1];
     expect(next['session-agent']).toEqual({ provider: 'workers-ai', model: '@cf/zai-org/glm-5.3' });
     expect(next.fast).toEqual(models.fast);
+  });
+
+  // Everyday on OpenRouter, Thinking on OpenAI.
+  const mixed = {
+    fast: { provider: 'openrouter', model: 'z-ai/glm-5.3' },
+    thinking: { provider: 'openai', model: 'gpt-6.1-sol' },
+  };
+
+  it('gives the Session Agent a provider and model of its own', () => {
+    const onChange = renderTable({ ai: { models: mixed } }, true);
+    // OpenAI starts on the page's OpenAI model.
+    fireEvent.change(screen.getByTestId('ce-ai-session-agent-provider'), { target: { value: 'openai' } });
+    expect(onChange.mock.calls[0][1]['session-agent']).toEqual(mixed.thinking);
+    // A provider the page doesn't use starts on its first everyday model.
+    fireEvent.change(screen.getByTestId('ce-ai-session-agent-provider'), { target: { value: 'anthropic' } });
+    expect(onChange.mock.calls[1][1]['session-agent']).toEqual({ provider: 'anthropic', model: 'claude-sonnet-5-5' });
+    fireEvent.change(screen.getByTestId('ce-setup-ai-agent'), { target: { value: 'z-ai/glm-5.4' } });
+    expect(onChange.mock.calls[2][1]['session-agent']).toEqual({ provider: 'openrouter', model: 'z-ai/glm-5.4' });
+  });
+
+  it('shows the Session Agent’s own model and stores none for the everyday one', () => {
+    const own = { ...mixed, 'session-agent': mixed.thinking };
+    const onChange = renderTable({ ai: { models: own } }, true);
+    expect(screen.getByTestId('ce-ai-session-agent-provider')).toHaveValue('openai');
+    expect(screen.getByTestId('ce-setup-ai-agent')).toHaveValue(mixed.thinking.model);
+    fireEvent.change(screen.getByTestId('ce-ai-session-agent-provider'), { target: { value: 'openrouter' } });
+    expect(onChange.mock.calls[0][1]).not.toHaveProperty('session-agent');
   });
 
   it('shows the Session Agent row only while the agent is on', () => {

@@ -85,6 +85,21 @@ describe('sessionWizardResourceConfig', () => {
     const [, voiced] = resolveSessionWizardResourceSecretFields('ai', openRouter, true);
     expect(voiced).toMatchObject({ key: 'openaiKey', required: true });
     expect(voiced.help).not.toMatch(/^Optional/);
+    // So does a Session Agent with an OpenAI model of its own; one on Cloudflare adds no key.
+    const agentOn = (entry: object) => ({ models: { ...openRouter.models, 'session-agent': entry } });
+    const [, forAgent] = resolveSessionWizardResourceSecretFields(
+      'ai',
+      agentOn({ provider: 'openai', model: 'gpt-6.1-sol' }),
+    );
+    expect(forAgent).toMatchObject({ key: 'openaiKey', required: true });
+    const onCloudflare = resolveSessionWizardResourceSecretFields(
+      'ai',
+      agentOn({ provider: 'workers-ai', model: 'x' }),
+    );
+    expect(onCloudflare.map((field) => [field.key, field.required])).toEqual([
+      ['openrouterKey', true],
+      ['openaiKey', false],
+    ]);
     // An OpenAI session still needs its key.
     expect(resolveSessionWizardResourceSecretFields('ai', null)[0]).toMatchObject({ key: 'openaiKey', required: true });
     expect(resolveSessionWizardAiSecretFieldsToSend(null, {})).toEqual(['openaiKey']);

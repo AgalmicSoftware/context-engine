@@ -162,9 +162,19 @@ describe('AiCostCalculator', () => {
   it('moves the Session Agent to Cloudflare’s model from its row', () => {
     render(<AiCostCalculator draft={draft} onChange={onChange} sessionAgent />);
     fireEvent.click(screen.getByTestId('ce-ai-cost-open'));
-    fireEvent.change(screen.getByTestId('ce-ai-cost-model-sessionAgent'), { target: { value: 'cloudflare' } });
-    const next = onChange.mock.calls[0][1];
+    const agent = screen.getByTestId('ce-ai-cost-model-sessionAgent') as HTMLSelectElement;
+    // The page's two models, then Cloudflare's.
+    expect([...agent.options].map((option) => option.text)).toEqual(['z-ai/glm-5.3', 'z-ai/glm-5.4', 'glm-5.3']);
+    fireEvent.change(agent, { target: { value: '2' } });
     expect(onChange.mock.calls[0][0]).toEqual(['ai', 'models']);
-    expect(next['session-agent']).toEqual({ provider: 'workers-ai', model: '@cf/zai-org/glm-5.3' });
+    expect(onChange.mock.calls[0][1]['session-agent']).toEqual({
+      provider: 'workers-ai',
+      model: '@cf/zai-org/glm-5.3',
+    });
+    // The thinking model is a choice of its own; the everyday model is stored as no choice.
+    fireEvent.change(agent, { target: { value: '1' } });
+    expect(onChange.mock.calls[1][1]['session-agent']).toEqual({ provider: 'openrouter', model: 'z-ai/glm-5.4' });
+    fireEvent.change(agent, { target: { value: '0' } });
+    expect(onChange.mock.calls[2][1]).not.toHaveProperty('session-agent');
   });
 });
