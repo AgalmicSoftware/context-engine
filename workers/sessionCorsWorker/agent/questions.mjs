@@ -2,6 +2,7 @@ import { agentQuestionFields, questionSelectionLimit } from './agentAnswerSchema
 import { isClearedQuadraticAnswer, selectionLimit } from '../../../shared/questions/answerValue.mjs';
 import { normalizeRatingScale, ratingStepFor, DEFAULT_RATING_SCALE } from '../../../shared/questions/ratingScale.mjs';
 import { answerNeedsReview, parseIndexedAnswer, selectCurrentSubmittedAnswers } from './submittedResults.mjs';
+import { hostedQuestionProgress, usesHostedQuestionProgress } from './hostedQuestionProgress.mjs';
 import { authorityError } from './authority.mjs';
 import { safeString, lower, safeJsonParse, sanitizeSessionSlug, sha256Hex } from './runtimePrimitives.mjs';
 import { loadQuestionsForSession, readAgentSkillUpdateFlag } from './agentSessionRuntime.mjs';
@@ -188,6 +189,9 @@ export async function loadAgentQuestionAnswerState({ env = {}, context = {}, que
   );
   const records = selectCurrentSubmittedAnswers(indexedRecordGroups.flat().filter(record =>
     safeString(record.telegramUserId) === telegramUserId));
+  if (usesHostedQuestionProgress(env)) {
+    return hostedQuestionProgress({ env, questions: [...questionByRef.values()], hydrate, records, receiptAnswer: submitRecordAnswerForAgent });
+  }
   if (hydrate) {
     const needed = records.map(record => questionByRef.get(agentQuestionAnswerRef(record.sessionSlug, record.questionId))).filter(Boolean);
     for (const question of await hydrate(needed)) questionByRef.set(agentQuestionAnswerRef(question.sessionSlug, question.questionId), question);

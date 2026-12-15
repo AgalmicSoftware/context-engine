@@ -15,10 +15,10 @@ const jsonOk = async response => {
 for (const { scale, values, score } of [
   { scale: { min: 1, max: 5, step: 1 }, values: [5, 5, 1, 1], score: 1 },
   { scale: { min: 0, max: 2, step: 0.5 }, values: [1.5, 1.5, 0.5, 0.5], score: 0.5 },
-]) test(`HTTP results retain ${scale.min}–${scale.max} step ${scale.step} ratings in JSON and image counts`, async () => {
+]) test(`Agent-only HTTP results retain ${scale.min}–${scale.max} step ${scale.step} ratings in JSON and image counts`, async () => {
   const f = fixture(); f.withCoordinator(); f.env.CE_STORAGE_INDEX_KV = f.env.GROUP_KV;
   f.config.storageProfile = { backend: 'cloudflare', payloadAccessControl: { gate: 'public', encryption: 'none' } };
-  f.config.sessionModeProfile.results = { visibility: 'public_full_if_storage_public',
+  f.config.sessionModeProfile.results = { visibility: 'participant_aggregate',
     exposure: { anonymizedGroupsEnabled: true, minGroupSize: 2 } };
   const agent = await f.credential({ scopes: ['read_questions', 'pose_questions'] });
   await jsonOk(await f.request('/api/agent/questions/create', { method: 'POST', token: agent.token,

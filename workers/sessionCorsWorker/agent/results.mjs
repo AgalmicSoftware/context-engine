@@ -85,6 +85,14 @@ export function normalizeResultViewAnalysisValue(value = {}, viewType = 'polis_c
   return { clusters };
 }
 
+const resultsStorageBackend = (config) => config?.storageProfile?.backend || config?.sessionModeProfile?.storage?.backend;
+
+const usesCanonicalResults = (config) => (
+  config?.sessionModeProfile?.authority?.mode === 'worker_canonical' &&
+  resultsStorageBackend(config) === 'cloudflare' &&
+  ['public_full_if_storage_public', 'session_member_full'].includes(config.sessionModeProfile.results?.visibility)
+);
+
 // Prepared prose can contain source plaintext. Share it only with callers who
 // can currently read the same complete canonical source set as its author.
 async function currentResultSourceFingerprint(env, sessionSlug) {
@@ -93,7 +101,7 @@ async function currentResultSourceFingerprint(env, sessionSlug) {
   const questions = loaded.questions || [];
   if (questions.length > 200) throw new Error('result_cache_source_limit');
   const responses = [];
-  if (env.AGENT_CONTEXT.config.storageProfile?.backend === 'cloudflare') {
+  if (resultsStorageBackend(env.AGENT_CONTEXT.config) === 'cloudflare') {
     let cursor = '', complete = false;
     const seen = new Set();
     for (let page = 0; page < 3 && !complete; page++) {
@@ -101,7 +109,8 @@ async function currentResultSourceFingerprint(env, sessionSlug) {
       const response = await env.AGENT_SERVICES.storage(`/storage/list?${query}`);
       if (!response.ok) throw new Error('result_cache_source_denied');
       const body = await response.json();
-      for (const item of body.items || []) {
+      if (!Array.isArray(body.items)) throw new Error('result_cache_source_incomplete');
+      for (const item of body.items) {
         const id = item.storageRef?.id || item.id;
         if (!id || responses.length >= 200) throw new Error('result_cache_source_limit');
         const payload = await env.AGENT_SERVICES.storage(`/storage/read?id=${encodeURIComponent(id)}`);
@@ -115,7 +124,9 @@ async function currentResultSourceFingerprint(env, sessionSlug) {
     }
     if (!complete) throw new Error('result_cache_source_incomplete');
   }
-  return sha256Hex(JSON.stringify({ questions, responses }));
+  // Prepared prose made before a privacy change must never be reused afterward.
+  const optOuts = usesCanonicalResults(env.AGENT_CONTEXT.config) ? (await env.AGENT_SERVICES.resultsOptOuts()).sort() : null;
+  return sha256Hex(JSON.stringify({ questions, responses, ...(optOuts ? { optOuts } : {}) }));
 }
 
 export async function loadResultViewCache(env = {}, { sessionSlug = '', viewType = '', dataVersionKey = '' } = {}) {
@@ -392,9 +403,29 @@ async function loadVisibleSubmittedAnswers(env, sessionSlug, questions) {
 
 export async function loadAgentResultsDataset({ env = {}, context = {}, input = {} } = {}) {
   const sessionSlug = sanitizeSessionSlug(context.session?.sessionSlug || input.sessionSlug);
+  const demo = agentBoolean(input.demo);
+  if (!demo && usesCanonicalResults(env.AGENT_CONTEXT?.config)) {
+    const readCanonicalResults = await env.AGENT_SERVICES.canonicalResultsReader();
+    const { questions: handoffQuestions } = await loadPublicQuestionsForHandoff({ env, context });
+    const visible = new Set(handoffQuestions.filter(q => q.answerable !== false && !q.locked && !q.encrypted).map(q => q.questionId));
+    const { questions, responses } = await readCanonicalResults();
+    const sourceQuestions = questions.filter(q => visible.has(q.id)).map(q => ({ ...q, questionId: q.id }));
+    const byId = new Map(sourceQuestions.map(question => [question.id, question]));
+    // Reuse snapshot pseudonyms internally. Text counts in these views, but
+    // only binary choices and ratings are needed to make the group scores.
+    const sourceRecords = responses.filter(row => byId.has(row.questionId) && row.answer.length)
+      .map(({ questionId, participantId, answer, submittedAt }) => {
+        const { type } = byId.get(questionId);
+        return {
+          questionId, telegramUserId: participantId, createdAt: submittedAt,
+          label: type === 'binary' ? answer : 'Response',
+          ...(type === 'rating' ? { value: answer } : {}),
+        };
+      });
+    return { sessionSlug, questions: sourceQuestions, sourceQuestions, sourceRecords, demo };
+  }
   const loaded = await loadPublicQuestionsForHandoff({ env, context });
   const questions = loaded.questions.filter(q => q.answerable !== false && !q.locked && !q.encrypted);
-  const demo = agentBoolean(input.demo);
   const sourceQuestions = demo ? demoAgentResultsQuestions(questions) : questions;
   const sourceRecords = demo
     ? demoAgentResultsRecords(sourceQuestions)
@@ -506,9 +537,9 @@ export function beeswarmRowsFromAgentQuestionRows(rows = []) {
 export async function buildAgentTopicMap({ env = {}, context = {}, input = {} } = {}) {
   const sessionSlug = sanitizeSessionSlug(context.session?.sessionSlug || input.sessionSlug);
   const demo = agentBoolean(input.demo);
-  const questions = demo ? [] : (await loadPublicQuestionsForHandoff({ env, context })).questions
-    .filter(q => q.answerable !== false && !q.locked && !q.encrypted);
-  const records = demo ? [] : await loadVisibleSubmittedAnswers(env, sessionSlug, questions);
+  const dataset = demo ? null : await loadAgentResultsDataset({ env, context, input });
+  const questions = dataset?.sourceQuestions || [];
+  const records = dataset?.sourceRecords || [];
   const sourceQuestions = demo
     ? [
         {

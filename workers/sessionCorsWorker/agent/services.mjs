@@ -14,6 +14,8 @@ import { loadAgentCredentialHash } from './agentCredentials.mjs';
 import { buildSessionEndedResponse } from '../../shared/sessionLifecycle.mjs';
 import { evaluateAuthenticatedRoutePreflight } from '../authenticatedRoutePreflight.js';
 import { resolveAiDailyLimit } from '../aiRateLimitPolicy.js';
+import { loadWorkerCanonicalResultsAnalysisSource } from '../resultsAnalysisGeneration.js';
+import { authorizeCloudflareStorageResourceRead, STORAGE_AGENT_KEY } from '../storageRouteExecution.js';
 import { createAgentStorage } from './storage.mjs';
 import { persistRecoveryMessage, retainOutcomeForRecovery } from './agentSubmitQueue.mjs';
 
@@ -57,6 +59,12 @@ export const createAgentServices = ({ env, agentEnv, deps }) => {
       await deps.validateAdmin({ env, slug: ctx.slug, address: ctx.address, config: ctx.config });
     return { ok: !!ok, accountAddress: ctx.address };
   };
+  const resultsOptOuts = async () => {
+    await current();
+    const result = await callSessionConfigCoordinator({ env, slug: ctx.slug, path: 'session-agent/list' });
+    if (!result.ok || !Array.isArray(result.body?.addresses)) throw authorityError('agent_results_unavailable', 503);
+    return result.body.addresses;
+  };
   const submitJournal = async (operation, record) => {
     if (record.sessionId !== ctx.sessionId || record.sessionSlug !== ctx.slug || record.workerOrigin !== ctx.origin) throw authorityError('submit_outcome_identity_mismatch');
     const result = await callSessionConfigCoordinator({ env, slug: ctx.slug, path: `agent-submit/${operation}`, record,
@@ -66,6 +74,30 @@ export const createAgentServices = ({ env, agentEnv, deps }) => {
   };
   return Object.freeze({
     current,
+    resultsOptOuts,
+    async canonicalResultsReader() {
+      const { config } = await current();
+      const access = await authorizeCloudflareStorageResourceRead({
+        env, config, slug: ctx.slug, resource: 'responses', requesterAddress: ctx.address, authScopes: ctx.scopes,
+        deps: { ...deps, [STORAGE_AGENT_KEY]: agentKey() },
+      });
+      if (!access.ok) throw authorityError('agent_results_unavailable', access.response?.status || 403);
+      return async () => {
+        const source = await loadWorkerCanonicalResultsAnalysisSource({ env, slug: ctx.slug, config, sample: false });
+        if (!source.ok) {
+          const reason = source.reason === 'results_analysis_snapshot_limit' ? source.reason : 'agent_results_unavailable';
+          throw authorityError(reason, source.status || 503);
+        }
+        const optedOut = new Set(await resultsOptOuts());
+        return {
+          questions: source.snapshot.questions,
+          responses: source.snapshot.responses.filter(({ participantId }) => {
+            const address = source.participantAddresses.get(participantId);
+            return address && !optedOut.has(address);
+          }),
+        };
+      };
+    },
     async commitWrappedResearch(record) {
       await current();
       const result = await callSessionConfigCoordinator({ env, slug: ctx.slug, path: 'agent-wrapped/commit',
