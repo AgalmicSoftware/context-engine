@@ -37,13 +37,34 @@ export const readStorageResourceOwner = ({ index, slug, resource, resourceId }) 
   readJsonRecord(index, recordKey('owner', { slug, resource, resourceId }))
 );
 
-export const writeStorageResourceOwner = ({ index, slug, resource, resourceId, uploader, storageRefId, createdAt }) => (
+export const writeStorageResourceOwner = ({ index, slug, resource, resourceId, uploader, storageRefId, createdAt, contentHash = '' }) => (
   index.put(recordKey('owner', { slug, resource, resourceId }), JSON.stringify({
     version: 1,
     resource: trim(resource),
     resourceId: lower(resourceId),
     uploader: lower(uploader),
     storageRefId: trim(storageRefId),
+    createdAt: trim(createdAt),
+    // Only in a session with random question ids: what the question first said (questionContent.js).
+    ...(contentHash ? { contentHash } : {}),
+  }))
+);
+
+// Which question first claimed a content hash, in a session with random
+// question ids. Kept with the owner records, so a session backup carries it;
+// such a session takes only 0x-and-64-hex question ids, so no id is "content:…".
+const contentClaim = ({ slug, contentHash }) => ({ slug, resource: 'questions', resourceId: `content:${contentHash}` });
+
+export const readQuestionContentClaim = async ({ index, slug, contentHash }) => (
+  lower((await readJsonRecord(index, recordKey('owner', contentClaim({ slug, contentHash }))))?.questionId)
+);
+
+export const writeQuestionContentClaim = ({ index, slug, contentHash, questionId, createdAt }) => (
+  index.put(recordKey('owner', contentClaim({ slug, contentHash })), JSON.stringify({
+    version: 1,
+    resource: 'questions',
+    resourceId: `content:${lower(contentHash)}`,
+    questionId: lower(questionId),
     createdAt: trim(createdAt),
   }))
 );

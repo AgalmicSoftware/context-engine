@@ -237,7 +237,7 @@ envelope; the client decrypts it for users who satisfy the gate you select.
 
 `/session/new` behavior that touches metadata and registry writes (the flow itself is in
 [`session-creation-guide.md`](session-creation-guide.md)):
-- It stores a provider per model (`ai.models.fast.provider`, `ai.models.thinking.provider`). Provider options are OpenAI and Anthropic; OpenRouter and Custom are listed but disabled.
+- It stores a provider per model (`ai.models.fast.provider`, `ai.models.thinking.provider`). Provider options are OpenAI, Anthropic and OpenRouter; Custom is listed but disabled.
 - New drafts seed `defaultSbtTags` with `group, event, idea, demographic, location`, the OpenAI model defaults from `shared/aiDefaults.mjs`, and `ai.reasoningEffort` of `low`.
 - Session metadata uses `sessionName`/`sessionInfo`/`sessionInfoEncrypted`/`sessionHeaderImg` as canonical keys; legacy `org*` keys are dropped.
 - In Smart Contracts, `Session Registry` is an editable address field that defaults from `getSessionRegistryAddress(chainId)` (`client/src/variables/chains.ts`) and overrides the registry address for deploy and register actions. Saved metadata `contracts` keeps only `surveys`, `sbtFactory`, and `sessionRegistry`.

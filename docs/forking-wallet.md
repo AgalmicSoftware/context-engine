@@ -40,6 +40,9 @@ REACT_APP_NEXT_PUBLIC_WALLET_DERIVATION_NAMESPACE=context-engine
    inviting users.
 7. MetaMask login is off by default (`REACT_APP_CE_ENABLE_METAMASK_CONNECTOR=false`,
    set at build time). Turn it on only if the fork intentionally supports it.
+8. "Continue with Google" is off until the fork registers its own Google client
+   and sets `REACT_APP_CE_GOOGLE_CLIENT_ID`. Context Engine's client ID works
+   on Context Engine's site only. See [google-sign-in.md](google-sign-in.md).
 
 ## Namespace Rules
 

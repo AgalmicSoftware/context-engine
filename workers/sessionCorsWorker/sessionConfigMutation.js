@@ -24,10 +24,11 @@ import { normalizeWorkerSessionAppearance } from '../shared/sessionColorSchemeCo
 import { validResultsAnalysisSettings } from '../../shared/resultsAnalysisSettings.mjs';
 import { WORKER_GROUP_MEMBER_CEILING_MAX } from '../../shared/workerGroupJoin.mjs';
 import { validateSessionContext } from '../../shared/sessionContext.mjs';
-import { validateSessionAgent } from '../../shared/sessionAgent.mjs';
+import { validateGroupAgents, validateSessionAgent } from '../../shared/sessionAgent.mjs';
 import { validateAtlasQuestionSummaries } from '../../shared/atlasQuestionSummaries.mjs';
 import { validateSessionLinkReading } from '../../shared/sessionLinkReading.mjs';
-import { SESSION_AI_SERVICE_TIERS } from './aiRequestPolicy.js';
+import { QUESTION_IDS_FIELD, QUESTION_IDS_RANDOM } from '../../shared/questions/questionId.mjs';
+import { OPENROUTER_ZDR_MODES, SESSION_AI_SERVICE_TIERS } from './aiRequestPolicy.js';
 import { ANSWER_STORE_COORDINATOR } from './answerStoreBinding.js';
 import { AI_DAILY_LIMIT_MAX, validAiDailyLimit } from './aiRateLimitPolicy.js';
 import {
@@ -101,6 +102,10 @@ const validManualInputConfig = (config) =>
 // Signing in from an agent's link: off unless true, and then only where agents are.
 const validAgentSignInLinksConfig = (config) =>
   !hasOwn(config, 'agentSignInLinksEnabled') || typeof config.agentSignInLinksEnabled === 'boolean';
+// Whether the session's page offers "Continue with Google": on unless false. The page reads it; an account
+// made that way is an account like any other, so the Worker checks nothing by it.
+const validGoogleSignInConfig = (config) =>
+  !hasOwn(config, 'googleSignInEnabled') || typeof config.googleSignInEnabled === 'boolean';
 // Reading answers as data, a page at a time (/storage/answers): on unless false.
 const validAnswersPullConfig = (config) =>
   !hasOwn(config, 'answersPull') || typeof config.answersPull === 'boolean';
@@ -315,6 +320,7 @@ const SETTINGS_CHECKS = Object.freeze([
   [validAgentParticipationConfig, 'agentParticipationEnabled must be true or false.'],
   [validAgentSignInLinksConfig, 'agentSignInLinksEnabled must be true or false.'],
   [validManualInputConfig, 'manualInputEnabled must be true or false.'],
+  [validGoogleSignInConfig, 'googleSignInEnabled must be true or false.'],
   [validAnswersPullConfig, 'answersPull must be true or false.'],
   [validAiDailyLimit, `limits.aiPerWalletPerDay must be a whole number from 0 to ${AI_DAILY_LIMIT_MAX}, or empty.`, { mergedOnly: true }],
   [validInterviewModeConfig, 'Invalid interview mode config.'],
@@ -419,10 +425,20 @@ export const applySessionConfigMutation = ({ existingConfig, mutation, slug } = 
     if (serviceTier !== undefined && serviceTier !== null && !SESSION_AI_SERVICE_TIERS.includes(serviceTier)) {
       return { ok: false, status: 400, error: `ai.serviceTier must be one of ${SESSION_AI_SERVICE_TIERS.join(', ')}.` };
     }
+    // Whether OpenRouter may route only to providers with zero data retention; null is the default, only.
+    const zdr = incomingConfig.ai && typeof incomingConfig.ai === 'object' ? incomingConfig.ai.openrouterZdr : undefined;
+    if (zdr !== undefined && zdr !== null && !OPENROUTER_ZDR_MODES.includes(zdr)) {
+      return { ok: false, status: 400, error: `ai.openrouterZdr must be one of ${OPENROUTER_ZDR_MODES.join(', ')}.` };
+    }
     if (hasOwn(incomingConfig, 'sessionAgent')) {
       const sessionAgent = validateSessionAgent(incomingConfig.sessionAgent);
       if (!sessionAgent.ok) return { ok: false, status: 400, error: `Invalid Session Agent setting: ${sessionAgent.errors[0].message}` };
       incomingConfig = { ...incomingConfig, sessionAgent: sessionAgent.value };
+    }
+    if (hasOwn(incomingConfig, 'groupAgents')) {
+      const groupAgents = validateGroupAgents(incomingConfig.groupAgents);
+      if (!groupAgents.ok) return { ok: false, status: 400, error: `Invalid group agents setting: ${groupAgents.error}` };
+      incomingConfig = { ...incomingConfig, groupAgents: groupAgents.value };
     }
     // A patch may update the profile without resending the already-persisted
     // canonical storage object. The complete merged record below remains
@@ -445,6 +461,7 @@ export const applySessionConfigMutation = ({ existingConfig, mutation, slug } = 
     mergedConfig = mergeWorkerConfigRecords({ existingConfig: existing, incomingConfig, slug });
     // The Session Agent is off when there is no setting, so null removes it.
     if (mergedConfig.sessionAgent === null) delete mergedConfig.sessionAgent;
+    if (mergedConfig.groupAgents === null) delete mergedConfig.groupAgents;
     if (mergedConfig.atlasQuestionSummaries === null) delete mergedConfig.atlasQuestionSummaries;
     if (mergedConfig.sessionLinkReading === null) delete mergedConfig.sessionLinkReading;
   } else if (kind === 'set-limits') {
@@ -514,6 +531,23 @@ export const applySessionConfigMutation = ({ existingConfig, mutation, slug } = 
         ok: false,
         status: 400,
         error: `answerStore must be "${ANSWER_STORE_COORDINATOR}", in a Worker-canonical session that stores on Cloudflare.`,
+      };
+    }
+  }
+  // Which kind of ID a session's questions have is chosen the same way, so a
+  // session never holds both kinds. The coordinator leaves the key out of a
+  // save that comes too late to choose.
+  const questionIds = mergedConfig[QUESTION_IDS_FIELD];
+  if (hasOwn(authorityExisting, QUESTION_IDS_FIELD) ? questionIds !== authorityExisting[QUESTION_IDS_FIELD] : questionIds !== undefined) {
+    if (hasOwn(authorityExisting, QUESTION_IDS_FIELD)) {
+      return { ok: false, status: 409, error: 'questionIds cannot be changed once it is set.', reason: 'question_ids_fixed' };
+    }
+    if (questionIds !== QUESTION_IDS_RANDOM || getWorkerAuthorityMode(mergedConfig) !== 'worker_canonical' ||
+        mergedConfig.sessionModeProfile?.storage?.backend !== 'cloudflare' || mergedConfig.storageProfile?.backend !== 'cloudflare') {
+      return {
+        ok: false,
+        status: 400,
+        error: `questionIds must be "${QUESTION_IDS_RANDOM}", in a Worker-canonical session that stores on Cloudflare.`,
       };
     }
   }

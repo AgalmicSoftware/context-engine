@@ -72,6 +72,14 @@
   gap: 12px;
 }
 
+.sectionActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .sectionTitle {
   color: inherit;
   font-size: 1.1rem;
@@ -92,6 +100,18 @@
   flex-direction: column;
   gap: 14px;
   margin-top: 14px;
+  min-width: 0;
+}
+
+// A section's fields shown for reading only, on the About page, sit in a disabled fieldset. Selected by its
+// tag, as a class here would add its name to every page's code.
+fieldset.sectionBody,
+fieldset.sectionQuick,
+.section > fieldset {
+  border: 0;
+  padding: 0;
+  margin-inline: 0;
+  margin-bottom: 0;
   min-width: 0;
 }
 
@@ -878,5 +898,203 @@ a.button {
     > .listRowBody {
       flex-basis: 100%;
     }
+  }
+}
+
+// Estimate AI cost: the dialog's inputs on one wrapping row, then one line per use.
+.costInputs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin-bottom: 10px;
+
+  // Each number keeps its label's line, so two fit a row where there is room.
+  // Written to outrank .field's full-width and inline controls.
+  .field.fieldInline {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+
+    input.costNumber {
+      box-sizing: border-box;
+      flex: 0 0 5.5rem;
+      width: 5.5rem;
+      min-width: 0;
+    }
+  }
+}
+
+.costTable {
+  width: 100%;
+  margin: 4px 0 12px;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+
+  th,
+  td {
+    padding: 6px 8px 6px 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  thead th {
+    color: var(--ce-panel-text-muted);
+    font-weight: 600;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: 0;
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+
+// A part of the estimate: a tinted block with a caret to fold it. Folded, one line names it and what it holds.
+.costPart {
+  position: relative;
+  margin-bottom: 10px;
+  // Room on the right for the caret that folds the block.
+  padding: 10px 34px 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+
+  &[data-ce-cost-part='ai'] {
+    background: color-mix(in srgb, var(--ce-color-info, currentColor) 9%, transparent);
+  }
+
+  &[data-ce-cost-part='hosting'] {
+    background: color-mix(in srgb, var(--ce-color-success, currentColor) 9%, transparent);
+  }
+
+  .costInputs:last-child,
+  .costTable {
+    margin-bottom: 0;
+  }
+}
+
+// Open: only the sum and the caret, in the block's top right corner. Folded: the whole line.
+.costPartToggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &[aria-expanded='true'] {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    width: auto;
+  }
+}
+
+.costPartLine {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+.costPartSum {
+  color: var(--ce-panel-text-muted);
+}
+
+// A model with its provider's name on a pill before it.
+.costModel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  select {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.costPill {
+  flex: 0 0 auto;
+  padding: 1px 8px;
+  border: 1px solid var(--ce-card-border);
+  border-radius: 999px;
+  background: var(--ce-control-face);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.costTotal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0 0 6px;
+  padding: 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-size: 1.1rem;
+  font-weight: 700;
+
+  .hint {
+    font-weight: 400;
+  }
+}
+
+.costActions {
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+// The AI section's uses: one row per kind of AI work, with its provider and model.
+.aiUses {
+  display: flex;
+  flex-direction: column;
+}
+
+.aiUse {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 5fr);
+  gap: 4px 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--ce-card-border);
+  overflow-wrap: anywhere;
+
+  // A hint or a note takes its own line under the label or the value.
+  .hint {
+    display: block;
+  }
+
+  select {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+.aiUsesHead {
+  border-top: 0;
+  color: var(--ce-panel-text-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+// Where three columns do not fit: the label's line, then the provider and the model side by side.
+@media (max-width: 560px) {
+  .aiUsesHead {
+    display: none;
+  }
+
+  .aiUse {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .aiUseLabel {
+    grid-column: 1 / -1;
   }
 }

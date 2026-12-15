@@ -1,8 +1,11 @@
 /** @file WorkerResourceInputs.tsx */
-import React from 'react';
+import React, { useState } from 'react';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faEye, faEyeSlash } from '@fortawesome/free-solid-svg-icons';
 import { faucetAddressFromKey } from './sessionWizardHostedFaucet';
 import { FormGroup, Input, Label } from 'reactstrap';
 import styles from './SessionWizard.module.scss';
+import setupStyles from './setup/SessionSetup.module.scss';
 import { SetupHelp, setupHelpId } from './setup/SetupPrimitives';
 import { toStr } from '../../utilities/shared/primitives.js';
 import { tr } from '../../utilities/i18n/translate';
@@ -39,6 +42,8 @@ const WorkerResourceInputs = ({
   getSecretFieldTestId,
   onUpdateSecret,
 }: WorkerResourceInputsProps) => {
+  // The keys shown as typed; each starts hidden.
+  const [shown, setShown] = useState<ReadonlySet<string>>(new Set());
   const buildSecretFieldTestId = typeof getSecretFieldTestId === 'function' ? getSecretFieldTestId : () => undefined;
 
   const renderGenericField = (field: ResourceSecretField) => {
@@ -47,6 +52,7 @@ const WorkerResourceInputs = ({
     const label = `${field.label}${field.required ? ' *' : ''}`;
     const id = `ce-resource-${resourceKey}-${field.key}`;
     const isTextarea = field.type === 'textarea';
+    const isSecret = field.type === 'password';
     const placeholder =
       resourceKey === 'rpc' && field.key === 'customRpcUrl' && !toStr(value).trim()
         ? effectiveDefaultWorkerRpcUrl || field.placeholder || ''
@@ -59,7 +65,7 @@ const WorkerResourceInputs = ({
         <Input
           id={id}
           aria-describedby={field.help ? setupHelpId(id) : undefined}
-          type={isTextarea ? 'textarea' : field.type}
+          type={isTextarea ? 'textarea' : isSecret && shown.has(field.key) ? 'text' : field.type}
           rows={isTextarea ? field.rows || 3 : undefined}
           value={value}
           placeholder={placeholder}
@@ -69,6 +75,28 @@ const WorkerResourceInputs = ({
           readOnly={field.readOnly}
           data-testid={buildSecretFieldTestId(field.key)}
         />
+        {isSecret ? (
+          <button
+            type="button"
+            className={`${setupStyles.button} ${setupStyles.iconButton}`}
+            aria-label={
+              shown.has(field.key)
+                ? tr('Hide {setting}', { setting: field.label })
+                : tr('Show {setting}', { setting: field.label })
+            }
+            aria-pressed={shown.has(field.key)}
+            data-testid={`ce-resource-show-${field.key}`}
+            onClick={() =>
+              setShown((current) => {
+                const next = new Set(current);
+                if (!next.delete(field.key)) next.add(field.key);
+                return next;
+              })
+            }
+          >
+            <FontAwesomeIcon icon={shown.has(field.key) ? faEyeSlash : faEye} aria-hidden="true" />
+          </button>
+        ) : null}
         {field.key === 'faucetPrivateKey' && value.trim() && (
           <div className={styles.helperText} role="status">
             {faucetAddress

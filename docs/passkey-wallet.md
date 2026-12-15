@@ -280,17 +280,19 @@ the passkey on a phone instead; the login file is the other way in.
 
 ### Login file: sign-in without a passkey
 
-For someone whose device cannot use a passkey here at all. Under the log-in
-window's passkey buttons, **Other options** opens two buttons: **Create login
-file** and **Login with file**.
+For someone whose device cannot use a passkey here at all, or who would rather
+not use one. The log-in window opens on its ways in, as cards: **Passkey** opens
+**Create** and **Login**, and **Login file** opens two buttons, **Create login
+file** and **Login with file**. Each view has a **Back** to the cards, and each
+card a (?) that says what it is.
 
-After any sign-in that failed there (a passkey without PRF, a prompt that was
-closed or timed out, a browser without passkeys, a file that is not a login
-file), the status box is itself the list of other ways in, so "Other options" is
-not shown beside it. The box adds "**Create login file** or **Login with file**
-to login without a passkey", then, where answers wait unsaved, an "or" and the
-copy line. In a browser without passkeys, the link to another browser stays
-first.
+After a passkey sign-in that failed (a passkey without PRF, a prompt that was
+closed or timed out, a browser without passkeys), the status box beside the
+passkey buttons is itself the list of other ways in. The box adds "**Create
+login file** or **Login with file** to login without a passkey", then, where
+answers wait unsaved, an "or" and the copy line. In a browser without passkeys,
+the link to another browser stays first. A file that is not a login file is
+named in the view it was chosen from.
 
 - The file is named as a passkey is, with the device's date and time, for
   example `ContextEngine-Login-November23-2026-1003PM.json` (letters, digits and
@@ -311,8 +313,9 @@ first.
   provider, session, signatures and transactions, none of which asks again while
   the file is loaded. No Worker or contract knows the difference. It is a
   different account from any passkey's.
-- The file stays loaded for 6 hours from the moment it is chosen, across reloads;
-  use of the page does not extend that. In that time the key rests in the
+- The file stays loaded for 7 days from the moment it is chosen, across reloads;
+  use of the page does not extend that. (It was 6 hours until December 2026;
+  people were asked for their file too often.) In that time the key rests in the
   wallet's IndexedDB record (`keyMode: 'login-file'`), encrypted with AES-GCM
   under a non-extractable WebCrypto key kept in the same record. That keeps the
   key out of anything that reads storage as text, and no more. A script running
@@ -321,12 +324,12 @@ first.
   key for good. With a passkey account such a script can only ask for signatures
   while the wallet is unlocked. A copy of the browser's profile holds the key
   too.
-- After 6 hours, and on Disconnect, the key is wiped from the record: by a timer
+- After 7 days, and on Disconnect, the key is wiped from the record: by a timer
   on an open page, and otherwise at the next page load or signature. What is left
   names the account and holds no key, so another tab on that account is told
   "Your login file is needed again." rather than asked for a passkey. A browser
   that never opens the site again keeps the sealed key until it does.
-- A page left open past the 6 hours still shows the account until it is
+- A page left open past the 7 days still shows the account until it is
   reloaded. When a Submit of answers meets that, a window opens at once ("LOGIN
   FILE": "Your unsent answers are kept.", **Login with file**, Close), and the
   Submit waits behind it. The same file, chosen there, signs the account back in
@@ -346,7 +349,7 @@ first.
     section. Every Submit of answers goes through it: the pile, All questions,
     a survey, the one-question page and the interview's Submit, and the read of
     saved answers that comes before a pile Submit. Anything else that needs a
-    signature past the 6 hours (joining a group, for one) fails with the same
+    signature past the 7 days (joining a group, for one) fails with the same
     message and no window.
 - **A password, if asked for.** "Add a password", behind the caret on "Create
   login file" (closed at first; while it is ticked it stays open and Create shows
@@ -376,12 +379,21 @@ first.
     a mistyped password fails there, while the account is still empty and another
     file can be made.
   - After the file is opened, everything is as without a password: the same
-    account on every device, and the key sealed in the browser for its 6 hours,
+    account on every device, and the key sealed in the browser for its 7 days,
     during which the password is not asked for again. Files without a password,
     and the 12 words alone, work as before.
   - A password protects the file at rest. It does not protect a signed-in
     browser, and a short or guessable password can be tried offline by anyone who
     has the file, at the cost of the stretching per guess.
+- **Kept in a Google account, where the site offers it.** "Continue with
+  Google" keeps the login file in a hidden folder of the person's own Google
+  account and reads it back at each sign-in, so there is no file to save or
+  choose. It is this same login file and the same kind of account; only where
+  the file rests differs. The account menu's **Download login file** saves a
+  copy to the device, and the "LOGIN FILE" window offers **Continue with
+  Google** beside **Login with file** for such an account. What that trusts
+  Google with, and how a site turns it on, is in
+  [google-sign-in.md](google-sign-in.md).
 - The page cannot tell whether a browser saved the file. The notice says where
   to look ("Check your downloads for …"), and its (?) says what to do if no file
   was saved: built-in browsers of other apps often drop downloads.

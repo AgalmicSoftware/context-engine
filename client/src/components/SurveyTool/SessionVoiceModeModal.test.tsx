@@ -1216,6 +1216,34 @@ describe('SessionVoiceModeModal', () => {
     expect(onLoadSavedResponses).toHaveBeenCalledTimes(2);
   });
 
+  it('says so when saved answers of another session were left out', async () => {
+    const empty = { answers: {}, additionalComments: {}, importance: {}, conviction: {} };
+    const leavesOut = (count: number) => async (_ids: string[], _signal: AbortSignal, onOtherSession?: () => void) => {
+      for (let left = 0; left < count; left += 1) onOtherSession?.();
+      return empty;
+    };
+    const one = render(
+      <SessionVoiceModeModal {...baseProps} mode="interview" onLoadSavedResponses={jest.fn(leavesOut(1))} />,
+    );
+    expect(await screen.findByTestId('ce-session-interview-left-out')).toHaveTextContent(
+      'One saved answer belongs to another session and was left out.',
+    );
+    // The rest loaded, so this is a note and never the load's failure.
+    expect(screen.queryByRole('button', { name: 'Retry saved answers' })).not.toBeInTheDocument();
+    one.unmount();
+    const three = render(
+      <SessionVoiceModeModal {...baseProps} mode="interview" onLoadSavedResponses={jest.fn(leavesOut(3))} />,
+    );
+    expect(await screen.findByTestId('ce-session-interview-left-out')).toHaveTextContent(
+      '3 saved answers belong to another session and were left out.',
+    );
+    three.unmount();
+    const none = jest.fn(leavesOut(0));
+    render(<SessionVoiceModeModal {...baseProps} mode="interview" onLoadSavedResponses={none} />);
+    await waitFor(() => expect(none).toHaveBeenCalled());
+    expect(screen.queryByTestId('ce-session-interview-left-out')).not.toBeInTheDocument();
+  });
+
   it('marks a typed-context draft that changes an answer whose saved lookup completes before draft mapping', async () => {
     type Draft = { questionId: string; answer: string; evidence: string; confidence: number };
     let resolveMapping: (drafts: Draft[]) => void = () => {};

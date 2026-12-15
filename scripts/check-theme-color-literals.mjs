@@ -23,6 +23,9 @@ const approvedLiteralFiles = [
   // The interview's language flags are national flags: their colours are the
   // flags' own and must not follow the theme.
   path.resolve(sourceRoot, 'components', 'SurveyTool', 'SessionInterviewLanguageMarks.tsx'),
+  // Google's "G" on the sign-in button: Google's own four colours on white,
+  // which Google asks for and which must not follow the theme.
+  path.resolve(sourceRoot, 'components', 'Account', 'GoogleMark.tsx'),
 ];
 const colorLiteralPattern = /#[0-9a-f]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\([^)]*\)/gi;
 const namedColorPattern =

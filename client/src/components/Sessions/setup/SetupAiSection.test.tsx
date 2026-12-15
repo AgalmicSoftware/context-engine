@@ -32,13 +32,70 @@ describe('SetupAiSection', () => {
     expect(screen.getByTestId('ce-setup-summary-ai')).toHaveTextContent('OpenAI gpt-5.6-terra · medium effort');
   });
 
-  it('names the transcription model new sessions use behind the Provider’s "?"', () => {
-    renderAi('create');
-    expect(screen.getByRole('button', { name: 'About Provider' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Provider')).toHaveAccessibleDescription(
-      /Transcription always uses OpenAI gpt-transcribe, so voice interviews and group recordings need an OpenAI key too\./,
+  it('offers OpenRouter and moves both models onto its list', () => {
+    const onChange = renderAi('create');
+    for (const option of screen.getAllByRole('option', { name: 'OpenRouter' })) {
+      expect(option).toBeEnabled();
+    }
+    fireEvent.change(screen.getByTestId('ce-setup-ai-provider'), { target: { value: 'openrouter' } });
+    expect(onChange).toHaveBeenCalledWith(['ai', 'models'], {
+      fast: { provider: 'openrouter', model: 'z-ai/glm-5.3' },
+      thinking: { provider: 'openrouter', model: 'z-ai/glm-5.4' },
+    });
+  });
+
+  it('shows what each use runs on before More is opened, each with its own "?"', () => {
+    const onChange = jest.fn();
+    render(
+      <SetupAiSection
+        draft={draft}
+        onChange={onChange}
+        mode="create"
+        open={false}
+        onToggle={() => {}}
+        conflicts={[]}
+      />,
     );
-    expect(screen.queryByText(/^Transcription uses OpenAI/)).not.toBeInTheDocument();
+    for (const use of ['Everyday', 'Thinking', 'Transcription', 'Voice interview']) {
+      expect(screen.getByRole('group', { name: use })).toBeVisible();
+      expect(screen.getByRole('button', { name: `About ${use}` })).toBeInTheDocument();
+    }
+    expect(screen.getByLabelText('Transcription model')).toHaveAccessibleDescription(/Transcription uses OpenAI\./);
+  });
+
+  it('offers the zero-data-retention choice only where OpenRouter is used on a Session Worker, ticked by default', () => {
+    const renderWith = (ai: SetupDraft['ai'], workerHosted = true) => {
+      cleanup();
+      const onChange = jest.fn();
+      render(
+        <SetupAiSection
+          draft={{ ...draft, ai }}
+          onChange={onChange}
+          mode="create"
+          open
+          onToggle={() => {}}
+          conflicts={[]}
+          workerHosted={workerHosted}
+        />,
+      );
+      return onChange;
+    };
+    const openai = { provider: 'openai', model: 'gpt-6.1-sol' };
+    const router = { provider: 'openrouter', model: 'z-ai/glm-5.3' };
+    renderWith({ models: { fast: openai, thinking: openai } });
+    expect(screen.queryByTestId('ce-setup-ai-openrouter-zdr')).toBeNull();
+    renderWith({ models: { fast: router, thinking: openai } }, false);
+    expect(screen.queryByTestId('ce-setup-ai-openrouter-zdr')).toBeNull();
+    // Any use on OpenRouter shows it, the Session Agent's own model included.
+    renderWith({ models: { fast: openai, thinking: openai, 'session-agent': router } });
+    expect(screen.getByTestId('ce-setup-ai-openrouter-zdr')).toBeChecked();
+    const onChange = renderWith({ models: { fast: router, thinking: openai } });
+    fireEvent.click(screen.getByTestId('ce-setup-ai-openrouter-zdr'));
+    expect(onChange).toHaveBeenCalledWith(['ai', 'openrouterZdr'], 'off');
+    const back = renderWith({ models: { fast: router, thinking: openai }, openrouterZdr: 'off' });
+    expect(screen.getByTestId('ce-setup-ai-openrouter-zdr')).not.toBeChecked();
+    fireEvent.click(screen.getByTestId('ce-setup-ai-openrouter-zdr'));
+    expect(back).toHaveBeenCalledWith(['ai', 'openrouterZdr'], 'only');
   });
 
   it('offers the Analysis card on a Session Worker, ticked unless turned off, with what it does behind its "?"', () => {
@@ -93,26 +150,27 @@ describe('SetupAiSection', () => {
       return onChange;
     };
 
-    it('offers it only while the Session Agent is on, off by default', () => {
+    it('offers it only while the Session Agent is on, on the everyday provider by default', () => {
       renderAgent({ sessionAgent: null });
-      expect(screen.queryByTestId('ce-ai-session-agent-cloudflare')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('ce-ai-session-agent-provider')).not.toBeInTheDocument();
       cleanup();
       const onChange = renderAgent({ sessionAgent: agent });
-      const box = screen.getByTestId('ce-ai-session-agent-cloudflare');
-      expect(box).not.toBeChecked();
-      expect(box).toHaveAccessibleDescription(/Everything else, including voice, transcription and drafting/);
-      fireEvent.click(box);
+      const provider = screen.getByTestId('ce-ai-session-agent-provider');
+      expect(provider).toHaveValue('openai');
+      expect(provider).toHaveAccessibleDescription(/billed to that account, with no key to add/);
+      fireEvent.change(provider, { target: { value: 'cloudflare' } });
       expect(onChange).toHaveBeenCalledWith(['ai', 'models'], { ...ai.models, 'session-agent': cloudflare });
     });
 
-    it('unticking hands the Session Agent back to the session’s provider', () => {
+    it('choosing the everyday provider again takes the Session Agent off Cloudflare', () => {
       const onChange = renderAgent({
         sessionAgent: agent,
         ai: { ...ai, models: { ...ai.models, 'session-agent': cloudflare } },
       });
-      const box = screen.getByTestId('ce-ai-session-agent-cloudflare');
-      expect(box).toBeChecked();
-      fireEvent.click(box);
+      const provider = screen.getByTestId('ce-ai-session-agent-provider');
+      expect(provider).toHaveValue('cloudflare');
+      expect(screen.getByRole('group', { name: 'Session Agent' })).toHaveTextContent('glm-5.3');
+      fireEvent.change(provider, { target: { value: 'openai' } });
       expect(onChange).toHaveBeenCalledWith(['ai', 'models'], ai.models);
     });
   });

@@ -1,6 +1,7 @@
 import { clearAgentLinkAsAdmin } from './agentSignInLink.js';
 import { executeCoordinatedStorageVisibilityMutation } from './sessionConfigAuthority.js';
 import { exportSessionBackup } from './sessionBackup.js';
+import { executeWorkerSelfUpdate } from './workerSelfUpdate.js';
 import { callSessionConfigCoordinator } from './sessionConfigAuthority.js';
 import {
   ADMIN_SESSION_SECRET_KEYS as ALLOWED_SECRET_KEYS,
@@ -62,7 +63,7 @@ import { canBuildResults } from './resultsBuild.js';
 import { callSessionFeedbackStore } from './sessionFeedbackRoute.js';
 import { callSessionNamesStore, isNameHolder } from './sessionNames.js';
 import { SESSION_AGENT_EXPORT_ACTION, exportSessionAgent } from './sessionAgentExport.js';
-import { callSessionAgentHistoryStore } from './sessionAgentRoute.js';
+import { callSessionAgentHistoryStore, groupAgentChatsOf } from './sessionAgentRoute.js';
 
 const RESULTS_BUILDER_ACTIONS = new Set([
   DEBATE_ATLAS_BUILD_ACTION,
@@ -357,15 +358,17 @@ export const dispatchAdminRequest = async ({
   }
 
   // Stored chats are cleared by full admins only, and read with the sign-in
-  // token (GET /admin/session-agent/chats).
-  if (action === 'session-agent/chats/delete') {
+  // token (GET /admin/session-agent/chats). A group's agent's chats are cleared
+  // the same way, with the group named (`groupId`), and read at /admin/group-agent/chats.
+  if (action === 'session-agent/chats/delete' || action === 'group-agent/chats/delete') {
     const privateHeaders = withPrivateNoStoreHeaders(headers);
+    const ofGroup = action === 'group-agent/chats/delete';
     const result = await (deps?.callSessionAgentHistoryStore || callSessionAgentHistoryStore)(
-      env, targetSlug, 'delete', { ids: body?.ids, through: body?.through },
+      env, targetSlug, 'delete', { ids: body?.ids, through: body?.through, ...(ofGroup ? groupAgentChatsOf(body?.groupId) : {}) },
     );
     if (result?.ok) return deps?.json?.(result.body, 200, privateHeaders);
     return result?.status === 400
-      ? deps?.json?.({ error: 'Name the chats to delete.', reason: result.body?.reason }, 400, privateHeaders)
+      ? deps?.json?.({ error: ofGroup ? 'Name the group and the chats to delete.' : 'Name the chats to delete.', reason: result.body?.reason }, 400, privateHeaders)
       : deps?.json?.({ error: 'Stored chats couldn’t be reached just now. Try again shortly.', reason: 'session_agent_chats_unavailable' }, 503, privateHeaders);
   }
 
@@ -608,6 +611,17 @@ export const dispatchAdminRequest = async ({
     } catch (error) {
       return deps?.json?.({ error: error.message, ...(error.reason ? { reason: error.reason } : {}) }, error.status || 503, responseHeaders);
     }
+  }
+
+  // Replaces this Worker's code with a newer release. The Cloudflare token in
+  // the signed body is used for this request only: never stored, never logged.
+  if (action === 'update-worker') {
+    const responseHeaders = new Headers(headers);
+    responseHeaders.set('Cache-Control', 'no-store');
+    const result = await (deps?.executeWorkerSelfUpdate || executeWorkerSelfUpdate)({
+      apiToken: body?.cloudflareApiToken, requestUrl: request.url, body, env, fetchImpl: deps?.fetch,
+    });
+    return deps?.json?.(result.body, result.status, responseHeaders);
   }
 
   if (['import-session-backup', 'session-backup-status', 'abandon-session-backup'].includes(action)) {

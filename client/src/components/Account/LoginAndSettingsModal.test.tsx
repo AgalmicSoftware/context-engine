@@ -223,6 +223,13 @@ const mountClassSubject = (subject: any) => {
   return subject;
 };
 
+// A passkey is tried from the Passkey card's view, where what failed then shows beside the passkey buttons. These
+// tests call the handlers themselves, so they choose the card's view the same way.
+const inPasskeyView = <T extends { setState: (state: object) => void }>(subject: T): T => {
+  subject.setState({ signInMethod: 'passkey' });
+  return subject;
+};
+
 describe('LoginAndSettingsModal cache clearing performance guards', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -959,7 +966,11 @@ describe('LoginAndSettingsModal cache clearing performance guards', () => {
     const tree = subject.getModalDisplay();
 
     expect(treeHasPropValue(tree, 'className', 'accountWarningContainer')).toBe(true);
-    expect(treeHasPropValue(tree, 'className', 'passkeyButtonContainer')).toBe(true);
+    // The ways in, as cards; the passkey buttons wait behind the Passkey card.
+    expect(treeHasPropValue(tree, 'className', 'signInMethods')).toBe(true);
+    expect(treeHasPropValue(tree, 'className', 'passkeyButtonContainer')).toBe(false);
+    subject.state = { ...subject.state, signInMethod: 'passkey' };
+    expect(treeHasPropValue(subject.getModalDisplay(), 'className', 'passkeyButtonContainer')).toBe(true);
     expect(treeHasPropValue(tree, 'aria-label', 'Open Crypto Login (RainbowKit)')).toBe(false);
     expect(treeHasPropValue(tree, 'id', 'inModalTorusButton')).toBe(false);
     expect(treeHasPropValue(tree, 'id', 'torusButtonContainer')).toBe(false);
@@ -1073,8 +1084,8 @@ describe('LoginAndSettingsModal cache clearing performance guards', () => {
         JSON.stringify({ answers: { q1: { value: 'Agree' } } }),
       );
       mockedPasskeyWallet[call].mockRejectedValueOnce(new Error(thrown));
-      const subject = mountClassSubject(
-        new LoginAndSettingsModalSubject(buildProps({ activeSessionSlug: 'meadow-forum' })),
+      const subject = inPasskeyView(
+        mountClassSubject(new LoginAndSettingsModalSubject(buildProps({ activeSessionSlug: 'meadow-forum' }))),
       );
       await subject[handler]();
       render(subject.getModalDisplay());
@@ -1093,7 +1104,7 @@ describe('LoginAndSettingsModal cache clearing performance guards', () => {
     mockedPasskeyWallet.createPasskeyWallet.mockRejectedValueOnce(
       new Error('This passkey does not advertise WebAuthn PRF support.'),
     );
-    const subject = mountClassSubject(new LoginAndSettingsModalSubject(buildProps()));
+    const subject = inPasskeyView(mountClassSubject(new LoginAndSettingsModalSubject(buildProps())));
     await subject.handlePasskeyWalletCreate();
     expect(mockedPasskeyWallet.createPasskeyWallet).toHaveBeenLastCalledWith();
     render(subject.getModalDisplay());
@@ -1105,11 +1116,64 @@ describe('LoginAndSettingsModal cache clearing performance guards', () => {
     expect(subject).not.toHaveProperty('handlePasskeyWalletCreateOnAnotherDevice');
   });
 
+  it('keeps the way in that a card chose, and lets it go once someone signs in', async () => {
+    const subject = mountClassSubject(new LoginAndSettingsModalSubject(buildProps()));
+    const view = render(subject.getModalDisplay());
+    fireEvent.click(screen.getByRole('button', { name: 'Passkey' }));
+    expect(subject.state.signInMethod).toBe('passkey');
+    view.rerender(subject.getModalDisplay());
+    expect(screen.getByTestId('ce-passkey-wallet-create')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(subject.state.signInMethod).toBe('');
+    // The card of the view that Back left takes the focus.
+    expect(subject.state.signInMethodLeft).toBe('passkey');
+
+    // What Google's window said stays with the Google card; a passkey's own error is not cleared by a card.
+    const google = {
+      passkeyWalletStatusMessage: 'Login failed: Google sign-in was stopped.',
+      passkeyWalletStatusTone: 'error',
+    };
+    subject.setState(google);
+    view.rerender(subject.getModalDisplay());
+    fireEvent.click(screen.getByRole('button', { name: 'Passkey' }));
+    expect(subject.state).toMatchObject({ passkeyWalletStatusMessage: '', passkeyWalletStatusTone: '' });
+    const passkey = {
+      passkeyWalletStatusMessage: "Login failed: This passkey can't be used here.",
+      passkeyWalletStatusTone: 'error',
+    };
+    subject.setState(passkey);
+    view.rerender(subject.getModalDisplay());
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(subject.state).toMatchObject(passkey);
+    subject.setState({ passkeyWalletStatusMessage: '', passkeyWalletStatusTone: '' });
+
+    // Whoever signs out here later starts from the cards.
+    subject.setState({ signInMethod: 'file' });
+    await subject.handleLoginFileSignIn('the file text');
+    expect(subject.state.signInMethod).toBe('');
+    expect(subject.state.signInMethodLeft).toBe('');
+
+    // Signing out lets it go too.
+    subject.setState({ signInMethod: 'passkey' });
+    subject._lastAuthResetGeneration = -1;
+    subject.resetClientAuthState();
+    expect(subject.state.signInMethod).toBe('');
+  });
+
+  it('stops a login-file download that is waiting on Google when the account signs out', () => {
+    const subject = mountClassSubject(new LoginAndSettingsModalSubject(buildProps()));
+    const waiting = new AbortController();
+    subject._googleDownload = waiting;
+    subject._lastAuthResetGeneration = -1;
+    subject.resetClientAuthState();
+    expect(waiting.signal.aborted).toBe(true);
+  });
+
   it('signs in from a login file as a passkey account does, and says so when the file is not one', async () => {
     const subject = mountClassSubject(new LoginAndSettingsModalSubject(buildProps()));
     const view = render(subject.getModalDisplay());
-    // One button under the passkey buttons until it is asked for.
-    expect(screen.getByRole('button', { name: 'Other options' })).toBeInTheDocument();
+    // One of the cards until it is asked for.
+    expect(screen.getByRole('button', { name: 'Login file' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Login with file' })).not.toBeInTheDocument();
 
     const signingIn = subject.handleLoginFileSignIn('the file text');
@@ -1146,12 +1210,12 @@ describe('LoginAndSettingsModal cache clearing performance guards', () => {
       mockedPasskeyWallet.unlockPasskeyWallet.mockRejectedValueOnce(
         new Error('Passkey prompt closed or timed out. Try again.'),
       );
-      const subject = mountClassSubject(new LoginAndSettingsModalSubject(buildProps()));
+      const subject = inPasskeyView(mountClassSubject(new LoginAndSettingsModalSubject(buildProps())));
       await subject.handlePasskeyWalletSignIn();
       const view = render(subject.getModalDisplay());
       const closed = 'Login failed: Passkey prompt closed or timed out. Try again.';
       expect(screen.getByTestId('ce-passkey-wallet-status')).toHaveTextContent(closed);
-      expect(screen.queryByRole('button', { name: 'Other options' })).not.toBeInTheDocument();
+      expect(screen.queryByTestId('ce-signin-methods')).not.toBeInTheDocument();
 
       // A new file: the notice stands in place of the failure; Back returns to it.
       fireEvent.click(screen.getByRole('button', { name: 'Create login file' }));
@@ -1258,7 +1322,7 @@ describe('LoginAndSettingsModal cache clearing performance guards', () => {
       expect(screen.getByTestId('ce-login-file-protected')).toHaveTextContent(
         'ContextEngine-Login-November23-2026-1004PM.json has a password.',
       );
-      expect(screen.queryByRole('button', { name: 'Other options' })).not.toBeInTheDocument();
+      expect(screen.queryByTestId('ce-signin-methods')).not.toBeInTheDocument();
 
       mockedPasskeyWallet.signInWithLoginFile.mockRejectedValueOnce(
         new Error('Wrong password, or the file is damaged.'),
@@ -1341,8 +1405,8 @@ describe('LoginAndSettingsModal cache clearing performance guards', () => {
       mockedPasskeyWallet.createPasskeyWallet.mockRejectedValueOnce(
         new Error('This passkey does not advertise WebAuthn PRF support.'),
       );
-      const subject = mountClassSubject(
-        new LoginAndSettingsModalSubject(buildProps({ activeSessionSlug: 'meadow-forum' })),
+      const subject = inPasskeyView(
+        mountClassSubject(new LoginAndSettingsModalSubject(buildProps({ activeSessionSlug: 'meadow-forum' }))),
       );
       await subject.handlePasskeyWalletCreate();
       const view = render(subject.getModalDisplay());
@@ -1367,11 +1431,11 @@ describe('LoginAndSettingsModal cache clearing performance guards', () => {
       expect(screen.getByTestId('ce-passkey-copy-answers')).toHaveTextContent(
         /^orCopy this link and open it on another device to recover and submit responses\./,
       );
-      // This box is the other options: no "Other options" button beside it.
-      expect(screen.queryByRole('button', { name: 'Other options' })).not.toBeInTheDocument();
+      // This box is the other ways in: the cards are not beside it.
+      expect(screen.queryByTestId('ce-signin-methods')).not.toBeInTheDocument();
 
       // Creating saves a file and signs no one in. The notice about it stands in place of the failed passkey's
-      // box and of "Other options": one box, and nothing else to choose from.
+      // box: one box, and nothing else to choose from.
       fireEvent.click(within(status).getByRole('button', { name: 'Create login file' }));
       expect(mockedPasskeyWallet.createLoginFile).toHaveBeenCalledTimes(1);
       expect(click).toHaveBeenCalledTimes(1);
@@ -1382,7 +1446,7 @@ describe('LoginAndSettingsModal cache clearing performance guards', () => {
       );
       expect(screen.getByRole('button', { name: 'Login with file' })).toBeInTheDocument();
       expect(screen.queryByTestId('ce-passkey-wallet-status')).not.toBeInTheDocument();
-      for (const gone of ['Create login file', 'Copy this link', 'Other options']) {
+      for (const gone of ['Create login file', 'Copy this link']) {
         expect(screen.queryByRole('button', { name: gone })).not.toBeInTheDocument();
       }
 
@@ -1395,7 +1459,7 @@ describe('LoginAndSettingsModal cache clearing performance guards', () => {
       );
       expect(screen.getByRole('button', { name: 'Create login file' })).toBeInTheDocument();
       expect(await screen.findByRole('button', { name: 'Copy this link' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Other options' })).not.toBeInTheDocument();
+      expect(screen.queryByTestId('ce-signin-methods')).not.toBeInTheDocument();
     } finally {
       click.mockRestore();
       delete urls.createObjectURL;
@@ -1408,7 +1472,7 @@ describe('LoginAndSettingsModal cache clearing performance guards', () => {
     mockedPasskeyWallet.createPasskeyWallet.mockRejectedValueOnce(
       new Error('This passkey does not advertise WebAuthn PRF support.'),
     );
-    const subject = mountClassSubject(new LoginAndSettingsModalSubject(buildProps()));
+    const subject = inPasskeyView(mountClassSubject(new LoginAndSettingsModalSubject(buildProps())));
     await subject.handlePasskeyWalletCreate();
     render(subject.getModalDisplay());
     expect(screen.getByTestId('ce-passkey-login-file')).toHaveTextContent(

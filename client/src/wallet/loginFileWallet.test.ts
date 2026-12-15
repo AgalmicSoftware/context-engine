@@ -559,14 +559,23 @@ describe('signing in with a login file', () => {
   });
 
   it('is not kept unlocked past its hours by use of the page', async () => {
-    const { client, clock } = makeClient();
+    const { client, clock, credentials } = makeClient();
     await client.signInWithLoginFile(fileText);
-    // Used every half hour: each use extends the unlock, never past the time the file is due.
+    // Used every half hour: each use extends the unlock, never past the time the file is due. The unlock in
+    // memory has its own, shorter cap (8 hours); past it, the next signature unlocks from the sealed key again,
+    // with no prompt and no file, for as long as the file is not due.
+    let unlockedAgain = 0;
     for (let used = 0; used < LOGIN_FILE_HOURS * 2 - 1; used += 1) {
       clock.now += HOUR / 2;
       client.noteActivity();
+      if (!client.isUnlocked()) {
+        unlockedAgain += 1;
+        await expect(client.signMessage('still in time', PHRASE_ADDRESS)).resolves.toMatch(/^0x/);
+      }
       expect(client.isUnlocked()).toBe(true);
     }
+    expect(unlockedAgain).toBeGreaterThan(0);
+    expect(credentials.get).not.toHaveBeenCalled();
     clock.now += HOUR / 2;
     client.noteActivity();
     expect(client.isUnlocked()).toBe(false);

@@ -196,6 +196,7 @@ test('projectPublicWorkerSessionConfig returns canonical fields and recursively 
     debateAtlasQuestionAnalysis: true,
     groupAdmins: true,
     groupCeilingOptional: true,
+    groupAgentsReady: true,
   });
   for (const secret of [
     'sk-never-public',
@@ -257,6 +258,7 @@ test('projectPublicWorkerSessionConfig cannot expose the non-enumerable runtime 
     debateAtlasQuestionAnalysis: true,
     groupAdmins: true,
     groupCeilingOptional: true,
+    groupAgentsReady: true,
   });
   assert.equal(JSON.stringify(projected).includes(secretRpcUrl), false);
 });
@@ -311,6 +313,7 @@ test('projectPublicWorkerSessionConfig keeps worker-canonical editable text meta
     debateAtlasQuestionAnalysis: true,
     groupAdmins: true,
     groupCeilingOptional: true,
+    groupAgentsReady: true,
   });
 });
 
@@ -348,6 +351,7 @@ test('projectPublicWorkerSessionConfig publishes only the versioned Agent Sessio
     debateAtlasQuestionAnalysis: true,
     groupAdmins: true,
     groupCeilingOptional: true,
+    groupAgentsReady: true,
   });
   assert.equal(JSON.stringify(projected).includes('must-not-publish'), false);
 });
@@ -452,6 +456,7 @@ test('Cloudflare deployment-token detection covers aliases and nested Cloudflare
       debateAtlasQuestionAnalysis: true,
       groupAdmins: true,
       groupCeilingOptional: true,
+      groupAgentsReady: true,
     },
   );
   assert.equal(findForbiddenWorkerConfigSecretPath({ keyProvider: 'worker_secret' }), '');

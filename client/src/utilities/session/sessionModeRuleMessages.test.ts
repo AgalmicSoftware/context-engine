@@ -25,6 +25,8 @@ const PLAIN_MESSAGES: Record<string, string> = {
   sbt_condition_requires_registry_chain: 'SBT rules need an on-chain registry.',
   unexpected_registry_chain: 'A Worker-hosted session doesn’t use a chain.',
   access_condition_chain_mismatch: 'An access rule names a different chain from the session.',
+  worker_group_rule_requires_admins:
+    'Access rules that name groups must also include the admin role, with “Any rule matches”.',
   worker_authority_requires_cloudflare: 'Worker-hosted sessions store data on Cloudflare.',
   worker_identity_mismatch: 'Worker-hosted sessions sign in with passkeys.',
   worker_authorization_mismatch: 'Worker-hosted sessions use Worker roles for permissions.',
@@ -44,6 +46,7 @@ const SECTIONS: Record<string, string> = {
   worker_secret_required: 'access',
   key_provider_requires_worker_envelope: 'access',
   access_conditions_require_worker_envelope: 'access',
+  worker_group_rule_requires_admins: 'access',
   sbt_conditions_require_worker_envelope: 'access',
   worker_envelope_requires_cloudflare: 'access',
   worker_identity_mismatch: 'access',

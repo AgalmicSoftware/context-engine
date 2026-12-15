@@ -7,6 +7,7 @@ import {
   normalizeSurveyResponsePayloadByQuestionId,
   pickTimestampMs,
 } from './surveyResultsHelpers.js';
+import { isCountableResultAnswer } from './surveyResultsAnswerActivity';
 import { tr } from '../../utilities/i18n/translate';
 
 export type SurveyResultsExportOption = {
@@ -65,7 +66,8 @@ export type SurveyResultsResponsesCsvExportArgs = {
 
 type SurveyResultsCsvLatestEntry = {
   ms: number;
-  row: string;
+  /** null: the latest answer was cleared, so there is no row. */
+  row: string | null;
 };
 
 export const SURVEY_RESULTS_EXPORT_TYPES = Object.freeze({
@@ -425,6 +427,11 @@ export const buildSurveyResultsResponsesCsvExport = ({
     if (prev && ms < prev.ms) return;
 
     const question = readQuestionDataForCsv(networkQuestions, qid);
+    // An answer its author cleared is not a row, as on the page; it still replaces the answer it cleared.
+    if (!isCountableResultAnswer(question, answer)) {
+      if (key) latest.set(key, { ms, row: null });
+      return;
+    }
     const columns: unknown[] = [
       qid,
       getResponseQuestionPromptForCsv(answer, question),
@@ -466,11 +473,35 @@ export const buildSurveyResultsResponsesCsvExport = ({
   }
 
   // Count data rows before adding a header. Quoted fields can contain newlines.
-  const rowCount = rows.length + latest.size;
-  if (!rowCount) return '';
-  for (const entry of latest.values()) rows.push(entry.row);
+  for (const entry of latest.values()) if (entry.row !== null) rows.push(entry.row);
+  if (!rows.length) return '';
   return header + '\n' + rows.join('\n');
 };
+
+/**
+ * Each question's rows as the page counts them: a person's latest answer, unless they cleared it.
+ * The rows themselves are left as stored.
+ */
+export const selectCountableResultRows = (
+  aggregatorQuestionResponses: unknown,
+  networkQuestions: unknown,
+  parseResponse: (response: unknown) => unknown = defaultParseResponseForCsv,
+): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(toSurveyResultsRecord(aggregatorQuestionResponses)).map(([bucket, items]) => {
+      if (!Array.isArray(items)) return [bucket, items];
+      const question = readQuestionDataForCsv(networkQuestions, bucket);
+      const kept = new Set(
+        getLatestParsedResultRows(
+          items.map((row, index) => ({ ...toSurveyResultsRecord(row), exportIndex: index })),
+          parseResponse,
+        )
+          .filter((row) => isCountableResultAnswer(question, row.response))
+          .map((row) => (row as { exportIndex?: number }).exportIndex),
+      );
+      return [bucket, items.filter((_, index) => kept.has(index))];
+    }),
+  );
 
 const buildCommonSurveyResultsJsonExport = ({
   counts = {},

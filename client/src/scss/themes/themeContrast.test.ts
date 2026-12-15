@@ -364,6 +364,10 @@ describe('bundled app-theme contrast', () => {
       expect(ratio('#loadingIconContainer h3')).toBeGreaterThanOrEqual(4.5);
       expect(ratio('#loadingIconContainer #verifyingTXloadingIcon')).toBeGreaterThanOrEqual(3);
       expect(ratio('.passkeyProgressHint')).toBeGreaterThanOrEqual(4.5);
+      // The first view's heading, and Back above the passkey buttons: both on the dialog itself.
+      expect(ratio('.signInHeading')).toBeGreaterThanOrEqual(4.5);
+      expect(ratio('.accountGoogleEmail')).toBeGreaterThanOrEqual(4.5);
+      expect(ratio('.signInViewHead')).toBeGreaterThanOrEqual(4.5);
     },
   );
 

@@ -12,6 +12,7 @@ import {
   readQuestionsCacheAsync,
   readQuestionsCacheRef,
   readRecentQuestionPayload,
+  recentQuestionPayloadKey,
   readSurveysCache,
   readSurveysCacheAsync,
   readSurveysCacheRef,
@@ -109,26 +110,33 @@ describe('surveyToolCacheState', () => {
       window.sessionStorage.setItem(
         'dg:recentQuestionPayloads',
         JSON.stringify({
-          q1: {
+          [recentQuestionPayloadKey('alpha', 'q1')]: {
             savedAtMs: now - 1_000,
             creator: '0xAbC',
             responseJSON: { questionID: 'q1' },
           },
-          stale: {
+          [recentQuestionPayloadKey('alpha', 'stale')]: {
             savedAtMs: now - 13 * 60 * 60 * 1000,
             creator: '0xabc',
           },
+          // A row kept under its id alone, as this store once kept them, is no session's.
+          q9: { savedAtMs: now - 1_000, creator: '0xabc' },
         }),
       );
 
-      expect(readRecentQuestionPayload('Q1')).toEqual({
+      expect(readRecentQuestionPayload('Q1', ' Alpha ')).toEqual({
         creator: '0xAbC',
         responseJSON: { questionID: 'q1' },
         id: 'q1',
       });
-      expect(readRecentQuestionPayload('stale')).toBeNull();
-      expect(canUseRecentQuestionPayloadForAccount(readRecentQuestionPayload('q1'), '0xabc')).toBe(true);
-      expect(canUseRecentQuestionPayloadForAccount(readRecentQuestionPayload('q1'), '0xdef')).toBe(false);
+      // The same id is not another session's question, nor the General page's.
+      expect(readRecentQuestionPayload('q1', 'beta')).toBeNull();
+      expect(readRecentQuestionPayload('q1', '')).toBeNull();
+      expect(readRecentQuestionPayload('q9', 'alpha')).toBeNull();
+      expect(readRecentQuestionPayload('q9', '')).toBeNull();
+      expect(readRecentQuestionPayload('stale', 'alpha')).toBeNull();
+      expect(canUseRecentQuestionPayloadForAccount(readRecentQuestionPayload('q1', 'alpha'), '0xabc')).toBe(true);
+      expect(canUseRecentQuestionPayloadForAccount(readRecentQuestionPayload('q1', 'alpha'), '0xdef')).toBe(false);
     } finally {
       nowSpy.mockRestore();
     }

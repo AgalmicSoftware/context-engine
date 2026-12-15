@@ -204,3 +204,10 @@ describe('applySessionWizardMetadataUploadGuards', () => {
     expect(metadata.arweave).toEqual({ jwk: 'secret-jwk' });
   });
 });
+
+it('a session this page makes has random question IDs, whatever its draft or template says', () => {
+  const base = (draft: Record<string, unknown>) =>
+    resolveSessionWizardMetadataPayloadBase({ draft, sessionId: '00000000-0000-0000-0000-000000000001' });
+  expect(base({ slug: 'chain-salon' })).toHaveProperty('questionIds', 'random');
+  expect(base({ slug: 'chain-salon', questionIds: 'derived' })).toHaveProperty('questionIds', 'random');
+});

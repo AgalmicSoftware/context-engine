@@ -88,6 +88,58 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
     );
   });
 
+  it('keeps a setting the page has no control for: whether groups may have agents', async () => {
+    const publish = (config: Record<string, unknown>, held: Record<string, unknown>) =>
+      persistAndVerifySessionWizardWorkerConfig({
+        workerUrl: WORKER_ORIGIN,
+        slug: 'worker-session',
+        sessionId: SESSION_ID,
+        adminAddress: ADMIN_ADDRESS,
+        config,
+        signAdminAction: async () => ({
+          address: ADMIN_ADDRESS,
+          message: 'signed set-config message',
+          signature: '0xsigned',
+        }),
+        // set-config merges, so the Worker shows what was sent over what it held.
+        fetchImpl: jest.fn(async (_url, init) =>
+          init?.method === 'POST'
+            ? jsonResponse(200, { ok: true })
+            : jsonResponse(200, {
+                config: { ...held, ...verifiedConfig('unused'), ...config, configRevision: undefined },
+              }),
+        ),
+        retryDelaysMs: [],
+        finalizePublication: false,
+      });
+    const groupAgents = { answers: 'detailed' };
+    // A save that says nothing of the setting leaves the Worker's own, and is not failed for it.
+    await expect(publish(baseConfig(), { groupAgents })).resolves.toMatchObject({ workerOrigin: WORKER_ORIGIN });
+    await expect(publish(baseConfig(), {})).resolves.toMatchObject({ workerOrigin: WORKER_ORIGIN });
+    // One that states it is checked like every other field.
+    await expect(publish({ ...baseConfig(), groupAgents }, {})).resolves.toMatchObject({ workerOrigin: WORKER_ORIGIN });
+    const dropped = persistAndVerifySessionWizardWorkerConfig({
+      workerUrl: WORKER_ORIGIN,
+      slug: 'worker-session',
+      sessionId: SESSION_ID,
+      adminAddress: ADMIN_ADDRESS,
+      config: { ...baseConfig(), groupAgents },
+      signAdminAction: async () => ({
+        address: ADMIN_ADDRESS,
+        message: 'signed set-config message',
+        signature: '0xsigned',
+      }),
+      fetchImpl: jest.fn(async (_url, init) =>
+        init?.method === 'POST'
+          ? jsonResponse(200, { ok: true })
+          : jsonResponse(200, { config: { ...verifiedConfig('unused'), configRevision: undefined } }),
+      ),
+      retryDelaysMs: [],
+      finalizePublication: false,
+    });
+    await expect(dropped).rejects.toThrow('missing groupAgents');
+  });
+
   it('signs and writes non-secret config, then returns only an exactly verified public config', async () => {
     let signedConfig: Record<string, unknown> | null = null;
     const signAdminAction = jest.fn(async (_input: SessionWizardWorkerConfigSignInput) => ({
@@ -269,11 +321,16 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
     };
     const signAdminAction = jest.fn(async () => ({ signature: '0xsigned' }));
     // The default draft has no instructions for AI agents, so the stored config is read first. Its analysis card
-    // box starts ticked, so the Worker is asked whether it has the card before the switch is sent.
+    // box starts ticked, so the Worker is asked whether it has the card before the switch is sent. Every new
+    // session asks for random question IDs, so the Worker is asked whether it keeps that choice: this one
+    // does not, so the key is left out and its read-back, which has none, still matches.
     expect(config.analysisCardEnabled).toBe(true);
+    expect(config.questionIds).toBe('random');
+    delete (persistedConfig as Record<string, unknown>).questionIds;
     const fetchImpl = jest
       .fn()
       .mockResolvedValueOnce(jsonResponse(404, { error: 'Session not found.' }))
+      .mockResolvedValueOnce(jsonResponse(200, { features: ['analysis_card_v1'] }))
       .mockResolvedValueOnce(jsonResponse(200, { features: ['analysis_card_v1'] }))
       .mockResolvedValueOnce(jsonResponse(200, { ok: true }))
       .mockResolvedValueOnce(jsonResponse(200, { config: persistedConfig }));
@@ -308,8 +365,9 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
       }),
     );
     expect(signAdminAction).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(fetchImpl.mock.calls[2][1].body).config).not.toHaveProperty('agentInstructions');
-    expect(JSON.parse(fetchImpl.mock.calls[2][1].body).config).toHaveProperty('analysisCardEnabled', true);
+    expect(JSON.parse(fetchImpl.mock.calls[3][1].body).config).not.toHaveProperty('agentInstructions');
+    expect(JSON.parse(fetchImpl.mock.calls[3][1].body).config).toHaveProperty('analysisCardEnabled', true);
+    expect(JSON.parse(fetchImpl.mock.calls[3][1].body).config).not.toHaveProperty('questionIds');
   });
 
   // Serves reads from a stored config that each write replaces.
@@ -510,6 +568,72 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
     }
   });
 
+  test('random question IDs are asked only of a Worker that keeps the choice, and never stop a save', async () => {
+    const profile = cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE);
+    const calls: string[] = [];
+    const written = (config: Record<string, unknown>, features: string[] | null) =>
+      withStoredConfigKept({
+        config: { sessionModeProfile: profile, ...config } as Record<string, unknown>,
+        workerOrigin: WORKER_ORIGIN,
+        slug: 'worker-session',
+        fetchImpl: async (url: RequestInfo | URL) => {
+          calls.push(String(url));
+          return String(url).includes('/capabilities')
+            ? jsonResponse(features ? 200 : 503, { features })
+            : jsonResponse(404, { error: 'Session not found.' });
+        },
+      }).then((kept: Record<string, unknown>) => kept.questionIds);
+    expect(await written({ questionIds: 'random' }, ['question_ids_random_v1'])).toBe('random');
+    // A released Worker refuses a key it does not know, so it is sent none; nor is one that cannot be asked.
+    expect(await written({ questionIds: 'random' }, ['context_cards_v1'])).toBeUndefined();
+    expect(await written({ questionIds: 'random' }, null)).toBeUndefined();
+    // A save that does not ask sends nothing and asks nothing.
+    calls.length = 0;
+    expect(await written({}, ['question_ids_random_v1'])).toBeUndefined();
+    expect(calls.some((url) => url.includes('/capabilities'))).toBe(false);
+  });
+
+  it('the read-back of a save is not held to the kind of question ID, which only the Worker decides', async () => {
+    const profile = cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE);
+    const config = {
+      sessionModeProfile: profile,
+      sessionName: 'Asked too late',
+      agentInstructions: '',
+      questionIds: 'random',
+    };
+    const identity = {
+      slug: 'worker-session',
+      sessionId: SESSION_ID,
+      adminAddress: ADMIN_ADDRESS,
+      corsWorkerUrl: WORKER_ORIGIN,
+    };
+    const { questionIds: _dropped, ...held } = config;
+    const posted: Array<Record<string, unknown>> = [];
+    const fetchImpl = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      if (String(url).includes('/capabilities')) return jsonResponse(200, { features: ['question_ids_random_v1'] });
+      if (init?.method === 'POST') {
+        posted.push(JSON.parse(String(init.body)).config);
+        return jsonResponse(200, { ok: true });
+      }
+      // The session already has questions, so its Worker left the key out of what it kept.
+      return jsonResponse(200, { config: { ...held, ...identity } });
+    });
+    await expect(
+      persistAndVerifySessionWizardWorkerConfig({
+        workerUrl: WORKER_ORIGIN,
+        slug: 'worker-session',
+        sessionId: SESSION_ID,
+        adminAddress: ADMIN_ADDRESS,
+        config,
+        signAdminAction: jest.fn(async () => ({ signature: '0xsigned' })),
+        fetchImpl,
+        finalizePublication: false,
+        retryDelaysMs: [],
+      }),
+    ).resolves.toEqual(expect.objectContaining({ workerOrigin: WORKER_ORIGIN }));
+    expect(posted).toEqual([expect.objectContaining({ questionIds: 'random' })]);
+  });
+
   // As /new sends them: the analysis card's box starts ticked, and off is left out.
   const PAGE_DEFAULT = { analysisCardEnabled: true };
   // A session that exists, as the Worker shows it; one from before the card never saved either switch.
@@ -560,6 +684,99 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
     });
     expect(await kept({ contextCardsEnabled: true }, EXISTS, ['worker_groups'])).toMatch(
       /too old to keep Context cards/,
+    );
+  });
+
+  it('settles OpenRouter’s zero-data-retention choice against the uses and the Worker', async () => {
+    const router = { provider: 'openrouter', model: 'z-ai/glm-5.3' };
+    const openai = { provider: 'openai', model: 'gpt-6.1-sol' };
+    const zdr = (ai: Record<string, unknown>, features: string[] | null = ['openrouter_zdr_v1']) =>
+      withStoredConfigKept({
+        config: {
+          sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+          googleSignInEnabled: true,
+          ai,
+        } as Record<string, unknown>,
+        workerOrigin: WORKER_ORIGIN,
+        slug: 'worker-session',
+        fetchImpl: async (url: RequestInfo | URL) =>
+          String(url).includes('/capabilities')
+            ? features
+              ? jsonResponse(200, { features })
+              : jsonResponse(503, {})
+            : jsonResponse(404, { error: 'Session not found.' }),
+      }).then(
+        (config: Record<string, unknown>) => {
+          const sent = config.ai as Record<string, unknown>;
+          return 'openrouterZdr' in sent ? sent.openrouterZdr : 'no key';
+        },
+        (error: Error) => error.message,
+      );
+    // No use on OpenRouter: the choice is left out, so an unseen "off" can't outlive a change of provider.
+    expect(await zdr({ models: { fast: openai, thinking: openai }, openrouterZdr: 'off' })).toBe('no key');
+    expect(await zdr({ models: { fast: openai, thinking: openai }, openrouterZdr: 'only' }, null)).toBe('no key');
+    // On OpenRouter, the Session Agent's own model included, it is sent to a Worker that applies it.
+    expect(await zdr({ models: { fast: router, thinking: openai }, openrouterZdr: 'only' })).toBe('only');
+    expect(
+      await zdr({ models: { fast: openai, thinking: openai, 'session-agent': router }, openrouterZdr: 'off' }),
+    ).toBe('off');
+    // "only" is a promise: a Worker too old to keep it, or one that can't be asked, stops the save.
+    expect(await zdr({ models: { fast: router, thinking: router }, openrouterZdr: 'only' }, ['worker_groups'])).toMatch(
+      /too old to keep OpenRouter to zero-data-retention providers/,
+    );
+    expect(await zdr({ models: { fast: router, thinking: router }, openrouterZdr: 'only' }, null)).toMatch(
+      /couldn't be checked for the zero-data-retention choice/,
+    );
+    // "off" promises nothing, and a page that states nothing leaves the Worker's own default.
+    expect(await zdr({ models: { fast: router, thinking: router }, openrouterZdr: 'off' }, ['worker_groups'])).toBe(
+      'off',
+    );
+    expect(await zdr({ models: { fast: router, thinking: router } }, ['worker_groups'])).toBe('no key');
+  });
+
+  it('sends the Google sign-in choice where the page states one, and keeps what a session holds', async () => {
+    const google = (
+      page: Record<string, unknown>,
+      stored: Record<string, unknown> | null,
+      features: string[] | null = ['google_sign_in_switch_v1'],
+    ) =>
+      withStoredConfigKept({
+        config: {
+          sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+          ...page,
+        } as Record<string, unknown>,
+        workerOrigin: WORKER_ORIGIN,
+        slug: 'worker-session',
+        fetchImpl: async (url: RequestInfo | URL) => {
+          if (String(url).includes('/capabilities')) {
+            return features ? jsonResponse(200, { features }) : jsonResponse(503, {});
+          }
+          return stored ? jsonResponse(200, { config: stored }) : jsonResponse(404, { error: 'Session not found.' });
+        },
+      }).then(
+        (config: Record<string, unknown>) => ('googleSignInEnabled' in config ? config.googleSignInEnabled : 'no key'),
+        (error: Error) => error.message,
+      );
+    // A box never moved says nothing. A new session, and one that never saved the switch, is sent no key, so
+    // any Worker takes the save; a session that holds the switch is sent it back as it is, and the Worker's
+    // answer then matches what was sent.
+    expect(await google({}, null, null)).toBe('no key');
+    expect(await google({}, EXISTS, null)).toBe('no key');
+    expect(await google({}, { ...EXISTS, googleSignInEnabled: false }, null)).toBe(false);
+    expect(await google({}, { ...EXISTS, googleSignInEnabled: true }, null)).toBe(true);
+    // Ticked again is a choice made on the page: it turns a session that holds the switch back on, and a
+    // session that holds none is still sent no key.
+    expect(await google({ googleSignInEnabled: true }, { ...EXISTS, googleSignInEnabled: false }, null)).toBe(true);
+    expect(await google({ googleSignInEnabled: true }, EXISTS, null)).toBe('no key');
+    expect(await google({ googleSignInEnabled: true }, null, null)).toBe('no key');
+    // Unticked is a choice made on the page: sent where the Worker keeps it, and the save stops where it can't.
+    expect(await google({ googleSignInEnabled: false }, null)).toBe(false);
+    expect(await google({ googleSignInEnabled: false }, EXISTS)).toBe(false);
+    expect(await google({ googleSignInEnabled: false }, null, ['manual_input_v1'])).toBe(
+      'This Session Worker is too old to leave out Google sign-in. Tick Offer Google sign-in under Participation, or update the Worker, then try again.',
+    );
+    expect(await google({ googleSignInEnabled: false }, null, null)).toBe(
+      "The Session Worker couldn't be checked for the Google sign-in choice, so the settings weren't saved. Try again.",
     );
   });
 

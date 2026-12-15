@@ -15,8 +15,11 @@ import {
 // A login file signs someone in where no passkey can: it holds a 12-word recovery phrase, the standard kind, and
 // the account is the first Ethereum address of that phrase. Whoever holds the file holds the account.
 const LOGIN_FILE_TYPE = 'context-engine-login-file';
-/** How long a browser signs with a login file before it asks for the file again. */
-export const LOGIN_FILE_HOURS = 6;
+/**
+ * How long a browser signs with a login file before it asks for the file again: 7 days, for a file chosen from
+ * the device and for one kept in a Google account alike. It was 6 hours, and people were asked too often.
+ */
+export const LOGIN_FILE_HOURS = 7 * 24;
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();

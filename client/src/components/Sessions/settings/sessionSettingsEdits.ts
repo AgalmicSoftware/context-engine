@@ -40,6 +40,7 @@ import { canonicalizeSessionWizardJson } from '../sessionWizardCanonicalJson';
 import { resolveSessionCapabilityProjection } from '../../../utilities/session/sessionCapabilityProjection';
 import { resolveSessionWizardAutoFeatureBySessionSlug } from '../sessionWizardAiConfig';
 import { normalizeSessionWizardContext } from '../sessionWizardWriteNormalization';
+import { MEMBER_RESULTS } from '../setup/sessionSetupProfile';
 import { asRecord, text, type SetupDraft } from '../setup/setupSectionTypes';
 import { AI_DAILY_LIMIT_LABEL, formatAiDailyLimit, getAiDailyLimitInputError } from '../aiDailyLimit';
 import { buildSessionSettingsChainDraft, editedChainValues } from './sessionSettingsChain';
@@ -144,6 +145,7 @@ export const buildSessionSettingsDraft = (config: unknown): SetupDraft => {
     agentSignInLinksEnabled: source.agentSignInLinksEnabled === true,
     namesPublic: source.namesPublic === true,
     manualInputEnabled: source.manualInputEnabled === true,
+    googleSignInEnabled: source.googleSignInEnabled !== false,
     contextCardsEnabled: source.contextCardsEnabled === true,
     defaultFilterState: formatFilterState(source.defaultFilterState),
     defaultSbtTags: text(source.defaultSbtTags),
@@ -358,6 +360,10 @@ const editedValues = (before: Config, draft: SetupDraft, { nowMs, onChain }: Edi
   if (!onChain && (draft.manualInputEnabled === true) !== (before.manualInputEnabled === true)) {
     values.manualInputEnabled = draft.manualInputEnabled === true;
   }
+  // Google sign-in is offered unless turned off. Only a changed choice is stored, for the same reason.
+  if (!onChain && (draft.googleSignInEnabled !== false) !== (before.googleSignInEnabled !== false)) {
+    values.googleSignInEnabled = draft.googleSignInEnabled !== false;
+  }
   // Context cards are off unless turned on. Only a changed choice is stored, for the same reason.
   if (!onChain && (draft.contextCardsEnabled === true) !== (before.contextCardsEnabled === true)) {
     values.contextCardsEnabled = draft.contextCardsEnabled === true;
@@ -412,6 +418,7 @@ const unchanged = (key: string, before: unknown, after: unknown) => {
   if (key === 'agentSignInLinksEnabled') return (before === true) === after;
   if (key === 'namesPublic') return (before === true) === after;
   if (key === 'manualInputEnabled') return (before === true) === after;
+  if (key === 'googleSignInEnabled') return (before !== false) === after;
   if (key === 'contextCardsEnabled') return (before === true) === after;
   return same(before, after) || (isBlank(before) && isBlank(after));
 };
@@ -535,6 +542,49 @@ export const applyTemplateToSessionSettingsDraft = (
   return { draft: next, keptHosting: !!profile && !sameHosting };
 };
 
+/** Which of the settings a template can bring this session's Worker takes; null is not yet known. */
+export type TemplateSettingsSupport = {
+  dataNoteSupported: boolean;
+  draftTextSupported: boolean;
+  voiceContextSupported: boolean | null;
+  questionOrderSupported: boolean | null;
+  memberResultsSupported: boolean;
+};
+
+/**
+ * An imported draft with the session's own value wherever its Worker doesn't take the template's setting. A
+ * template from a newer release can set those; the Worker would then refuse every save, and for some the page
+ * shows no control to undo it.
+ */
+export const keepSettingsWorkerRefuses = (
+  imported: SetupDraft,
+  own: SetupDraft,
+  support: TemplateSettingsSupport,
+): SetupDraft => {
+  const next: SetupDraft = { ...imported };
+  const refused = [
+    !support.dataNoteSupported && 'dataNote',
+    !support.draftTextSupported && 'keepDraftTextForAdmins',
+    support.voiceContextSupported === false && 'voiceSessionContext',
+    support.questionOrderSupported === false && 'questionOrder',
+  ].filter((key): key is string => !!key);
+  if (refused.length) {
+    const interview = { ...asRecord(imported.interviewMode) };
+    const ownInterview = asRecord(own.interviewMode);
+    refused.forEach((key) => {
+      if (key in ownInterview) interview[key] = clone(ownInterview[key]);
+      else delete interview[key];
+    });
+    next.interviewMode = interview;
+  }
+  const profile = asRecord(imported.sessionModeProfile);
+  const ownVisibility = asRecord(asRecord(own.sessionModeProfile).results).visibility;
+  if (!support.memberResultsSupported && asRecord(profile.results).visibility === MEMBER_RESULTS && ownVisibility) {
+    next.sessionModeProfile = { ...profile, results: { ...asRecord(profile.results), visibility: ownVisibility } };
+  }
+  return next;
+};
+
 // Plain names of the edited fields, shown to the admin only; the keys are config paths.
 const LABELS: Record<string, string> = {
   sessionName: tr('Name'),
@@ -569,6 +619,7 @@ const LABELS: Record<string, string> = {
   agentSignInLinksEnabled: tr('Sign-in links from agents'),
   namesPublic: tr('Show usernames to signed-out visitors'),
   manualInputEnabled: tr('Manual input'),
+  googleSignInEnabled: tr('Offer Google sign-in'),
   contextCardsEnabled: tr('Context cards'),
   defaultFilterState: tr('Default filters'),
   defaultSbtTags: tr('SBT tags'),

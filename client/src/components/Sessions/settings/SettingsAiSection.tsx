@@ -1,18 +1,11 @@
 import React, { useState } from 'react';
 import { Input } from 'reactstrap';
 
-import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
-import {
-  AI_PROVIDER_OPTIONS,
-  getAiModelOptions,
-  normalizeAiModelForProvider,
-  normalizeAiProvider,
-  sessionAgentOnCloudflare,
-} from '../sessionWizardAiConfig';
+import { sessionAgentOnCloudflare } from '../sessionWizardAiConfig';
 import { AI_DAILY_LIMIT_HELP, AI_DAILY_LIMIT_LABEL, AI_DAILY_LIMIT_MAX } from '../aiDailyLimit';
 import { SetupField, SetupSection, setupHelpId } from '../setup/SetupPrimitives';
 import SetupAiPrompts from '../setup/SetupAiPrompts';
-import { SessionAgentModelChoice } from '../setup/SetupAiSection';
+import AiUseTable, { describeAiModels } from '../setup/AiUseTable';
 import { asRecord, text, type SetupSectionProps } from '../setup/setupSectionTypes';
 import styles from '../setup/SessionSetup.module.scss';
 import { tr } from '../../../utilities/i18n/translate';
@@ -42,33 +35,9 @@ const EFFORT_SUMMARIES: Record<string, string> = {
 };
 const effortName = (value: string) => EFFORT_NAMES[value] || value;
 const taskLabel = (key: string) => AI_TASKS.find((task) => task.key === key)?.label || key;
-const providerLabel = (value: string) => AI_PROVIDER_OPTIONS.find((option) => option.value === value)?.label || value;
 // A saved value missing from a list stays shown and selected.
 const withSaved = (list: readonly string[], value: string) =>
   value && !list.includes(value) ? [value, ...list] : list;
-
-const readAi = (draft: SetupSectionProps['draft']) => {
-  const ai = asRecord(draft.ai);
-  const models = asRecord(ai.models);
-  const fast = asRecord(models.fast);
-  const thinking = asRecord(models.thinking);
-  return {
-    models,
-    provider: normalizeAiProvider(fast.provider || thinking.provider || 'openai'),
-    fast: text(fast.model),
-    thinking: text(thinking.model),
-    transcription: text(asRecord(models.transcription).model),
-    effort: text(ai.reasoningEffort),
-    taskEffort: asRecord(ai.taskReasoningEffort),
-  };
-};
-
-const describeModels = (draft: SetupSectionProps['draft']): string => {
-  const { provider, fast, thinking } = readAi(draft);
-  const models =
-    fast && thinking && fast !== thinking ? tr('{fast} and {thinking}', { fast, thinking }) : fast || thinking;
-  return `${providerLabel(provider)} ${models}`.trim();
-};
 
 type Props = Omit<SetupSectionProps, 'mode' | 'conflicts'> & {
   /** Why AI is read-only here, or '' when it can be edited. */
@@ -85,6 +54,10 @@ type Props = Omit<SetupSectionProps, 'mode' | 'conflicts'> & {
   workerHosted?: boolean;
   /** True when the Session Worker can answer the Session Agent on Cloudflare's models. */
   workersAi?: boolean;
+  /** The session's groups may have agents of their own, which answer with the Session Agent's model. */
+  groupAgents?: boolean;
+  /** False when the Session Worker is too old to keep OpenRouter to zero-data-retention providers; null while unknown. */
+  openRouter?: boolean | null;
 };
 
 // The settings page's AI section: the same fields setup writes, plus the
@@ -102,19 +75,17 @@ export const SettingsAiSection = ({
   dailyLimit = false,
   workerHosted = false,
   workersAi = false,
+  openRouter = true,
+  groupAgents = false,
 }: Props) => {
-  const { models, provider, fast, thinking, transcription, effort, taskEffort } = readAi(draft);
+  // Group agents run on the Session Agent's model even with the session's own agent off, so its row shows for either.
+  const agentRow = (!!sessionAgent && !!draft.sessionAgent) || groupAgents;
+  const ai = asRecord(draft.ai);
+  const effort = text(ai.reasoningEffort);
+  const taskEffort = asRecord(ai.taskReasoningEffort);
   const onCloudflare = sessionAgentOnCloudflare(draft.ai);
   const [newTask, setNewTask] = useState('');
   const unusedTasks = AI_TASKS.filter((task) => !(task.key in taskEffort));
-  const setProvider = (next: string) => {
-    // Each model moves onto the new provider's list.
-    const moved = (role: 'fast' | 'thinking') => {
-      const entry = asRecord(models[role]);
-      return { ...entry, provider: next, model: normalizeAiModelForProvider(role, next, entry.model) };
-    };
-    onChange(['ai', 'models'], { ...models, fast: moved('fast'), thinking: moved('thinking') });
-  };
   const select = (
     id: string,
     label: string,
@@ -142,14 +113,6 @@ export const SettingsAiSection = ({
       </Input>
     </SetupField>
   );
-  const setTranscription = (model: string) => {
-    if (model) {
-      onChange(['ai', 'models', 'transcription'], { ...asRecord(models.transcription), provider: 'openai', model });
-      return;
-    }
-    const { transcription: _dropped, ...rest } = models;
-    onChange(['ai', 'models'], rest);
-  };
   const removeTask = (key: string) => {
     const { [key]: _dropped, ...rest } = taskEffort;
     onChange(['ai', 'taskReasoningEffort'], rest);
@@ -166,7 +129,7 @@ export const SettingsAiSection = ({
       sectionKey="ai"
       title={tr('AI')}
       summary={[
-        describeModels(draft),
+        describeAiModels(draft),
         effort ? EFFORT_SUMMARIES[effort] || tr('{effort} effort', { effort }) : '',
         sessionAgent && draft.sessionAgent ? tr('Session Agent on') : '',
       ]
@@ -178,41 +141,32 @@ export const SettingsAiSection = ({
     >
       {lockedReason ? (
         <p className={styles.hint} data-testid="ce-settings-ai-locked">
-          {describeModels(draft)}. {lockedReason}
+          {describeAiModels(draft)}. {lockedReason}
         </p>
       ) : (
         <>
-          <SetupField id="ce-setup-ai-provider" inline label={tr('Provider')}>
-            <Input
-              id="ce-setup-ai-provider"
-              type="select"
-              value={provider}
-              data-testid={E2E_TESTIDS.SETUP_AI_PROVIDER}
-              onChange={(event) => setProvider(event.target.value)}
-            >
-              {AI_PROVIDER_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value} disabled={option.disabled && option.value !== provider}>
-                  {option.label}
-                </option>
-              ))}
-            </Input>
-          </SetupField>
-          {select(
-            'ce-setup-ai-fast',
-            tr('Everyday model'),
-            fast,
-            getAiModelOptions('fast', provider),
-            (model) => onChange(['ai', 'models', 'fast', 'model'], model),
-            tr('Used for quick tasks such as tagging and drafts.'),
-          )}
-          {select(
-            'ce-setup-ai-thinking',
-            tr('Thinking model'),
-            thinking,
-            getAiModelOptions('thinking', provider),
-            (model) => onChange(['ai', 'models', 'thinking', 'model'], model),
-            tr('Used for harder tasks such as analysis.'),
-          )}
+          {/* The same table as on the set-up page: each use keeps its own provider and model. */}
+          <AiUseTable
+            draft={draft}
+            onChange={onChange}
+            sessionAgent={agentRow}
+            cloudflare={workersAi}
+            openRouter={openRouter === true}
+          />
+          {openRouter === false ? (
+            <p className={styles.hint} data-testid="ce-settings-ai-openrouter-old-worker">
+              {tr(
+                'This Session Worker is too old to keep OpenRouter to zero-data-retention providers. Update the Worker to choose OpenRouter.',
+              )}
+            </p>
+          ) : null}
+          {agentRow && onCloudflare && !workersAi ? (
+            <p className={styles.hint} data-testid="ce-ai-session-agent-cloudflare-redeploy">
+              {tr(
+                'This Session Worker can’t reach Cloudflare’s models, so the Session Agent can’t answer. Redeploy the Worker, or choose another provider for the Session Agent.',
+              )}
+            </p>
+          ) : null}
           {select(
             'ce-setup-ai-effort',
             tr('Reasoning effort'),
@@ -271,14 +225,6 @@ export const SettingsAiSection = ({
               </button>
             </div>
           ) : null}
-          {select(
-            'ce-settings-ai-transcription',
-            tr('Transcription model'),
-            transcription,
-            getAiModelOptions('transcription', 'openai'),
-            setTranscription,
-            tr('Turns voice answers and recordings into text. Transcription uses OpenAI.'),
-          )}
         </>
       )}
       {dailyLimit ? (
@@ -313,21 +259,6 @@ export const SettingsAiSection = ({
       </SetupField>
       {analysisCard}
       {sessionAgent}
-      {/* It changes the AI models, so it shows only where AI can be edited. A
-          session already on Cloudflare keeps it on a Worker without the binding,
-          so the admin can switch back. */}
-      {sessionAgent && draft.sessionAgent && !lockedReason && (workersAi || onCloudflare) ? (
-        <>
-          <SessionAgentModelChoice draft={draft} onChange={onChange} />
-          {workersAi ? null : (
-            <p className={styles.hint} data-testid="ce-ai-session-agent-cloudflare-redeploy">
-              {tr(
-                'This Session Worker can’t reach Cloudflare’s models, so the Session Agent can’t answer. Redeploy the Worker, or untick this.',
-              )}
-            </p>
-          )}
-        </>
-      ) : null}
     </SetupSection>
   );
 };

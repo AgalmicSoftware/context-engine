@@ -2948,6 +2948,42 @@ test('expired upload leases use a new attempt and cannot be settled by the old a
   assert.equal((await coordinator.fetch(receiptRequest('settle', { requestId: payload.requestId, attemptId: second.attemptId, storageRef: receiptRef }))).status, 200);
 });
 
+test('a released upload lease retries at once on the same target, and one refused before any write frees its request id', async () => {
+  const { state, store } = createTransactionalState();
+  const coordinator = new SessionWriteCoordinator(state, { TOKEN_HMAC_SECRET: 'synthetic-receipt-secret' }, { now: () => 1_000 });
+  const ask = async (operation, body) => {
+    const response = await coordinator.fetch(receiptRequest(operation, body));
+    return { status: response.status, ...await response.json() };
+  };
+  const otherId = `B${receiptRef.id.slice(1)}`;
+  const payload = { requestId: 'released', payloadDigest: 'a'.repeat(64), storageId: receiptRef.id, createdAt: new Date(1000).toISOString() };
+  const first = await ask('reserve', payload);
+  // Only the attempt that holds the lease gives it up.
+  assert.equal((await ask('release', { requestId: 'released', attemptId: 'another-attempt' })).status, 409);
+  assert.equal((await ask('reserve', payload)).reason, 'upload_in_progress');
+  assert.equal((await ask('release', { requestId: 'released', attemptId: first.attemptId })).status, 200);
+  assert.equal((await ask('reserve', { ...payload, payloadDigest: 'b'.repeat(64) })).reason, 'upload_request_conflict');
+  // The retry keeps the first target and is told to look for a row already under it.
+  const second = await ask('reserve', { ...payload, storageId: otherId, createdAt: new Date(5000).toISOString() });
+  assert.deepEqual([second.kind, second.storageId, second.createdAt, second.priorStorageIds, second.resumed],
+    ['execute', receiptRef.id, payload.createdAt, [receiptRef.id], true]);
+  assert.notEqual(second.attemptId, first.attemptId);
+  assert.equal((await ask('settle', { requestId: 'released', attemptId: first.attemptId, storageRef: receiptRef })).status, 409);
+  // A write to that target may have landed, so even an outright refusal of the retry keeps it.
+  assert.equal((await ask('release', { requestId: 'released', attemptId: second.attemptId, remove: true })).status, 200);
+  const third = await ask('reserve', { ...payload, storageId: otherId });
+  assert.equal(third.storageId, receiptRef.id);
+  assert.equal((await ask('settle', { requestId: 'released', attemptId: third.attemptId, storageRef: receiptRef })).status, 200);
+
+  // A first attempt refused before any write gives its request id back, for other content too.
+  const fresh = { ...payload, requestId: 'refused' };
+  const refused = await ask('reserve', fresh);
+  assert.equal((await ask('release', { requestId: 'refused', attemptId: refused.attemptId, remove: true })).status, 200);
+  assert.equal(receiptEntries(store).length, 1);
+  const smaller = await ask('reserve', { ...fresh, payloadDigest: 'c'.repeat(64), storageId: otherId });
+  assert.deepEqual([smaller.kind, smaller.storageId, smaller.resumed], ['execute', otherId, false]);
+});
+
 test('upload receipt writes prune the oldest settlements and expire them after seven days', async () => {
   const { state, store } = createTransactionalState();
   let now = 10_000;

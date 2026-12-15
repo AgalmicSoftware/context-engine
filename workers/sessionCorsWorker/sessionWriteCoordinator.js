@@ -56,6 +56,7 @@ import { RESULTS_JOB_RUNNERS } from './resultsJobRunners.js';
 import { dispatchSessionAgentOptOutStore } from './sessionAgentOptOuts.js';
 import { dispatchSessionNamesStore } from './sessionNames.js';
 import { callAnswerStore, dispatchAnswerStore } from './answerStore.js';
+import { TALLY_ALARM_SOON_MS } from './answerTally.js';
 import { routeSessionAnswers, usesCoordinatorAnswers } from './answerStoreBinding.js';
 import { dispatchAgentSignInStore } from './agentSignInStore.js';
 import { dispatchSessionAgentHistoryStore } from './sessionAgentHistory.js';
@@ -102,6 +103,8 @@ import {
   workerGroupRemovalRefusal,
 } from './workerGroups.js';
 import { WORKER_GROUP_ADMINS_MAX, readWorkerGroupAdminAddresses } from '../../shared/workerGroupAdmins.mjs';
+import { QUESTION_IDS_FIELD } from '../../shared/questions/questionId.mjs';
+import { QUESTION_CONTENT_CHANGED, QUESTION_CONTENT_EXISTS, recentQuestionContentClaims } from './questionContent.js';
 
 const SPONSORED_DEPLOY_RECORD_KEY = 'sponsored-deploy';
 const STORAGE_LEGACY_SCAN_KEY_PREFIX = 'storage-legacy-scan:';
@@ -415,6 +418,8 @@ const DEFINITELY_PREWRITE_WORKER_GROUP_CREATE_FAILURES = new Set([
   'invalid_group_join_end',
   'invalid_group_admin_address',
   'too_many_group_admins',
+  'invalid_group_agent',
+  'group_treasury_unavailable',
   'invalid_worker_group_id',
 ]);
 
@@ -422,7 +427,7 @@ const DEFINITELY_PREWRITE_WORKER_GROUP_CREATE_FAILURES = new Set([
 // there and must not inflate the durable intent past its storage limit.
 const WORKER_GROUP_INPUT_FIELDS = Object.freeze([
   'groupId', 'label', 'description', 'imageUrl', 'tags', 'documentURLs',
-  'memberLimit', 'joinEndsAt', 'joinMode', 'memberVisibility', 'listed', 'removalAuth', 'adminAddresses', 'adminAddress',
+  'memberLimit', 'joinEndsAt', 'joinMode', 'memberVisibility', 'listed', 'removalAuth', 'adminAddresses', 'adminAddress', 'agent',
 ]);
 const WORKER_GROUP_INTENT_MAX_BYTES = 32 * 1024;
 
@@ -432,10 +437,8 @@ const pickWorkerGroupInput = (input) => Object.fromEntries(WORKER_GROUP_INPUT_FI
   .filter((key) => isObjectRecord(input) && Object.prototype.hasOwnProperty.call(input, key))
   .map((key) => [key, input[key]]));
 
-const sameWorkerGroupInput = (left, right) => {
-  const canonical = (value) => JSON.stringify(value, Object.keys(isObjectRecord(value) ? value : {}).sort());
-  return canonical(left) === canonical(right);
-};
+// Compared whole: a group's `agent` is an object, and its fields count too.
+const sameWorkerGroupInput = (left, right) => stableCanonicalSerialize(left) === stableCanonicalSerialize(right);
 
 const withoutPendingMutation = (state) => {
   const next = { ...state };
@@ -608,6 +611,7 @@ export class SessionWriteCoordinator {
     const reserve = operation === 'reserve';
     const settle = operation === 'settle';
     const withdraw = operation === 'withdraw';
+    const release = operation === 'release';
     const checkWithdrawn = operation === 'withdrawn';
     const storageId = toTrimmedString(payload?.storageId);
     if (checkWithdrawn) {
@@ -633,7 +637,8 @@ export class SessionWriteCoordinator {
     }
     const createdAt = toTrimmedString(payload?.createdAt);
     if ((reserve && (!isSafeCloudflareStorageRefId(storageId) || !Number.isFinite(Date.parse(createdAt)))) ||
-        (withdraw && (!isSafeCloudflareStorageRefId(storageId) || !toTrimmedString(payload?.attemptId)))) {
+        (withdraw && (!isSafeCloudflareStorageRefId(storageId) || !toTrimmedString(payload?.attemptId))) ||
+        (release && !toTrimmedString(payload?.attemptId))) {
       return jsonResponse({ error: 'Invalid upload receipt target.' }, 400);
     }
     let storageRef;
@@ -669,6 +674,20 @@ export class SessionWriteCoordinator {
           await transaction.put(key, { ...record, priorStorageIds: record.priorStorageIds.filter(id => id !== storageId) });
         }
         await transaction.put(`upload-withdrawn:${storageId}`, { expiresAt: nowMs + 300_000 });
+        return { status: 200, ok: true };
+      }
+      if (release) {
+        // The attempt that holds the lease says its write was refused, so its
+        // request id need not wait the lease out. `remove` says nothing was
+        // written: the id is then free again, unless an earlier attempt's
+        // write may still land. Otherwise the next attempt writes this same
+        // target, which the answer store keeps as one row even if the refused
+        // write did land.
+        if (record?.state !== 'pending' || record.attemptId !== payload.attemptId) {
+          return { status: 409, error: 'Upload attempt no longer owns this receipt.', reason: 'upload_attempt_superseded' };
+        }
+        if (payload.remove === true && !record.priorStorageIds?.length && !record.retried) await transaction.delete(key);
+        else await transaction.put(key, { ...record, leaseUntil: nowMs, released: true });
         return { status: 200, ok: true };
       }
       if (settle) {
@@ -720,17 +739,24 @@ export class SessionWriteCoordinator {
       // A superseded attempt may still be writing its target, so a retry never
       // writes that target again. It keeps the first timestamp and may adopt an
       // earlier target only after that target's row was published.
-      const target = resumed ? { storageId, createdAt: record.createdAt, reservedAt: record.reservedAt,
-        priorStorageIds: [...(record.priorStorageIds || []), record.storageId].slice(-MAX_PRIOR_UPLOAD_TARGETS) }
-        : { storageId, createdAt, reservedAt: nowMs };
+      // A released attempt is over and its one write was a single call to the
+      // answer store, so its retry keeps the target; `retried` records that a
+      // write to it may have landed.
+      const sameTarget = resumed && record.released === true;
+      const target = sameTarget ? { storageId: record.storageId, createdAt: record.createdAt, reservedAt: record.reservedAt,
+        priorStorageIds: record.priorStorageIds || [], retried: true }
+        : resumed ? { storageId, createdAt: record.createdAt, reservedAt: record.reservedAt,
+          priorStorageIds: [...(record.priorStorageIds || []), record.storageId].slice(-MAX_PRIOR_UPLOAD_TARGETS) }
+          : { storageId, createdAt, reservedAt: nowMs };
       const attemptId = createAttemptId(this.crypto);
       // A bundle is refused when one of its answers is at its limit, but adds
       // to no answer's count: each answer is stored, and counted, on its own.
       await transaction.put(key, { state: 'pending', attemptId, payloadDigest, leaseUntil: nowMs + UPLOAD_RECEIPT_LEASE_MS, person,
         ...(bundle ? { bundle, questionKeys: [] } : { questionKeys }), ...target });
       await this.pruneUploadReceipts(transaction, nowMs);
+      // The route adopts a listed target whose row is already published, the kept one included.
       return { status: 200, kind: 'execute', attemptId, storageId: target.storageId, createdAt: target.createdAt,
-        priorStorageIds: target.priorStorageIds || [], resumed };
+        priorStorageIds: [...(target.priorStorageIds || []), ...(sameTarget ? [target.storageId] : [])], resumed };
     });
     await this.scheduleUploadReceiptCleanup();
     const { status, ...body } = result;
@@ -1259,7 +1285,35 @@ export class SessionWriteCoordinator {
       await this.scheduleUploadReceiptCleanup();
     } finally {
       await resultsJobs;
+      await this.foldAnswerTally().catch(() => {});
     }
+  }
+
+  // Carries on a tally (answerTally.js) that a results view or a list by
+  // question found behind its answer log, and wakes again while it still is.
+  async foldAnswerTally() {
+    const TALLY_FAILURES_KEY = 'tally-fold-failures';
+    const status = await callAnswerStore(this.state.storage, 'tally-status');
+    const meta = status?.meta;
+    if (!meta?.slug || !(meta.clearing || !meta.sig || meta.at < status.end || status.journal.length)) return;
+    // The tally keeps the slug's storage key, as this object's config is kept;
+    // the default session's own slug is the empty one.
+    const { config } = await this.readCurrentSessionConfig(meta.slug);
+    if (!usesCoordinatorAnswers(config)) return;
+    const { foldSessionTally } = await import('./resultsTally.js');
+    const { more, failed } = await foldSessionTally({ env: this.env, slug: normalizeWorkerSessionSlug(meta.slug), config });
+    // A fold that failed waits longer each time, up to five minutes, rather than wake the alarm every second.
+    const failures = failed ? (Number(await this.state.storage.get(TALLY_FAILURES_KEY)) || 0) + 1 : 0;
+    if (failed) await this.state.storage.put(TALLY_FAILURES_KEY, failures);
+    else await this.state.storage.delete(TALLY_FAILURES_KEY);
+    if (!more || typeof this.state.storage.setAlarm !== 'function') return;
+    const nowMs = Number(this.now()) || Date.now();
+    const at = nowMs + (failed ? Math.min(5 * 60_000, 5000 * 2 ** Math.min(failures - 1, 6)) : 1000);
+    // An alarm another duty set for the next two minutes, or before this one,
+    // is kept, and the fold goes on when it runs: a fold never brings a
+    // waiting recheck forward, nor pushes other work back.
+    const scheduled = await this.state.storage.getAlarm?.();
+    if (!(scheduled > nowMs && scheduled <= Math.max(at, nowMs + TALLY_ALARM_SOON_MS))) await this.state.storage.setAlarm(at);
   }
 
   // An admin's results build, started or joined (`start`), or read (`status`),
@@ -2992,10 +3046,15 @@ export class SessionWriteCoordinator {
         await this.repairPendingSessionConfigProjection();
         await publishCloudflareOwnedStorageMetadata({ env: this.env, slug: normalizeWorkerSessionSlug(payload.slug),
           config: authority?.config, actor: payload.expectedAuthority.actor,
-          metadata: payload.metadata, createOwner: payload.createOwner === true });
+          metadata: payload.metadata, createOwner: payload.createOwner === true,
+          questionContent: payload.questionContent, recentClaims: recentQuestionContentClaims(this.state.storage, this.now) });
         return jsonResponse({ ok: true });
       } catch (error) {
-        return jsonResponse({ error: error.message || 'Storage publication failed.' }, error.status || 503);
+        return jsonResponse({
+          error: error.message || 'Storage publication failed.',
+          ...(error.reason === QUESTION_CONTENT_EXISTS ? { reason: error.reason, questionId: error.questionId, hidden: error.hidden === true } : {}),
+          ...(error.reason === QUESTION_CONTENT_CHANGED ? { reason: error.reason } : {}),
+        }, error.status || 503);
       }
     });
   }
@@ -3246,6 +3305,27 @@ export class SessionWriteCoordinator {
           } catch { /* refused below */ }
           if (!stored) return jsonResponse({ error: 'Stored answers could not be checked; retry.' }, 503);
           if (stored.keys?.length || stored.list_complete === false) return refused();
+        }
+      }
+
+      // The kind of ID a session's questions have is chosen by that same save,
+      // and only while the session has no question: one session never holds
+      // both kinds. A settings page asks on every save, so a request that comes
+      // too late is left out, never refused.
+      if (payload.mutation.incomingConfig?.[QUESTION_IDS_FIELD] !== undefined) {
+        const held = await this.state.storage.get(SESSION_CONFIG_AUTHORITY_KEY);
+        if (held?.config && held.config[QUESTION_IDS_FIELD] === undefined) {
+          let stored = null;
+          if (await this.state.storage.get(SESSION_CONFIG_SEEDED_KEY) === true) {
+            try {
+              stored = await getStorageIndexBinding(this.env)?.list({ prefix: buildIndexPrefix({ slug, resource: 'questions' }), limit: 1 });
+            } catch { /* refused below */ }
+            if (!stored) return jsonResponse({ error: 'Stored questions could not be checked; retry.' }, 503);
+          }
+          if (!stored || stored.keys?.length || stored.list_complete === false) {
+            const { [QUESTION_IDS_FIELD]: _late, ...incomingConfig } = payload.mutation.incomingConfig;
+            payload = { ...payload, mutation: { ...payload.mutation, incomingConfig } };
+          }
         }
       }
 
@@ -3835,6 +3915,7 @@ export class SessionWriteCoordinator {
       if (url.pathname === '/upload-receipts/reserve') return this.executeUploadReceipt(payload);
       if (url.pathname === '/upload-receipts/settle') return this.executeUploadReceipt(payload, 'settle');
       if (url.pathname === '/upload-receipts/withdraw') return this.executeUploadReceipt(payload, 'withdraw');
+      if (url.pathname === '/upload-receipts/release') return this.executeUploadReceipt(payload, 'release');
       if (url.pathname === '/upload-receipts/withdrawn') return this.executeUploadReceipt(payload, 'withdrawn');
     }
     if (url.pathname.startsWith('/session-config/') && url.hostname !== 'session-coordinator.internal') {
@@ -4161,7 +4242,7 @@ export const coordinateResponseUploadReceipt = async ({ env, slug, responder, op
     const normalizedSlug = resolveCoordinatorSessionSlugStorageKey(slug);
     const owner = await sha256Hex(`upload-receipts:${normalizedSlug}:${toTrimmedString(responder).toLowerCase()}`);
     const stub = env.CE_SESSION_COORDINATOR.get(env.CE_SESSION_COORDINATOR.idFromName(owner));
-    if (!stub?.fetch || !['reserve', 'settle', 'withdraw', 'withdrawn'].includes(operation)) return unavailable;
+    if (!stub?.fetch || !['reserve', 'settle', 'withdraw', 'withdrawn', 'release'].includes(operation)) return unavailable;
     const response = await stub.fetch(`https://session-coordinator.internal/upload-receipts/${operation}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...payload, responder: toTrimmedString(responder).toLowerCase(), diagnostics: { slug: normalizedSlug, owner } }),

@@ -1,8 +1,38 @@
-// Canonical question ids, shared by browser, MCP and CE-CC consumers.
-// Ids are referenced on-chain and in storage, so every id the legacy text
-// encoding gives unambiguously stays byte-identical. Only multichoice inputs
-// that text cannot tell apart hash a versioned JSON encoding instead.
-// Consumers pass their own ethers v5, so this module imports no packages.
+// Canonical question ids, shared by browser, MCP, Session Worker and CE-CC
+// consumers. A session keeps one of two kinds for its whole life:
+// - Derived (every session without the setting below): the id is a hash of the
+//   question's content. Ids are referenced on-chain and in storage, so every id
+//   the legacy text encoding gives unambiguously stays byte-identical. Only
+//   multichoice inputs that text cannot tell apart hash a versioned JSON
+//   encoding instead.
+// - Random (`questionIds: 'random'`, chosen when the session is made): the id
+//   is 32 random bytes, fixed when the draft is first made, and that same hash
+//   is kept beside it as `contentHash`, on questions whose wording is readable.
+// Consumers pass their own ethers, so this module imports no packages.
+
+/** The session setting. Only 'random' is a value; a session without it derives its ids. */
+export const QUESTION_IDS_FIELD = 'questionIds';
+export const QUESTION_IDS_RANDOM = 'random';
+/** What a Session Worker lists when it keeps the setting and refuses a repeated question by content. */
+export const QUESTION_IDS_FEATURE = 'question_ids_random_v1';
+export const usesRandomQuestionIds = (config) => config?.[QUESTION_IDS_FIELD] === QUESTION_IDS_RANDOM;
+
+const BYTES32_HEX = /^0x[0-9a-f]{64}$/;
+/** A random id or a content hash as stored: `0x` and 64 lowercase hex digits. */
+export const isQuestionHash = (value) => typeof value === 'string' && BYTES32_HEX.test(value);
+
+/** A new question's id in a session with random ids, from the platform's cryptographic source. */
+export const newQuestionId = (source = globalThis.crypto) => {
+  if (typeof source?.getRandomValues !== 'function') throw new Error('Secure randomness is required to make a question ID.');
+  const bytes = source.getRandomValues(new Uint8Array(32));
+  return `0x${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+};
+
+const isObj = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
+/** A question whose wording only some people can read. It carries no content hash. */
+export const isLockedQuestion = (question) =>
+  !!question?.promptEncrypted || isObj(question?.encryption) ||
+  (typeof question?.prompt === 'string' && question.prompt.trim() === '[encrypted]');
 
 const validOptions = (options) => (Array.isArray(options) ? options.filter((o) => o && o.trim() !== '') : []);
 
@@ -63,5 +93,53 @@ export const createQuestionIdDerivation = (ethers) => {
     );
   };
 
-  return Object.freeze({ generateQuestionId, questionIdMatchesContent });
+  // What a derived id is, for a question of any session: equal content gives an
+  // equal hash, whichever kind of id the question has.
+  const questionContentHash = ({ type, prompt, options, singleSelect, oneSelectionOnly, voiceCredits } = {}) =>
+    generateQuestionId(type, prompt, Array.isArray(options) ? options : [], !!(singleSelect || oneSelectionOnly), Number(voiceCredits ?? 99));
+
+  // The id an authoring path gives a question: in a session with random ids the
+  // draft's own, made once and kept through every edit; otherwise derived.
+  const questionIdFor = (sessionConfig, question = {}) => {
+    if (!usesRandomQuestionIds(sessionConfig)) return questionContentHash(question);
+    const kept = typeof question.id === 'string' ? question.id.toLowerCase() : '';
+    return isQuestionHash(kept) ? kept : newQuestionId();
+  };
+
+  // A question as its session stores it. With random ids a readable question
+  // carries its content hash and a locked one never does; a session with
+  // derived ids stores neither, as before.
+  const withQuestionContentHash = (sessionConfig, question) => {
+    const { contentHash: _dropped, ...rest } = question;
+    return usesRandomQuestionIds(sessionConfig) && !isLockedQuestion(question)
+      ? { ...rest, contentHash: questionContentHash(question) }
+      : rest;
+  };
+
+  // Whether a stored version still says what its question first said: true or
+  // false for a readable one, null for a locked one. In a session with random
+  // ids a version with a content hash is checked against it; any other version,
+  // and every version in a session with derived ids, against its id.
+  const questionKeepsItsContent = (sessionConfig, id, question = {}) => {
+    if (isLockedQuestion(question)) return null;
+    const content = {
+      type: question.type,
+      prompt: question.prompt,
+      options: Array.isArray(question.options) ? question.options : [],
+      singleSelect: !!(question.singleSelect || question.oneSelectionOnly),
+      voiceCredits: Number(question.voiceCredits ?? 99),
+    };
+    return usesRandomQuestionIds(sessionConfig) && isQuestionHash(question.contentHash)
+      ? questionIdMatchesContent(question.contentHash, content)
+      : questionIdMatchesContent(id, content);
+  };
+
+  return Object.freeze({
+    generateQuestionId,
+    questionIdMatchesContent,
+    questionContentHash,
+    questionIdFor,
+    withQuestionContentHash,
+    questionKeepsItsContent,
+  });
 };

@@ -151,12 +151,16 @@ test('a refusal never echoes the invite, and the shell keeps only what signing i
   const shell = projectPrivateSessionShell({
     slug: 's', sessionId: SESSION_ID, configRevision: 'r1', authzEpoch: 3, corsWorkerUrl: 'https://w.test', appearance: { theme: 'civic' },
     sessionModeProfile: { authority: { mode: 'worker_canonical' } }, workerAuthority: { version: 1 }, groupJoinChoices: true,
+    googleSignInEnabled: false,
     sessionName: 'Secret salon', sessionInfo: 'about', sessionContext: 'context text', agentInstructions: 'x',
     sessionHeaderImg: 'https://img.test/a.png', linkedWorkerGroups: ['salon'], sessionAgent: { enabled: true }, interviewMode: {},
+    groupAgents: { answers: 'detailed' },
   });
   assert.deepEqual(shell, {
     slug: 's', sessionId: SESSION_ID, configRevision: 'r1', authzEpoch: 3, corsWorkerUrl: 'https://w.test', appearance: { theme: 'civic' },
     sessionModeProfile: { authority: { mode: 'worker_canonical' } }, workerAuthority: { version: 1 }, groupJoinChoices: true,
+    // The log-in window is what this visitor sees, so the session's choice about it comes along.
+    googleSignInEnabled: false,
   });
 });
 
@@ -483,7 +487,8 @@ test('signed in, a private session admits its members and invite holders, and le
     },
   });
   const outsider = principal(2).address;
-  for (const [path, method] of [['/ai', 'POST'], ['/session-agent/ask', 'POST'], ['/groups/members', 'GET'],
+  for (const [path, method] of [['/ai', 'POST'], ['/session-agent/ask', 'POST'], ['/group-agent/ask', 'POST'], ['/group-agent/status', 'POST'],
+    ['/groups/members', 'GET'],
     ['/storage/response-field-key/unwrap', 'POST'], ['/storage/export-envelopes', 'GET'], ['/groups/create', 'POST'], ['/groups/list', 'GET']]) {
     assert.equal((await send(path, method, outsider)).body.reason, PRIVATE_SESSION_INVITE_REQUIRED, path);
     assert.equal((await send(path, method, outsider, await readInvite(passwordKey('22')))).body.reason, PRIVATE_SESSION_INVITE_INVALID, path);
@@ -533,6 +538,7 @@ const ROUTE_KINDS = {
   'admin-session-diagnostics': 'admins',
   'admin-feedback-list': 'admins',
   'admin-session-agent-chats': 'admins',
+  'admin-group-agent-chats': 'admins',
 };
 const AGENT_ACCESS = {
   agent: RULE, wrapped: RULE, participant: RULE, cache: RULE, // cache reads are agent reads; writes are an operator's

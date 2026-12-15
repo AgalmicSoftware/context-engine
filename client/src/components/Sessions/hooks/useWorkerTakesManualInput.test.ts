@@ -1,11 +1,50 @@
 import { act, renderHook } from '@testing-library/react';
 
-import useWorkerTakesManualInput from './useWorkerTakesManualInput';
-import { readWorkerTakesManualInput } from '../../../domains/worker/workerRelease';
+import useWorkerTakesManualInput, { useWorkerHasGoogleSignInSwitch } from './useWorkerTakesManualInput';
+import { readWorkerHasGoogleSignInSwitch, readWorkerTakesManualInput } from '../../../domains/worker/workerRelease';
 
-jest.mock('../../../domains/worker/workerRelease', () => ({ readWorkerTakesManualInput: jest.fn() }));
+const mockDeploys = { ownRelease: false };
+jest.mock('../../../variables/publicDeploymentConfig', () => ({
+  get DEPLOYS_OWN_RELEASE_WORKER() {
+    return mockDeploys.ownRelease;
+  },
+}));
+jest.mock('../../../domains/worker/workerRelease', () => ({
+  readWorkerHasGoogleSignInSwitch: jest.fn(),
+  readWorkerTakesManualInput: jest.fn(),
+}));
 
 const read = readWorkerTakesManualInput as jest.MockedFunction<typeof readWorkerTakesManualInput>;
+const readGoogle = readWorkerHasGoogleSignInSwitch as jest.MockedFunction<typeof readWorkerHasGoogleSignInSwitch>;
+
+describe('useWorkerHasGoogleSignInSwitch', () => {
+  afterEach(() => {
+    readGoogle.mockReset();
+    mockDeploys.ownRelease = false;
+  });
+
+  it("says yes with no Worker verified where Create deploys the site's own release, as the hosted site does", () => {
+    mockDeploys.ownRelease = true;
+    const { result } = renderHook(() => useWorkerHasGoogleSignInSwitch('', 'lib'));
+    expect(result.current).toBe(true);
+    expect(readGoogle).not.toHaveBeenCalled();
+  });
+
+  it('says no while no Worker is verified, and asks a verified one', async () => {
+    readGoogle.mockResolvedValue(true);
+    const { result, rerender } = renderHook(({ url }) => useWorkerHasGoogleSignInSwitch(url, 'lib'), {
+      initialProps: { url: '' },
+    });
+    // The Worker Create deploys here is the pinned one, of the release before this: not yet known to keep the choice.
+    expect(result.current).toBe(false);
+    expect(readGoogle).not.toHaveBeenCalled();
+    rerender({ url: 'https://worker.example' });
+    expect(result.current).toBe(false);
+    await act(async () => {});
+    expect(readGoogle).toHaveBeenCalledWith('https://worker.example', 'lib');
+    expect(result.current).toBe(true);
+  });
+});
 
 describe('useWorkerTakesManualInput', () => {
   afterEach(() => {

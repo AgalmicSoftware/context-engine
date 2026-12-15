@@ -210,7 +210,7 @@ test('transcribe applies strict redirect policy to valid custom HTTPS requests',
   });
 });
 
-test('transcribe preserves missing worker openaiKey failure for non-custom providers', async () => {
+test('transcribe says a session without an OpenAI key cannot transcribe, without asking anyone to sign in', async () => {
   let fetchCalled = false;
 
   const result = await transcribe({
@@ -238,8 +238,11 @@ test('transcribe preserves missing worker openaiKey failure for non-custom provi
 
   assert.equal(fetchCalled, false);
   assert.deepEqual(result, {
-    body: { error: 'Server misconfigured: openaiKey is missing.' },
-    status: 401,
+    body: {
+      error: 'This session has no OpenAI key, which transcription needs.',
+      reason: 'transcription_needs_openai_key',
+    },
+    status: 409,
     headers: { 'Access-Control-Allow-Origin': '*' },
   });
 });

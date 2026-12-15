@@ -1,0 +1,55 @@
+// A session's facts: in the card by the title, on the About page and in the console.
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--ce-panel-text);
+  font-size: 0.9rem;
+  text-align: left;
+}
+
+.role {
+  margin: 0;
+  font-weight: 600;
+}
+
+.description {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+// The label beside its value, or above it where they don't fit side by side.
+.fact {
+  display: grid;
+  grid-template-columns: minmax(7rem, 38%) 1fr;
+  gap: 2px 12px;
+
+  dt {
+    font-family: var(--ce-font-mono);
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ce-panel-text-muted);
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 420px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

@@ -581,7 +581,7 @@ export const resolveSingleQuestionCacheBootstrap = async ({
   responderAddress?: string;
   account?: string;
   resolveCacheState?: (slug: string) => Promise<CacheState | null>;
-  readRecentPayload?: (questionId: string) => unknown;
+  readRecentPayload?: (questionId: string, sessionSlug: string) => unknown;
   canUseRecentPayload?: (payload: unknown, account: string) => boolean;
   resolveBootstrapNetworkId?: (slug: string) => string;
   updateCacheAtomic?: (key: string, slug: string, updater: (current: unknown) => QuestionsCache) => Promise<unknown>;
@@ -597,7 +597,7 @@ export const resolveSingleQuestionCacheBootstrap = async ({
     responderAddress,
   });
   let qData: QuestionPayload | null = null;
-  const recentPayload = readRecentPayload(questionId);
+  const recentPayload = readRecentPayload(questionId, effectiveSingleSlug);
   const recentPayloadForAccount = canUseRecentPayload(recentPayload, account)
     ? { ...(recentPayload as UnknownRecord), id: questionId }
     : null;

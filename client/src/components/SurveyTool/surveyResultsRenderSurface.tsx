@@ -81,6 +81,7 @@ export type SurveyResultsRenderSurfaceDisplayStyles = {
 
 export type SurveyResultsRenderSurfaceArgs = {
   workerGroupFilterNotice?: React.ReactNode;
+  workerGroupMembersPending?: boolean;
   loginPromptNode?: React.ReactNode;
   applyDecryptedOverrideToResponse: SurveyResultsDisplayPanelsArgs['applyDecryptedOverrideToResponse'];
   closeModal: () => void;
@@ -145,6 +146,7 @@ export type SurveyResultsRenderSurfaceArgs = {
 
 export const renderSurveyResultsRenderSurface = ({
   workerGroupFilterNotice,
+  workerGroupMembersPending,
   loginPromptNode,
   applyDecryptedOverrideToResponse,
   closeModal,
@@ -302,6 +304,7 @@ export const renderSurveyResultsRenderSurface = ({
         ensureLightSbtUniverse: props.ensureLightSbtUniverse,
         exportControlsDisplay,
         filterState: filterInput.filterState,
+        groupMembersPending: workerGroupMembersPending,
         isFilterActive,
         isQuestionCacheReady: filterInput.isQuestionCacheReady,
         isSBTCacheReady: filterInput.isSBTCacheReady,

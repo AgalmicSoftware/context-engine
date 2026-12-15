@@ -34,6 +34,8 @@ type StartRealtimeInterviewOptions = {
   workerUrl?: string;
   sessionSlug?: string;
   instructions: string;
+  /** What the voice is told as the call opens, in place of the interview's own opening. */
+  openingInstruction?: string;
   /** Connects some other way than through the session Worker, as /new does before any Worker exists. */
   connect?: RealtimeInterviewConnect;
   /** Sees each data-channel event first and may answer on the channel; true means it handled the event. */
@@ -199,6 +201,7 @@ export const startSessionRealtimeInterview = async ({
   workerUrl = '',
   sessionSlug = '',
   instructions,
+  openingInstruction = REALTIME_INTERVIEW_OPENING_INSTRUCTION,
   connect,
   onEvent,
   audioElement,
@@ -460,11 +463,11 @@ export const startSessionRealtimeInterview = async ({
           ? {
               type: 'session.instructions.append',
               delegation_id: null,
-              content: REALTIME_INTERVIEW_OPENING_INSTRUCTION,
+              content: openingInstruction,
             }
           : {
               type: 'response.create',
-              response: { output_modalities: ['audio'], instructions: REALTIME_INTERVIEW_OPENING_INSTRUCTION },
+              response: { output_modalities: ['audio'], instructions: openingInstruction },
             },
       ),
     );

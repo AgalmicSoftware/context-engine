@@ -12,7 +12,10 @@ import { resolveCanonicalWorkerSessionIdHex } from './sessionConfigMutation.js';
 import { isEncryptedSessionSecretsEnvelope } from '../shared/sessionSecretsEnvelope.mjs';
 import { coordinateWorkerGroupBackup } from './workerGroups.js';
 import { canOptOut, sessionAgentOptOutKey, sessionAgentUnattributedKey } from './sessionAgentOptOuts.js';
-import { isSessionAgentHistoryBackup, restoreSessionAgentHistory, restoreHistorySegment, SESSION_AGENT_HISTORY_LIMITS } from './sessionAgentHistory.js';
+import {
+  isSessionAgentHistoryBackup, restoreSessionAgentHistory, restoreHistorySegment, sessionAgentHistoryScope,
+  SESSION_AGENT_HISTORY_LIMITS,
+} from './sessionAgentHistory.js';
 import { isSessionNamesBackup, restoreSessionNames } from './sessionNames.js';
 import { AGENT_LINKED_MARK, agentLinkedMarkKey, isAgentLinksBackup, restoreAgentLinks } from './agentSignInStore.js';
 import { base64urlToBytes, bytesToBase64url } from './storageEnvelopeEncryption.js';
@@ -111,6 +114,7 @@ const validatePage = (page, slug) => {
   // Version 2 says the session keeps its answers in its coordinator; a Worker that cannot refuses the archive.
   if (!object(m) ||
       (m.historyCount !== undefined && (!Number.isSafeInteger(m.historyCount) || m.historyCount < 1 || m.historyCount > SESSION_AGENT_HISTORY_LIMITS.stored)) ||
+      (m.groupHistories !== undefined && (!Number.isSafeInteger(m.groupHistories) || m.groupHistories < 1)) ||
       m.type !== 'ce_session_backup' || m.sessionSlug !== slug ||
       !(m.version === 1 ? m.answerStore === undefined : m.version === 2 && m.answerStore === ANSWER_STORE_COORDINATOR) ||
       resolveCanonicalWorkerSessionIdHex({ sessionId: m.sessionId }) !== m.sessionId || !hashPattern.test(m.kekFingerprint || '') ||
@@ -124,7 +128,11 @@ const validatePage = (page, slug) => {
   for (const entry of page.entries) {
     if (!object(entry)) fail('Invalid backup entry.');
     if (entry.kind === 'history') {
-      if (!m.historyCount || !isSessionAgentHistoryBackup(entry.entries) || !entry.entries.length) fail('Invalid backup chat segment.');
+      // The session's segments are counted by the manifest; a group's say how many that group has.
+      const scope = sessionAgentHistoryScope(entry.groupId);
+      const expected = entry.groupId === undefined ? entry.total === undefined && m.historyCount
+        : m.groupHistories && Number.isSafeInteger(entry.total) && entry.total >= 1 && entry.total <= SESSION_AGENT_HISTORY_LIMITS.groupStored;
+      if (!scope || !expected || !isSessionAgentHistoryBackup(entry.entries, scope) || !entry.entries.length) fail('Invalid backup chat segment.');
     } else if (entry.kind === 'record') {
       if (!BACKUP_RESOURCES.has(entry.resource) || !isSafeCloudflareStorageRefId(entry.id) || !object(entry.metadata) ||
           entry.metadata.id !== entry.id || entry.metadata.resource !== entry.resource ||
@@ -306,16 +314,23 @@ export const importCoordinatorBackupPage = async (coordinator, payload, validato
     if (budget.remaining < cost + 16) return pending();
     const updates = [];
     if (entry.kind === 'history') {
-      const previous = progress.historyCount || 0;
-      if (!progress.snapshotReady || previous + entry.entries.length > manifest.historyCount ||
-          (previous && entry.entries.at(-1).id >= progress.historyBefore)) fail('Unexpected backup chat segment.');
-      progress.historyCount = previous + entry.entries.length;
-      progress.historyBefore = entry.entries[0].id;
+      // The session's chats are counted on the progress itself, each group's under its id.
+      // A group may be named for anything an object already has, `constructor` say, so only its own entry counts.
+      const groups = entry.groupId === undefined ? null : (progress.groupHistory ||= {});
+      if (groups && !Object.hasOwn(groups, entry.groupId)) groups[entry.groupId] = { total: entry.total };
+      const tally = groups ? groups[entry.groupId] : progress;
+      const previous = tally.historyCount || 0;
+      const total = entry.groupId === undefined ? manifest.historyCount : tally.total;
+      if (!progress.snapshotReady || entry.total !== tally.total || previous + entry.entries.length > total ||
+          Object.keys(progress.groupHistory || {}).length > (manifest.groupHistories || 0) ||
+          (previous && entry.entries.at(-1).id >= tally.historyBefore)) fail('Unexpected backup chat segment.');
+      tally.historyCount = previous + entry.entries.length;
+      tally.historyBefore = entry.entries[0].id;
       progress.counts.written += entry.entries.length;
       progress.nextEntry = i + 1;
       await storage.transaction(async (transaction) => {
         await restoreHistorySegment(transaction, entry.entries, previous,
-          (key) => journalBackupImportWrite(transaction, page.archiveId, 'durable', key));
+          (key) => journalBackupImportWrite(transaction, page.archiveId, 'durable', key), sessionAgentHistoryScope(entry.groupId));
         await transaction.put(stateKey, progress);
       });
       continue;
@@ -434,7 +449,9 @@ export const importCoordinatorBackupPage = async (coordinator, payload, validato
     await storage.put(stateKey, progress);
   }
   if (manifest.complete) {
-    if (progress.historyCount !== manifest.historyCount || !progress.snapshotReady || progress.pendingPayloads || progress.pendingRecords || !same(progress.observed, manifest.counts)) fail('The backup is incomplete; its records or chunks are missing.', 409);
+    if (progress.historyCount !== manifest.historyCount ||
+        Object.keys(progress.groupHistory || {}).length !== (manifest.groupHistories || 0) ||
+        Object.values(progress.groupHistory || {}).some((group) => group.historyCount !== group.total) || !progress.snapshotReady || progress.pendingPayloads || progress.pendingRecords || !same(progress.observed, manifest.counts)) fail('The backup is incomplete; its records or chunks are missing.', 409);
     const snapshotHeader = progress.chunkedSnapshot ? await storage.get(descriptorKey('coordinator', 'coordinator')) : null;
     if (budget.remaining < (snapshotHeader?.chunkCount || 1) + 32) return pending();
     const snapshot = progress.chunkedSnapshot

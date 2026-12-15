@@ -4,9 +4,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import { SESSION_MODE_PRESET_IDS, cloneSessionModePreset } from '../../../utilities/session/sessionModeProfile';
 import { WorkerSignInNeededError } from '../../../utilities/worker/workerAuth';
-import { GROUP_CONVERSATION_MODE_QUERY_VALUE } from '../../SurveyTool/sessionVoiceModeQuery';
-import SessionSettingsPage, { isSessionAdmin } from './SessionSettingsPage';
-import { buildGroupRecorderLink } from '../sessionWizardUrlSupport';
+import SessionSettingsPage from './SessionSettingsPage';
+import { isSessionAdmin } from '../../../utilities/session/sessionCapabilityProjection';
 
 const mockFetchBootstrap = jest.fn();
 const mockUpsertBootstrap = jest.fn();
@@ -46,6 +45,7 @@ jest.mock('../../../domains/sessions/registry/sessionRegistryAdminPorts', () => 
 // Whether the Worker counts a separate AI daily limit, as its capabilities say.
 const mockCountsAiLimit = jest.fn();
 const mockRunsWorkersAi = jest.fn();
+const mockKeepsOpenRouterZdr = jest.fn();
 const mockShowsPublicNames = jest.fn();
 const mockHasAgentSignIn = jest.fn();
 const mockTakesManualInput = jest.fn();
@@ -53,6 +53,7 @@ jest.mock('../../../domains/worker/workerRelease', () => ({
   ...(jest.requireActual('../../../domains/worker/workerRelease') as object),
   readWorkerCountsAiLimit: (...args: unknown[]) => mockCountsAiLimit(...args),
   readWorkerRunsWorkersAi: (...args: unknown[]) => mockRunsWorkersAi(...args),
+  readWorkerKeepsOpenRouterZdr: (...args: unknown[]) => mockKeepsOpenRouterZdr(...args),
   readWorkerShowsPublicNames: (...args: unknown[]) => mockShowsPublicNames(...args),
   readWorkerHasAgentSignIn: (...args: unknown[]) => mockHasAgentSignIn(...args),
   readWorkerTakesManualInput: (...args: unknown[]) => mockTakesManualInput(...args),
@@ -100,6 +101,7 @@ const bootstrapOf = (config: Record<string, unknown>) => ({
 const renderPage = (props: Partial<React.ComponentProps<typeof SessionSettingsPage>> = {}) =>
   render(
     <SessionSettingsPage
+      embedded
       account={ADMIN}
       loginComplete
       toggleLoginModal={jest.fn()}
@@ -121,6 +123,7 @@ describe('SessionSettingsPage', () => {
     mockFetchBootstrap.mockResolvedValue(bootstrapOf(workerConfig()));
     mockCountsAiLimit.mockResolvedValue(true);
     mockRunsWorkersAi.mockResolvedValue(false);
+    mockKeepsOpenRouterZdr.mockResolvedValue(true);
     mockShowsPublicNames.mockResolvedValue(false);
     mockHasAgentSignIn.mockResolvedValue(false);
     mockTakesManualInput.mockResolvedValue(false);
@@ -244,6 +247,42 @@ describe('SessionSettingsPage', () => {
     expect(changes).toHaveTextContent('sessionName');
     expect(changes).not.toHaveTextContent('contextFiles');
     click.mockRestore();
+  });
+
+  it('shows anyone who isn’t an admin the session’s settings to read, with no way to change them', async () => {
+    const coAdmin = '0x00000000000000000000000000000000000000bb';
+    const config = workerConfig({ adminAddresses: [coAdmin] });
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(config));
+    renderPage({ account: OTHER_ACCOUNT, sessionConfig: config });
+    const page = await screen.findByTestId(E2E_TESTIDS.SESSION_SETTINGS_PAGE);
+    expect(page).toHaveAttribute('data-page', 'about');
+    expect(screen.getByRole('heading', { level: 1, name: 'About this session' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('ce-session-facts')).getByText('Access and identity')).toBeInTheDocument();
+    const admins = screen.getByTestId('ce-session-about-admins');
+    expect(admins).toHaveTextContent(`${ADMIN} · Original admin`);
+    expect(admins).toHaveTextContent(`${coAdmin} · Full admin`);
+    // Every section is there, closed, and its fields take no edits once opened.
+    fireEvent.click(screen.getByTestId(`${E2E_TESTIDS.SETUP_MORE_PREFIX}access`));
+    const access = screen.getByTestId(`${E2E_TESTIDS.SETUP_SECTION_PREFIX}access`);
+    const fields = within(access)
+      .getAllByRole('group')
+      .find((group) => group.tagName === 'FIELDSET');
+    expect(fields).toBeDisabled();
+    expect(screen.queryByTestId(`${E2E_TESTIDS.SETUP_SECTION_PREFIX}basics`)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(`${E2E_TESTIDS.SETUP_SECTION_PREFIX}questions`)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mock-context-sources-panel')).not.toBeInTheDocument();
+    expect(screen.queryByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open console' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open the session' })).toBeInTheDocument();
+  });
+
+  it('shows an admin the same page at /about, with their role and a way to the console', async () => {
+    renderPage({ about: true });
+    expect(await screen.findByText('You’re the original admin.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open console' }).getAttribute('href')).toContain('/admin?sessionSlug=');
+    expect(screen.queryByTestId('ce-settings-admin-only')).not.toBeInTheDocument();
+    expect(screen.queryByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mock-context-sources-panel')).not.toBeInTheDocument();
   });
 
   it('is admin-only', async () => {
@@ -373,6 +412,9 @@ describe('SessionSettingsPage', () => {
     expect(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME)).toHaveValue('From a template');
     expect(screen.getByTestId('ce-setup-summary-questions')).toHaveTextContent('1 question');
     expect(screen.getByTestId('ce-setup-questions-publish')).toHaveTextContent('Add 1 question to the session');
+    // In the console, Settings shows the Questions section while a template's questions wait there.
+    const board = screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_PAGE).querySelector('[data-show]');
+    expect(board).toHaveAttribute('data-waiting');
     expect(screen.getByTestId('ce-settings-content-changes')).toHaveTextContent('Name');
     mockFetchBootstrap.mockResolvedValue(bootstrapOf(workerConfig({ sessionName: 'From a template' })));
     const save = screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE);
@@ -402,6 +444,8 @@ describe('SessionSettingsPage', () => {
       expect.objectContaining({ config: expect.objectContaining({ sessionName: 'Edit salon' }) }),
     ]);
     expect(screen.queryByTestId('ce-setup-questions-publish')).not.toBeInTheDocument();
+    // The section stays, with the line that says the question was added.
+    expect(board).toHaveAttribute('data-waiting');
   });
 
   it('keeps a question edited while the questions upload', async () => {
@@ -447,34 +491,111 @@ describe('SessionSettingsPage', () => {
     expect(screen.getByTestId('ce-setup-questions-publish')).toHaveTextContent('Add 1 question to the session');
   });
 
-  it('shows the group recorder link where copying is refused', async () => {
-    Object.assign(navigator, { clipboard: { writeText: jest.fn().mockRejectedValue(new Error('denied')) } });
+  it('opens the session in the app, and leaves the group recorder link to the console’s Share part', async () => {
     renderPage();
-    fireEvent.click(await screen.findByTestId('ce-settings-group-recorder-link'));
-    expect(await screen.findByTestId('ce-settings-status')).toHaveTextContent(
-      `Copying isn't allowed here. Copy the link yourself: ${window.location.origin}/session/edit-salon?`,
-    );
+    const open = await screen.findByRole('link', { name: 'Open the session' });
+    expect(open).toHaveAttribute('data-ce-control-appearance', 'raised');
+    // It opens the session in the app, so the page and an unlocked account key stay.
+    expect(open).toHaveAttribute('data-app-link');
+    expect(screen.queryByTestId('ce-settings-group-recorder-link')).not.toBeInTheDocument();
   });
 
-  it('copies the group recorder link', async () => {
-    const writeText = jest.fn(async () => undefined);
-    Object.assign(navigator, { clipboard: { writeText } });
+  it('sends an admin opening /settings to the console’s Settings part, on the same Worker', async () => {
+    window.history.replaceState({}, '', '/session/town-hall/settings');
+    renderPage({ embedded: false });
+    await waitFor(() => expect(window.location.pathname).toBe('/admin'));
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get('part')).toBe('settings');
+    expect(params.get('worker')).toBe(WORKER);
+    expect(screen.queryByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE)).not.toBeInTheDocument();
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('leaves anyone who isn’t an admin on /settings, reading it as the About page', async () => {
+    window.history.replaceState({}, '', '/session/edit-salon/settings');
+    renderPage({ embedded: false, account: OTHER_ACCOUNT });
+    expect(await screen.findByRole('heading', { name: 'About this session', level: 1 })).toBeInTheDocument();
+    await act(async () => {});
+    expect(window.location.pathname).toBe('/session/edit-salon/settings');
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('explains on /settings, rather than sending to the console, when the session’s settings can’t be edited', async () => {
+    window.history.replaceState({}, '', '/session/edit-salon/settings');
+    renderPage({ embedded: false, sessionConfig: workerConfig({ sessionModeProfile: undefined }) });
+    expect(await screen.findByTestId('ce-settings-unsupported')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/session/edit-salon/settings');
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('sends the API keys link to the Worker secrets row of the console’s Hosting part', async () => {
     renderPage();
-    fireEvent.click(await screen.findByTestId('ce-settings-group-recorder-link'));
-    expect(screen.getByRole('link', { name: 'Open the session' })).toHaveAttribute(
-      'data-ce-control-appearance',
-      'raised',
+    const keys = await screen.findByRole('link', { name: 'Admin' });
+    const url = new URL(keys.getAttribute('href') || '');
+    expect(url.pathname).toBe('/admin');
+    expect(url.searchParams.get('part')).toBe('hosting');
+    expect(url.searchParams.get('open')).toBe('workerSecrets');
+  });
+
+  it('is a board in the console: sections open with Edit, and the console says which of them show', async () => {
+    const view = renderPage();
+    const page = screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_PAGE);
+    // Settings shows every section but Questions; Content shows Questions alone. The same page serves both, so
+    // an edit made under one is still there, unsaved, under the other.
+    expect(page.querySelector('[data-show]')).toHaveAttribute('data-show', 'settings');
+    // On the board the template's buttons say what they do.
+    expect(await screen.findByRole('button', { name: 'Export as template' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import template' })).toBeInTheDocument();
+    const more = screen.getByTestId('ce-setup-more-hosting');
+    expect(more).toHaveTextContent('Edit');
+    fireEvent.click(more);
+    expect(more).toHaveTextContent('Done');
+    fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), { target: { value: 'Typed' } });
+    view.rerender(
+      <SessionSettingsPage
+        embedded
+        show="questions"
+        account={ADMIN}
+        loginComplete
+        toggleLoginModal={jest.fn()}
+        sessionSlug="edit-salon"
+        sessionConfig={workerConfig()}
+        workerOrigin={WORKER}
+      />,
     );
-    // It opens the session in the app, so the page and an unlocked account key stay.
-    expect(screen.getByRole('link', { name: 'Open the session' })).toHaveAttribute('data-app-link');
-    await waitFor(() => expect(writeText).toHaveBeenCalled());
-    const link = new URL(String((writeText.mock.calls[0] as unknown[])[0]));
-    expect(link.pathname).toBe('/session/edit-salon');
-    expect(link.searchParams.get('mode')).toBe(GROUP_CONVERSATION_MODE_QUERY_VALUE);
-    expect(link.searchParams.get('worker')).toBe(WORKER);
-    expect(buildGroupRecorderLink('https://contextengine.sh/session/edit-salon')).toBe(
-      `https://contextengine.sh/session/edit-salon?mode=${GROUP_CONVERSATION_MODE_QUERY_VALUE}`,
-    );
+    expect(page.querySelector('[data-show]')).toHaveAttribute('data-show', 'questions');
+    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME)).toHaveValue('Typed');
+    // Questions alone shows the question lists too, which nothing else in the console reaches.
+    expect(screen.getByTestId('ce-settings-default-filters')).toBeInTheDocument();
+  });
+
+  it('reads the Worker’s copy again when the console changed the session, keeping unsaved edits', async () => {
+    const props = {
+      embedded: true,
+      account: ADMIN,
+      loginComplete: true,
+      toggleLoginModal: jest.fn(),
+      sessionSlug: 'edit-salon',
+      sessionConfig: workerConfig(),
+      workerOrigin: WORKER,
+    };
+    const view = render(<SessionSettingsPage {...props} />);
+    await waitFor(() => expect(mockFetchBootstrap).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), { target: { value: 'Typed first' } });
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(workerConfig({ sessionInfo: 'Changed in the console.' })));
+    view.rerender(<SessionSettingsPage {...props} revision={1} />);
+    await waitFor(() => expect(mockFetchBootstrap).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME)).toHaveValue('Typed first');
+    expect(screen.getByTestId('ce-settings-content-changes')).toHaveTextContent('Name');
+    expect(screen.getByTestId('ce-settings-content-changes')).not.toHaveTextContent('Description');
+  });
+
+  it('keeps More and Less, and shows every section, away from the console', async () => {
+    renderPage({ embedded: false, account: OTHER_ACCOUNT });
+    expect(await screen.findByRole('heading', { name: 'About this session', level: 1 })).toBeInTheDocument();
+    expect(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_PAGE).querySelector('[data-show]')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   });
 
   it('edits AI only when the Worker says it merges ai, keeping a saved model that is not offered', async () => {
@@ -532,7 +653,9 @@ describe('SessionSettingsPage', () => {
     });
     expect(mockRunsWorkersAi).toHaveBeenCalledWith(WORKER, 'edit-salon', undefined);
     expect(screen.getByTestId('ce-setup-session-agent')).toBeChecked();
-    expect(screen.queryByTestId('ce-ai-session-agent-cloudflare')).not.toBeInTheDocument();
+    const providers = () =>
+      [...(screen.getByTestId('ce-ai-session-agent-provider') as HTMLSelectElement).options].map((o) => o.value);
+    expect(providers()).not.toContain('cloudflare');
     cleanup();
 
     mockUpsertBootstrap.mockClear();
@@ -540,7 +663,8 @@ describe('SessionSettingsPage', () => {
     renderPage({ sessionConfig: config });
     await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
     fireEvent.click(screen.getByTestId('ce-setup-more-ai'));
-    fireEvent.click(await screen.findByTestId('ce-ai-session-agent-cloudflare'));
+    await waitFor(() => expect(providers()).toContain('cloudflare'));
+    fireEvent.change(screen.getByTestId('ce-ai-session-agent-provider'), { target: { value: 'cloudflare' } });
     await act(async () => {
       fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE));
     });
@@ -551,7 +675,97 @@ describe('SessionSettingsPage', () => {
     });
   });
 
-  it('keeps a saved Cloudflare choice untickable on a Worker without the binding, and unticking removes it', async () => {
+  it('keeps each use on its own provider, and the Session Agent’s own model, when an AI field is edited', async () => {
+    const models = {
+      fast: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+      thinking: { provider: 'openrouter', model: 'deepseek/deepseek-v4-pro' },
+      'session-agent': { provider: 'openai', model: 'gpt-6.1-sol' },
+    };
+    const config = workerConfig({
+      ai: { models },
+      setConfigMergesAi: true,
+      sessionAgentReady: true,
+      sessionAgent: { audiences: [] },
+    });
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(config));
+    renderPage({ sessionConfig: config });
+    await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('ce-setup-more-ai'));
+    });
+    // Each row shows what is saved, the thinking model with its own provider's list.
+    expect(screen.getByTestId('ce-setup-ai-thinking-provider')).toHaveValue('openrouter');
+    expect(screen.getByTestId('ce-setup-ai-thinking')).toHaveValue('deepseek/deepseek-v4-pro');
+    expect(screen.getByTestId('ce-ai-session-agent-provider')).toHaveValue('openai');
+    expect(screen.getByTestId('ce-setup-ai-agent')).toHaveValue('gpt-6.1-sol');
+    fireEvent.change(screen.getByTestId('ce-setup-ai-fast'), { target: { value: 'claude-haiku-5-5' } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE));
+    });
+    const write = posted.find((entry) => String(entry.url).endsWith('/admin/set-config'));
+    expect((write?.body as Record<string, unknown>).config).toEqual({
+      ai: { models: { ...models, fast: { provider: 'anthropic', model: 'claude-haiku-5-5' } } },
+    });
+  });
+
+  it('shows the Session Agent’s model row for a session with only group agents on', async () => {
+    const models = {
+      fast: { provider: 'openai', model: 'gpt-5.6-terra' },
+      thinking: { provider: 'openai', model: 'gpt-5.6-sol' },
+    };
+    const open = async (extra: Record<string, unknown>) => {
+      const config = workerConfig({ ai: { models }, setConfigMergesAi: true, sessionAgentReady: true, ...extra });
+      mockFetchBootstrap.mockResolvedValue(bootstrapOf(config));
+      renderPage({ sessionConfig: config });
+      await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('ce-setup-more-ai'));
+      });
+    };
+    // Neither is on: nothing answers with that model, so there is no row.
+    await open({});
+    expect(screen.queryByTestId('ce-ai-session-agent-provider')).not.toBeInTheDocument();
+    cleanup();
+    mockUpsertBootstrap.mockClear();
+    // Group agents answer with it even with the session's own agent off.
+    await open({ groupAgents: { answers: 'general' } });
+    expect(screen.getByTestId('ce-setup-session-agent')).not.toBeChecked();
+    expect(screen.getByTestId('ce-ai-session-agent-provider')).toHaveValue('openai');
+  });
+
+  it('offers OpenRouter only on a Worker that keeps it to zero-data-retention providers', async () => {
+    const onOpenRouter = { provider: 'openrouter', model: 'z-ai/glm-5.4' };
+    const config = workerConfig({
+      ai: { models: { fast: { provider: 'openai', model: 'gpt-5.6-terra' }, thinking: onOpenRouter } },
+      setConfigMergesAi: true,
+    });
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(config));
+    mockKeepsOpenRouterZdr.mockResolvedValue(false);
+    renderPage({ sessionConfig: config });
+    await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('ce-setup-more-ai'));
+    });
+    const choice = (id: string) =>
+      [...(screen.getByTestId(id) as HTMLSelectElement).options].find((option) => option.value === 'openrouter');
+    // An older Worker sends OpenRouter no filter: no use moves onto it, and one already there stays as saved.
+    expect(await screen.findByTestId('ce-settings-ai-openrouter-old-worker')).toHaveTextContent('Update the Worker');
+    expect(choice('ce-setup-ai-provider')).toBeDisabled();
+    expect(choice('ce-setup-ai-thinking-provider')).toBeEnabled();
+    expect(screen.getByTestId('ce-setup-ai-thinking')).toHaveValue('z-ai/glm-5.4');
+    cleanup();
+
+    mockKeepsOpenRouterZdr.mockResolvedValue(true);
+    renderPage({ sessionConfig: config });
+    await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('ce-setup-more-ai'));
+    });
+    await waitFor(() => expect(choice('ce-setup-ai-provider')).toBeEnabled());
+    expect(screen.queryByTestId('ce-settings-ai-openrouter-old-worker')).not.toBeInTheDocument();
+  });
+
+  it('keeps a saved Cloudflare choice changeable on a Worker without the binding, and leaving it removes it', async () => {
     const models = {
       fast: { provider: 'openai', model: 'gpt-5.6-terra' },
       thinking: { provider: 'openai', model: 'gpt-5.6-sol' },
@@ -568,11 +782,11 @@ describe('SessionSettingsPage', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('ce-setup-more-ai'));
     });
-    const box = screen.getByTestId('ce-ai-session-agent-cloudflare');
-    expect(box).toBeChecked();
+    const provider = screen.getByTestId('ce-ai-session-agent-provider');
+    expect(provider).toHaveValue('cloudflare');
     expect(screen.getByTestId('ce-ai-session-agent-cloudflare-redeploy')).toHaveTextContent('Redeploy the Worker');
-    fireEvent.click(box);
-    expect(screen.queryByTestId('ce-ai-session-agent-cloudflare')).not.toBeInTheDocument();
+    fireEvent.change(provider, { target: { value: 'openai' } });
+    expect(screen.queryByTestId('ce-ai-session-agent-cloudflare-redeploy')).not.toBeInTheDocument();
     await act(async () => {
       fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE));
     });
@@ -1020,6 +1234,7 @@ describe('SessionSettingsPage', () => {
     fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), { target: { value: 'Local edits' } });
     view.rerender(
       <SessionSettingsPage
+        embedded
         account={ADMIN}
         loginComplete
         toggleLoginModal={jest.fn()}

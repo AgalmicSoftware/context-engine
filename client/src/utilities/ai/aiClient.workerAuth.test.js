@@ -884,22 +884,22 @@ describe('aiClient worker auth options', () => {
     };
     const wavSeconds = ({ size }) => (size - 44) / 2 / 16000;
 
-    it('sends models after whisper-1 at most five minutes of audio per request', async () => {
+    it.each(['gpt-transcribe', 'whisper-1'])('sends %s at most five minutes of audio per request', async (model) => {
       fetchWorkerWithAuth
         .mockResolvedValueOnce({ ok: true, json: async () => ({ text: 'part one' }) })
         .mockResolvedValueOnce({ ok: true, json: async () => ({ text: 'part two' }) });
 
-      const { text, models, files } = await transcribeRecording({ model: 'gpt-transcribe', minutes: 6 });
+      const { text, models, files } = await transcribeRecording({ model, minutes: 6 });
 
       expect(text).toBe('part one part two');
-      expect(models).toEqual(['gpt-transcribe', 'gpt-transcribe']);
+      // A session's whisper-1 keeps its name on the way to the Worker, which allows only that name for it.
+      expect(models).toEqual([model, model]);
       expect(files.map(({ name }) => name)).toEqual(['audio-part-0001.wav', 'audio-part-0002.wav']);
       // The second piece starts a quarter second early, so words at the cut aren't lost.
       expect(files.map(wavSeconds)).toEqual([300, 60.25]);
     });
 
     it.each([
-      ['whisper-1 audio of any length', { model: 'whisper-1', minutes: 6 }],
       ['five minutes of audio', { model: 'gpt-transcribe', minutes: 5 }],
       ['audio the browser cannot decode', { model: 'gpt-transcribe', minutes: 6, decode: 'fails' }],
     ])('sends %s as recorded', async (_label, recording) => {

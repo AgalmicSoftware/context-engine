@@ -53,6 +53,10 @@ function setupHookFixture() {
     path.join('scripts', 'lib', 'public-release-strip-patterns.sh'),
     fs.readFileSync(PUBLIC_STRIP_PATTERNS_SOURCE_PATH, 'utf8'),
   );
+  // The history scan reads its private markers from the public text check.
+  for (const name of ['verify-public-text.js', 'verify-public-release-surface.js']) {
+    writeFile(tempDir, path.join('scripts', name), fs.readFileSync(path.join(__dirname, name), 'utf8'));
+  }
   fs.chmodSync(path.join(tempDir, '.githooks', 'pre-push'), 0o755);
   return tempDir;
 }

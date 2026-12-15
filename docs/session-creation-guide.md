@@ -382,11 +382,55 @@ Hosting and storage → More also separates daily request budgets for signed-in 
 
 ### 2. AI provider keys
 
-Provide a key for every provider used by the selected fast, thinking, and
-transcription models. The default model choices use only OpenAI and therefore
-require one OpenAI key. Mixed assignments require every distinct provider key;
-for example, Anthropic text models with OpenAI transcription require both
-Anthropic and OpenAI keys. Each key is AES-GCM encrypted in the per-session
+Provide a key for every provider used by the selected fast and thinking
+models, and an OpenAI key while voice interviews are on, since they and
+transcription run on OpenAI. The default model choices use only OpenAI and
+therefore require one OpenAI key. Mixed assignments require every distinct
+provider key. Where another provider runs both text models and voice
+interviews are off, the OpenAI key is optional: it is still asked for, without
+the required mark, because Suggest questions, **Talk it through** and
+analysis-card portraits use OpenAI only. Without it, Create works and those
+features don't run.
+
+The Session Agent answers with the fast model unless its row names another:
+any model of a provider above, whose key is then required too, or an open
+model on Cloudflare, which needs no key. The choice is saved as
+`ai.models["session-agent"]`, with a `provider` and a `model`.
+
+**Provider** offers OpenAI, Anthropic and OpenRouter. OpenRouter runs every
+text task (question writing, AI views, the risk matrix and debate atlas,
+interview mapping and opening, context cards and the Session Agent) on one
+OpenRouter key, with these models:
+
+| Role      | Models, the default first                                                                                                                  |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Everyday  | `z-ai/glm-5.3`, `deepseek/deepseek-v4.1-flash`, `openai/gpt-oss-120b`, `openai/gpt-6.1-terra`, `anthropic/claude-sonnet-5.5`               |
+| Thinking  | `z-ai/glm-5.4`, `deepseek/deepseek-v4-pro`, `moonshotai/kimi-k3.1-pro`, `openai/gpt-6.1-sol`, `anthropic/claude-opus-5.5`                  |
+
+Each takes tool calls and JSON-schema replies on OpenRouter. The Worker asks
+OpenRouter to route only to providers that take every parameter it sends
+(`require_parameters: true`). **Only zero-data-retention providers**, under AI
+→ More while a model is on OpenRouter and ticked unless changed, also asks
+only for providers with zero data retention (`zdr: true, data_collection:
+"deny"`): a model with no such provider at that moment fails rather than
+falling back, and the error names the model. It is saved as
+`ai.openrouterZdr`, `"only"` or `"off"`; a config without it means `"only"`.
+People who use their own OpenRouter key in the session are held to the same
+choice. Changing it signs no one out. A Worker that applies it lists
+`openrouter_zdr_v1`; Create stops, and says so, where the box is ticked and
+the session's Worker is older, and the choice is not saved at all while no
+use is on OpenRouter. Unticked, OpenRouter may pass a request to any provider. Reading context PDFs and images still needs
+Claude or OpenAI as the everyday model: with another, the set-up page offers
+no **Analyze with the session’s AI** tick and adds the file unread.
+
+The settings page shows the same table, each use with its own provider and
+model, and the Session Agent's row also where only the session's groups have
+agents. On a Session Worker that does not list `openrouter_zdr_v1` it moves no
+use onto OpenRouter (a use already there stays) and says the Worker needs an
+update. Templates and set-up links carry `ai.models["session-agent"]` and
+`ai.openrouterZdr`.
+
+Each key is AES-GCM encrypted in the per-session
 Worker KV secrets envelope under a Worker-only KEK; it is never stored in the
 public session config returned to browsers. This protects KV contents at rest,
 but the session Worker and Cloudflare runtime can decrypt it.
@@ -1273,7 +1317,8 @@ limit. It never asks to sign in or uses a person's own AI key, and shows only
 to people the session gives transcription: participants, and signed-out
 visitors only where the session lets them. Writing speech down needs the
 session's OpenAI key: with only an Anthropic or OpenRouter key the microphone
-still shows, as on an answer, and says it couldn't write the speech down.
+still shows, as on an answer, and says the session has no OpenAI key for
+transcription.
 
 Each message is up to 2,000 characters of plain text. With it go the part of the
 page that was open (never the page's address, which can carry invites), the
@@ -1293,10 +1338,20 @@ header; each is named by its tooltip and its `aria-label`. **Export** downloads
 the draft as a `ce.session-template/v1` JSON file; **Import** takes an uploaded
 file or pasted JSON. Both have a 256 KiB limit. Export uses compact JSON when
 indentation would put the download over that limit. Before sending the first
-question, setup checks that each question in the batch has a distinct ID.
-If two prompts and their options would produce the same ID, edit the wording
+question, setup checks that no two questions in the batch are the same.
+If two prompts and their options match, edit the wording
 or remove a duplicate. Changing only a rating scale or selection limit does
-not give a question a new ID.
+not make a question a different one.
+
+Every session the page makes asks for random question IDs
+(`questionIds: "random"`): a question's ID then says nothing about its
+wording, so the same question can be asked in two sessions without their
+answers being confused, and a draft keeps its ID while it is edited. A
+Session Worker keeps the setting if it lists `question_ids_random_v1`; on an
+older Worker the page leaves it out and the session derives each ID from the
+question's content, as every earlier session does. An on-chain session keeps
+the setting in its metadata. It is chosen once, as the session is made, and
+has no switch. See [Question IDs](session-cors-worker.md#question-ids).
 
 A template carries only
 portable fields: names, prompts, questions, the session mode profile, context
@@ -1640,9 +1695,13 @@ and `gpt-6.1-sol` for harder ones such as analysis and Interview response mappin
 with low reasoning effort. Interview mapping asks for medium effort, which the
 Worker allows unless the session sets an effort for that task. New sessions
 transcribe with `gpt-transcribe`; group recordings label speakers with
-`gpt-4o-transcribe-diarize`, which OpenAI shuts down on 2027-02-26 and has
-named no replacement for. Transcription models after `whisper-1` can stop short
-on long audio, so uploads to them go in pieces of at most five minutes. OpenAI
+`gpt-4o-transcribe-diarize`, which OpenAI shuts down on 2027-02-26 with no
+replacement that labels speakers; after that, group recordings are transcribed
+without labels. OpenAI shuts down `whisper-1` and the other `gpt-4o` transcription
+models the same day: a session that stores one of them, or no transcription
+model, keeps its setting, and a Session Worker newer than 0.9.57 sends its audio to
+`gpt-transcribe`. Transcription models can stop short on long audio, so audio
+the browser can decode goes in pieces of at most five minutes. OpenAI
 requests use standard processing (`service_tier: default`) unless a caller
 explicitly selects another tier. GPT-Live voice settings are separate.
 

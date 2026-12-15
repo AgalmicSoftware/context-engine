@@ -142,6 +142,11 @@ test('global and agent logout reset all mounted sessions and a return visit make
   ]);
   sessionStorage.setItem('ce:agentClientLogin:v3:fixture', 'credential');
   localStorage.setItem('ce:agentClientLogin:v3:fixture', 'credential');
+  // Signed in with Google: which Google account that was.
+  localStorage.setItem(
+    'ce:googleLoginFile:v1',
+    JSON.stringify({ address: '0x1111111111111111111111111111111111111111', email: '[redacted-email]' }),
+  );
   const first = mount(fetchImpl);
   const second = mount(fetchImpl, 'beta');
   await settle();
@@ -160,6 +165,7 @@ test('global and agent logout reset all mounted sessions and a return visit make
   expect(localStorage.getItem('ce:rememberedGroups')).toBeNull();
   expect(sessionStorage.getItem('ce:agentClientLogin:v3:fixture')).toBeNull();
   expect(localStorage.getItem('ce:agentClientLogin:v3:fixture')).toBeNull();
+  expect(localStorage.getItem('ce:googleLoginFile:v1')).toBeNull();
   fetchImpl.mockClear();
   const returned = mount(fetchImpl);
   await settle();

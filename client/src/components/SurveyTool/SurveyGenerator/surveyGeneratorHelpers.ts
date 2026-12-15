@@ -1,7 +1,11 @@
 import type { CSSProperties } from 'react';
 import { fillPromptTemplate } from '../../../prompts/promptFormat';
 import { toStr } from '../../../utilities/shared/primitives.js';
-import { generateQuestionId as generateSharedQuestionId } from '../../../utilities/shared/questionUtils.mjs';
+import {
+  generateQuestionId as generateSharedQuestionId,
+  newQuestionId,
+  usesRandomQuestionIds,
+} from '../../../utilities/shared/questionUtils.mjs';
 import { tr, trPlural } from '../../../utilities/i18n/translate';
 
 export const MIN_QUESTION_COUNT = 5;
@@ -228,6 +232,8 @@ export type GeneratedSurveyStatementsInput = {
     singleSelect?: boolean,
     voiceCredits?: number,
   ) => string;
+  /** The session the questions are drafted for: one set to random ids gives each draft an id of its own. */
+  sessionConfig?: unknown;
 };
 
 export type GeneratedSurveyStatementsResult = {
@@ -528,7 +534,9 @@ export const buildGeneratedSurveyStatements = ({
   count,
   fallbackTitle = '',
   generateQuestionId = generateSharedQuestionId,
+  sessionConfig,
 }: GeneratedSurveyStatementsInput): GeneratedSurveyStatementsResult => {
+  const randomIds = usesRandomQuestionIds(sessionConfig);
   const questions = (Array.isArray(aiData?.questions) ? aiData.questions : [])
     .filter(isUsableGeneratedQuestion)
     .filter((question) => selectedTypes.includes(question.questionType))
@@ -543,8 +551,9 @@ export const buildGeneratedSurveyStatements = ({
     // get one); anything else leaves it pick any.
     const singleSelect = question.questionType === 'multichoice' && question.singleSelect === true;
     return {
-      id:
-        question.questionType === 'quadratic'
+      id: randomIds
+        ? newQuestionId()
+        : question.questionType === 'quadratic'
           ? generateQuestionId(
               question.questionType,
               question.prompt,

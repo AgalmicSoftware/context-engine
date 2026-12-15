@@ -37,6 +37,11 @@ const BUSY_SIGN_IN_ERRORS = [SESSION_COORDINATOR_UNAVAILABLE, 'Authorization sta
 export const isWorkerAuthBusySignIn = (error: unknown): boolean =>
   error instanceof WorkerAuthRemoteError && error.reason === BUSY_SIGN_IN;
 
+const RATE_LIMITED = 'worker_auth_rate_limited';
+/** A sign-in the Worker refused because this caller asked too often; its limit clears within a minute. */
+export const isWorkerAuthRateLimited = (error: unknown): boolean =>
+  error instanceof WorkerAuthRemoteError && error.reason === RATE_LIMITED;
+
 const normalizeWorkerAuthResponseStatus = (value: unknown): number => {
   const status = Number(value);
   return Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0;
@@ -82,7 +87,7 @@ export const createWorkerAuthRemoteError = ({
   }
   // The Worker rate-limits nonce requests per caller, and per caller and wallet.
   if (normalizedStatus === 429) {
-    return new WorkerAuthRemoteError('worker_auth_rate_limited', SIGN_IN_RATE_LIMITED_MESSAGE, normalizedStatus);
+    return new WorkerAuthRemoteError(RATE_LIMITED, SIGN_IN_RATE_LIMITED_MESSAGE, normalizedStatus);
   }
   const label =
     kind === 'admin_nonce'

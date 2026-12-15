@@ -1436,3 +1436,48 @@ it('keeps only string options when merging legacy question metadata', () => {
   );
   expect(cache).toMatchObject({ worker: { questions: { 'q-options': { options: ['Alpha', 'Beta'] } } } });
 });
+
+describe('telling a rewritten question in a session with random question IDs', () => {
+  const randomIdsConfig = { ...buildWorkerSessionConfig(), questionIds: 'random' };
+  const RANDOM_ID = `0x${'a'.repeat(64)}`;
+  const PROMPT = 'Parks need shade.';
+  const contentHash = String(generateQuestionId('binary', PROMPT, [], false, 99));
+  // Whether the one stored version reads as saying what its question first said.
+  const keepsItsContent = (
+    payload: Record<string, unknown>,
+    sessionConfig: Record<string, unknown>,
+    id = RANDOM_ID,
+  ) => {
+    const row = {
+      createdAtMs: Date.parse('2026-10-01T00:00:00.000Z'),
+      id,
+      payload: { id, type: 'binary', sessionId: SESSION_ID, sessionSlug: 'worker-session', ...payload },
+      storageRef: { id: 'cf_question' },
+      storageRefId: 'cf_question',
+      uploadAuthority: null,
+    };
+    const identity = resolveWorkerCanonicalCacheIdentity({ sessionConfig, sessionSlug: 'worker-session' });
+    const cache = mergeWorkerCanonicalQuestionMetadata(null, [row] as any, identity, sessionConfig) as any;
+    return cache.worker.workerQuestionMetadataRefs[id].verified;
+  };
+
+  it('holds a version to the content hash its Worker keeps to the first wording', () => {
+    expect(keepsItsContent({ prompt: PROMPT, contentHash }, randomIdsConfig)).toBe(true);
+    expect(keepsItsContent({ prompt: 'Parks need NO shade.', contentHash }, randomIdsConfig)).toBe(false);
+    // Without a hash a random ID says nothing about the wording, so it never passes.
+    expect(keepsItsContent({ prompt: PROMPT }, randomIdsConfig)).toBe(false);
+    // An older site adds a question under its derived ID, which still vouches for it.
+    expect(keepsItsContent({ prompt: PROMPT }, randomIdsConfig, contentHash)).toBe(true);
+    expect(keepsItsContent({ prompt: '[encrypted]', promptEncrypted: { ciphertext: 'x' } }, randomIdsConfig)).toBe(
+      null,
+    );
+  });
+
+  it('never trusts a hash a version brings in any other session: only its ID counts', () => {
+    const derived = buildWorkerSessionConfig();
+    const rewrite = 'Parks need NO shade.';
+    const itsOwnHash = String(generateQuestionId('binary', rewrite, [], false, 99));
+    expect(keepsItsContent({ prompt: rewrite, contentHash: itsOwnHash }, derived, contentHash)).toBe(false);
+    expect(keepsItsContent({ prompt: PROMPT }, derived, contentHash)).toBe(true);
+  });
+});

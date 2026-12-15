@@ -403,3 +403,15 @@ describe('editing an on-chain session', () => {
     expect(mockUpdateOnChain).toHaveBeenCalledTimes(1);
   });
 });
+
+it('a settings save keeps the kind of question ID an on-chain session was made with, and gives none to an older one', () => {
+  const madeBefore = registryConfig();
+  const { patch } = edit(madeBefore, (draft) => {
+    draft.sessionName = 'Renamed';
+  });
+  expect(buildOnChainSessionMetadata({ ...madeBefore, ...patch })).not.toHaveProperty('questionIds');
+  expect(buildOnChainSessionMetadata({ ...madeBefore, questionIds: 'random', ...patch })).toHaveProperty(
+    'questionIds',
+    'random',
+  );
+});

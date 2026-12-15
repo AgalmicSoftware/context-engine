@@ -23,6 +23,7 @@ test('normalizeTranscribeRequestPayload trims model/apiKey/rpcUrl and accepts th
   assert.equal(normalized.payload.model, 'whisper-1');
   assert.equal(normalized.payload.requestApiKey, 'sk-local');
   assert.equal(normalized.payload.requestRpcUrl, 'https://rpc.example/transcribe');
+  // A custom endpoint is sent the name as given: only OpenAI's own retired names are replaced.
   assert.equal(normalized.payload.upstreamFormData.get('model'), 'whisper-1');
   assert.equal(normalized.payload.upstreamFormData.get('response_format'), 'json');
   assert.equal(normalized.payload.upstreamFormData.get('file')?.name, 'clip.mp3');
@@ -158,6 +159,28 @@ test('known speakers keep at most four pairs of samples under 450 KB', () => {
   const unpaired = groupForm([['Person 1', wavDataUrl()]]);
   unpaired.append('known_speaker_names[]', 'Person 2');
   assert.deepEqual(forwarded(unpaired).names, ['Person 1']);
+});
+
+test('OpenAI is sent gpt-transcribe for a model it is retiring; the request keeps its name', () => {
+  const sent = (model, fields = {}) => {
+    const formData = new FormData();
+    formData.append('file', new File(['audio'], 'answer.webm', { type: 'audio/webm' }));
+    if (model !== undefined) formData.append('model', model);
+    for (const [name, value] of Object.entries(fields)) formData.append(name, value);
+    const { payload } = normalizeTranscribeRequestPayload({ formData });
+    return [payload.model, payload.upstreamFormData.get('model'), payload.upstreamFormData.get('response_format')];
+  };
+  // A session that stores no model asks for whisper-1, as does a request that names none.
+  assert.deepEqual(sent(), ['whisper-1', 'gpt-transcribe', 'json']);
+  for (const retired of ['whisper-1', 'gpt-4o-transcribe', 'gpt-4o-mini-transcribe', 'gpt-4o-mini-transcribe-2025-03-20', 'gpt-4o-mini-transcribe-2025-12-15']) {
+    assert.deepEqual(sent(retired), [retired, 'gpt-transcribe', 'json']);
+  }
+  assert.deepEqual(sent('gpt-transcribe'), ['gpt-transcribe', 'gpt-transcribe', 'json']);
+  assert.deepEqual(sent('some-later-model'), ['some-later-model', 'some-later-model', 'json']);
+  // Nothing else labels speakers, so the group model is sent as it is, with or without the labels request.
+  const diarize = 'gpt-4o-transcribe-diarize';
+  assert.deepEqual(sent(diarize), [diarize, diarize, 'json']);
+  assert.deepEqual(sent(diarize, { purpose: 'group-conversation', labelSpeakers: 'true' }), [diarize, diarize, 'diarized_json']);
 });
 
 test('a transcription prompt is forwarded in one bounded line, never to the diarization model', () => {

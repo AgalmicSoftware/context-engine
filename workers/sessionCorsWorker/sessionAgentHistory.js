@@ -6,11 +6,15 @@
 // one given to an admin or results admin, `groups` for one that drew on files
 // locked to those groups. `signedOut` marks one asked without signing in.
 // Nothing reads these back into an answer.
-import { SESSION_AGENT_LIMITS, sessionAgentSettingOf, sessionAgentStoresChats } from '../../shared/sessionAgent.mjs';
+//
+// A group's agent keeps its chats the same way under keys of its own, so
+// nothing listed, trimmed or deleted for one group, or for the session,
+// touches another's. Every function here takes the scope it works in.
+import { SESSION_AGENT_LIMITS, groupAgentsCeiling, sessionAgentSettingOf, sessionAgentStoresChats } from '../../shared/sessionAgent.mjs';
 import { backupExportActive } from './storageBackupRevision.js';
+import { resolveCanonicalWorkerSessionIdHex } from './sessionConfigMutation.js';
+import { readWorkerGroupAgent } from './workerGroups.js';
 
-const PREFIX = 'session-agent-history-v1:';
-const META_KEY = 'session-agent-history-meta-v1';
 const DELETE_BATCH = 128;
 const ID = /^\d{12}$/;
 const ADDRESS = /^0x[0-9a-f]{40}$/;
@@ -19,8 +23,36 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const GROUP_ID = /^[a-z0-9][a-z0-9._-]{0,79}$/;
 const MAX_GROUPS = 40;
 
-export const SESSION_AGENT_HISTORY_LIMITS = Object.freeze({ stored: 5000, page: 100 });
+// `groupStored`: the most chats one group's agent keeps; a session may have many groups.
+export const SESSION_AGENT_HISTORY_LIMITS = Object.freeze({ stored: 5000, groupStored: 1000, page: 100 });
 const L = { ...SESSION_AGENT_HISTORY_LIMITS, ...SESSION_AGENT_LIMITS };
+
+// No function below names a key itself: each takes its prefix and index key from its scope.
+const SESSION_SCOPE = Object.freeze({ prefix: 'session-agent-history-v1:', meta: 'session-agent-history-meta-v1', stored: L.stored });
+const GROUP_PREFIX = 'group-agent-history-v1:';
+const GROUP_META_PREFIX = 'group-agent-history-meta-v1:';
+
+/**
+ * Where one agent's chats are kept: the session's with no group named, a
+ * group's with its id. Null for anything else, so a malformed group never
+ * reads as the session. A group id holds no colon, so no group's keys lie
+ * under another's.
+ */
+export const sessionAgentHistoryScope = (groupId) => {
+  if (groupId === undefined) return SESSION_SCOPE;
+  if (typeof groupId !== 'string' || !GROUP_ID.test(groupId)) return null;
+  return { groupId, prefix: `${GROUP_PREFIX}${groupId}:`, meta: `${GROUP_META_PREFIX}${groupId}`, stored: L.groupStored };
+};
+
+// The agent's setting as it is now: the session's from its config, a group's from the group's record.
+const settingNow = async (coordinator, scope, slug) => {
+  const config = (await coordinator.readSessionConfigAuthority(slug))?.config;
+  if (!scope.groupId) return sessionAgentSettingOf(config?.sessionAgent);
+  if (!groupAgentsCeiling(config?.groupAgents)) return null;
+  return sessionAgentSettingOf(await (coordinator.readWorkerGroupAgent || readWorkerGroupAgent)({
+    env: coordinator.env, slug, groupId: scope.groupId, sessionId: resolveCanonicalWorkerSessionIdHex(config),
+  }));
+};
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const refuse = (status, reason) => json({ ok: false, reason }, status);
@@ -66,11 +98,12 @@ export const sessionAgentHistoryEntry = (value) => {
  * `conflicts`. `journal(key)` is told each key before it is first written, so
  * an abandoned restore can take them out again.
  */
-export const restoreSessionAgentHistory = async (storage, entries, journal = async () => {}) => {
+export const restoreSessionAgentHistory = async (storage, entries, journal = async () => {}, scope = SESSION_SCOPE) => {
+  const { prefix: PREFIX, meta: META_KEY } = scope;
   if (!entries.length) return { written: 0, skipped: 0, conflicts: [] };
   // A prior import may have stopped between any two writes. Count the actual
   // rows, including ones outside this backup, even when every row is present.
-  const stored = await listSessionAgentHistory(storage);
+  const stored = await listSessionAgentHistory(storage, scope);
   const existing = new Map(stored.map((entry) => [entry.id, entry]));
   const missing = [];
   const conflicts = [];
@@ -95,8 +128,8 @@ export const restoreSessionAgentHistory = async (storage, entries, journal = asy
 };
 
 /** A backup's entries as they must be: each a whole exchange under its own id, none twice, oldest first. */
-export const isSessionAgentHistoryBackup = (entries) =>
-  Array.isArray(entries) && entries.length <= L.stored && entries.every((row, index) => {
+export const isSessionAgentHistoryBackup = (entries, scope = SESSION_SCOPE) =>
+  Array.isArray(entries) && entries.length <= scope.stored && entries.every((row, index) => {
     if (!row || typeof row.id !== 'string' || !ID.test(row.id) || (index > 0 && row.id <= entries[index - 1].id)) return false;
     const { id, ...entry } = row;
     const kept = sessionAgentHistoryEntry(entry);
@@ -104,7 +137,7 @@ export const isSessionAgentHistoryBackup = (entries) =>
   });
 
 /** Every stored exchange, oldest first, each with its `id`. */
-export const listSessionAgentHistory = async (storage) => {
+export const listSessionAgentHistory = async (storage, { prefix: PREFIX } = SESSION_SCOPE) => {
   const entries = [];
   for (let startAfter = ''; ;) {
     const page = [...await storage.list({ prefix: PREFIX, limit: 1000, ...(startAfter ? { startAfter } : {}) })];
@@ -116,7 +149,8 @@ export const listSessionAgentHistory = async (storage) => {
 
 // An export lease suppresses trimming. Appending increments both counters,
 // so the gap changes only when a stored exchange disappears.
-export const backupHistoryPosition = async (storage) => {
+export const backupHistoryPosition = async (storage, scope = SESSION_SCOPE) => {
+  const { prefix: PREFIX, meta: META_KEY } = scope;
   const meta = await storage.get(META_KEY);
   const next = count(meta?.next);
   const stored = count(meta?.stored);
@@ -125,13 +159,25 @@ export const backupHistoryPosition = async (storage) => {
       (!stored && (await storage.list({ prefix: PREFIX, limit: 1 })).size)) {
     throw Object.assign(new Error('Chat history index is incomplete.'), { status: 409 });
   }
-  return { through: idOf(next), total: Math.min(L.stored, stored), deleted: next - stored };
+  return { through: idOf(next), total: Math.min(scope.stored, stored), deleted: next - stored };
+};
+
+/** The same for every group whose agent has stored chats, by group id: `[{ groupId, through, total, deleted }]`. */
+export const backupGroupHistoryPositions = async (storage) => {
+  const positions = [];
+  for (const key of (await storage.list({ prefix: GROUP_META_PREFIX })).keys()) {
+    const scope = sessionAgentHistoryScope(key.slice(GROUP_META_PREFIX.length));
+    if (!scope) throw Object.assign(new Error('Chat history index is incomplete.'), { status: 409 });
+    const position = await backupHistoryPosition(storage, scope);
+    if (position.total) positions.push({ groupId: scope.groupId, ...position });
+  }
+  return positions;
 };
 
 // Read newest first so gaps in the sequence never cost a retained chat.
 // Limit the stored values in memory as well as the serialized reply.
-const readBackupHistory = async (storage, { through, remaining }) => {
-  if (!ID.test(through) || !Number.isInteger(remaining) || remaining < 1 || remaining > L.stored) {
+const readBackupHistory = async (storage, { through, remaining }, { prefix: PREFIX, stored }) => {
+  if (!ID.test(through) || !Number.isInteger(remaining) || remaining < 1 || remaining > stored) {
     return refuse(400, 'session_agent_history_invalid');
   }
   // Bound the target's journal and chat writes per transaction even for tiny messages.
@@ -156,7 +202,7 @@ const readBackupHistory = async (storage, { through, remaining }) => {
 
 // Segments arrive newest first. Journal each write in the same transaction
 // as the page offset, so an interrupted restore can retry or abandon cleanly.
-export const restoreHistorySegment = async (transaction, rows, previous, journal) => {
+export const restoreHistorySegment = async (transaction, rows, previous, journal, { prefix: PREFIX, meta: META_KEY } = SESSION_SCOPE) => {
   const meta = await transaction.get(META_KEY);
   const emptyMeta = meta && meta.next === undefined && meta.stored === 0;
   if (!previous && ((meta && !emptyMeta) || (await transaction.list({ prefix: PREFIX, limit: 1 })).size)) {
@@ -171,7 +217,7 @@ export const restoreHistorySegment = async (transaction, rows, previous, journal
 };
 
 // Removes the given keys, a batch per transaction, keeping the stored count true.
-const removeKeys = async (storage, keys) => {
+const removeKeys = async (storage, keys, { meta: META_KEY }) => {
   let deleted = 0;
   for (let start = 0; start < keys.length; start += DELETE_BATCH) {
     const batch = keys.slice(start, start + DELETE_BATCH);
@@ -190,16 +236,19 @@ const removeKeys = async (storage, keys) => {
 
 export const dispatchSessionAgentHistoryStore = async (coordinator, operation, payload = {}) => {
   const storage = coordinator.state.storage;
+  // Which agent's chats: a named group's, else the session's.
+  const scope = sessionAgentHistoryScope(payload.groupId);
+  if (!scope) return refuse(400, 'session_agent_history_invalid');
+  const { prefix: PREFIX, meta: META_KEY } = scope;
 
-  if (operation === 'backup') return readBackupHistory(storage, payload);
+  if (operation === 'backup') return readBackupHistory(storage, payload, scope);
 
   if (operation === 'add') {
     const entry = sessionAgentHistoryEntry(payload.entry);
     if (!entry) return refuse(400, 'session_agent_history_invalid');
     // The coordinator holds the setting as it is now: a chat whose answer came
     // back after an admin turned recording off is not kept.
-    const authority = await coordinator.readSessionConfigAuthority(payload.slug);
-    if (!sessionAgentStoresChats(sessionAgentSettingOf(authority?.config?.sessionAgent))) return refuse(409, 'session_agent_history_off');
+    if (!sessionAgentStoresChats(await settingNow(coordinator, scope, payload.slug))) return refuse(409, 'session_agent_history_off');
     // Ids count up, so they sort in the order chats were stored and say nothing
     // of the time of day.
     const added = await storage.transaction(async (transaction) => {
@@ -210,17 +259,17 @@ export const dispatchSessionAgentHistoryStore = async (coordinator, operation, p
       await transaction.put(META_KEY, { next, stored });
       return { id: idOf(next), stored };
     });
-    // Past the most a session keeps, the oldest go. Not while a backup is
+    // Past the most this agent keeps, the oldest go. Not while a backup is
     // running, which holds the chats it began with: the next chat stored after
     // it catches up.
-    if (added.stored > L.stored && !await backupExportActive(storage)) {
-      await removeKeys(storage, [...(await storage.list({ prefix: PREFIX, limit: added.stored - L.stored })).keys()]);
+    if (added.stored > scope.stored && !await backupExportActive(storage)) {
+      await removeKeys(storage, [...(await storage.list({ prefix: PREFIX, limit: added.stored - scope.stored })).keys()], scope);
     }
     return json({ ok: true, id: added.id });
   }
 
   // Every stored exchange, oldest first, for the export.
-  if (operation === 'all') return json({ ok: true, entries: await listSessionAgentHistory(storage) });
+  if (operation === 'all') return json({ ok: true, entries: await listSessionAgentHistory(storage, scope) });
 
   if (operation === 'list') {
     const limit = payload.limit == null ? L.page : Number(payload.limit);
@@ -246,17 +295,17 @@ export const dispatchSessionAgentHistoryStore = async (coordinator, operation, p
       // Everything stored at or before `through`, the newest chat the admin read:
       // one stored since then stays, unread.
       const end = `${PREFIX}${through}\u0000`;
-      for (let round = 0; round < 2 * Math.ceil(L.stored / DELETE_BATCH); round += 1) {
+      for (let round = 0; round < 2 * Math.ceil(scope.stored / DELETE_BATCH); round += 1) {
         const keys = [...(await storage.list({ prefix: PREFIX, end, limit: DELETE_BATCH })).keys()];
         if (!keys.length) break;
-        deleted += await removeKeys(storage, keys);
+        deleted += await removeKeys(storage, keys, scope);
       }
     } else {
       if (through != null || !Array.isArray(ids) || ids.length < 1 || ids.length > L.page ||
         !ids.every((id) => typeof id === 'string' && ID.test(id))) {
         return refuse(400, 'session_agent_history_invalid');
       }
-      deleted = await removeKeys(storage, [...new Set(ids)].map((id) => PREFIX + id));
+      deleted = await removeKeys(storage, [...new Set(ids)].map((id) => PREFIX + id), scope);
     }
     return json({ ok: true, deleted, stored: count((await storage.get(META_KEY))?.stored) });
   }

@@ -86,6 +86,20 @@ export const readWorkerTakesManualInput = async (
   return found.features.includes(MANUAL_INPUT_FEATURE);
 };
 
+/**
+ * Whether the Session Worker keeps a session's choice to leave out "Continue with Google"; false when it can't be
+ * read. An older one would refuse the setting.
+ */
+export const readWorkerHasGoogleSignInSwitch = async (
+  workerOrigin: string,
+  sessionSlug: string,
+  fetchImpl?: typeof fetch,
+): Promise<boolean> => {
+  if (!workerOrigin) return false;
+  const found = await readWorkerCapabilities(workerOrigin, sessionSlug, fetchImpl ? { fetchImpl } : {});
+  return found.features.includes('google_sign_in_switch_v1');
+};
+
 /** Whether the Session Worker keeps context cards; false when it can't be read. An older one would refuse the setting. */
 export const readWorkerKeepsContextCards = async (
   workerOrigin: string,
@@ -192,6 +206,22 @@ export const readWorkerRunsWorkersAi = async (
   if (!workerOrigin) return false;
   const found = await readWorkerCapabilities(workerOrigin, sessionSlug, fetchImpl ? { fetchImpl } : {});
   return found.features.includes(WORKERS_AI_FEATURE);
+};
+
+export const OPENROUTER_ZDR_FEATURE = 'openrouter_zdr_v1';
+
+/**
+ * Whether the Session Worker keeps OpenRouter to zero-data-retention providers; false when it can't be read. An
+ * older one sends OpenRouter no such filter, so a session on it isn't moved onto OpenRouter.
+ */
+export const readWorkerKeepsOpenRouterZdr = async (
+  workerOrigin: string,
+  sessionSlug: string,
+  fetchImpl?: typeof fetch,
+): Promise<boolean> => {
+  if (!workerOrigin) return false;
+  const found = await readWorkerCapabilities(workerOrigin, sessionSlug, fetchImpl ? { fetchImpl } : {});
+  return found.features.includes(OPENROUTER_ZDR_FEATURE);
 };
 
 export const AI_DAILY_LIMIT_FEATURE = 'ai_daily_limit_v1';

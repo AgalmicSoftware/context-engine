@@ -442,6 +442,132 @@ test('long chat histories page independently of file limits and round trip acros
   }
 });
 
+// Group agents: whether the session's groups may have them is in its config,
+// each group's own setting is in the group's record, and each group's chats
+// are under that group's keys. A backup carries all three.
+const groupHistory = (env, operation, groupId, payload = {}) => history(env, operation, { groupId, ...payload });
+const groupAgentSource = async () => {
+  const source = recordingFixture();
+  source.env.CE_WORKER_GROUPS_BOOTSTRAP = 'fresh-template-v2';
+  const key = `session:${slug}:config`;
+  source.kv.values.set(key, JSON.stringify({ ...JSON.parse(source.kv.values.get(key)), groupAgents: { answers: 'detailed' } }));
+  const actorPrincipal = { kind: 'evm_address', address: admin };
+  const agent = { audiences: [], history: true };
+  // A group may be named for something every object has.
+  for (const groupId of ['circle', 'constructor', 'other', 'quiet']) {
+    const made = await executeCoordinatedWorkerGroupMutation({
+      env: source.env, slug, sessionId, expectedAuthority, operation: 'create', groupId, actorPrincipal,
+      input: { groupId, label: groupId, joinMode: 'admin_add', ...(groupId === 'quiet' ? {} : { agent }) },
+    });
+    assert.equal(made.ok, true, JSON.stringify(made));
+  }
+  return { ...source, agent };
+};
+
+test('a backup carries each group’s agent setting and its chats, and a restore puts each group’s back under that group', async () => {
+  const source = await groupAgentSource();
+  const target = fixture();
+  target.kv.values.delete(`session:${slug}:config`);
+  // The session's own chats, in segments too; a group with more chats than one segment holds; and groups with a few.
+  assert.equal((await history(source.env, 'add', { entry: storedChat(1) })).ok, true);
+  assert.equal((await groupHistory(source.env, 'add', 'circle', { entry: { ...storedChat(1), question: 'Circle 1' } })).ok, true);
+  const store = restoreStore(source.env);
+  for (let n = 2; n <= 300; n++) store.set('session-agent-history-v1:' + historyId(n), storedChat(n));
+  store.set('session-agent-history-meta-v1', { next: 300, stored: 300 });
+  assert.equal((await groupHistory(source.env, 'add', 'constructor', { entry: { ...storedChat(1), question: 'Constructor 1' } })).ok, true);
+  for (let n = 2; n <= 600; n++) store.set('group-agent-history-v1:circle:' + historyId(n), { ...storedChat(n), question: 'Circle ' + n });
+  store.set('group-agent-history-meta-v1:circle', { next: 600, stored: 600 });
+  for (const n of [1, 2, 3]) assert.equal((await groupHistory(source.env, 'add', 'other', { entry: { ...storedChat(n), question: 'Other ' + n } })).ok, true);
+  // A group with an agent and no chats, and one with no agent, add nothing.
+  assert.equal((await groupHistory(source.env, 'add', 'quiet', { entry: storedChat(1) })).status, 409);
+
+  const pages = await allPages(source.env);
+  assert.equal(pages.at(-1).manifest.complete, true);
+  assert.deepEqual([pages[0].manifest.groupHistories, pages[0].manifest.historyCount], [3, 300]);
+  const segments = pages.flatMap((page) => page.entries.filter((entry) => entry.kind === 'history'));
+  assert.deepEqual(segments.map(({ groupId, total, entries }) => [groupId, total, entries.length]), [
+    [undefined, undefined, 256], [undefined, undefined, 44],
+    ['circle', 600, 256], ['circle', 600, 256], ['circle', 600, 88], ['constructor', 1, 1], ['other', 3, 3],
+  ]);
+  // A group's segment is never read as the session's: without its group, or with another's count, the page is refused whole.
+  const tampered = (change) => {
+    const page = structuredClone(pages.find((candidate) => candidate.entries.some((entry) => entry.groupId)));
+    change(page.entries.find((entry) => entry.groupId));
+    return page;
+  };
+  for (const change of [(entry) => { delete entry.groupId; }, (entry) => { entry.groupId = 'Not A Group'; }, (entry) => { delete entry.total; }]) {
+    const refused = await importPage(fixture().env, tampered(change));
+    assert.equal(refused.ok, false);
+  }
+
+  let restored;
+  for (const page of pages) {
+    restored = await importPage(target.env, page);
+    assert.equal(restored.ok, true, JSON.stringify(restored.body).slice(0, 200));
+  }
+  assert.equal(restored.body.complete, true);
+  const questions = async (groupId) => (await groupHistory(target.env, 'all', groupId)).body.entries.map(({ id, question }) => [id, question]);
+  assert.deepEqual(await questions(undefined), Array.from({ length: 300 }, (_, i) => [historyId(i + 1), 'Question ' + (i + 1)]));
+  assert.deepEqual(await questions('constructor'), [[historyId(1), 'Constructor 1']]);
+  assert.deepEqual(await questions('other'), [1, 2, 3].map((n) => [historyId(n), 'Other ' + n]));
+  assert.deepEqual(await questions('circle'), Array.from({ length: 600 }, (_, i) => [historyId(i + 1), 'Circle ' + (i + 1)]));
+  assert.deepEqual(await questions('quiet'), []);
+  // Each group goes on counting from its own last chat, and the settings came back with them.
+  assert.equal((await groupHistory(target.env, 'add', 'circle', { entry: storedChat(601) })).body.id, historyId(601));
+  assert.equal((await groupHistory(target.env, 'add', 'other', { entry: storedChat(4) })).body.id, historyId(4));
+  assert.equal((await groupHistory(target.env, 'add', 'quiet', { entry: storedChat(1) })).status, 409);
+  const current = await callSessionConfigCoordinator({ env: target.env, slug, path: 'current' });
+  assert.deepEqual(current.body.config.groupAgents, { answers: 'detailed' });
+  const records = (groupId) => JSON.parse(target.kv.values.get(`ce-worker-group:${[...target.kv.values.keys()].find((key) => key.startsWith('ce-worker-group:') && key.endsWith(`:${groupId}`)).split(':').slice(1).join(':')}`));
+  assert.deepEqual([records('circle').agent, records('other').agent, 'agent' in records('quiet')], [source.agent, source.agent, false]);
+});
+
+test('a group’s first stored chat or a deleted one during an export restarts it, and a backup with no group chats restores as before', async () => {
+  // A group with more chats than one segment holds, so its export runs over two pages.
+  const begun = async () => {
+    const source = await groupAgentSource();
+    assert.equal((await groupHistory(source.env, 'add', 'circle', { entry: storedChat(1) })).ok, true);
+    const store = restoreStore(source.env);
+    for (let n = 2; n <= 300; n++) store.set('group-agent-history-v1:circle:' + historyId(n), storedChat(n));
+    store.set('group-agent-history-meta-v1:circle', { next: 300, stored: 300 });
+    const first = await exportSessionBackup({ env: source.env, slug, expectedAuthority });
+    assert.deepEqual(first.entries.filter((entry) => entry.kind === 'history').map(({ groupId, entries }) => [groupId, entries.length]), [['circle', 256]]);
+    assert.ok(first.nextCursor);
+    const rest = () => exportSessionBackup({ env: source.env, slug, expectedAuthority, cursor: first.nextCursor }).catch((error) => error);
+    return { source, first, rest };
+  };
+  // More chats in a group whose turn has begun change nothing: the export holds what the group had then.
+  const steady = await begun();
+  assert.equal((await groupHistory(steady.source.env, 'add', 'circle', { entry: storedChat(301) })).body.id, historyId(301));
+  const last = await steady.rest();
+  assert.equal(last.manifest?.complete, true, JSON.stringify(last).slice(0, 200));
+  assert.deepEqual(last.entries.filter((entry) => entry.kind === 'history').map(({ total, entries }) => [total, entries.at(-1).id]), [[300, historyId(44)]]);
+  // Another group's first chat is not in what the export set out to carry.
+  const joined = await begun();
+  assert.equal((await groupHistory(joined.source.env, 'add', 'other', { entry: storedChat(1) })).ok, true);
+  const afterFirst = await joined.rest();
+  assert.equal(afterFirst.reason, 'backup_session_changed', JSON.stringify(afterFirst).slice(0, 200));
+  assert.notEqual(afterFirst.manifest?.complete, true);
+  // Nor is a chat deleted since.
+  const trimmed = await begun();
+  assert.equal((await groupHistory(trimmed.source.env, 'delete', 'circle', { ids: [historyId(7)] })).body.deleted, 1);
+  const afterDelete = await trimmed.rest();
+  assert.equal(afterDelete.reason, 'backup_session_changed', JSON.stringify(afterDelete).slice(0, 200));
+  assert.notEqual(afterDelete.manifest?.complete, true);
+
+  // A session with no group chats exports no count of them and restores as it always did.
+  const plain = recordingFixture();
+  const target = fixture();
+  target.kv.values.delete(`session:${slug}:config`);
+  assert.equal((await history(plain.env, 'add', { entry: storedChat(1) })).ok, true);
+  const pages = await allPages(plain.env);
+  assert.equal('groupHistories' in pages[0].manifest, false);
+  let restored;
+  for (const page of pages) restored = await importPage(target.env, page);
+  assert.equal(restored.body.complete, true);
+  assert.deepEqual((await history(target.env, 'all')).body.entries.map(({ question }) => question), ['Question 1']);
+});
+
 test('a Worker rollout or changed recovery configuration interrupts export before producing a mixed manifest', async () => {
   for (const field of ['CE_BUNDLE_SHA256', 'CE_STORAGE_ENVELOPE_PREVIOUS_KEK']) {
     const { env, kv } = fixture();
@@ -2376,7 +2502,11 @@ for (const recovery of ['status', 'retry']) test(`signed restore ${recovery} rec
   const body = recovery === 'status' ? { archiveId: page.archiveId } : importBody;
   const recovered = await call(importer, action, body);
   assert.equal(recovered.status, 200, await recovered.clone().text());
-  assert.equal((await recovered.json()).restore, null);
+  const reply = await recovered.json();
+  assert.equal(reply.restore, null);
+  // A finished restore says so with its counts, which an admin page reads as "complete".
+  assert.deepEqual(reply.counts, restoreStore(target.env).get('session-backup-import-completion').counts);
+  assert.ok(reply.counts.written > 0, JSON.stringify(reply.counts));
   assert.equal((await call(stranger, action, body)).status, 403);
   assert.equal((await call(importer, 'session-backup-status', { archiveId: 'different' })).status, 403);
   assert.equal((await call(importer, 'set-config', { config: { sessionName: 'Unauthorized' } })).status, 403);

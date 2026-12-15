@@ -1052,9 +1052,15 @@ Authenticated clients can use the worker as the session storage boundary:
     payload access rules, but cannot become a canonical version through listing.
     Obtain fresh authorization before retrying. See the
     [publication upgrade procedure](publication-upgrade.md) for older versions.
+    A question, survey or answer that names another session (`sessionSlug`,
+    `sessionName` or `sessionId`, in the record or in any answer of a batch) is
+    refused with `400` and `reason: "record_names_another_session"`; one that
+    names no session is taken as before. Readers already leave out such a
+    record, so storing it would only hide it.
     Uploading an id that already exists returns `409` with
     `reason: "storage_resource_id_owned"` unless the uploader is that id's
-    first author or a current session admin. Because KV is eventually
+    first author or a current session admin. In a session with random question
+    IDs a question is also checked by its content ([Question IDs](#question-ids)). Because KV is eventually
     consistent, readers pick one canonical version per id using the newest
     upload recorded with admin authority, otherwise the earliest upload. Removing,
     rotating, or promoting an administrator does not change the precedence of
@@ -1206,9 +1212,11 @@ Authenticated clients can use the worker as the session storage boundary:
   the ones that matter, and send their ids as `questionIds` (1 to 100). A
   page then holds only those questions' answers, under the same checks, the
   same opt-outs and the same 8 MiB bound, and `cursor` and `resumeCursor`
-  work as before when sent back with the same `questionIds`. There is no
-  index by question: the answer list is read in its own order and other
-  questions' entries are passed over. Each entry names its answer's question
+  work as before when sent back with the same `questionIds`. A session that
+  keeps its answers in KV has no index by question, and one that keeps them
+  in its coordinator has one only once it is built (see "Counts kept for
+  large sessions"); without it the answer list is read in its own order and
+  other questions' entries are passed over. Each entry names its answer's question
   (`metadata.questionId`, on single answers stored in the clear, which
   `/storage/list` now shows too), so other questions' records are never
   read; an entry that names none is read and matched on its record. One call
@@ -1217,7 +1225,12 @@ Authenticated clients can use the worker as the session storage boundary:
   a `cursor` to go on from. Pulling one question of a session therefore
   costs about one list call for each `limit` entries the session holds, in
   either answer format (one coordinator call or one KV list with its bulk
-  gets), plus reads of the wanted records only.
+  gets), plus reads of the wanted records only. With the coordinator's index
+  a page lists only the wanted questions' entries, one coordinator call a
+  page, in the same order and with the same cursors; the first pull by
+  question that has to pass over other entries starts the index's build.
+  While an answer removed or rewritten since the last count is still to be
+  counted again, a pull walks the list as before, so it is never out of date.
   Without `questionIds` one page costs one list, one read for
   each 100 answers and one read of the opt-outs, and counts as one request
   against the reader's daily limit. A page carries at most 8 MiB of record
@@ -1431,6 +1444,61 @@ a self-hosted Worker whose coordinator was declared with the older key-value
 backend runs the same, billed by Cloudflare's key-value storage units and
 without point-in-time recovery. No such session has `ce-storage:{slug}:responses:*`
 or answer `ce-storage-payload:{slug}:*` keys in KV.
+
+### Counts kept for large sessions
+
+A results build (AI Views, the atlas, the risk matrix) and the Session Agent
+read a session's answers whole, within the scan budget above. A session at or
+under that budget is read exactly as before, in either answer format, and
+nothing here is used. A session over it that keeps its answers in KV is
+refused as before, with the same text.
+
+A session over it that keeps its answers in its coordinator is read from a
+tally instead: for each question, how many people's latest answers a build
+would count, kept in the coordinator, plus a sample of those answers.
+
+- **What it counts.** The same answers the whole read keeps, chosen by the
+  same code: each person's latest answer to a question, left out when it is
+  hidden, not readable by the session's published audience, encrypted for
+  anyone but the Worker, for a blocked or unknown question, or stored for
+  another session. The coordinator only adds up what that code decides.
+- **When it is built.** Not on upload: an upload writes nothing more than it
+  did unless a tally already exists and the upload replaces or removes a
+  stored row, when it writes one small marker. The first view of a session
+  over the budget starts the count and answers `503`
+  `results_tally_preparing` ("…they are being counted first. Try again in a
+  few minutes."); the coordinator's alarm then counts 500 answers a step, 20
+  steps a run, until it has caught up, and later views count the few answers
+  stored since. Two counts running at once cannot both apply a step: the
+  later one is refused and reads again. A count that fails is tried again
+  after 5 seconds, then twice as long each time, up to five minutes. A
+  change to the questions, the blocked questions or the
+  published results audience clears the counts and they are built again.
+- **What a build gets.** `counts.responseCount` and the per-question totals
+  are exact. The answers themselves are a sample: up to 200 of each
+  question's counted answers (fewer when the session has more than 40
+  questions; 8,000 in all), chosen by a fixed order of person and question
+  that does not depend on when anyone answered. The build's stored `counts`
+  carry `sampledResponses` (how many answers the sample holds) beside
+  `responses` (all of them), and `aiResponses` is at most the sample, so the
+  site's "sampled N of M" line shows it. With 200 answers a share is within
+  about 7 points of the whole session's, 19 times in 20.
+- **The Session Agent.** Aggregate counts are the tally's, less the answers
+  of people who turned its use of their answers off and of answers with no
+  author; written answers come from a sample of up to 50 a question. Both
+  apply `minAnswers` and the opt-out as the whole read does. Envelope export
+  never samples and is refused as before.
+- **Where the refusal stays.** More than 20,000 people, more than 2,000
+  opted-out people, one person with more than 5,000 stored versions, or a
+  sample whose answers exceed the scan budget: the view answers as it does
+  today.
+
+Stored beside the answers: `tally-v1:meta`, `tally-v1:d:*` (counts and each
+person's latest answers), `tally-v1:x:*` (markers for replaced or removed
+rows) and `tally-v1:i:{question}\t{number}` (the index by question that
+`/storage/answers` lists from). A session never read over the budget, and
+never pulled by question, has none of them. They are not part of a backup; a
+restored session builds them again when first needed.
 
 ### Worker Envelope Encryption
 
@@ -1754,6 +1822,89 @@ data remains in memory and the downloaded file; the panel does not save it in
 browser storage. To recover into a fresh deployment, set its Worker URL in
 admin settings, connect its bootstrap admin wallet, select the complete file,
 and enable **Adopt the backup session ID on a fresh deployment**.
+
+### Updating a Worker in place
+
+A Session Worker can replace its own code with a newer release. Its bindings,
+secrets, stored data and address stay as they are, so sign-ins, answers, groups,
+settings, agent keys and invites keep working. A Worker that can do this
+advertises `worker_self_update_v1` in `/capabilities`.
+
+Admin-signed `POST /admin/update-worker` takes:
+
+| Field | Meaning |
+| --- | --- |
+| `cloudflareApiToken` | A token for the Cloudflare account that hosts the Worker, allowed to edit Workers Scripts. Used for this request only; never stored, logged or echoed. |
+| `bundleUrl`, `bundleManifestUrl` | The release's `sessionCorsWorker.bundle.js` and the `worker-release-manifest.json` beside it: assets of a `worker-bundles-<commit>` release of the project's public repository on GitHub. |
+| `manifestSha256` (optional) | The manifest's SHA-256, when the site pins the release; any other manifest is refused. |
+| `targetBundleSha256` (optional) | The bundle the caller expects the manifest to name. |
+| `fromBundleSha256` (optional) | The bundle the caller saw running; the update is refused if the Worker has moved since. |
+| `accountId` (optional) | The Cloudflare account; without it the token must be able to list its accounts and reach exactly one. Otherwise the refusal is `update_account_unresolved`, and the Admin dialog then asks for the ID. |
+| `workerName` (optional) | The script name, needed only when the Worker is not on a `workers.dev` address. |
+| `dryRun` (optional) | `true` makes every check below and stops before the upload. |
+
+Before anything changes, the Worker checks that:
+
+- both addresses are
+  `https://github.com/<repository>/releases/download/worker-bundles-<commit>/<file>`,
+  fetched from GitHub and its release asset hosts only, and the manifest's
+  `source.repository` and `source.commit` are that repository and commit. The
+  repository is this project's, `AgalmicSoftware/context-engine`, unless the
+  Worker's own `WORKER_BUNDLE_URL` setting already names a release of another
+  repository (a copy of the project that publishes its own releases). The
+  request cannot name it;
+- the token reads this script's settings, and the script's `CE_DEPLOYMENT_ID`
+  (or, on a Worker without one, its `DEFAULT_SESSION_SLUG`) is this Worker's;
+- the manifest names a bundle other than the one running, and the downloaded
+  bundle has that SHA-256 and holds the `SessionWriteCoordinator` class;
+- every binding has a type the upload keeps (`kv_namespace`,
+  `durable_object_namespace`, `r2_bucket`, `secret_text`, `plain_text`, `ai`,
+  `queue`);
+- the script serves exactly one version, which becomes the way back.
+
+The upload sends the new module with `keep_bindings` for those types, the live
+compatibility date and flags (adding `global_fetch_strictly_public` when it is
+missing), the live `observability`, `placement`, `limits`,
+`logpush` and `tail_consumers`, and no `migrations`. It writes `CE_BUNDLE_SHA256`
+and, on a Worker that already records them, `WORKER_BUNDLE_URL` and
+`WORKER_BUNDLE_MANIFEST_URL`. It then reads the settings back: if any earlier
+binding is missing, it redeploys the previous version.
+
+A refusal carries a `reason`:
+
+| `reason` | What happened |
+| --- | --- |
+| `update_token_missing`, `update_token_rejected`, `update_wrong_account`, `update_account_unresolved` | The token is absent, refused, or for an account that does not host this Worker. |
+| `update_not_this_worker`, `update_worker_name_unknown`, `update_identity_missing` | The script the token reaches is not provably this Worker. |
+| `update_release_missing`, `update_release_not_allowed`, `update_manifest_unread`, `update_manifest_mismatch`, `update_bundle_unread`, `update_bundle_mismatch` | The release is not named, is not one of the project's own releases, is not published yet, or does not match its hashes. |
+| `update_already_current`, `update_worker_changed` | The Worker already runs that bundle, or no longer runs the one the caller saw. |
+| `update_unkept_bindings`, `update_deployment_unclear`, `update_settings_unread` | The Worker has a binding the upload would drop, serves more than one version, or could not be read. |
+| `update_upload_refused`, `update_upload_failed` | Cloudflare did not take the upload. The old Worker is still running. |
+| `update_rolled_back` | The new version lacked a binding, so the previous version was put back. |
+| `update_bindings_lost`, `update_unconfirmed` | The outcome needs a look in Cloudflare; the message names the version to restore. |
+
+Only the last row's reasons can leave the Worker changed; after any other, the
+old Worker is still running.
+
+An update cannot add a Durable Object class or change the storage migration;
+a release that needs either needs a new deployment and a restore.
+
+In Admin, the **Worker version** card offers the release the site installs:
+on the hosted site its own release, on other builds the pinned one. The dialog
+lists the changes from `client/src/variables/workerReleaseNotes.json`, makes a
+dry run with the token, downloads a backup and checks every stored item in it
+against its SHA-256 and the Worker's counts, and the settings, keys and groups
+against the digest every page carries, asks for the saved file back to
+prove it is on the device, updates, waits for `/capabilities` to report the new
+bundle, then exports again and compares the counts and the settings digest with
+the backup. When a reply to the update is lost and a retry is answered
+`update_already_current`, the earlier try went through and the dialog goes on
+to that comparison. The card offers the update only to a Worker on its
+`workers.dev` address, where the Worker can name its own script. **Go back** is offered to the pinned release only when every
+release since has `canGoBack: true` in that file. **Create a Cloudflare key for
+someone else** opens Cloudflare's form for an account-owned token with Workers
+Scripts edit; the organiser limits it there to the one Worker (**Specified
+Workers**).
 
 ### Encrypted Envelope Archive
 
@@ -2539,6 +2690,14 @@ R2 / Durable Objects:
   reservation. A superseded attempt may still be writing, so a retry never writes
   an earlier attempt's storage ID: it adopts an earlier target whose index entry
   is already published, without writing, or else writes its own storage ID.
+  On a session that keeps its answers in its coordinator (`answerStore:
+  'coordinator-v1'`), an attempt whose call to the answer store got no answer
+  (`503 answer_store_unavailable`) gives its lease up, so the retry runs at once.
+  That retry keeps the attempt's storage ID: it adopts the row if the write did
+  land, and otherwise writes it again, and the store holds one row for an ID, so a
+  write that lands late cannot make a second. With an R2 bucket the payload is
+  written apart from its row, and the lease is kept. An answer the store refuses
+  as too large (`413`) gives its request id back, since nothing was stored.
   Settlement accepts only the current or an earlier target. A superseded attempt
   that publishes late asks the coordinator to withdraw its target, then deletes
   its own index entry and payload; the coordinator refuses once a retry has
@@ -3179,7 +3338,7 @@ Never return secrets in responses.
   `appearance`, `sessionHeaderImg`, `contextAdditionPolicy`,
   `resultsAdminAddresses`, `analysisCardEnabled`, every interview setting (`interviewModeEnabled` and
   all of `interviewMode`, which each interview request reads afresh),
-  `sessionAgent`, `groupMemberCeiling`, `feedbackEnabled`, `namesEnabled`, `namesPublic`, `answersPull`, `manualInputEnabled` and `contextCardsEnabled`
+  `sessionAgent`, `groupAgents`, `groupMemberCeiling`, `feedbackEnabled`, `namesEnabled`, `namesPublic`, `answersPull`, `manualInputEnabled`, `googleSignInEnabled` and `contextCardsEnabled`
   (each read afresh where it applies), and the curated lists `HIGHLIGHTED_QUESTION_IDS`, `BLOCKED_QUESTION_IDS`,
   `HIGHLIGHTED_SURVEY_IDS` and `BLOCKED_SURVEY_IDS`.
   Adding unique `agentHttp.invites` also preserves authorization when all prior
@@ -3437,7 +3596,7 @@ Signed login/bootstrap requests:
 - `GET /capabilities` is public and returns the code-defined feature list, API
   version, optional bundle hash and the Worker's `release` (the version it was
   bundled from, `null` from unbundled source), cached for 30 seconds. Features
-  include `ai_daily_limit_v1` (`limits.aiPerWalletPerDay` is honoured), `context_link_groups_v1` (a context link may be locked to groups), `draft_text_v1`, `interview_question_order_v1` (`interviewMode.questionOrder` is taken), `participant_context_links_v1`, `session_feedback`, `session_link_reading_v1` and `storage_read_batch_v1`. With `?slug=<slug>`,
+  include `ai_daily_limit_v1` (`limits.aiPerWalletPerDay` is honoured), `context_link_groups_v1` (a context link may be locked to groups), `draft_text_v1`, `interview_question_order_v1` (`interviewMode.questionOrder` is taken), `openrouter_zdr_v1` (`ai.openrouterZdr` is applied to OpenRouter calls; an older Worker ignores it), `participant_context_links_v1`, `session_feedback`, `session_link_reading_v1` and `storage_read_batch_v1`. With `?slug=<slug>`,
   it also reports coordinator, config authority, storage-index and secret-presence
   readiness, plus fixed reasons for unavailable submit, publication, correction
   and backup operations. A fresh authority reports `seeding`; legacy config
@@ -3549,7 +3708,10 @@ Signed login/bootstrap requests:
     nearest level above it, such as `none` becoming `low` on `gpt-6.1-sol`.
     Claude gets the effort and a request's JSON schema in `output_config`; a
     Claude refusal or empty answer returns HTTP 422 with `reason: ai_refused` or
-    `ai_empty`. Caller tools
+    `ai_empty`. On OpenRouter, a Claude model is sent no `json_object` format
+    without a schema (it has none, and `require_parameters` would leave no
+    provider), and a reply that used its whole limit before any answer returns
+    HTTP 422 with `reason: ai_empty`. Caller tools
     and Functions are removed. Custom-provider Functions remain available only
     from the owner's saved `ai.providers.custom.functions` configuration.
   - Caller-supplied `apiKey` (or custom `rpcKey`) requests retain their existing
@@ -3704,6 +3866,91 @@ Signed login/bootstrap requests:
     `workers_ai_v1` in `/capabilities`; Settings offers the choice only then.
     Cloudflare says it doesn't train on Workers AI prompts or keep them after
     the reply.
+- `POST /group-agent/status` and `POST /group-agent/ask` are the same routes
+  for one group's own agent, with the group named in the body (`groupId`). They
+  run the Session Agent's code, so everything above holds unless said here.
+  Workers that serve them list `group_agents_v1` and set
+  `groupAgentsReady: true` in the public config. Nothing here has a page in
+  the site yet.
+  - The session's switch. `groupAgents` in the session's config is
+    `{ answers: "general" | "detailed" }`: with it, the session's groups may
+    have agents, and `answers` is the most any group's agent gives someone who
+    is not a session admin. Without it no group's agent answers anyone, and
+    `status` reads `on: false`. Session admins set it like any setting; `null`
+    removes it. It is public, and changing it signs no one out.
+  - A group's setting. It is the group's own record's `agent` field: the
+    `sessionAgent` setting, checked by the same validator. It is saved with
+    the signed action `groups/update` (`{ groupId, group: { agent } }`), so
+    whoever may change the group may change its agent: the group's admins for
+    their group, session admins for every group, checked as the save is made.
+    A group admin changes nothing in the session's config this way. `null`
+    removes it; an update that names no `agent` keeps it; one that is not a
+    valid setting is refused with `invalid_group_agent`. It shows wherever the
+    group's record does, and goes when the group is deleted. Only Worker
+    groups have one. `treasury` is a name kept on the record for later: a
+    save that sets it is refused (`group_treasury_unavailable`).
+  - Who may ask. A session admin, or someone the session admits who is a
+    member of that group and whom one of the setting's audiences then admits.
+    The audiences choose General or Detailed among the group's members and
+    admit no one else. No one asks without a sign-in, so `anyoneCanAsk` has no
+    effect here. A group's own admins ask as its members do. Anyone else is
+    answered as for a group with no agent (`status` reads `on: false`, `ask`
+    answers `403` `session_agent_off`), so no reply says which groups exist;
+    a member no audience admits gets `session_agent_not_admitted`. A missing
+    or invalid `groupId` answers `400` (`group_agent_group_required`); a group
+    record that can't be read answers `503`; the other refusals keep the
+    Session Agent's reasons. In an ended session, or one with AI turned off,
+    `status` still reads `on: true` for the group's members and session
+    admins, with `closed` saying why (`session_ended`, `ai_disabled`), and
+    `on: false` for everyone else; `ask` refuses everyone alike.
+  - What it reads, for every asker, a session admin included: the session's
+    context; files and links open to everyone and those locked to this group
+    that the asker may read; and, for Detailed answers, members' answers from
+    the addresses in this group's member list alone. It never reads a file
+    locked only to other groups, an admins-only file, another group's
+    members' answers, or the published results, which are built from every
+    group's answers.
+  - The minimum. `minAnswers` counts this group's members only, and is the
+    larger of the group's own and the session's `sessionAgent.minAnswers` (3
+    where either is unset): a group may ask for more answers than the session
+    does, never fewer. With the default a group of two hears no members'
+    answers from its agent and a group of three only where all three answered.
+    Session admins read from one answer up; a group's own admins do not.
+  - The member list is read from the group store for each Detailed question,
+    at most 2,000 addresses. A larger group, or a list that can't be read, is
+    answered without members' answers and with a note saying so. The list is
+    in Workers KV, as the group's record is, so a join, a removal or a changed
+    setting can take about a minute to show.
+  - A session too large to read whole. Where the session's coordinator keeps
+    its answers, the Session Agent can then read counts and a sample of
+    members' answers; a sample is drawn from the whole session, not from one
+    group, so a group's agent never reads one. It answers from the context and
+    files it may read, with a note that members' answers weren't read.
+  - A person's opt-out is the session's: one switch keeps their answers and
+    files from every agent. So is the `askersMustHaveAnswered` rule: where
+    `sessionAgent.askersMustHaveAnswered` is `true`, a group's member must have
+    answered before asking that group's agent, whatever the group's setting
+    says. A group's own setting can ask it where the session doesn't. An
+    answer anywhere in the session counts, and session admins always ask.
+  - Chats. Where a group's setting has `history: true`, `ask` can store a chat
+    under that group: Durable Object keys `group-agent-history-v1:<groupId>:<id>`,
+    with the count in `group-agent-history-meta-v1:<groupId>`, apart from the
+    session's `session-agent-history-v1:` and from every other group's. A
+    group keeps its newest 1,000. Full admins read them with
+    `GET /admin/group-agent/chats?slug=<slug>&groupId=<id>[&cursor=][&limit=]`
+    and clear them with the signed action `group-agent/chats/delete`
+    (`{ groupId, ids }` or `{ groupId, through }`). Chats stay when the
+    setting or the group is removed; a deleted group's ID is never reused.
+  - Backup. The session's switch travels in the config and each group's
+    setting in its group record. Each group's chats follow the session's in
+    `history` entries that name their group and its count
+    (`{ kind: "history", groupId, total, entries }`), a group at a time, and
+    the manifest's `groupHistories` says how many groups have any. A group's
+    first stored chat, or a deleted one, during an export restarts it. A
+    restore puts each group's chats back under the same ids, and a backup
+    with no group chats restores as before.
+  - Not covered: the admin export (`session-agent/export`) holds no group
+    agent's setting or chats, and the MCP has no call for a group's agent.
 - `GET /agent/interview-catalog?slug=<slug>&sessionUrl=<https-session-url>[&ticket=<ticket>]`
   (`/agent/interview-brief` remains a compatibility alias)
   - Public, CORS-scoped, and disabled when `interviewModeEnabled=false` or
@@ -3857,7 +4104,7 @@ transport: { type: "webrtc", sdp } }`. Preserves the SDP offer verbatim,
   - See [Session Voice Modes](session-listening-mode.md) for startup, transcript,
     stop, and review behavior and the official sources.
 - `POST /transcribe` (multipart/form-data, file field `file` or `audio`)
-  - On the stored OpenAI key, the model must equal `ai.models.transcription.model` or `ai.transcription.model` (default `whisper-1`); a swap receives 403 `ai_model_not_allowed`. BYO and custom transcription retain existing behavior. The multipart adapter forwards only file, model, JSON response format and an optional `prompt` of context, such as the question being answered, cut to 500 characters at a word and never sent to the diarization model, with no caller token/tier/tool options.
+  - On the stored OpenAI key, the model must equal `ai.models.transcription.model` or `ai.transcription.model` (default `whisper-1`); a swap receives 403 `ai_model_not_allowed`. A request's own key and custom transcription skip this check. OpenAI shuts down `whisper-1`, `gpt-4o-transcribe` and `gpt-4o-mini-transcribe` on 2027-02-26 (the snapshot `gpt-4o-mini-transcribe-2025-03-20` on 2027-01-20) and names `gpt-transcribe` as their replacement ([deprecations](https://developers.openai.com/api/docs/deprecations)). A session keeps the name it stores and a request keeps sending it, so the check above is unchanged; a Worker newer than 0.9.57 sends OpenAI `gpt-transcribe` in place of a retired name, on the stored key and on a request's own. A custom endpoint is sent the name as given; an OpenAI-compatible service set through `CE_OPENAI_TRANSCRIBE_URL` is sent the replacement, so it must serve `gpt-transcribe`. A session whose Worker is 0.9.57 or older loses transcription on the shutdown date until its Worker is updated or its model is set to `gpt-transcribe`. The multipart adapter forwards only file, model, JSON response format and an optional `prompt` of context, such as the question being answered, cut to 500 characters at a word and never sent to the diarization model, with no caller token/tier/tool options.
   - Anonymous access is allowed only under the rules above (request `apiKey`, or explicit open `default+ai` gates with available on-chain authority).
   - Optional overrides: `provider` (`openai` or `custom`), `apiKey`, `rpcUrl` (custom only).
   - Upstream size limit: OpenAI currently caps each speech-to-text file upload at 25 MB.
@@ -4055,6 +4302,64 @@ key; changing it signs no one out).
   exports or agent results. Backups carry every name; a restore adds them
   and keeps any name the person has set on the target since.
 
+### Google sign-in offer
+
+`googleSignInEnabled: false` tells the session's page to leave "Continue with
+Google" out of its log-in window; absent or true, the page offers it where
+its site has a Google client ID ([google-sign-in.md](google-sign-in.md)). The
+Worker keeps the choice, shows it in `/session-config`, and checks nothing by
+it: an account made with Google is an account like any other, which the
+Worker cannot and need not tell apart. A Worker with it lists
+`google_sign_in_switch_v1`; an older Worker refuses the key on save.
+
+### Question IDs
+
+A question's ID has been the hash of its content: its type, its prompt in
+lower case and, by type, its options, its pick-one flag or its voice credits.
+The same wording therefore has the same ID in every session, and rewording a
+question makes a new one. That stays so for every session that does not say
+otherwise.
+
+`questionIds: "random"` gives a session's questions IDs that say nothing about
+their wording: 32 random bytes, written as `0x` and 64 lowercase hex digits,
+made once when a question is drafted. The key is set by the save that makes
+the session, while it holds no question, and only for a Worker-canonical
+session that stores on Cloudflare. After that it cannot be changed
+(`409` `question_ids_fixed`), and a save that asks for it once the session has
+a question stores the rest and leaves the key out, so one session never holds
+both kinds. A Worker with it lists `question_ids_random_v1`; an older Worker
+refuses the key on save, so the set-up page sends it only to a Worker that
+lists the feature. `/session-config` shows the key.
+
+In such a session:
+
+- A readable question carries `contentHash`, the ID its content would have had,
+  and keeps the one it was first published with. The Worker works the hash out
+  itself and refuses a payload whose `contentHash` differs: `400`
+  `question_content_hash_invalid` for a new question, `400`
+  `question_content_changed` for a stored ID sent again with another hash,
+  which is what the site sends when a published draft was reworded; the site
+  then publishes it as a new question. A later version that keeps the first
+  hash is taken under the usual rule for an ID that exists, whatever its
+  wording, and readers compare each version's content with that hash to tell
+  a version that changed the wording. A payload without the field is taken;
+  the Worker records the hash either way.
+- A second readable question with the same content hash is refused with `409`
+  `question_content_exists` and the `questionId` of the question that has it.
+  When a session admin has hidden that question the reply also carries
+  `hidden: true`, and the question still cannot be added again. The session's
+  coordinator remembers its last claims for ten minutes, since KV can answer
+  "not there" just after a write; by the same record it tells a question
+  published moments ago that is sent again with other wording.
+- A locked question carries no content hash, so its wording cannot be guessed
+  from one, and is never checked for a repeat. One that carries a hash is
+  refused.
+- A question ID that is not `0x` and 64 lowercase hex digits is refused.
+
+A session without the key is read and written exactly as before: IDs are
+derived, nothing is added to a stored question, and no repeat check runs
+beyond the ID itself. Nothing already stored is rewritten.
+
 ### Manual input
 
 A session's admin can enter answers that were given somewhere else, each
@@ -4181,10 +4486,12 @@ Scripts: Edit` and `Workers KV Storage: Edit`; the Durable Object module
   suffix. The helper requires authoritative preflight `404` responses before
   staging and immediately before upload. Rollback deletes only resources that
   still prove ownership by the current deployment id.
-- In-place redeploy remains disabled. Preserving or replacing an existing
-  physical worker requires a separate explicit state-migration workflow because
-  its KV may contain auth markers, groups, storage indexes, and wrapped envelope
-  keys that are not present in a fresh deploy request.
+- The deploy helper's in-place redeploy remains disabled. Replacing an existing
+  physical worker from a fresh deploy request would lose its bindings: its KV
+  may contain auth markers, groups, storage indexes, and wrapped envelope keys
+  that the request does not carry. A Session Worker instead updates its own
+  code and keeps its bindings; see
+  [Updating a Worker in place](#updating-a-worker-in-place).
 - Rollback deletes a staged KV namespace only after the uploaded script is
   confirmed absent or the exact deployment-id owner is deleted. If ownership
   changed, cannot be verified, or script deletion fails, the helper retains and
@@ -4318,7 +4625,7 @@ without changing a contract interface.
 
 ### Group transcription speaker labels
 
-`POST /transcribe` accepts an opt-in multipart group operation: `provider=openai`, `model=gpt-4o-transcribe-diarize`, `purpose=group-conversation`, and `labelSpeakers=true`. OpenAI shuts that model down on 2027-02-26 and has named no replacement. Existing authentication, origin, session, gate and quota checks still apply. This adds only the curated diarization model to the configured OpenAI transcription policy. It does not grant arbitrary model access or switch custom-provider sessions to OpenAI.
+`POST /transcribe` accepts an opt-in multipart group operation: `provider=openai`, `model=gpt-4o-transcribe-diarize`, `purpose=group-conversation`, and `labelSpeakers=true`. OpenAI shuts that model down on 2027-02-26 and names no replacement that labels speakers (`gpt-transcribe` returns text only), so the Worker sends this model as it is. Once OpenAI refuses it, the Worker relays the refusal, and the recorder ends labels for that recording and sends its parts to the session's own transcription model: the transcript is kept, without `Person 1:` labels. Existing authentication, origin, session, gate and quota checks still apply. This adds only the curated diarization model to the configured OpenAI transcription policy. It does not grant arbitrary model access or switch custom-provider sessions to OpenAI.
 
 The Worker sends `response_format=diarized_json` and `chunking_strategy=auto`, returning `{ text, segments: [{ speaker, start, end, text }] }`. Times are seconds within that upload; invalid or silent segments are omitted. Ordinary requests still return exactly `{ text }`. See [OpenAI's transcription reference](https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create).
 

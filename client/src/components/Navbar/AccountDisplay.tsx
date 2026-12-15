@@ -4,6 +4,7 @@ import { faCaretDown } from '@fortawesome/free-solid-svg-icons';
 
 import styles from './Navbar.module.scss';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
+import { readGoogleKeptAccount } from '../../utilities/session/googleSignIn';
 
 export type AccountDisplayTorusProps = {
   account: string;
@@ -21,6 +22,9 @@ export const AccountDisplayTorus = ({
   avatarUrl,
 }: AccountDisplayTorusProps) => {
   const shortenedAddress = `${account.slice(0, 4)}...${account.slice(-4)}`;
+  // Signed in with Google: the Google account's email, so the person sees which one this is. It is read from
+  // this browser alone and shown to no one else.
+  const googleEmail = readGoogleKeptAccount(account)?.email || '';
 
   // Primary image preference: use userImageURL if present; otherwise fall back to blockie
   const primaryImgSrc = userImageURL || avatarUrl;
@@ -74,7 +78,17 @@ export const AccountDisplayTorus = ({
             }}
           />
         )}
-        {shortenedAddress}
+        {googleEmail ? (
+          <span
+            title={googleEmail}
+            data-testid="ce-account-google-email"
+            style={{ flex: '1 1 0', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+          >
+            {googleEmail}
+          </span>
+        ) : (
+          shortenedAddress
+        )}
         <FontAwesomeIcon icon={faCaretDown} style={{ fontSize: '30px', marginLeft: '10px', marginRight: '10px' }} />
       </button>
     </>

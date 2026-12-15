@@ -2,7 +2,8 @@
 // tokens (a bot ID, a colon, then about 35 characters), RPC links that carry a
 // provider key, private keys and other 32-byte hex secrets (not hashes in a
 // link's path), JSON Web Keys, PEM keys, bearer tokens and credentials in
-// links, including a setup link's #k=.
+// links, including a setup link's #k=, and one-time agent sign-in codes
+// (AGENT_SIGN_IN_CODE_IN_TEXT in agentSignIn.mjs), alone or in their link.
 // Every repeat is bounded or anchored by a literal, so scans stay linear.
 const SECRET_PATTERNS = [
   /\bsk-[\w-]{16,}/,
@@ -19,6 +20,7 @@ const SECRET_PATTERNS = [
   /\b[a-z][a-z\d+.-]{0,31}:\/\/[^\s/?#@]*@/i,
   /[?&#](?:access_token|api[_-]?key|key|token|secret|password|sig|signature|auth)=[^&#\s]/i,
   /#(?:[^\s#]*&)?k=[^&#\s]/,
+  /cesi_[A-Za-z0-9_-]{43}/,
 ];
 // 64 hex digits outside a link's path: a private key's shape, and a
 // transaction hash's, which belongs in an explorer link instead.

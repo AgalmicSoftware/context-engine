@@ -39,7 +39,14 @@ export const readWorkerCapabilities = async (
     fetchImpl = globalThis.fetch,
     now = Date.now,
     refreshUnavailable = false,
-  }: { fetchImpl?: typeof fetch; now?: () => number; refreshUnavailable?: boolean } = {},
+    fresh = false,
+  }: {
+    fetchImpl?: typeof fetch;
+    now?: () => number;
+    refreshUnavailable?: boolean;
+    /** The Worker's code has just changed: drop what is remembered of it, here and in the browser's cache. */
+    fresh?: boolean;
+  } = {},
 ): Promise<WorkerCapabilities> => {
   let origin: string;
   try {
@@ -50,6 +57,9 @@ export const readWorkerCapabilities = async (
     return unavailable();
   }
   const key = JSON.stringify([origin, slug]);
+  // A Worker can serve several sessions, and each one's remembered answer names the old code.
+  if (fresh)
+    [...cache.keys()].filter((known) => JSON.parse(known)[0] === origin).forEach((known) => cache.delete(known));
   const cached = cache.get(key);
   if (cached && cached.until > now()) {
     const known = await cached.value;
@@ -65,7 +75,7 @@ export const readWorkerCapabilities = async (
       const response = await fetchImpl(`${origin}/capabilities?slug=${encodeURIComponent(slug)}`, {
         method: 'GET',
         credentials: 'omit',
-        cache: refreshUnavailable ? 'no-store' : 'default',
+        cache: fresh ? 'reload' : refreshUnavailable ? 'no-store' : 'default',
         signal: controller.signal,
       });
       if (response.status === 404) {

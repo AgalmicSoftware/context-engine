@@ -1364,6 +1364,11 @@ export default function SessionInterviewPanel({
               <Button onClick={ownAnswers.retry}>{tr('Retry saved answers')}</Button>
             </div>
           ) : null}
+          {ownAnswers.leftOutNotice ? (
+            <p role="status" data-testid="ce-session-interview-left-out">
+              {ownAnswers.leftOutNotice}
+            </p>
+          ) : null}
           {submitSucceeded && fidelityScore ? (
             <SessionInterviewFidelityScore summary={fidelityScore.summary} questions={questions} />
           ) : visibleDrafts.length && !isInterviewBusy && !mapping ? (

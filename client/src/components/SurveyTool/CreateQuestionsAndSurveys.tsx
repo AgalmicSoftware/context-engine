@@ -1,4 +1,5 @@
 import { createSurveyDraftContentKey } from './createSurveyDraftContent';
+import { recentQuestionPayloadKey } from './surveyToolCacheState';
 import { suggestTagsForQuestion, invalidateQuestionTagRequest } from './createSurveyQuestionTagActions';
 /** @file CreateQuestionsAndSurveys.tsx */
 
@@ -68,7 +69,12 @@ import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { subscribeCacheUpdates, updateCacheAtomic, writeCacheOptimistic } from '../../utilities/cache/cacheScripts.js';
 import { applyBookmarkChange, type BookmarkList } from '../../utilities/cache/bookmarkChanges';
 import { createCacheUpdateCoalescer } from '../../utilities/cache/cacheUpdateCoalescer.js';
-import { generateQuestionId as generateSharedQuestionId } from '../../utilities/shared/questionUtils.mjs';
+import {
+  generateQuestionId as generateSharedQuestionId,
+  questionContentHash,
+  questionIdFor,
+  usesRandomQuestionIds,
+} from '../../utilities/shared/questionUtils.mjs';
 import { DEFAULT_VOICE_CREDITS } from '../../../../shared/questions/quadraticAllocation.mjs';
 import { notify } from '../../utilities/ui/notify.js';
 import { copyText, selectText } from '../../utilities/ui/copyText';
@@ -1558,13 +1564,18 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
     }
   };
 
+  // keptId: the draft's own id. A session with random IDs keeps it through every edit and gives a new
+  // draft a new one; every other session derives the id from the content, as before.
   generateQuestionId = (
     type: unknown,
     prompt: unknown,
     options: unknown = [],
     singleSelect: unknown = false,
     voiceCredits: unknown = 99,
+    keptId: unknown = '',
   ): string => {
+    const sessionConfig = this.getSessionConfig();
+    if (usesRandomQuestionIds(sessionConfig)) return questionIdFor(sessionConfig, { id: keptId });
     return generateSharedQuestionId(
       type,
       prompt,
@@ -1573,6 +1584,12 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
       Number(voiceCredits),
     );
   };
+
+  // What makes two drafts the same question: their id, or with random IDs what they say.
+  sameQuestionKey = (question: unknown): unknown =>
+    usesRandomQuestionIds(this.getSessionConfig())
+      ? questionContentHash(question as Record<string, unknown>)
+      : (question as { id?: unknown }).id;
 
   handleTitleChange = (event: CreateSurveyInputValueEvent): void => {
     this.setState(buildCreateSurveyTitleChangePatch(event.target.value), () => {
@@ -1793,7 +1810,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
   };
 
   removeDuplicateQuestions: (questions: Iterable<unknown>) => unknown[] = (questions) => {
-    return removeDuplicateCreateSurveyQuestions(questions);
+    return removeDuplicateCreateSurveyQuestions(questions, this.sameQuestionKey);
   };
 
   resolveManagedCacheSeedTargets = (): CreateQuestionsManagedCacheSeedTargets =>
@@ -1924,7 +1941,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
 
           recentRows.forEach((row) => {
             if (alreadyPublishedIds.has(row.id)) return;
-            nextRecent[row.id] = {
+            nextRecent[recentQuestionPayloadKey(primarySlug, row.id)] = {
               ...row,
               id: row.id,
               savedAtMs: now,
@@ -2125,11 +2142,13 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
   removeUploadedQuestionDrafts = (uploadedQuestions: unknown): void => {
     const uploadedQuestionIds = new Set(
       (Array.isArray(uploadedQuestions) ? uploadedQuestions : [])
-        .map((entry) =>
-          String((entry as CreateQuestionsAndSurveysUploadedQuestion)?.questionId || '')
+        // A draft stored under another id than its own leaves under its own.
+        .map((entry) => {
+          const uploaded = entry as CreateQuestionsAndSurveysUploadedQuestion & { draftQuestionId?: unknown };
+          return String(uploaded?.draftQuestionId || uploaded?.questionId || '')
             .trim()
-            .toLowerCase(),
-        )
+            .toLowerCase();
+        })
         .filter(Boolean),
     );
     if (!uploadedQuestionIds.size) return;
@@ -2691,8 +2710,14 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
         });
         // Show the receipt for this submission even if the author has already started the next draft.
         const keepDraft = !!submitProps.preformedQuestions || !this.isPublicationDraftCurrent(publication);
+        // Listed by the id each question is stored under, which random IDs can make another than the draft's.
         const uploadedQuestionPrompts = Object.fromEntries(
-          uniqueQuestions.map((q) => [String(q.id || '').toLowerCase(), String(q.prompt || '').trim()]),
+          uniqueQuestions.map((q, index) => [
+            String(
+              (submittedQuestions[index] as { questionId?: unknown } | undefined)?.questionId || q.id || '',
+            ).toLowerCase(),
+            String(q.prompt || '').trim(),
+          ]),
         );
         const unchangedSinceSubmit = createSurveyDraftContentKey(this.state) === publication.submittedContent;
         // Uploaded drafts leave before the submit settles, so a batch held back meanwhile arrives as new drafts.
@@ -2965,6 +2990,9 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
             },
             { loadPublishedQuestionMatcher: loadWorkerCanonicalQuestionMatcher },
           );
+          // What this browser keeps of the survey lists its questions as they were stored.
+          if (Array.isArray(addSurveyResult.storedQuestionIds))
+            completeSurveyData.questionIDs = addSurveyResult.storedQuestionIds;
         } else {
           addSurveyResult = await contractScriptsForSubmit.addSurveyWithQuestions(
             submitProps.provider,
@@ -3134,8 +3162,8 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
     const draftQuestions = this.state.questions || [];
     const draftTitle = String(this.state.title || '').trim();
     const hasDraft = draftQuestions.length > 0 || draftTitle !== '';
-    const draftIds = new Set(draftQuestions.map((question) => question.id));
-    const added = hasDraft ? built.filter((question) => !draftIds.has(question.id)) : built;
+    const draftKeys = new Set(draftQuestions.map(this.sameQuestionKey));
+    const added = hasDraft ? built.filter((question) => !draftKeys.has(this.sameQuestionKey(question))) : built;
     const firstKey = added.length > 0 ? added[0].uiKey : null;
     const generatedDraftPatch = buildCreateSurveyAutoGeneratedDraftPatch({
       documentURLs: sanitizeDocumentUrls([...(hasDraft ? this.state.documentURLs || [] : []), ...(docURLs || [])]),

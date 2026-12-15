@@ -9,7 +9,7 @@ import {
 } from './resultsAnalysisGeneration.js';
 import { canBuildResults } from './resultsBuild.js';
 import { callSessionFeedbackStore } from './sessionFeedbackRoute.js';
-import { callSessionAgentHistoryStore } from './sessionAgentRoute.js';
+import { callSessionAgentHistoryStore, groupAgentChatsOf } from './sessionAgentRoute.js';
 import { countResultsScanRows } from './resultsScanRowCount.js';
 import { STORED_VERSIONS_FIELD } from '../../shared/sessionDiagnostics.mjs';
 
@@ -90,6 +90,8 @@ export const dispatchAdminResultsAnalysisStatusRequest = async ({
   // Feedback and stored chats are read with the sign-in token, so paging spends no sign-in nonces.
   feedback = false,
   chats = false,
+  // A group's agent's chats (GET /admin/group-agent/chats?groupId=) in place of the session agent's.
+  groupChats = false,
 } = {}) => {
   const list = feedback ? ADMIN_LISTS.feedback : chats ? ADMIN_LISTS.chats : null;
   request = requestWithQuerySlugHeader(request);
@@ -144,6 +146,7 @@ export const dispatchAdminResultsAnalysisStatusRequest = async ({
     const result = await list.call(deps)(env, targetSlug, 'list', {
       cursor: params.get('cursor'),
       ...(params.has('limit') ? { limit: params.get('limit') } : {}),
+      ...(chats && groupChats ? groupAgentChatsOf(params.get('groupId')) : {}),
     });
     if (result?.ok) return deps?.json?.(result.body, 200, headers);
     return result?.status === 400

@@ -115,6 +115,14 @@ test('deployment retains optional response encryption and exact linked group ref
   assert.deepEqual(selectDeployWorkerSessionConfigFields(fields), fields);
 });
 
+// A session is made with these as the page states them, so there is no moment before its first save
+// in which Google sign-in is offered against the admin's choice, or groups' agents are off against it.
+test('deployment keeps the Google sign-in choice and whether groups may have agents', () => {
+  const fields = { googleSignInEnabled: false, groupAgents: { answers: 'general' } };
+  assert.deepEqual(selectDeployWorkerSessionConfigFields(fields), fields);
+  assert.deepEqual(selectDeployWorkerSessionConfigFields({ sessionName: 'Session A' }), { sessionName: 'Session A' });
+});
+
 test('public config shows the AI models and effort, hides the rest of ai, and says set-config merges ai and atlases build', () => {
   const projected = projectPublicWorkerSessionConfig({
     slug: 'session-a',
@@ -151,7 +159,15 @@ test('public config shows the AI models and effort, hides the rest of ai, and sa
     debateAtlasQuestionAnalysis: true,
     groupAdmins: true,
     groupCeilingOptional: true,
+    groupAgentsReady: true,
   });
+});
+
+test('whether a session’s groups may have agents is public beside its Session Agent', () => {
+  const sessionAgent = { audiences: [] };
+  const groupAgents = { answers: 'general' };
+  const projected = projectPublicWorkerSessionConfig({ slug: 'session-a', sessionAgent, groupAgents });
+  assert.deepEqual([projected.sessionAgent, projected.groupAgents, projected.groupAgentsReady], [sessionAgent, groupAgents, true]);
 });
 
 // Sites read these to decide what an existing Worker can do, and Create's
@@ -159,7 +175,7 @@ test('public config shows the AI models and effort, hides the rest of ai, and sa
 test('a public config read sets every "this Worker supports X" field, and no other is true', () => {
   assert.deepEqual([...WORKER_SUPPORT_FIELDS],
     ['setConfigMergesAi', 'debateAtlas', 'riskMatrix', 'memberResults', 'sessionAgentReady', 'groupJoinChoices', 'debateAtlasQuestionAnalysis',
-      'groupAdmins', 'groupCeilingOptional']);
+      'groupAdmins', 'groupCeilingOptional', 'groupAgentsReady']);
   const projected = projectPublicWorkerSessionConfig({ slug: 'session-a' });
   assert.deepEqual(Object.keys(projected).filter((key) => projected[key] === true).sort(), [...WORKER_SUPPORT_FIELDS].sort());
 });

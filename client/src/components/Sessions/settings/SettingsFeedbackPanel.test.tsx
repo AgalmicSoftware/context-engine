@@ -159,6 +159,7 @@ describe('Session settings Feedback section', () => {
     ) as unknown as typeof fetch;
     render(
       <SessionSettingsPage
+        embedded
         account={ADMIN_ADDRESS}
         loginComplete
         toggleLoginModal={jest.fn()}

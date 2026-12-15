@@ -1,5 +1,10 @@
 import { SESSION_MODE_PRESET_IDS, cloneSessionModePreset } from './sessionModeProfile';
-import { resolveSessionCapabilityProjection, sessionAnswersRequireLogin } from './sessionCapabilityProjection';
+import {
+  isSessionAdmin,
+  listSessionAdmins,
+  resolveSessionCapabilityProjection,
+  sessionAnswersRequireLogin,
+} from './sessionCapabilityProjection';
 
 describe('sessionAnswersRequireLogin', () => {
   const session = (mode: string, visibility?: string) => ({
@@ -278,5 +283,47 @@ describe('sessionCapabilityProjection', () => {
       showNetworkControls: false,
       chainId: null,
     });
+  });
+});
+
+describe('listSessionAdmins', () => {
+  const creator = '0x00000000000000000000000000000000000000Aa';
+  const coAdmin = '0x00000000000000000000000000000000000000bb';
+  const worker = (overrides: Record<string, unknown> = {}) => ({
+    sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+    adminAddress: creator,
+    adminAddresses: [coAdmin, creator.toLowerCase(), '', 42],
+    ...overrides,
+  });
+  const onChain = {
+    sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.TRUSTLESS_PUBLIC_DECENTRALIZED),
+    adminAddress: coAdmin,
+    __registry: { adminAddress: creator },
+  };
+
+  it('lists a Worker-hosted session’s creator, then each co-admin once', () => {
+    expect(listSessionAdmins(worker())).toEqual([
+      { address: creator, role: 'original' },
+      { address: coAdmin, role: 'full' },
+    ]);
+    expect(listSessionAdmins(worker({ adminAddress: '' }))).toEqual([
+      { address: coAdmin, role: 'full' },
+      { address: creator.toLowerCase(), role: 'full' },
+    ]);
+  });
+
+  it('lists only the registry’s admin for an on-chain session', () => {
+    expect(listSessionAdmins(onChain)).toEqual([{ address: creator, role: 'registry' }]);
+    expect(listSessionAdmins({ ...onChain, __registry: {} })).toEqual([]);
+  });
+
+  it('matches an account whatever its case, and no one when signed out', () => {
+    expect(isSessionAdmin(worker(), creator.toLowerCase())).toBe(true);
+    expect(isSessionAdmin(worker(), coAdmin.toUpperCase())).toBe(true);
+    expect(isSessionAdmin(worker(), '0x00000000000000000000000000000000000000cc')).toBe(false);
+    expect(isSessionAdmin(worker(), '')).toBe(false);
+    expect(isSessionAdmin(onChain, coAdmin)).toBe(false);
+    expect(isSessionAdmin(onChain, creator)).toBe(true);
+    expect(isSessionAdmin(null, creator)).toBe(false);
   });
 });

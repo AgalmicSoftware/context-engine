@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { UncontrolledTooltip } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
+import { faCopy, faExternalLinkAlt, faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
 import { getCorsProxyUrlOrThrow } from '../../utilities/worker/corsProxy.js';
 import { claimsWorkerCanonicalAuthority } from '../../utilities/session/sessionCapabilityProjection';
 import { buildGroupRecorderLink, normalizeShareableWorkerOrigin } from './sessionWizardUrlSupport';
@@ -23,6 +23,8 @@ type Props = {
   sessionConfig?: unknown;
   /** Admins also get the group recorder link, one per breakout room. */
   isAdmin?: boolean;
+  /** `page` lays every link out in the open, a row each, beside the code to scan; the default folds them away. */
+  layout?: 'folded' | 'page';
 };
 
 export default function SessionJoinPanel({
@@ -31,8 +33,10 @@ export default function SessionJoinPanel({
   workerUrl = '',
   sessionConfig,
   isAdmin = false,
+  layout = 'folded',
 }: Props) {
-  const [open, setOpen] = useState(false);
+  const [folded, setOpen] = useState(false);
+  const open = folded || layout === 'page';
   const [resolvedWorker, setResolvedWorker] = useState({ session: '', url: '' });
   const [attempt, setAttempt] = useState(0);
   const [validation, setValidation] = useState<{ key: string; error: string; catalog?: Record<string, unknown> }>({
@@ -133,27 +137,102 @@ export default function SessionJoinPanel({
   };
   if (!slug) return null;
   const compatible = Boolean(kickoff && validation.key === checked && !validation.error);
+  const help = (
+    <>
+      <button type="button" id={helpId} className={styles.help} aria-label={tr('About interview and sharing links')}>
+        <FontAwesomeIcon icon={faQuestionCircle} />
+      </button>
+      <UncontrolledTooltip target={helpId} trigger="hover focus" autohide={false}>
+        {tr('Scan to join on your own device. Your AI can also draft answers for you to review before submitting.')}
+      </UncontrolledTooltip>
+    </>
+  );
+  const promptProblem = validation.error ? (
+    <div role="alert">
+      {validation.error}{' '}
+      <button type="button" onClick={() => setAttempt(attempt + 1)}>
+        {tr('Retry')}
+      </button>
+    </div>
+  ) : !compatible ? (
+    <div role="status">{tr('Loading the session’s questions…')}</div>
+  ) : null;
+  const copied =
+    returnUrl && copyState.key === returnUrl ? (
+      <div role={copyState.error ? 'alert' : 'status'}>
+        {copyState.error || tr('Copied.')}
+        {copyState.text ? (
+          <textarea ref={copyFieldRef} aria-label={tr('Text to copy')} value={copyState.text} readOnly rows={5} />
+        ) : null}
+      </div>
+    ) : null;
+  if (layout === 'page') {
+    // Every copy button looks the same: the word and the clipboard. Its name says what it copies.
+    const copyButton = (text: string, name: string, testId?: string, ready = true) => (
+      <button type="button" aria-label={name} disabled={!ready} data-testid={testId} onClick={() => void copy(text)}>
+        {tr('Copy')} <FontAwesomeIcon icon={faCopy} />
+      </button>
+    );
+    return (
+      <section className={styles.page} data-testid="ce-session-join">
+        <div className={styles.pageLinks}>
+          <h2 className={styles.pageTitle}>
+            {tr('Interview & share')} {help}
+          </h2>
+          {returnUrl ? (
+            <div className={styles.row}>
+              <span className={styles.rowLabel}>{tr('Join link')}</span>
+              <a className={styles.rowLink} href={returnUrl}>
+                {returnUrl.replace(/^https?:\/\//, '')}
+              </a>
+              {copyButton(returnUrl, tr('Copy join link'))}
+            </div>
+          ) : null}
+          {voiceUrl ? (
+            <div className={styles.row}>
+              <span className={styles.rowLabel}>{tr('Voice interview')}</span>
+              <a className={styles.open} href={voiceUrl} target="_blank" rel="noreferrer">
+                {tr('Open')} <FontAwesomeIcon icon={faExternalLinkAlt} />
+              </a>
+              {copyButton(voiceUrl, tr('Copy voice link'))}
+            </div>
+          ) : null}
+          <div className={styles.row}>
+            <span className={styles.rowLabel}>{tr('For your AI')}</span>
+            {copyButton(kickoff, tr('Copy AI prompt'), undefined, compatible)}
+            {promptProblem}
+          </div>
+          {groupRecorderUrl ? (
+            <div className={styles.row}>
+              <span className={styles.rowLabel}>{tr('Group recorder')}</span>
+              {copyButton(
+                groupRecorderUrl,
+                tr('Copy group recorder link'),
+                E2E_TESTIDS.SESSION_JOIN_GROUP_RECORDER_LINK,
+              )}
+            </div>
+          ) : null}
+          {copied}
+        </div>
+        {voiceUrl ? (
+          <div className={styles.pageCode}>
+            <QRCodeSVG value={voiceUrl} level="M" size={220} marginSize={4} title={tr('Join the voice interview')} />
+            <p>{tr('Scan to join on your own device.')}</p>
+          </div>
+        ) : null}
+      </section>
+    );
+  }
   return (
     <section className={styles.panel} data-testid="ce-session-join">
-      <button type="button" className={styles.toggle} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className={styles.toggle} aria-expanded={open} onClick={() => setOpen(!folded)}>
         {tr('Interview & share')}
       </button>
       {open ? (
         <div className={styles.content}>
           <div className={styles.heading}>
-            {tr('Voice interview')}{' '}
-            <button
-              type="button"
-              id={helpId}
-              className={styles.help}
-              aria-label={tr('About interview and sharing links')}
-            >
-              <FontAwesomeIcon icon={faQuestionCircle} />
-            </button>
+            {tr('Voice interview')} {help}
           </div>
-          <UncontrolledTooltip target={helpId} trigger="hover focus" autohide={false}>
-            {tr('Scan to join on your own device. Your AI can also draft answers for you to review before submitting.')}
-          </UncontrolledTooltip>
           {voiceUrl ? (
             <>
               <QRCodeSVG value={voiceUrl} level="M" size={168} marginSize={4} title={tr('Join the voice interview')} />
@@ -192,24 +271,8 @@ export default function SessionJoinPanel({
           >
             {validation.error || compatible ? tr('Copy AI prompt') : tr('Loading questions…')}
           </button>
-          {validation.error ? (
-            <div role="alert">
-              {validation.error}{' '}
-              <button type="button" onClick={() => setAttempt(attempt + 1)}>
-                {tr('Retry')}
-              </button>
-            </div>
-          ) : !compatible ? (
-            <div role="status">{tr('Loading the session’s questions…')}</div>
-          ) : null}
-          {returnUrl && copyState.key === returnUrl ? (
-            <div role={copyState.error ? 'alert' : 'status'}>
-              {copyState.error || tr('Copied.')}
-              {copyState.text ? (
-                <textarea ref={copyFieldRef} aria-label={tr('Text to copy')} value={copyState.text} readOnly rows={5} />
-              ) : null}
-            </div>
-          ) : null}
+          {promptProblem}
+          {copied}
         </div>
       ) : null}
     </section>

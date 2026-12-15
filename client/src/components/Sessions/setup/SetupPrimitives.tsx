@@ -16,6 +16,10 @@ export type SetupSectionKey =
 export const setupSectionDomId = (key: SetupSectionKey) => `ce-setup-${key}`;
 /** The sections a voice call's latest change touched, marked until its next one; none outside a call. */
 export const SetupJustChanged = React.createContext<ReadonlySet<SetupSectionKey>>(new Set());
+/** Sections drawn for reading only, on the About page: their fields show their values and take no edits. */
+export const SetupReadOnly = React.createContext(false);
+/** On the settings board a closed section is a card, and the button that opens it reads Edit, then Done. */
+export const SetupBoard = React.createContext(false);
 /** The screen-reader copy of a field's "?" help; inputs name it in aria-describedby. */
 export const setupHelpId = (fieldId: string) => `${fieldId}-help`;
 
@@ -29,6 +33,8 @@ type SetupSectionProps = {
   open?: boolean;
   onToggle?: () => void;
   conflictCount?: number;
+  /** A button of the section's own in its header, before More. */
+  action?: React.ReactNode;
   /** Inputs that stay visible while the section is closed (the quick path's). */
   quick?: React.ReactNode;
   children?: React.ReactNode;
@@ -42,6 +48,7 @@ export const SetupSection = ({
   open = false,
   onToggle,
   conflictCount = 0,
+  action = null,
   quick = null,
   children = null,
 }: SetupSectionProps): React.ReactElement => {
@@ -49,6 +56,25 @@ export const SetupSection = ({
   const expanded = alwaysOpen || open;
   // Styled by the voice call's own stylesheet, which is loaded whenever a mark shows.
   const justChanged = useContext(SetupJustChanged).has(sectionKey);
+  // Read only, the fields sit in a disabled fieldset, which disables every control in it; the "?" help still opens.
+  const readOnly = useContext(SetupReadOnly);
+  const board = useContext(SetupBoard);
+  const Fields = readOnly ? 'fieldset' : 'div';
+  const fieldsProps = readOnly ? { disabled: true } : {};
+  const more =
+    !alwaysOpen && children ? (
+      <button
+        type="button"
+        className={styles.moreButton}
+        aria-expanded={expanded}
+        aria-controls={`${domId}-more`}
+        onClick={onToggle}
+        data-testid={`${E2E_TESTIDS.SETUP_MORE_PREFIX}${sectionKey}`}
+      >
+        <FontAwesomeIcon icon={expanded ? faCaretUp : faCaretDown} aria-hidden="true" />
+        {board ? (expanded ? tr('Done') : tr('Edit')) : expanded ? tr('Less') : tr('More')}
+      </button>
+    ) : null;
   return (
     <section
       id={domId}
@@ -62,19 +88,14 @@ export const SetupSection = ({
           {title}
         </h2>
         {justChanged ? <span data-ce-just-changed-tag="">{tr('Just changed')}</span> : null}
-        {!alwaysOpen && children ? (
-          <button
-            type="button"
-            className={styles.moreButton}
-            aria-expanded={expanded}
-            aria-controls={`${domId}-more`}
-            onClick={onToggle}
-            data-testid={`${E2E_TESTIDS.SETUP_MORE_PREFIX}${sectionKey}`}
-          >
-            <FontAwesomeIcon icon={expanded ? faCaretUp : faCaretDown} aria-hidden="true" />
-            {expanded ? tr('Less') : tr('More')}
-          </button>
-        ) : null}
+        {action ? (
+          <span className={styles.sectionActions}>
+            {action}
+            {more}
+          </span>
+        ) : (
+          more
+        )}
       </div>
       {!alwaysOpen && summary ? (
         <p className={styles.sectionSummary} data-testid={`${E2E_TESTIDS.SETUP_SUMMARY_PREFIX}${sectionKey}`}>
@@ -86,11 +107,15 @@ export const SetupSection = ({
           ) : null}
         </p>
       ) : null}
-      {quick ? <div className={styles.sectionQuick}>{quick}</div> : null}
+      {quick ? (
+        <Fields className={styles.sectionQuick} {...fieldsProps}>
+          {quick}
+        </Fields>
+      ) : null}
       {expanded && children ? (
-        <div id={`${domId}-more`} className={styles.sectionBody}>
+        <Fields id={`${domId}-more`} className={styles.sectionBody} {...fieldsProps}>
           {children}
-        </div>
+        </Fields>
       ) : null}
     </section>
   );

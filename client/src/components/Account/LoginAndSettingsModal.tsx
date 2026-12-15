@@ -38,7 +38,7 @@ import { LoginSettingsInlineNetworkSummary, LoginSettingsPanelNetworkSummary } f
 import { LoginSettingsConfigToggleControl, LoginSettingsControlRow } from './LoginSettingsControlRow';
 import { getLoginSettingsSponsoredConfigKey } from './loginSettingsConfigIdentity';
 import LoginSettingsSectionCard from './LoginSettingsSectionCard';
-import LoginModalDisplayBody from './LoginModalDisplayBody';
+import LoginModalDisplayBody, { isGoogleStatus, type SignInMethod } from './LoginModalDisplayBody';
 import LoginTooltipsToggleControl from './LoginTooltipsToggleControl';
 import LoginPreLoginConfigPanel from './LoginPreLoginConfigPanel';
 import LoginPreLoginSettingsDisplay from './LoginPreLoginSettingsDisplay';
@@ -53,6 +53,16 @@ import contractScripts, {
 import { cryptoUtils } from '../../utilities/crypto/cryptography.js';
 import * as passkeyWallet from '../../wallet/passkeyWallet.js';
 import { saveLoginFile, type ChosenLoginFile } from './LoginFileAccess';
+import {
+  GOOGLE_SIGN_IN_SWITCH_FEATURE,
+  closeGoogleWindow,
+  googleClientId,
+  googleSignInOffered,
+  openGoogleWindow,
+  readGoogleKeptAccount,
+  rememberGoogleKeptAccount,
+} from '../../utilities/session/googleSignIn';
+import { readWorkerCapabilities } from '../../utilities/worker/workerCapabilities';
 import {
   getSessionAiSettings,
   getLocalAiSettings,
@@ -190,6 +200,10 @@ interface LoginAndSettingsModalState {
   passkeyWalletStatusHelp: string;
   // The name of the login file this window last saved to the person's downloads.
   loginFileSavedName: string;
+  /** The way in chosen from the log-in window's cards; '' shows the cards. */
+  signInMethod: SignInMethod | '';
+  /** The way in whose view Back just left, for the focus. */
+  signInMethodLeft: SignInMethod | '';
   // A chosen login file that has a password, kept while its password is asked for. Never stored anywhere else.
   loginFileProtected: ChosenLoginFile | null;
   passkeyMode: PasskeyWalletActionMode;
@@ -208,6 +222,8 @@ interface LoginAndSettingsModalState {
   sponsoredAccess: any;
   sponsoredAccessLoading: boolean;
   workerResourcePresence: WorkerResourcePresence | null;
+  /** The Worker session (its Worker and slug) whose Worker is known to keep the Google sign-in choice, or ''. */
+  googleSwitchSession: string;
   sponsoredSessionConfig: LoginDisplaySessionConfig | null;
   sessionScanScope: string;
   sessionScanSlugs: string[];
@@ -362,6 +378,8 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       passkeyWalletStatusHelp: '',
       loginFileSavedName: '',
       loginFileProtected: null,
+      signInMethod: '',
+      signInMethodLeft: '',
       passkeyMode: '',
       autoRequestTestnetFundsEnabled: DEFAULT_AUTO_REQUEST_TESTNET_FUNDS,
       autoSendTriggered: false,
@@ -384,6 +402,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       sponsoredAccess: null,
       sponsoredAccessLoading: false,
       workerResourcePresence: null,
+      googleSwitchSession: '',
       sponsoredSessionConfig: null,
       sessionScanScope: normalizeSessionScanScope(this.props.selectedSessionScope || readSessionScanScope()),
       sessionScanSlugs: Array.isArray(initialSessionScanSlugs) ? initialSessionScanSlugs : [],
@@ -433,9 +452,16 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     },
     startAction: () => this.startPurposefulPasskeyWalletAction(),
     updateLoginInfo: (payload) => {
-      // Signed in, by a file or a passkey: a file that was waiting for its password, and the notice of a saved
-      // one, are let go, so neither is shown to whoever signs out here later.
-      if (payload.loginComplete) this.setStateIfMounted({ loginFileProtected: null, loginFileSavedName: '' });
+      // Signed in, by a file or a passkey: a file that was waiting for its password, the notice of a saved one,
+      // and the way in that was chosen are let go, so whoever signs out here later starts from the cards.
+      if (payload.loginComplete) {
+        this.setStateIfMounted({
+          loginFileProtected: null,
+          loginFileSavedName: '',
+          signInMethod: '',
+          signInMethodLeft: '',
+        });
+      }
       this.props.updateLoginInfo(payload);
     },
   });
@@ -444,6 +470,41 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
   handlePasskeyWalletCreate = this._passkeyActions.handlePasskeyWalletCreate;
   handlePasskeyWalletSignIn = this._passkeyActions.handlePasskeyWalletSignIn;
   handleLoginFileSignIn = this._passkeyActions.handleLoginFileSignIn;
+  handleGoogleSignIn = () => void this._passkeyActions.handleGoogleSignIn();
+  // A copy of the account's login file, read from the person's Google account and saved to their downloads:
+  // with it the account signs in by "Login with file", with no Google account. Google's window opens in the press.
+  _googleDownload: AbortController | null = null;
+  handleGoogleFileDownload = async () => {
+    const googleWindow = openGoogleWindow();
+    const account = String(this.props.account || '');
+    // A second press takes over Google's window: the first stops waiting, and says nothing.
+    this._googleDownload?.abort();
+    const request = new AbortController();
+    this._googleDownload = request;
+    try {
+      const { readGoogleLoginFile } = await import('../../utilities/session/googleLoginFile');
+      const file = await readGoogleLoginFile({
+        clientId: googleClientId(),
+        googleWindow,
+        loginHint: readGoogleKeptAccount(account)?.email,
+        expectedAddress: account,
+        signal: request.signal,
+      });
+      saveLoginFile(file);
+      notify.info(tr('Check your downloads for {fileName}.', { fileName: file.name }));
+    } catch (error) {
+      if (request.signal.aborted) return;
+      closeGoogleWindow(googleWindow);
+      accountLog.error('Login file download error:', error);
+      // The Google account named did not hold this account's file: its email goes, so the next press lets the
+      // person choose another.
+      if ((error as { reason?: unknown } | null)?.reason === 'no_file')
+        rememberGoogleKeptAccount({ address: account, email: '' });
+      notify.error(getErrorMessage(error) || tr('The login file could not be downloaded.'));
+    } finally {
+      if (this._googleDownload === request) this._googleDownload = null;
+    }
+  };
   handlePasskeyWalletCancel = () => {
     this._passkeyActions.cancelPasskeyWalletAction();
     this._purposefulPasskeyActionId = null;
@@ -676,12 +737,14 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     this.loadAiSettings();
     this.loadResourceKeys();
     this.loadSponsoredAccess();
+    this.loadGoogleSwitch();
     this.loadSessionScanSettings();
   }
 
   componentWillUnmount() {
     window.removeEventListener(CLIENT_AUTH_LOGOUT_EVENT, this.resetClientAuthState);
     this._isMounted = false;
+    this._googleDownload?.abort();
     // Closed on its spinner: the passkey action stops as on Cancel, so neither the next opening nor the navbar's LOG IN
     // is left on the spinner. The dialog's own mode says a passkey step is under way: the store keeps no provider
     // until someone is signed in.
@@ -950,6 +1013,8 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     this._passkeyWalletActionId += 1;
     this._passkeyWalletRestoreReqId += 1;
     this._purposefulPasskeyActionId = null;
+    // A download of the login file still waiting on Google was the signed-out account's: it stops, unsaid.
+    this._googleDownload?.abort();
     // The passkey step's mode goes too: a later sign-in of another kind would otherwise show its hint and Cancel,
     // and closing the dialog on that sign-in's spinner would stop it.
     this.setStateIfMounted({
@@ -959,6 +1024,8 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       loginFileProtected: null,
       loginFileSavedName: '',
       passkeyMode: '',
+      signInMethod: '',
+      signInMethodLeft: '',
     });
     this.props.updateLoginInfo({ loginInProgress: false, loginComplete: false, provider: null });
     this.props.changeAccount({});
@@ -1082,6 +1149,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       }
     }
     if (needsSponsoredAccessRefresh) this.loadSponsoredAccess();
+    this.loadGoogleSwitch();
 
     const prevScope = normalizeSessionScanScope(prevProps.selectedSessionScope || '');
     const nextScope = normalizeSessionScanScope(this.props.selectedSessionScope || '');
@@ -1364,6 +1432,30 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       sessionScanSlugs: selectedSessionSlugs,
       sessionScanSlugsInput: this.formatSessionScanSlugsInput(selectedSessionSlugs),
     });
+  };
+
+  /** The Worker session in view, as its Worker and slug; '' with none in view or for an on-chain session. */
+  googleSwitchKey = () => {
+    const { agentWorkerUrl, sessionSlug, workerCanonical } = this.getAgentTokenLoginSessionContext();
+    return workerCanonical && agentWorkerUrl && sessionSlug ? `${agentWorkerUrl} ${sessionSlug}` : '';
+  };
+
+  // Asks the session's Worker, once per session, whether it keeps the Google sign-in choice. Until it says yes
+  // the log-in window shows no Google card there (googleSignInOffered).
+  _googleSwitchAsked = '';
+  loadGoogleSwitch = () => {
+    const key = googleClientId() ? this.googleSwitchKey() : '';
+    if (key === this._googleSwitchAsked) return;
+    this._googleSwitchAsked = key;
+    if (!key) return;
+    const { agentWorkerUrl, sessionSlug } = this.getAgentTokenLoginSessionContext();
+    void readWorkerCapabilities(agentWorkerUrl, sessionSlug).then(
+      (found) => {
+        if (key === this._googleSwitchAsked && found.features.includes(GOOGLE_SIGN_IN_SWITCH_FEATURE))
+          this.setStateIfMounted({ googleSwitchSession: key });
+      },
+      () => {},
+    );
   };
 
   loadSponsoredAccess = async () => {
@@ -2654,6 +2746,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
 
   getModalDisplay = () => {
     const activeSessionSlug = this.getActiveSessionSlug();
+    const googleSwitchKey = this.googleSwitchKey();
     const activeSessionConfig = this.getDisplaySessionConfig(activeSessionSlug);
     const activeSessionCapabilities = this._sessionCapabilityProjectionResolver(activeSessionConfig);
     const hasConcreteActiveSession = !!normalizeSettingsSessionSlug(activeSessionSlug);
@@ -2692,6 +2785,15 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       handleLoginFilePassword: this.handleLoginFilePassword,
       handleLoginFileCreate: this.handleLoginFileCreate,
       handleLoginFileBack: this.handleLoginFileBack,
+      // Left out where the selected session turned the offer off; with none selected the site alone decides.
+      handleGoogleSignIn: googleSignInOffered(
+        this.getDisplaySessionConfig(this.getActiveSessionSlug()),
+        googleSwitchKey ? { keepsChoice: this.state.googleSwitchSession === googleSwitchKey } : null,
+      )
+        ? this.handleGoogleSignIn
+        : undefined,
+      handleGoogleFileDownload:
+        googleClientId() && readGoogleKeptAccount(this.props.account) ? this.handleGoogleFileDownload : undefined,
       loginFileSavedName: this.state.loginFileSavedName,
       loginFileProtectedName: this.state.loginFileProtected?.name || '',
       loginComplete: this.props.loginComplete,
@@ -2716,6 +2818,19 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       showAdvancedWalletAccess,
       showTestnetOnly,
       showWalletIdentity,
+      signInMethod: this.state.signInMethod,
+      // Back to the cards remembers the view it left, whose card then takes the focus.
+      onSignInMethod: (signInMethod) =>
+        this.setStateIfMounted({
+          signInMethod,
+          signInMethodLeft: signInMethod ? '' : this.state.signInMethod,
+          // What Google's window said belongs to the Google card: it does not follow into another way in.
+          ...(isGoogleStatus(this.state.passkeyWalletStatusMessage)
+            ? { passkeyWalletStatusMessage: '', passkeyWalletStatusTone: '', passkeyWalletStatusHelp: '' }
+            : {}),
+        }),
+      signInMethodLeft: this.state.signInMethodLeft,
+      googleEmail: readGoogleKeptAccount(this.props.account)?.email || '',
     });
   };
 

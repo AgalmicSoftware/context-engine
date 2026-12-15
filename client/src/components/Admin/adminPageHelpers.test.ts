@@ -96,6 +96,36 @@ describe('adminPageHelpers', () => {
     });
   });
 
+  it('admits every admin on a Worker-hosted session’s list, whatever its case, and no one else', () => {
+    const coAdmin = '0x00000000000000000000000000000000000000Cc';
+    const sessionConfig = {
+      adminAddress: '0x00000000000000000000000000000000000000aa',
+      adminAddresses: [coAdmin, '', 7],
+      sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+    };
+    expect(resolveAdminCapabilities({ account: coAdmin.toLowerCase(), sessionConfig }).canAdminWorker).toBe(true);
+    expect(resolveAdminCapabilities({ account: sessionConfig.adminAddress, sessionConfig }).canAdminWorker).toBe(true);
+    expect(
+      resolveAdminCapabilities({ account: '0x00000000000000000000000000000000000000dd', sessionConfig }).canAdminWorker,
+    ).toBe(false);
+    expect(resolveAdminCapabilities({ account: '', sessionConfig }).canAdminWorker).toBe(false);
+  });
+
+  it('leaves an on-chain session to its registry admin, whoever its Worker-side lists name', () => {
+    const registryAdmin = '0x00000000000000000000000000000000000000bb';
+    const coAdmin = '0x00000000000000000000000000000000000000cc';
+    const sessionConfig = {
+      adminAddresses: [coAdmin],
+      __registry: { registryChainId: 84532, adminAddress: registryAdmin },
+      sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.TRUSTLESS_PUBLIC_DECENTRALIZED),
+    };
+    expect(resolveAdminCapabilities({ account: coAdmin, sessionConfig })).toMatchObject({
+      canAdminWorker: false,
+      canAdminRegistry: false,
+    });
+    expect(resolveAdminCapabilities({ account: registryAdmin, sessionConfig }).canAdminRegistry).toBe(true);
+  });
+
   it('preserves registry administration for a valid registry-canonical profile', () => {
     const adminAddress = '0x00000000000000000000000000000000000000bb';
     const sessionConfig = {

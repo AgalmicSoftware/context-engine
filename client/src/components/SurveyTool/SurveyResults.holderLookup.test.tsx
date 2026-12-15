@@ -42,6 +42,18 @@ jest.mock('../../utilities/sessionResultsExport', () => ({
   downloadSessionResultsPdfReport: jest.fn(),
 }));
 jest.mock('../../utilities/ai/aiClient.js', () => ({ callAI: jest.fn() }));
+// The Group filter's members as the Worker would give them: none chosen, unless a test says otherwise.
+const NO_GROUP_FILTER = { active: false, status: 'ready', message: '', selection: null, members: {} };
+const mockGroupFilter = { cohort: NO_GROUP_FILTER as Record<string, unknown>, refresh: jest.fn() };
+jest.mock('../../domains/worker/useWorkerGroupResultsFilter', () => ({
+  useWorkerGroupResultsFilter: () => ({
+    ...mockGroupFilter,
+    groups: [],
+    remembered: false,
+    scope: null,
+    enabled: true,
+  }),
+}));
 
 const slug = 'holder-test';
 const selection = {
@@ -65,6 +77,7 @@ const download = async () => {
 describe('Results with a saved holder exclusion', () => {
   beforeEach(() => {
     resetSurveyResultsExportControlsHarness();
+    mockGroupFilter.cohort = NO_GROUP_FILTER;
     seedQuestionsCache({
       slug,
       questions: { q1: { id: 'q1', type: 'freeform', prompt: 'Comment?' } },
@@ -145,4 +158,63 @@ describe('Results with a saved holder exclusion', () => {
       expect(cleared.filteredQuestionResponses.q1).toHaveLength(2);
     },
   );
+  // A Worker group's members come from the session's Worker. Until they are known the page shows no rows,
+  // and an export then would be a file with none in it that reads as a result.
+  it('withholds exports while a Group filter’s members load or can’t be read, then exports that Group’s rows', async () => {
+    const scope = {
+      sessionId: '0x00112233445566778899aabbccddeeff',
+      sessionSlug: slug,
+      workerUrl: 'https://worker.example',
+    };
+    const pending = (status: 'loading' | 'error', message: string) => ({
+      active: true,
+      status,
+      message,
+      selection: null,
+      members: {},
+    });
+    mockGroupFilter.cohort = pending('loading', 'Loading Group members…');
+    const view = mountSurveyResults({
+      network: OP_NETWORK,
+      account: WALLET_ACCOUNT,
+      loginComplete: true,
+      sessionSlug: slug,
+    });
+    const again = () => act(() => view.rerenderSurveyResults({}));
+    const blocked = () => {
+      expect(screen.queryByRole('button', { name: 'Export Data' })).toBeNull();
+      expect(screen.queryByTestId('ce-surveyresults-export-html-report')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Download' })).toBeNull();
+    };
+    expect(screen.getAllByText('Loading Group members…').length).toBeGreaterThan(0);
+    blocked();
+    mockGroupFilter.cohort = pending('error', 'Group members could not be loaded. Retry or clear the Group filter.');
+    again();
+    expect(screen.getByRole('button', { name: 'Retry Group filter' })).toBeInTheDocument();
+    blocked();
+    mockGroupFilter.cohort = {
+      active: true,
+      status: 'ready',
+      message: '',
+      selection: {
+        ...scope,
+        creatorInclude: [],
+        creatorExclude: [],
+        responderInclude: [{ groupId: 'table-1', label: 'Table 1' }],
+        responderExclude: [],
+      },
+      members: { 'table-1': new Set([RESPONDER_TWO]) },
+    };
+    again();
+    await screen.findByRole('button', { name: 'Export Data' });
+    const filtered = await download();
+    expect(filtered.filteredQuestionResponses.q1.map((row: { responder: string }) => row.responder)).toEqual([
+      RESPONDER_TWO,
+    ]);
+    // The report dialog closes with the members: one opened before they went can't download either.
+    await openHtmlReportModal();
+    mockGroupFilter.cohort = pending('loading', 'Loading Group members…');
+    again();
+    blocked();
+  });
 });

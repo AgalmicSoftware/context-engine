@@ -181,7 +181,12 @@ their name, description, tags, how joining works, whether the agent is a
 member and who may end a membership. The MCP has no group rule of its own and
 gives tags no meaning; the session's instructions say which group to join, if
 any. An agent leaves a group with `leave_group` when the group lets members
-leave.
+leave. Where a hosted session lets participants create groups, they report
+`canCreateGroups: true` and the agent can make an open group with
+`create_group`, as a participant can on the session page. Its instructions
+say to do so sparingly and to read the groups first; a name the session
+already has is refused, whatever its capitals or spacing, and the agent is
+pointed to `join_group`. The maker is the new group's admin, not a member.
 
 When a session lets participants add context, `join_session` and
 `get_session` invite the agent to add a file, a link or text, with the limits.

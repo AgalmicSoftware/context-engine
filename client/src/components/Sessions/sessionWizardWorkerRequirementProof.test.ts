@@ -143,6 +143,32 @@ describe('sessionWizardWorkerRequirementProof', () => {
     expect(resolveReadiness()).toEqual(expect.objectContaining({ verified: true, reason: '' }));
   });
 
+  it('needs the OpenAI key for voice interviews on a session whose models use another provider', () => {
+    const openRouterAi = {
+      models: {
+        fast: { provider: 'openrouter', model: 'z-ai/glm-5.3' },
+        thinking: { provider: 'openrouter', model: 'z-ai/glm-5.4' },
+        transcription: { provider: 'openai' },
+      },
+    };
+    const secrets = { openrouterKey: 'or-verified' };
+    const fieldsFor = (sessionConfig: Record<string, unknown>) =>
+      resolveSessionWizardWorkerSecretSelection({
+        sessionConfig,
+        sessionModeProfile: profile,
+        sessionAi: openRouterAi,
+        workerSecrets: secrets,
+      });
+    // Untyped, the key is still required, so a check made without it can't pass for one made with it.
+    expect(fieldsFor({ interviewModeEnabled: true }).requiredSecretFields).toEqual(['openrouterKey', 'openaiKey']);
+    expect(fieldsFor({}).requiredSecretFields).toEqual(['openrouterKey', 'openaiKey']);
+    expect(fieldsFor({ interviewModeEnabled: false }).requiredSecretFields).toEqual(['openrouterKey']);
+    // Turning voice interviews on after the Worker was checked asks for the check again.
+    expect(fieldsFor({ interviewModeEnabled: true }).requirementsFingerprint).not.toBe(
+      fieldsFor({ interviewModeEnabled: false }).requirementsFingerprint,
+    );
+  });
+
   it('invalidates readiness when a selected required secret value changes', () => {
     expect(resolveReadiness({ workerSecrets: { openaiKey: 'sk-edited-openai' } })).toEqual(
       expect.objectContaining({ verified: false, reason: 'secret-values-changed' }),

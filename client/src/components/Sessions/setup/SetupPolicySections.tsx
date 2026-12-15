@@ -579,7 +579,7 @@ export const SetupAccessSection = ({
 };
 
 const RUNS_ON_HELP = tr(
-  'Centralized: a Session Worker in your own Cloudflare account runs the session and keeps its data in Cloudflare storage. Decentralized: the session is registered on a public chain by wallet transactions, and its data is stored permanently on Arweave, where anyone can read it unless it is encrypted with Lit; it needs a wallet with gas, an Arweave key and an RPC URL. Hosting and storage lists what each needs.',
+  'Centralized: a Session Worker in your own Cloudflare account runs the session and keeps its data in Cloudflare storage.\n\nDecentralized: the session is registered on a public EVM chain by wallet transaction. Data is stored permanently on Arweave, as plain text or encrypted with Lit. On-chain resources needed.',
 );
 
 /** /new: where the session runs, the choice the rest of the page follows. */

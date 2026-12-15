@@ -7,6 +7,7 @@ jest.mock('./agentTokenLoginOffered', () => ({
   },
 }));
 jest.mock('wagmi/actions', () => ({ disconnect: jest.fn(async () => {}) }));
+jest.mock('../../utilities/worker/workerCapabilities', () => ({ readWorkerCapabilities: jest.fn() }));
 import React, { act } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Modal } from 'reactstrap';
@@ -151,6 +152,7 @@ import contractScripts from '../../utilities/web3/chainGateway.js';
 import * as passkeyWallet from '../../wallet/passkeyWallet.js';
 import { saveLocalAiSettings } from '../../utilities/ai/aiSettings.js';
 import { checkSponsoredAccess } from '../../utilities/web3/sponsoredAccess.js';
+import { readWorkerCapabilities } from '../../utilities/worker/workerCapabilities';
 import { clearAllWorkerSessionTokens } from '../../utilities/worker/workerAuth.js';
 import {
   getAllSessionSlugs,
@@ -339,8 +341,12 @@ const buildWrongNetworkSubject = ({
   return subject;
 };
 
-const getPasskeyLoginButton = () =>
-  screen.getAllByRole('button').find((button) => button.textContent.trim() === 'Login');
+// The passkey buttons are behind the Passkey card, which this presses where the cards are in view.
+const getPasskeyLoginButton = () => {
+  const card = screen.queryByTestId('ce-signin-method-passkey');
+  if (card) fireEvent.click(card);
+  return screen.getAllByRole('button').find((button) => button.textContent.trim() === 'Login');
+};
 
 const clickAndSettle = async (element) => {
   await act(async () => {
@@ -437,10 +443,92 @@ describe('LoginAndSettingsModal rendered auth flow', () => {
     render(tree);
 
     expect(getSessionConfigBySlugOrDefault).toHaveBeenCalledWith('demo-sh');
-    expect(screen.getByText('Account uses a passkey:')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Choose a sign-in method' })).toBeInTheDocument();
+    expect(screen.queryByText('Account uses a passkey:')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Ethereum wallet' })).not.toBeInTheDocument();
     expect(screen.queryByText('test network only')).not.toBeInTheDocument();
     expect(treeHasElementType(tree, MetaMaskLoginButton)).toBe(false);
+  });
+
+  it('offers Continue with Google where the site has it and the session can turn it off, unless it did', () => {
+    const original = process.env.REACT_APP_CE_GOOGLE_CLIENT_ID;
+    // workerKeepsChoice: what the session's Worker answered when asked whether it keeps the choice.
+    const shown = (activeSessionSlug, sessionConfig, workerKeepsChoice = true) => {
+      const props = buildProps({ activeSessionSlug, ...(sessionConfig ? { sessionConfig } : {}) });
+      const subject = new LoginAndSettingsModal(props);
+      if (workerKeepsChoice) subject.state.googleSwitchSession = subject.googleSwitchKey();
+      const { unmount } = render(subject.getModalDisplay());
+      const there = !!screen.queryByTestId('ce-google-signin-button');
+      unmount();
+      return there;
+    };
+    getSessionConfigBySlugOrDefault.mockImplementation((slug) =>
+      slug === 'google-off'
+        ? { ...buildPureWorkerSessionConfig(), slug, googleSignInEnabled: false }
+        : slug === 'google-on'
+          ? { ...buildPureWorkerSessionConfig(), slug, googleSignInEnabled: true }
+          : slug === 'demo-sh'
+            ? buildPureWorkerSessionConfig()
+            : {},
+    );
+    try {
+      // A site with no Google client offers it nowhere.
+      delete process.env.REACT_APP_CE_GOOGLE_CLIENT_ID;
+      expect(shown('demo-sh')).toBe(false);
+      process.env.REACT_APP_CE_GOOGLE_CLIENT_ID = 'site.apps.googleusercontent.com';
+      // A session that never saved the choice offers it, once its Worker is known to keep the choice.
+      expect(shown('demo-sh')).toBe(true);
+      // On a Worker too old to keep it, or not yet heard from, there is no card: its admin could not remove it.
+      expect(new LoginAndSettingsModal(buildProps({ activeSessionSlug: 'demo-sh' })).googleSwitchKey()).not.toBe('');
+      expect(shown('demo-sh', null, false)).toBe(false);
+      expect(shown('google-on', null, false)).toBe(false);
+      expect(shown('google-on')).toBe(true);
+      expect(shown('google-off')).toBe(false);
+      // A session page hands the window the settings it read from the session's Worker: those decide.
+      const fromWorker = (googleSignInEnabled) => ({
+        ...buildPureWorkerSessionConfig(),
+        slug: 'demo-sh',
+        googleSignInEnabled,
+      });
+      expect(shown('demo-sh', fromWorker(false))).toBe(false);
+      expect(shown('demo-sh', fromWorker(true))).toBe(true);
+      // With no session selected the site alone decides.
+      expect(shown('', null, false)).toBe(true);
+    } finally {
+      if (original === undefined) delete process.env.REACT_APP_CE_GOOGLE_CLIENT_ID;
+      else process.env.REACT_APP_CE_GOOGLE_CLIENT_ID = original;
+    }
+  });
+
+  it("asks a Worker session's Worker whether it keeps the Google choice, and only notes a yes", async () => {
+    const original = process.env.REACT_APP_CE_GOOGLE_CLIENT_ID;
+    process.env.REACT_APP_CE_GOOGLE_CLIENT_ID = 'site.apps.googleusercontent.com';
+    getSessionConfigBySlugOrDefault.mockImplementation((slug) =>
+      slug === 'demo-sh' ? buildPureWorkerSessionConfig() : {},
+    );
+    const asked = async (activeSessionSlug, features) => {
+      readWorkerCapabilities.mockReset();
+      readWorkerCapabilities.mockImplementation(async () => ({ legacy: false, features }));
+      const subject = new LoginAndSettingsModal(buildProps({ activeSessionSlug }));
+      const noted = [];
+      subject.setStateIfMounted = (patch) => noted.push(patch);
+      subject.loadGoogleSwitch();
+      subject.loadGoogleSwitch();
+      await Promise.resolve();
+      await Promise.resolve();
+      return { calls: readWorkerCapabilities.mock.calls.length, noted, key: subject.googleSwitchKey() };
+    };
+    try {
+      const older = await asked('demo-sh', ['worker_groups']);
+      expect(older).toMatchObject({ calls: 1, noted: [] });
+      const newer = await asked('demo-sh', ['google_sign_in_switch_v1']);
+      expect(newer.noted).toEqual([{ googleSwitchSession: newer.key }]);
+      // No session in view: no Worker to ask.
+      expect(await asked('', ['google_sign_in_switch_v1'])).toMatchObject({ calls: 0, noted: [], key: '' });
+    } finally {
+      if (original === undefined) delete process.env.REACT_APP_CE_GOOGLE_CLIENT_ID;
+      else process.env.REACT_APP_CE_GOOGLE_CLIENT_ID = original;
+    }
   });
 
   it('retains the signed-out wallet identity path for registry sessions', () => {
@@ -506,7 +594,7 @@ describe('LoginAndSettingsModal rendered auth flow', () => {
     const tree = subject.getModalDisplay();
     render(tree);
 
-    expect(screen.getByText('Account uses a passkey:')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Choose a sign-in method' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Ethereum wallet' })).not.toBeInTheDocument();
     expect(screen.getByTestId('ce-advanced-wallet-access')).toHaveTextContent('Advanced on-chain access');
     expect(screen.getByTestId('ce-advanced-wallet-access')).toHaveTextContent(
@@ -519,6 +607,7 @@ describe('LoginAndSettingsModal rendered auth flow', () => {
   it('renders passkey auth without a MetaMask login control by default', () => {
     const props = buildProps();
     const subject = new LoginAndSettingsModal(props);
+    subject.state = { ...subject.state, signInMethod: 'passkey' };
 
     render(subject.getModalDisplay());
 
@@ -1314,6 +1403,8 @@ describe('LoginAndSettingsModal rendered auth flow', () => {
     const subject = new LoginAndSettingsModal(props);
     subject._isMounted = true;
 
+    // Not mounted, so pressing the card would not open its view: it is chosen here.
+    subject.state = { ...subject.state, signInMethod: 'passkey' };
     render(subject.getModalDisplay());
     fireEvent.click(getPasskeyLoginButton());
 
@@ -1368,6 +1459,8 @@ describe('LoginAndSettingsModal rendered auth flow', () => {
     const subject = new LoginAndSettingsModal(props);
     subject._isMounted = true;
 
+    // Not mounted, so pressing the card would not open its view: it is chosen here.
+    subject.state = { ...subject.state, signInMethod: 'passkey' };
     render(subject.getModalDisplay());
     fireEvent.click(getPasskeyLoginButton());
 

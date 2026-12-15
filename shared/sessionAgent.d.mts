@@ -80,6 +80,20 @@ export function validateSessionAgent(
 /** For readers: the stored setting, or null when it is off or not valid. */
 export function sessionAgentSettingOf(value: unknown): SessionAgentSetting | null;
 
+/**
+ * Whether a session's groups may have agents of their own: with no setting they may not. `answers` is the
+ * most any group's agent gives someone who is not a session admin, whatever the group's own setting says.
+ */
+export type GroupAgentsSetting = { answers: SessionAgentStyle };
+
+/** For writers: refuses anything but `{ answers }` with a known style; null is off. */
+export function validateGroupAgents(
+  value: unknown,
+): { ok: true; value: GroupAgentsSetting | null } | { ok: false; error: string };
+
+/** The most a group's agent may give in this session, or null where groups may have none. */
+export function groupAgentsCeiling(value: unknown): SessionAgentStyle | null;
+
 /** How many members must have answered a question before someone who is not an admin hears from it. */
 export function sessionAgentMinAnswers(setting: SessionAgentSetting | null | undefined): number;
 

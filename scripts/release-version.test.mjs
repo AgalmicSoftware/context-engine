@@ -505,10 +505,11 @@ test('the Worker source pathspec covers every local input of the release bundles
     'shared/encryption/envelopeV1Core.mjs',
     'shared/encryption/envelopeWriterFixtures.mjs',
     'shared/interviewConfidence.mjs',
-    'shared/questions/questionId.mjs',
   ]) {
     assert.ok(!covered.has(nonInput), `${nonInput} is not a bundle input`);
   }
+  // The Worker hashes a question's content with it, in sessions with random question ids.
+  assert.ok(covered.has('shared/questions/questionId.mjs'));
 });
 
 const releaseGuideUrl = new URL('../docs/releasing.md', import.meta.url);

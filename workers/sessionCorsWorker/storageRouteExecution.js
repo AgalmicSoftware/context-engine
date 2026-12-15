@@ -71,10 +71,14 @@ import {
   isStorageResourceHidden,
   LEGACY_STORAGE_OWNER,
   listHiddenStorageResourceIds,
+  readQuestionContentClaim,
   readStorageResourceOwner,
+  writeQuestionContentClaim,
   writeStorageResourceHidden,
   writeStorageResourceOwner,
 } from './storageResourceOwnership.js';
+import { checkQuestionContent, questionContentChanged, questionContentExists } from './questionContent.js';
+import { isQuestionHash, usesRandomQuestionIds } from '../../shared/questions/questionId.mjs';
 import { checkCoordinatedAuthRateLimit, checkCoordinatedLegacyStorageOwner, coordinateResponseUploadReceipt, settleCoordinatedAuthRateKey } from './sessionWriteCoordinator.js';
 import { callSessionConfigCoordinator, executeCoordinatedStoragePublication, noteSessionAnswerStore, SUPERSEDED_AUTHORITY_ERROR } from './sessionConfigAuthority.js';
 import { sessionSlugStorageKey } from './sessionSlugResolution.js';
@@ -85,7 +89,7 @@ import { cardAfterContextUpload } from './contextCard.js';
 import { checkContextSourceUpload, contextSourceListFields } from './contextSourcePolicy.js';
 import { contextSourceRoute } from './contextSourceRoute.js';
 import { toStr } from './stringCoercion.js';
-import { answerVersionStamp } from './answerVersionStamp.js';
+import { answerVersionStamp, compareIdentity } from './answerVersionStamp.js';
 import { sessionAnswersRouted, usesCoordinatorAnswers } from './answerStoreBinding.js';
 import { SESSION_ANSWERS_PATH, sessionAnswersPage } from './sessionAnswersRoute.js';
 import { answerPayloadForReader, readsResearchFields } from './researchFieldAccess.js';
@@ -144,10 +148,12 @@ const isJsonContentType = (contentType) => {
   const mediaType = trim(contentType).split(';', 1)[0].trim().toLowerCase();
   return mediaType === 'application/json' || mediaType.endsWith('+json');
 };
-// A plain upload stored as text, such as a context note or a Markdown file, read for a sign-in code
-// as a record is. Encrypted uploads, PDFs and images are not read here.
+// A plain upload, such as a context note or a Markdown file, read for a sign-in code as a record
+// is. A browser that cannot name a text file's type sends application/octet-stream, so every type
+// is read but the ones that say picture, sound, video or PDF. Encrypted uploads are not read here.
+const UNREAD_MEDIA_TYPE = /^(?:(?:image|audio|video)\/|application\/pdf$)/;
 const textUploadCarriesSignInCode = (payload) => payload?.payloadEncrypted !== true &&
-  (trim(payload?.contentType).toLowerCase().startsWith('text/') || isJsonContentType(payload?.contentType)) &&
+  !UNREAD_MEDIA_TYPE.test(trim(payload?.contentType).split(';', 1)[0].trim().toLowerCase()) &&
   AGENT_SIGN_IN_CODE_IN_TEXT.test(decoder.decode(payload?.bytes || new Uint8Array()));
 const MEDIA_TYPE_RE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/;
 const INLINE_MEDIA_TYPE_RE = /^(?:application\/(?:pdf|json|[a-z0-9.-]+\+json)|text\/plain|(?:image|audio|video)\/[a-z0-9.+-]+)$/;
@@ -1559,7 +1565,10 @@ const handleArweaveStorageUpload = async ({ request, env, config, slug, uploader
 // Called only inside the session config serialization boundary. The external
 // payload write stays outside it; permanent publication uses current authority.
 // Context publishes only while its uploader may still add it.
-export const publishCloudflareOwnedStorageMetadata = async ({ env, config, slug, actor, metadata, createOwner }) => {
+const repeatedQuestion = async ({ index, slug, questionId }) =>
+  questionContentExists(questionId, await isStorageResourceHidden({ index, slug, resource: 'questions', resourceId: questionId }));
+
+export const publishCloudflareOwnedStorageMetadata = async ({ env, config, slug, actor, metadata, createOwner, questionContent = '', recentClaims = null }) => {
   const uploader = normalizeAddress(actor);
   const resource = metadata?.resource;
   const admins = resolveSessionAdminAddresses(config);
@@ -1578,13 +1587,32 @@ export const publishCloudflareOwnedStorageMetadata = async ({ env, config, slug,
   if (owner && normalizeAddress(owner.uploader) !== uploader && metadata.uploadAuthority !== 'admin') {
     throw Object.assign(new Error('This id already belongs to another author.'), { status: 409 });
   }
+  // In a session with random question ids, a new question claims its content:
+  // a second question that says the same is refused here, one publication at a time.
+  const claimsContent = createOwner && !owner && resource === 'questions' && isQuestionHash(questionContent) && usesRandomQuestionIds(config);
+  if (claimsContent) {
+    // An id that claimed other content moments ago is a stored question being
+    // reworded, though its owner record does not show yet.
+    const justClaimed = await recentClaims?.claimOf(metadata.resourceId);
+    if (justClaimed && justClaimed !== questionContent) throw Object.assign(new Error(questionContentChanged().error), questionContentChanged());
+    const claimedBy = (await recentClaims?.read(questionContent)) || await readQuestionContentClaim({ index, slug, contentHash: questionContent });
+    if (claimedBy && claimedBy !== metadata.resourceId) {
+      const exists = await repeatedQuestion({ index, slug, questionId: claimedBy });
+      throw Object.assign(new Error(exists.error), { status: 409, ...exists });
+    }
+  }
   // Reserve the id before publishing: a failure between the two writes then
   // leaves its author free to retry, never a row someone else can claim.
   if (createOwner && !owner) {
     await writeStorageResourceOwner({ index, slug, resource, resourceId: metadata.resourceId,
-      uploader, storageRefId: metadata.id, createdAt: metadata.createdAt });
+      uploader, storageRefId: metadata.id, createdAt: metadata.createdAt, contentHash: claimsContent ? questionContent : '' });
   }
   await index.put(buildIndexKey({ slug, resource, id: metadata.id }), JSON.stringify(metadata), storageIndexPutOptions(metadata));
+  // Claimed last, so a claim always names a question that was published.
+  if (claimsContent) {
+    await recentClaims?.write(questionContent, metadata.resourceId);
+    await writeQuestionContentClaim({ index, slug, contentHash: questionContent, questionId: metadata.resourceId, createdAt: metadata.createdAt });
+  }
 };
 
 const RESPONSE_ROWS_PER_QUESTION = 5;
@@ -1724,6 +1752,21 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
         error: `A session admin hid this ${resource === 'questions' ? 'question' : 'survey'} id, so it cannot be uploaded again.`,
         reason: 'storage_resource_id_hidden',
       }, 409, baseHeaders);
+    }
+  }
+  // A session with random question ids tells a repeated question by its content
+  // hash. Only a new question claims one, and only where the whole session may
+  // read it: a refusal would otherwise confirm a guess at wording kept to a group.
+  let questionContent = '';
+  if (resource === 'questions' && usesRandomQuestionIds(config)) {
+    const content = checkQuestionContent({ question: parsedPayload, resourceId, firstContentHash: owner?.contentHash });
+    if (!content.ok) return responseJson(deps, { error: content.error, reason: content.reason }, content.status, baseHeaders);
+    const keptToSome = normalizeGroupIdList(payload.groupIds).length || normalizeGroupIdList(uploadPolicy.groupIds).length ||
+      payload.accessConditions?.conditions?.length;
+    if (!owner && uploader && content.contentHash && !keptToSome) {
+      questionContent = content.contentHash;
+      const claimedBy = await readQuestionContentClaim({ index, slug, contentHash: questionContent });
+      if (claimedBy && claimedBy !== resourceId) return responseJson(deps, await repeatedQuestion({ index, slug, questionId: claimedBy }), 409, baseHeaders);
     }
   }
 
@@ -1990,10 +2033,32 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
     await enqueueResponseAnalysis(storageRef.id, publishedMetadata, publishedBytes);
     return responseJson(deps, { id: storageRef.id, storageRef, ...(replayed ? { replayed: true } : {}) }, 200, baseHeaders);
   };
+  // This session's answers, and no other session's, go to its coordinator.
+  const answersInCoordinator = resource === 'responses' && !!index.keepsAnswers?.(slug);
+  // This attempt is over, so its request id need not wait the lease out
+  // (`remove`: nothing was stored, and the id is free again). After a busy
+  // reply the write may still have landed; the retry keeps this attempt's id,
+  // and the answer store holds one row for an id. With a bucket the payload is
+  // written apart from its row, so there the lease stays.
+  const releaseUploadReceipt = async (remove = false) => {
+    if (!uploadReceipt || (canWriteR2 && !remove)) return;
+    await coordinateResponseUploadReceipt({ env, slug, responder: uploader, operation: 'release',
+      payload: { requestId, attemptId: uploadReceipt.attemptId, ...(remove ? { remove } : {}) } });
+  };
+  const answerStoreBusy = async (error) => {
+    await releaseUploadReceipt();
+    return responseJson(deps, { error: error.message, reason: 'answer_store_unavailable' }, 503, baseHeaders);
+  };
   // An earlier attempt may still be writing its own target, so a retry only
   // adopts a target whose row was already published and otherwise writes its own.
   for (const priorId of uploadReceipt?.resumed ? uploadReceipt.priorStorageIds || [] : []) {
-    const stored = await index.get(buildIndexKey({ slug, resource, id: priorId }));
+    let stored;
+    try {
+      stored = await index.get(buildIndexKey({ slug, resource, id: priorId }));
+    } catch (error) {
+      if (!answersInCoordinator || error?.status !== 503) throw error;
+      return answerStoreBusy(error);
+    }
     if (stored == null) continue;
     let published;
     try { published = typeof stored === 'string' ? JSON.parse(stored) : stored; } catch { /* fail closed below */ }
@@ -2003,8 +2068,6 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
     return finishUpload(storageRef, undefined, undefined, true);
   }
 
-  // This session's answers, and no other session's, go to its coordinator.
-  const answersInCoordinator = resource === 'responses' && !!index.keepsAnswers?.(slug);
   if (canWriteR2) {
     await r2.put(objectKey, bytesToStore, {
       httpMetadata: { contentType: metadata.contentType },
@@ -2027,19 +2090,26 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
       await index.putAnswer({ slug, id, metadata: serializedMetadata, listMetadata: storageIndexPutOptions(metadata)?.metadata,
         payload: canWriteR2 ? '' : serializedKvPayload });
     } catch (error) {
-      if (error?.status === 413) return responseJson(deps, { error: error.message }, 413, baseHeaders);
+      if (error?.status === 413) {
+        await releaseUploadReceipt(true);
+        return responseJson(deps, { error: error.message }, 413, baseHeaders);
+      }
       if (error?.status !== 503) throw error;
-      // The receipt's lease lets the same request id store it on a retry.
-      return responseJson(deps, { error: error.message, reason: 'answer_store_unavailable' }, 503, baseHeaders);
+      return answerStoreBusy(error);
     }
   } else if (owned || metadata.contextSource) {
     const publish = deps?.executeCoordinatedStoragePublication || executeCoordinatedStoragePublication;
-    const result = await publish({ env, slug, expectedAuthority, metadata, createOwner: owned && !owner && !!uploader });
+    const result = await publish({ env, slug, expectedAuthority, metadata, createOwner: owned && !owner && !!uploader,
+      ...(questionContent ? { questionContent } : {}) });
     const settle = deps?.settleCoordinatedAuthRateKey || settleCoordinatedAuthRateKey;
     if (!result.ok) {
       // A retry may go ahead at once; without this it waits out the lease.
       if (contextCount) await settle({ ...contextCount, release: true }).catch(() => {});
-      return responseJson(deps, { error: result.body?.error || 'Storage publication is unavailable; retry.' }, result.status || 503, baseHeaders);
+      return responseJson(deps, {
+        error: result.body?.error || 'Storage publication is unavailable; retry.',
+        ...(result.body?.reason === questionContentExists('').reason ? questionContentExists(result.body.questionId, result.body.hidden === true) : {}),
+        ...(result.body?.reason === questionContentChanged().reason ? { reason: result.body.reason } : {}),
+      }, result.status || 503, baseHeaders);
     }
     // Unsettled, the same bytes stay free to add again for an hour.
     if (contextCount) await settle(contextCount).catch(() => {});
@@ -2346,7 +2416,9 @@ const handleCloudflareReadBatch = async ({ request, baseHeaders, deps, ...read }
   return new Response(JSON.stringify({ items }), { status: 200, headers });
 };
 
-const handleCloudflareList = async ({ request, agentQuestionList, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps }) => {
+// `questionKeys`, from the answers-as-data route alone, narrows an answer list
+// to those questions where the session's coordinator keeps its answers.
+const handleCloudflareList = async ({ request, agentQuestionList, env, config, slug, uploaderAddress, authScopes, baseHeaders, deps, questionKeys = null }) => {
   const url = new URL(request.url);
   const listOptions = await readStorageListOptions({ request, url });
   if (!listOptions.ok) return responseJson(deps, { error: listOptions.error }, 400, baseHeaders);
@@ -2408,11 +2480,14 @@ const handleCloudflareList = async ({ request, agentQuestionList, env, config, s
         limit: mine ? MINE_LIST_KV_KEYS : limit - keys.length,
         // A coordinator answer store reads one person's answers from its own index.
         ...(mine && index.keepsAnswers?.(slug) ? { responder } : {}),
+        ...(questionKeys && !mine && resource === 'responses' && index.keepsAnswers?.(slug) ? { questions: questionKeys } : {}),
       });
     } catch {
       return responseJson(deps, { error: 'Cloudflare storage listing is unavailable.' }, 503, baseHeaders);
     }
     if (!Array.isArray(listed?.keys)) return responseJson(deps, { error: 'Cloudflare storage listing is unavailable.' }, 503, baseHeaders);
+    // The store walked its whole log for these questions: ask it to index them, off this request.
+    if (listed?.answersScanned) await index.askAnswerStore(slug, 'tally-kick', { slug: sessionSlugStorageKey(slug) }).catch(() => {});
     if (listed?.answerPosition != null) {
       answerPosition = listed.answerPosition;
       removedIds.push(...listed.answersRemoved);
@@ -3306,6 +3381,10 @@ export const removeCloudflareStorageRecords = async ({ env, slug, rows = [], mar
   await markWrite();
 };
 
+const namesAnotherSession = (record, slug, config) => isObj(record) && !compareIdentity({
+  slug, config, suppliedSlug: record.sessionSlug, suppliedSessionId: record.sessionId || record.sessionIdHex, allowInherited: true,
+});
+
 export const storageRoute = async ({
   path, method, request, env, config, slug, uploaderAddress, authScopes, expectedAuthority, baseHeaders, checkFetchAccess, checkAiAccess, deps,
   answersChecked = false, agentKey = false, hostedAnswerAtMs, agentQuestionList = false,
@@ -3353,9 +3432,20 @@ export const storageRoute = async ({
       payloadEncrypted: payload.payloadEncrypted === true,
     });
     if (!checked.ok) return responseJson(deps, { error: checked.error }, checked.status, baseHeaders);
+    // A record says which session it was made for. One made for another session would be stored here and
+    // then left out by every reader, so it is refused as it arrives; one that names none is taken as before.
+    if (checked.payload && [checked.payload, ...(Array.isArray(checked.payload.responses) ? checked.payload.responses : [])]
+      .some((record) => namesAnotherSession(record, slug, config))) {
+      const noun = { questions: 'question', surveys: 'survey' }[trim(payload.resource)] || 'answer';
+      return responseJson(deps, {
+        error: `This ${noun} was made for another session, so it was not saved here. Reload the page and try again.`,
+        reason: 'record_names_another_session',
+      }, 400, baseHeaders);
+    }
     // A link that signs someone in is for one person: nothing the session stores may carry one,
-    // neither a record nor a text file such as a context note.
-    if (checked.payload ? AGENT_SIGN_IN_CODE_IN_TEXT.test(JSON.stringify(checked.payload)) : textUploadCarriesSignInCode(payload)) {
+    // neither a record nor a text file such as a context note, nor the tags stored beside either.
+    if ((checked.payload ? AGENT_SIGN_IN_CODE_IN_TEXT.test(JSON.stringify(checked.payload)) : textUploadCarriesSignInCode(payload)) ||
+        AGENT_SIGN_IN_CODE_IN_TEXT.test(JSON.stringify(payload.tags || []))) {
       return responseJson(deps, {
         error: 'This holds a sign-in link, which is for one person only. Take it out and send again.', reason: 'sign_in_link_in_content',
       }, 400, baseHeaders);
@@ -3443,7 +3533,7 @@ export const storageRoute = async ({
     return sessionAnswersPage({
       request, config, address: uploaderAddress, baseHeaders,
       json: (body, status, headers) => responseJson(deps, body, status, headers),
-      list: (query) => handleCloudflareList({ ...read, request: new Request(`${origin}/storage/list?${query}`) }),
+      list: (query, questionKeys) => handleCloudflareList({ ...read, request: new Request(`${origin}/storage/list?${query}`), questionKeys }),
       readBatch: (ids) => handleCloudflareReadBatch({
         ...read, request: new Request(`${origin}/storage/read-batch`, { method: 'POST', body: JSON.stringify({ ids }) }),
       }),

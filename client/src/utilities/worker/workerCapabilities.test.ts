@@ -93,3 +93,25 @@ test('backup-only unavailability keeps the normal cache lifetime during submissi
   await readWorkerCapabilities(url, 'sample', options);
   expect(fetchImpl).toHaveBeenCalledTimes(2);
 });
+
+test('a fresh read after the Worker’s code changed forgets every session of that Worker', async () => {
+  const healthy = { ...body, session: { readiness: {}, unavailable: [] } };
+  let features = ['upload_authority_stamps'];
+  const fetchImpl = jest.fn().mockImplementation(async () => new Response(JSON.stringify({ ...healthy, features })));
+  const options = { fetchImpl, now: () => 0 };
+  const read = (slug: string, more = {}) =>
+    readWorkerCapabilities('https://updated-worker.test', slug, { ...options, ...more });
+  await read('a');
+  await read('b');
+  await readWorkerCapabilities('https://untouched-worker.test', 'a', options);
+  features = ['upload_authority_stamps', 'group_agents_v1'];
+  expect((await read('a')).features).not.toContain('group_agents_v1');
+  expect((await read('a', { fresh: true })).features).toContain('group_agents_v1');
+  // Past the browser's own cache too, and leaving the new answer there for the next page.
+  expect(fetchImpl.mock.calls[fetchImpl.mock.calls.length - 1][1]).toMatchObject({ cache: 'reload' });
+  expect((await read('a')).features).toContain('group_agents_v1');
+  expect((await read('b')).features).toContain('group_agents_v1');
+  const calls = fetchImpl.mock.calls.length;
+  await readWorkerCapabilities('https://untouched-worker.test', 'a', options);
+  expect(fetchImpl).toHaveBeenCalledTimes(calls);
+});

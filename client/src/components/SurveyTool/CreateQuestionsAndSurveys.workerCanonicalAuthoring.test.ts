@@ -11,6 +11,11 @@ import {
 import { workerCanonicalAuthoringPort } from '../../domains/surveys/workerCanonicalAuthoringPort';
 import { loadWorkerCanonicalQuestionMatcher } from '../../domains/surveys/workerCanonicalMetadataHydrationPort';
 import { sha256Utf8 } from '../../utilities/crypto/sha256';
+import { generateQuestionId } from '../../utilities/shared/questionUtils.mjs';
+import {
+  buildCreateSurveyQuestionFieldUpdateList,
+  buildCreateSurveyQuestionOptionList,
+} from './createQuestionsAndSurveysHelpers';
 import { buildCreateSurveyHashValue } from './createQuestionsAndSurveysSignatureHelpers';
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
 import {
@@ -631,6 +636,50 @@ describe('CreateQuestionsAndSurveys Worker-canonical authoring', () => {
     expect(instance.state.surveyAddedSuccessfully).toBe(true);
   });
 
+  it('keeps the survey with its questions as they were stored, when one already existed under another ID', async () => {
+    const sessionConfig = { ...buildWorkerSessionConfig(), questionIds: 'random' };
+    const [draftId, storedId] = [`0x${'a'.repeat(64)}`, `0x${'e'.repeat(64)}`];
+    jest.spyOn(workerCanonicalAuthoringPort, 'publishSurvey').mockResolvedValue({
+      sessionConfig,
+      sessionId: SESSION_ID,
+      sessionSlug: 'worker-session',
+      workerUrl: WORKER_URL,
+      workerCanonicalSubmission: true,
+      surveyStorageRef: { backend: 'cloudflare', id: 'cf_survey_opaque_03', resource: 'surveys' },
+      storedQuestionIds: [storedId],
+      uploadedQuestions: [
+        { questionId: storedId, draftQuestionId: draftId, resource: 'questions', alreadyPublished: true },
+      ],
+    });
+    const instance = makeInstance({
+      account: '0x1111111111111111111111111111111111111111',
+      activeSessionSlug: 'worker-session',
+      sessionSlug: 'worker-session',
+      sessionConfig,
+      provider: 'passkey_eoa',
+      loginComplete: true,
+      network: { id: 11155420 },
+    });
+    instance.ensureResolvedSessionConfigForSubmit = jest.fn();
+    instance.seedUploadedQuestionsCache = jest.fn().mockResolvedValue(true);
+    instance.seedSubmittedSurveyCache = jest.fn().mockResolvedValue(true);
+    instance.clearUnfinishedSurveyDraft = jest.fn();
+    instance.startCacheWatch = jest.fn();
+    instance.state = {
+      ...instance.state,
+      isStandaloneQuestion: false,
+      title: 'Worker survey',
+      surveyHash: '0xsurvey',
+      questions: [{ id: draftId, prompt: 'Parks need shade.', tags: [], type: 'freeform' }],
+    };
+
+    await instance.createSurvey();
+
+    expect(instance.seedSubmittedSurveyCache).toHaveBeenCalledWith(
+      expect.objectContaining({ surveyData: expect.objectContaining({ questionIDs: [storedId] }) }),
+    );
+  });
+
   it('publishes a Worker/SBT hybrid through Worker storage while retaining its explicit chain context', async () => {
     const sessionConfig = buildWorkerSbtHybridSessionConfig();
     const publishQuestions = jest.spyOn(workerCanonicalAuthoringPort, 'publishQuestions').mockResolvedValue({
@@ -758,5 +807,106 @@ describe('CreateQuestionsAndSurveys Worker-canonical authoring', () => {
     expect(markup).toContain('Update question index');
     expect(markup).not.toContain('Upload Arweave');
     expect(markup).not.toContain('Submit Contract');
+  });
+});
+
+describe('CreateQuestionsAndSurveys in a session with random question IDs', () => {
+  const QUESTION_HASH = /^0x[0-9a-f]{64}$/;
+  const editor = (sessionConfig: Record<string, unknown>) =>
+    makeInstance({
+      account: '0x1111111111111111111111111111111111111111',
+      activeSessionSlug: 'worker-session',
+      sessionSlug: 'worker-session',
+      sessionConfig,
+      provider: 'passkey_eoa',
+      loginComplete: true,
+      network: { id: 11155420 },
+    });
+  const randomIds = () => editor({ ...buildWorkerSessionConfig(), questionIds: 'random' });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('gives a new draft an ID of its own and keeps it through every edit', () => {
+    const instance = randomIds();
+    const first = instance.generateQuestionId('binary', 'Parks need shade.');
+    expect(first).toMatch(QUESTION_HASH);
+    expect(instance.generateQuestionId('binary', 'Parks need shade.')).not.toBe(first);
+    expect(instance.generateQuestionId('binary', 'Reworded.', [], false, 99, first)).toBe(first);
+
+    const draft = { id: first, type: 'multichoice', prompt: 'Which park?', options: ['North'] };
+    const reworded = buildCreateSurveyQuestionFieldUpdateList({
+      generateQuestionId: instance.generateQuestionId,
+      key: 'prompt',
+      questionIndex: 0,
+      questions: [draft],
+      value: 'Which park first?',
+    });
+    const withOption = buildCreateSurveyQuestionOptionList({
+      generateQuestionId: instance.generateQuestionId,
+      operation: 'add',
+      questionIndex: 0,
+      questions: reworded,
+    });
+    expect([reworded[0].id, withOption[0].id]).toEqual([first, first]);
+  });
+
+  it('counts two drafts that say the same as one question, whatever their IDs', () => {
+    const instance = randomIds();
+    const drafts = [
+      { id: `0x${'a'.repeat(64)}`, type: 'binary', prompt: 'Parks need shade.' },
+      { id: `0x${'b'.repeat(64)}`, type: 'binary', prompt: ' parks need SHADE. ' },
+      { id: `0x${'c'.repeat(64)}`, type: 'binary', prompt: 'Something else.' },
+    ];
+    expect(instance.removeDuplicateQuestions(drafts)).toEqual([drafts[0], drafts[2]]);
+  });
+
+  it('derives IDs from the content, exactly as before, in any other session', () => {
+    const instance = editor(buildWorkerSessionConfig());
+    const derived = generateQuestionId('multichoice', 'Which park?', ['North', 'South'], true, 99);
+    expect(
+      instance.generateQuestionId('multichoice', 'Which park?', ['North', 'South'], true, 99, `0x${'a'.repeat(64)}`),
+    ).toBe(derived);
+    const sameWords = [
+      { id: '0xone', type: 'binary', prompt: 'Parks need shade.' },
+      { id: '0xtwo', type: 'binary', prompt: 'Parks need shade.' },
+      { id: '0xone', type: 'binary', prompt: 'Something else.' },
+    ];
+    expect(instance.removeDuplicateQuestions(sameWords)).toEqual([sameWords[0], sameWords[1]]);
+  });
+
+  it('shows a draft the session already had under that question’s ID, and takes the draft away', async () => {
+    const sessionConfig = { ...buildWorkerSessionConfig(), questionIds: 'random' };
+    const [draftId, existingId] = [`0x${'a'.repeat(64)}`, `0x${'e'.repeat(64)}`];
+    const uploadedQuestions = [
+      {
+        questionId: existingId,
+        draftQuestionId: draftId,
+        resource: 'questions' as const,
+        alreadyPublished: true as const,
+      },
+    ];
+    jest.spyOn(workerCanonicalAuthoringPort, 'publishQuestions').mockResolvedValue({
+      sessionConfig,
+      sessionId: SESSION_ID,
+      sessionSlug: 'worker-session',
+      workerUrl: WORKER_URL,
+      workerCanonicalSubmission: true,
+      uploadedQuestions,
+    });
+    const instance = editor(sessionConfig);
+    instance.seedUploadedQuestionsCache = jest.fn().mockResolvedValue(true);
+    instance.clearUnfinishedSurveyDraft = jest.fn();
+    instance.startCacheWatch = jest.fn();
+    const questions = [{ id: draftId, prompt: 'Parks need shade.', tags: [], type: 'binary' }];
+    instance.state = { ...instance.state, isStandaloneQuestion: true, questions };
+
+    await instance.createSurvey();
+    expect(instance.state.uploadedQuestionPrompts).toEqual({ [existingId]: 'Parks need shade.' });
+
+    instance.state = { ...instance.state, questions };
+    instance.removeUploadedQuestionDrafts(uploadedQuestions);
+    expect(instance.state.questions).toEqual([]);
   });
 });

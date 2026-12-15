@@ -67,7 +67,6 @@ describe('every option on /new has its own "?"', () => {
     await renderNewSession();
     fireEvent.click(screen.getByTestId('ce-setup-context-add-paragraph'));
     fireEvent.click(screen.getByTestId('ce-setup-context-add-link'));
-    fireEvent.click(screen.getByTestId('ce-setup-appearance-toggle'));
     fireEvent.click(screen.getByLabelText('Hide small groups in summaries'));
     fireEvent.change(screen.getByTestId(E2E_TESTIDS.SETUP_ENCRYPTION), { target: { value: 'worker_envelope' } });
     fireEvent.click(screen.getByLabelText('Default access rules'));

@@ -1,38 +1,27 @@
 import React from 'react';
-import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import { Input } from 'reactstrap';
 
-import { DEFAULT_TRANSCRIPTION_MODEL } from '../../../../../shared/aiDefaults.mjs';
-import {
-  AI_PROVIDER_OPTIONS,
-  getAiModelOptions,
-  normalizeAiModelForProvider,
-  normalizeAiProvider,
-  sessionAgentOnCloudflare,
-  withSessionAgentOnCloudflare,
-} from '../sessionWizardAiConfig';
-import { DEFAULT_WORKERS_AI_MODEL } from '../../../../../shared/workersAiModels.mjs';
+import { readSessionAgentModel } from '../sessionWizardAiConfig';
 import { SetupCheck, SetupField, SetupSection, setupHelpId } from './SetupPrimitives';
+import AiCostCalculator from './AiCostCalculator';
+import AiUseTable, { describeAiModels, readAiTextModels } from './AiUseTable';
 import SetupAiPrompts from './SetupAiPrompts';
 import { asRecord, text, type SetupSectionProps } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
 import { tr } from '../../../utilities/i18n/translate';
 
-const CLOUDFLARE_MODEL_NAME = DEFAULT_WORKERS_AI_MODEL.split('/').pop();
-
-// Under the Session Agent's settings, in setup and in settings: whether it
-// answers with Cloudflare's open model instead of the session's AI provider.
-export const SessionAgentModelChoice = ({ draft, onChange }: Pick<SetupSectionProps, 'draft' | 'onChange'>) => (
+// Whether OpenRouter may send the session's requests only to providers that keep nothing. A draft that says nothing
+// means on, as the Session Worker reads a config that says nothing.
+const OpenRouterZdrChoice = ({ draft, onChange }: Pick<SetupSectionProps, 'draft' | 'onChange'>) => (
   <SetupCheck
-    id="ce-ai-session-agent-cloudflare"
-    label={tr('Answer with an open model on Cloudflare')}
-    testId="ce-ai-session-agent-cloudflare"
+    id="ce-setup-ai-openrouter-zdr"
+    label={tr('Only zero-data-retention providers')}
+    testId="ce-setup-ai-openrouter-zdr"
     help={tr(
-      "The Session Agent answers with {model}, an open model, on the Cloudflare account that hosts the session's Worker, billed to that account, with no key to add. Cloudflare says it doesn't train on prompts or keep them after the reply. Everything else, including voice, transcription and drafting, keeps the session's AI provider. A Worker deployed before this release needs a redeploy first.",
-      { model: CLOUDFLARE_MODEL_NAME || '' },
+      'OpenRouter passes each request to a provider that runs the model. Ticked, it uses only providers that keep no prompts or replies, and a request fails when the model has none. Unticked, it may use any provider. People who use their own OpenRouter key in this session are held to the same choice. Create stops if the session’s Worker is too old to apply it.',
     )}
-    checked={sessionAgentOnCloudflare(draft.ai)}
-    onChange={(on) => onChange(['ai', 'models'], withSessionAgentOnCloudflare(asRecord(draft.ai).models, on))}
+    checked={asRecord(draft.ai).openrouterZdr !== 'off'}
+    onChange={(on) => onChange(['ai', 'openrouterZdr'], on ? 'only' : 'off')}
   />
 );
 
@@ -57,26 +46,6 @@ export const AnalysisCardChoice = ({
   />
 );
 
-const providerLabel = (value: string) => AI_PROVIDER_OPTIONS.find((option) => option.value === value)?.label || value;
-
-const readModels = (draft: SetupSectionProps['draft']) => {
-  const models = asRecord(asRecord(draft.ai).models);
-  const fast = asRecord(models.fast);
-  const thinking = asRecord(models.thinking);
-  return {
-    provider: normalizeAiProvider(fast.provider || thinking.provider || 'openai'),
-    fast: text(fast.model),
-    thinking: text(thinking.model),
-  };
-};
-
-const describeModels = (draft: SetupSectionProps['draft']): string => {
-  const { provider, fast, thinking } = readModels(draft);
-  const models =
-    fast && thinking && fast !== thinking ? tr('{fast} and {thinking}', { fast, thinking }) : fast || thinking;
-  return `${providerLabel(provider)} ${models}`.trim();
-};
-
 // The efforts' names in the list and in the section's summary; the saved value stays the English word.
 const EFFORT_NAMES: Record<string, string> = { low: tr('low'), medium: tr('medium'), high: tr('high') };
 const EFFORT_SUMMARIES: Record<string, string> = {
@@ -87,7 +56,7 @@ const EFFORT_SUMMARIES: Record<string, string> = {
 
 const summarizeAi = (draft: SetupSectionProps['draft']): string => {
   const effort = text(asRecord(draft.ai).reasoningEffort) || 'low';
-  return [describeModels(draft), EFFORT_SUMMARIES[effort] || tr('{effort} effort', { effort })].join(' · ');
+  return [describeAiModels(draft), EFFORT_SUMMARIES[effort] || tr('{effort} effort', { effort })].join(' · ');
 };
 
 type AiProps = SetupSectionProps & {
@@ -110,39 +79,11 @@ export const SetupAiSection = ({
   sessionAgent = null,
   workerHosted = false,
 }: AiProps) => {
-  const { provider, fast, thinking } = readModels(draft);
   const ai = asRecord(draft.ai);
-  const setProvider = (next: string) => {
-    const models = asRecord(ai.models);
-    // Each model moves onto the new provider's list.
-    const moved = (role: 'fast' | 'thinking') => {
-      const entry = asRecord(models[role]);
-      return { ...entry, provider: next, model: normalizeAiModelForProvider(role, next, entry.model) };
-    };
-    onChange(['ai', 'models'], { ...models, fast: moved('fast'), thinking: moved('thinking') });
-  };
-  const modelSelect = (role: 'fast' | 'thinking', label: string, value: string, help: string) => {
-    const id = `ce-setup-ai-${role}`;
-    const options = getAiModelOptions(role, provider);
-    return (
-      <SetupField id={id} inline label={label} help={help}>
-        <Input
-          id={id}
-          type="select"
-          value={value}
-          aria-describedby={setupHelpId(id)}
-          data-testid={id}
-          onChange={(event) => onChange(['ai', 'models', role, 'model'], event.target.value)}
-        >
-          {(options.includes(value) || !value ? options : [value, ...options]).map((model) => (
-            <option key={model} value={model}>
-              {model}
-            </option>
-          ))}
-        </Input>
-      </SetupField>
-    );
-  };
+  const textModels = readAiTextModels(draft);
+  const onOpenRouter = [textModels.fast, textModels.thinking, readSessionAgentModel(ai.models)].some(
+    (entry) => entry?.provider === 'openrouter',
+  );
   return (
     <SetupSection
       sectionKey="ai"
@@ -156,34 +97,16 @@ export const SetupAiSection = ({
         .join(' · ')}
       open={open}
       onToggle={onToggle}
-      quick={keys}
+      action={
+        <AiCostCalculator draft={draft} onChange={onChange} sessionAgent={!!sessionAgent && !!draft.sessionAgent} />
+      }
+      quick={
+        <>
+          <AiUseTable draft={draft} onChange={onChange} sessionAgent={!!sessionAgent && !!draft.sessionAgent} />
+          {keys}
+        </>
+      }
     >
-      <SetupField
-        id="ce-setup-ai-provider"
-        inline
-        label={tr('Provider')}
-        help={tr(
-          'The AI company whose models the session uses, with its key above. Transcription always uses OpenAI {model}, so voice interviews and group recordings need an OpenAI key too.',
-          { model: DEFAULT_TRANSCRIPTION_MODEL },
-        )}
-      >
-        <Input
-          id="ce-setup-ai-provider"
-          type="select"
-          value={provider}
-          aria-describedby={setupHelpId('ce-setup-ai-provider')}
-          data-testid={E2E_TESTIDS.SETUP_AI_PROVIDER}
-          onChange={(event) => setProvider(event.target.value)}
-        >
-          {AI_PROVIDER_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value} disabled={option.disabled}>
-              {option.label}
-            </option>
-          ))}
-        </Input>
-      </SetupField>
-      {modelSelect('fast', tr('Everyday model'), fast, tr('Used for quick tasks such as tagging and drafts.'))}
-      {modelSelect('thinking', tr('Thinking model'), thinking, tr('Used for harder tasks such as analysis.'))}
       <SetupField
         id="ce-setup-ai-effort"
         inline
@@ -206,6 +129,7 @@ export const SetupAiSection = ({
           ))}
         </Input>
       </SetupField>
+      {workerHosted && onOpenRouter ? <OpenRouterZdrChoice draft={draft} onChange={onChange} /> : null}
       <SetupAiPrompts draft={draft} onChange={onChange} workerHosted={workerHosted} />
       <SetupField
         inline
@@ -222,8 +146,6 @@ export const SetupAiSection = ({
       </SetupField>
       {workerHosted ? <AnalysisCardChoice id="ce-setup-analysis-card" draft={draft} onChange={onChange} /> : null}
       {sessionAgent}
-      {/* A Worker deployed from this release has the AI binding the choice needs. */}
-      {sessionAgent && draft.sessionAgent ? <SessionAgentModelChoice draft={draft} onChange={onChange} /> : null}
     </SetupSection>
   );
 };

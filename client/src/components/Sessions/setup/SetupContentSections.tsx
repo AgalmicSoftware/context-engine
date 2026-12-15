@@ -175,27 +175,30 @@ export const SetupBasicsSection = ({
             </div>
           </SetupField>
         ))}
-      <div>
-        <button
-          type="button"
-          className={styles.moreButton}
-          aria-expanded={appearanceOpen}
-          aria-controls="ce-setup-appearance"
-          data-testid="ce-setup-appearance-toggle"
-          onClick={() => setAppearanceOpen((open) => !open)}
-        >
-          <FontAwesomeIcon icon={appearanceOpen ? faCaretUp : faCaretDown} aria-hidden="true" />
-          {tr('Appearance')}
-        </button>
-        {appearanceOpen ? (
-          <div id="ce-setup-appearance" className={styles.disclosureBody}>
-            <SetupColorSwatches
-              value={colorSchemeId}
-              onChange={(next) => onChange(['appearance'], { colorSchemeId: next })}
-            />
-          </div>
-        ) : null}
-      </div>
+      {/* /new offers no colours for now; a draft that already has its own can still change them. */}
+      {runsOn && colorSchemeId === DEFAULT_SESSION_COLOR_SCHEME_ID ? null : (
+        <div>
+          <button
+            type="button"
+            className={styles.moreButton}
+            aria-expanded={appearanceOpen}
+            aria-controls="ce-setup-appearance"
+            data-testid="ce-setup-appearance-toggle"
+            onClick={() => setAppearanceOpen((open) => !open)}
+          >
+            <FontAwesomeIcon icon={appearanceOpen ? faCaretUp : faCaretDown} aria-hidden="true" />
+            {tr('Appearance')}
+          </button>
+          {appearanceOpen ? (
+            <div id="ce-setup-appearance" className={styles.disclosureBody}>
+              <SetupColorSwatches
+                value={colorSchemeId}
+                onChange={(next) => onChange(['appearance'], { colorSchemeId: next })}
+              />
+            </div>
+          ) : null}
+        </div>
+      )}
     </SetupSection>
   );
 };
@@ -766,7 +769,7 @@ const toLocalDateTime = (value: unknown): string => {
 const GROUP_CREATION_HELP = tr(
   'Anyone in the session: every signed-in participant can start a group for others to join. Admins only: only admins start groups, and participants join them.',
 );
-const summarizeGroups = (draft: SetupSectionProps['draft'], toCreate = 0): string =>
+export const summarizeGroups = (draft: SetupSectionProps['draft'], toCreate = 0): string =>
   [
     normalizeGroupCreationPolicy(draft.groupCreationPolicy, DEFAULT_NEW_SESSION_GROUP_CREATION_POLICY) === 'admin_only'
       ? tr('Admins create groups')
@@ -887,11 +890,27 @@ export const ManualInputChoice = ({
   />
 );
 
+// Whether the session's page offers "Continue with Google". In setup and in settings; on unless unticked.
+const GoogleSignInChoice = ({ draft, onChange }: Pick<SetupSectionProps, 'draft' | 'onChange'>) => (
+  <SetupCheck
+    id="ce-setup-google-sign-in"
+    label={tr('Offer Google sign-in')}
+    help={tr(
+      'Shows “Continue with Google” in this session’s log-in window. Unticked, the button is left out there; accounts already made with Google keep working. Changing it signs nobody out.',
+    )}
+    checked={draft.googleSignInEnabled !== false}
+    testId="ce-setup-google-sign-in"
+    onChange={(checked) => onChange(['googleSignInEnabled'], checked)}
+  />
+);
+
 type ParticipationProps = SetupSectionProps & {
   /** End times and instructions for AI agents apply only to Worker-hosted sessions. */
   workerHosted: boolean;
   /** /new: true when the session's Worker takes manual input. Settings has its own switch and leaves this out. */
   manualInputSupported?: boolean;
+  /** True where this site offers Google sign-in and the session's Worker keeps the choice to leave it out. */
+  googleSignInSupported?: boolean;
   /** False when the session's Worker predates keeping AI draft text for admins. */
   draftTextSupported?: boolean;
   /** False when the session's Worker would refuse the note on where research data goes. */
@@ -912,6 +931,7 @@ export const SetupParticipationSection = ({
   mode,
   workerHosted,
   manualInputSupported = false,
+  googleSignInSupported = false,
   draftTextSupported,
   dataNoteSupported = true,
   gptLive11Supported = true,
@@ -970,6 +990,10 @@ export const SetupParticipationSection = ({
         {/* /new only: Settings has its own switch. A box ticked before the Worker changed stays, so it can be unticked. */}
         {mode === 'create' && (manualInputSupported || draft.manualInputEnabled === true) ? (
           <ManualInputChoice id="ce-setup-manual-input" draft={draft} onChange={onChange} />
+        ) : null}
+        {/* A box unticked before the Worker changed stays, so it can be ticked again. */}
+        {googleSignInSupported || draft.googleSignInEnabled === false ? (
+          <GoogleSignInChoice draft={draft} onChange={onChange} />
         ) : null}
       </>
     ) : null}

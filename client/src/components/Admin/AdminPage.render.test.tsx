@@ -73,9 +73,6 @@ const mockUpsertSessionRegistryCache: jest.MockedFunction<AdminMockTypes['mockUp
 const mockFetchSessionFromRegistry: jest.MockedFunction<AdminMockTypes['mockFetchSessionFromRegistry']> = jest.fn();
 const mockUploadDataToArweave: jest.MockedFunction<AdminMockTypes['mockUploadDataToArweave']> = jest.fn();
 const mockBuildArweaveGatewayUrl: jest.MockedFunction<AdminMockTypes['mockBuildArweaveGatewayUrl']> = jest.fn();
-const mockNormalizeSessionMediaUrl: jest.MockedFunction<AdminMockTypes['mockNormalizeSessionMediaUrl']> = jest.fn(
-  (value) => String(value || '').trim(),
-);
 
 // These UI tests do not exercise chain transport. Mock background metadata reads
 // so teardown cannot leave live RPC requests running in the test process.
@@ -117,11 +114,6 @@ jest.mock('../../utilities/arweave/arweaveClient.js', () => {
   return { arweaveClient };
 });
 
-jest.mock('../../domains/sessions/sessionMediaUrls.js', () => ({
-  normalizeSessionMediaUrl: (...args: Parameters<typeof mockNormalizeSessionMediaUrl>) =>
-    mockNormalizeSessionMediaUrl(...args),
-}));
-
 jest.mock('../../utilities/crypto/encryptedFields.js', () => ({
   encryptedFieldsUtils: {
     resolveEncryptedValue: jest.fn(),
@@ -146,6 +138,11 @@ jest.mock('../../utilities/web3/sessionRegistry.js', () => ({
   updateSessionMetadataOnChain: (...args: Parameters<typeof mockUpdateSessionMetadataOnChain>) =>
     mockUpdateSessionMetadataOnChain(...args),
   sessionRegistryUtils: {
+    normalizeSlug: jest.fn((value) =>
+      String(value || '')
+        .trim()
+        .toLowerCase(),
+    ),
     SESSION_REGISTRY_CACHE_UPDATED_EVENT,
     fetchSessionFromRegistry: (...args: Parameters<typeof mockFetchSessionFromRegistry>) =>
       mockFetchSessionFromRegistry(...args),
@@ -168,6 +165,16 @@ jest.mock('../../utilities/crypto/litProtocol.js', () => ({
 }));
 
 jest.mock('../Shared/AudioInput/AudioInput', () => () => <div data-testid="mock-admin-audio-input" />);
+// Settings and Content's questions are the settings page's own, with tests of their own.
+const mockFetchSessionSettingsBootstrap = jest.fn();
+jest.mock('../Sessions/settings/sessionSettingsSave', () => ({
+  ...jest.requireActual<Record<string, unknown>>('../Sessions/settings/sessionSettingsSave'),
+  fetchSessionSettingsBootstrap: (...args: unknown[]): unknown => mockFetchSessionSettingsBootstrap(...args),
+}));
+jest.mock('../Sessions/settings/SessionSettingsPage', () => ({
+  __esModule: true,
+  default: (props: { show?: string }) => <div data-testid="mock-session-settings" data-show={props.show} />,
+}));
 jest.mock('../SBTs/SBTSelector', () => () => <div data-testid="mock-admin-sbt-selector" />);
 
 const AdminPage = (require('./AdminPage') as typeof import('./AdminPage')).default;
@@ -220,7 +227,10 @@ describe('AdminPage rendered interactions', () => {
   let sessionEntries: [string, AdminConfigFixture][];
 
   beforeEach(() => {
+    // These panels sit in the console's Hosting part; the Worker URL row is the one these tests work in.
+    window.history.replaceState({}, '', '/admin?part=hosting&open=workerUrl');
     jest.clearAllMocks();
+    mockFetchSessionSettingsBootstrap.mockReset().mockRejectedValue(new Error('offline'));
     fetchRuntime.fetch = jest.fn((url: Parameters<FetchFixture>[0]) =>
       Promise.resolve(
         String(url).endsWith('/auth/nonce')
@@ -245,7 +255,6 @@ describe('AdminPage rendered interactions', () => {
     mockFetchSessionFromRegistry.mockResolvedValue(null);
     mockUploadDataToArweave.mockResolvedValue('arweave_test_tx_1234567890');
     mockBuildArweaveGatewayUrl.mockImplementation((txId) => `https://arweave.example.test/${txId}`);
-    mockNormalizeSessionMediaUrl.mockImplementation((value) => String(value || '').trim());
     mockUploadSessionMetadata.mockResolvedValue({
       txId: 'metadata_tx_id',
       metadataUri: 'ar://metadata_tx_id',
@@ -275,6 +284,7 @@ describe('AdminPage rendered interactions', () => {
   });
 
   afterEach(() => {
+    window.history.replaceState({}, '', '/');
     global.fetch = originalFetch;
     web3ProviderSpy?.mockRestore();
   });
@@ -310,8 +320,6 @@ describe('AdminPage rendered interactions', () => {
     expect(screen.queryByText('Connect a wallet to continue.')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Toggle Sessions section' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Refresh sessions' })).toBeInTheDocument();
-    expect(screen.queryByTestId('ce-admin-worker-groups')).not.toBeInTheDocument();
-    expect(screen.getByTestId('ce-admin-agent-session-wrapped')).toHaveTextContent(/Agent Session Wrapped/i);
 
     const sessionLink = screen.getByRole('link', { name: 'Open session' });
     expect(sessionLink).toHaveAttribute('href', expect.stringContaining('/session/edge'));
@@ -339,6 +347,183 @@ describe('AdminPage rendered interactions', () => {
         sessionConfig: expect.objectContaining({ slug: 'edge' }),
       }),
     );
+
+    // What the session holds is the Content part's.
+    fireEvent.click(screen.getByRole('tab', { name: 'Content' }));
+    expect(screen.queryByTestId('ce-admin-worker-groups')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ce-admin-agent-session-wrapped')).toHaveTextContent(/Agent Session Wrapped/i);
+  });
+
+  describe('as one console', () => {
+    const CO_ADMIN = '0x00000000000000000000000000000000000000cd';
+    const consoleSession = () => {
+      sessionEntries = [];
+      const initialSessionConfig = {
+        slug: 'town-hall',
+        sessionId: '0x1234567890abcdef1234567890abcdef',
+        sessionName: 'Town Hall',
+        corsWorkerUrl: 'https://town-hall.example.test',
+        adminAddress: ADMIN_ADDRESS,
+        adminAddresses: [CO_ADMIN],
+        configRevision: 'town-hall-revision',
+        sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+      };
+      mockResolveCorsProxyUrl.mockResolvedValue({
+        url: initialSessionConfig.corsWorkerUrl,
+        source: 'session-config',
+        status: 'ok',
+      });
+      return initialSessionConfig;
+    };
+
+    it('opens on Overview, keeps the part in the address, and moves along the tabs by keyboard', async () => {
+      window.history.replaceState({}, '', '/admin?sessionSlug=town-hall');
+      await renderAdminPage({ initialSessionConfig: consoleSession() });
+      const tabs = screen.getAllByRole('tab');
+      expect(tabs.map((tab) => tab.textContent)).toEqual([
+        'Overview',
+        'Share',
+        'Admins',
+        'Settings',
+        'Content',
+        'Hosting',
+      ]);
+      const overview = screen.getByRole('tab', { name: 'Overview' });
+      expect(overview).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', overview.id);
+      expect(screen.getByTestId('ce-admin-overview')).toBeInTheDocument();
+      // The Worker URL is Hosting's.
+      expect(screen.queryByDisplayValue('https://town-hall.example.test')).not.toBeInTheDocument();
+
+      fireEvent.keyDown(overview, { key: 'ArrowRight' });
+      const share = screen.getByRole('tab', { name: 'Share' });
+      expect(share).toHaveAttribute('aria-selected', 'true');
+      expect(share).toHaveFocus();
+      expect(screen.getByTestId('ce-admin-share')).toBeInTheDocument();
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get('part')).toBe('share');
+      expect(params.get('sessionSlug')).toBe('town-hall');
+      fireEvent.keyDown(share, { key: 'End' });
+      expect(screen.getByRole('tab', { name: 'Hosting' })).toHaveFocus();
+      expect(await screen.findByDisplayValue('https://town-hall.example.test')).toBeInTheDocument();
+      fireEvent.keyDown(screen.getByRole('tab', { name: 'Hosting' }), { key: 'ArrowRight' });
+      expect(screen.getByRole('tab', { name: 'Overview' })).toHaveFocus();
+      fireEvent.keyDown(screen.getByRole('tab', { name: 'Overview' }), { key: 'ArrowLeft' });
+      expect(new URLSearchParams(window.location.search).get('part')).toBe('hosting');
+    });
+
+    it('opens the Hosting row a link names, and Content on the item one names', async () => {
+      window.history.replaceState({}, '', '/admin?part=hosting&open=backup');
+      await renderAdminPage({ initialSessionConfig: consoleSession() });
+      // The Worker's version is open until a row is opened or closed by hand; so is the row the link names.
+      expect(screen.getByRole('button', { name: 'Toggle Worker version section' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+      const backup = screen.getByRole('button', { name: 'Toggle Backup & restore section' });
+      expect(backup).toHaveAttribute('aria-expanded', 'true');
+      const workerUrl = screen.getByRole('button', { name: 'Toggle Worker URL section' });
+      expect(workerUrl).toHaveAttribute('aria-expanded', 'false');
+      // A closed row keeps what it holds, out of sight.
+      expect(screen.getByTestId('ce-admin-worker')).not.toBeVisible();
+      fireEvent.click(workerUrl);
+      expect(workerUrl).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByTestId('ce-admin-worker')).toBeVisible();
+      fireEvent.click(backup);
+      expect(backup).toHaveAttribute('aria-expanded', 'false');
+      expect(workerUrl).toHaveAttribute('aria-expanded', 'true');
+
+      // Another part drops the row from the address.
+      fireEvent.click(screen.getByRole('tab', { name: 'Content' }));
+      expect(new URLSearchParams(window.location.search).get('open')).toBeNull();
+      const items = within(screen.getByRole('navigation', { name: 'Content' })).getAllByRole('button');
+      expect(items.map((item) => item.textContent)).toEqual(
+        expect.arrayContaining(['Questions', 'Hide questions or surveys', 'Agent Session Wrapped']),
+      );
+      expect(items[0]).toHaveAttribute('aria-current', 'true');
+      // Questions are the settings page showing its questions; Settings shows the rest of the same page.
+      expect(screen.getByTestId('mock-session-settings')).toHaveAttribute('data-show', 'questions');
+      fireEvent.click(screen.getByTestId('ce-admin-content-wrapped'));
+      expect(screen.getByTestId('ce-admin-content-wrapped')).toHaveAttribute('aria-current', 'true');
+      expect(screen.getByTestId('ce-admin-agent-session-wrapped')).toBeVisible();
+      expect(screen.getByTestId('ce-admin-storage-visibility')).not.toBeVisible();
+    });
+
+    it('lists every admin with their role, and copies the group recorder link from Share', async () => {
+      window.history.replaceState({}, '', '/admin?part=admins');
+      await renderAdminPage({ initialSessionConfig: consoleSession() });
+      const rows = await screen.findAllByTestId('ce-admin-admin-row');
+      expect(rows).toHaveLength(2);
+      expect(within(rows[0]).getByRole('button', { name: `${ADMIN_ADDRESS}: Original admin` })).toBeInTheDocument();
+      expect(within(rows[1]).getByRole('button', { name: `${CO_ADMIN}: Full admin` })).toBeInTheDocument();
+      expect(rows[0]).toHaveTextContent('You');
+      expect(rows[1]).toHaveTextContent('Everything');
+
+      const writeText = jest.fn(async () => undefined);
+      Object.assign(navigator, { clipboard: { writeText } });
+      fireEvent.click(screen.getByRole('tab', { name: 'Share' }));
+      fireEvent.click(await screen.findByTestId(E2E_TESTIDS.SESSION_JOIN_GROUP_RECORDER_LINK));
+      await waitFor(() => expect(writeText).toHaveBeenCalled());
+      const link = new URL(String((writeText.mock.calls[0] as unknown[])[0]));
+      expect(link.pathname).toBe('/session/town-hall');
+      expect(link.searchParams.get('mode')).toBe('groupRecording');
+      // A breakout phone on a fresh device finds the session's Worker from the link.
+      expect(link.searchParams.get('worker')).toBe('https://town-hall.example.test');
+    });
+
+    it('saves a changed admin role as a signed settings change of only the list that changed', async () => {
+      window.history.replaceState({}, '', '/admin?part=admins');
+      await renderAdminPage({ initialSessionConfig: consoleSession() });
+      fireEvent.click((await screen.findAllByTestId('ce-admin-admin-row'))[1]);
+      const dialog = within(await screen.findByTestId('ce-admin-role-dialog'));
+      fireEvent.click(dialog.getByRole('radio', { name: /^Not an admin/ }));
+      await clickAndSettle(dialog.getByTestId('ce-admin-role-save'));
+      await waitFor(() =>
+        expect(mockBuildSignedAdminActionAuth).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: 'set-config',
+            slug: 'town-hall',
+            workerUrl: 'https://town-hall.example.test',
+            body: { sessionSlug: 'town-hall', config: { adminAddresses: [] } },
+          }),
+        ),
+      );
+      // The console shows the change at once: the co-admin is gone from the list.
+      await waitFor(() => expect(screen.getAllByTestId('ce-admin-admin-row')).toHaveLength(1));
+      expect(screen.queryByTestId('ce-admin-role-dialog')).not.toBeInTheDocument();
+    });
+
+    it('works a role change out from the Worker’s own lists, so a change made elsewhere is kept', async () => {
+      const LATER = '0x00000000000000000000000000000000000000d4';
+      window.history.replaceState({}, '', '/admin?part=admins');
+      const held = consoleSession();
+      // Since this page read the session, another full admin was added elsewhere.
+      mockFetchSessionSettingsBootstrap.mockResolvedValue({
+        config: { ...held, adminAddresses: [CO_ADMIN, LATER] },
+      });
+      await renderAdminPage({ initialSessionConfig: held });
+      fireEvent.click((await screen.findAllByTestId('ce-admin-admin-row'))[1]);
+      const dialog = within(await screen.findByTestId('ce-admin-role-dialog'));
+      fireEvent.click(dialog.getByRole('radio', { name: /^Not an admin/ }));
+      await clickAndSettle(dialog.getByTestId('ce-admin-role-save'));
+      await waitFor(() =>
+        expect(mockBuildSignedAdminActionAuth).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: 'set-config',
+            body: { sessionSlug: 'town-hall', config: { adminAddresses: [LATER] } },
+          }),
+        ),
+      );
+      // The list then shows the admin this page had not known of, in place of the one removed.
+      await waitFor(() => expect(screen.getAllByTestId('ce-admin-admin-row')[1]).toHaveTextContent('00d4'));
+    });
+
+    it('admits a co-admin the Worker lists, as it admits the session’s creator', async () => {
+      await renderAdminPage({ account: CO_ADMIN, initialSessionConfig: consoleSession() });
+      expect(await screen.findByDisplayValue('https://town-hall.example.test')).toBeInTheDocument();
+      expect(screen.queryByTestId(E2E_TESTIDS.ADMIN_NOT_ADMIN_WARNING)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Edit worker URL' })).toBeInTheDocument();
+    });
   });
 
   it('uses an explicit worker-canonical config without loading the registry', async () => {
@@ -374,10 +559,14 @@ describe('AdminPage rendered interactions', () => {
     expect(screen.queryByText('Chain / Registry')).not.toBeInTheDocument();
     expect(screen.queryByText('Metadata URI')).not.toBeInTheDocument();
     expect(screen.queryByText('On-chain default gate')).not.toBeInTheDocument();
-    expect(within(presentFixture(metadataPanel)).getByRole('link', { name: 'Edit settings' })).toHaveAttribute(
-      'href',
-      expect.stringContaining('/session/worker-admin/settings?worker='),
-    );
+    // Its settings are edited in the Settings part, not on a page this one links to.
+    expect(
+      within(presentFixture(metadataPanel)).queryByRole('link', { name: 'Edit settings' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Content' }));
+    // Groups load with a signed request, so they wait until they are asked for.
+    expect(screen.queryByTestId('ce-admin-worker-groups')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('ce-admin-content-groups'));
     expect(screen.getByTestId('ce-admin-worker-groups')).toHaveTextContent(/Native Worker Groups/i);
     expect(screen.getByTestId('ce-admin-worker-groups')).toHaveTextContent(/Worker-owned participant groups/i);
   });
@@ -445,6 +634,8 @@ describe('AdminPage rendered interactions', () => {
     ];
 
     await renderAdminPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'Content' }));
+    fireEvent.click(screen.getByTestId('ce-admin-content-groups'));
 
     const workerGroupsPanel = await screen.findByTestId('ce-admin-worker-groups');
     expect(workerGroupsPanel).toHaveTextContent(/Worker\/agent access groups/i);
@@ -833,79 +1024,6 @@ describe('AdminPage rendered interactions', () => {
     expect(await screen.findByText('FAILED (Denied access test failed.)')).toBeInTheDocument();
     expect(screen.queryByText(new RegExp(providerCanary, 'i'))).not.toBeInTheDocument();
     expect(screen.queryByText(/rendered-byte-exact-siwe-message/)).not.toBeInTheDocument();
-  });
-
-  it('does not reserve hero media space when the session header image fails to load', async () => {
-    const OriginalImage = global.Image;
-    class BrokenImageMock {
-      onerror?: (...args: unknown[]) => void;
-      set src(_value: string) {
-        setTimeout(() => {
-          if (typeof this.onerror === 'function') this.onerror(new Error('load failed'));
-        }, 0);
-      }
-    }
-    imageRuntime.Image = BrokenImageMock;
-    sessionEntries = [
-      [
-        'edge',
-        buildSessionConfig({
-          sessionHeaderImg: 'https://broken.example.test/session-header.png',
-        }),
-      ],
-    ];
-
-    try {
-      await renderAdminPage();
-      await waitForResolvedWorkerUrl();
-
-      await waitFor(() => {
-        const hero = screen.getByRole('heading', { name: 'Session Admin' }).closest('header');
-        expect(hero).toHaveClass(styles.heroNoMedia);
-      });
-      expect(screen.queryByAltText('edge header')).not.toBeInTheDocument();
-    } finally {
-      imageRuntime.Image = OriginalImage;
-    }
-  });
-
-  it('normalizes the session header image through the session media domain helper', async () => {
-    const OriginalImage = global.Image;
-    class LoadedImageMock {
-      onload?: (...args: unknown[]) => void;
-      set src(_value: string) {
-        setTimeout(() => {
-          if (typeof this.onload === 'function') this.onload();
-        }, 0);
-      }
-    }
-    imageRuntime.Image = LoadedImageMock;
-    mockNormalizeSessionMediaUrl.mockReturnValue('https://media.example.test/session-header.png');
-    sessionEntries = [
-      [
-        'edge',
-        buildSessionConfig({
-          sessionHeaderImg: ' ar://session_header_tx ',
-        }),
-      ],
-    ];
-
-    try {
-      await renderAdminPage();
-      await waitForResolvedWorkerUrl();
-
-      await waitFor(() => {
-        expect(screen.getByAltText('edge header')).toHaveAttribute(
-          'src',
-          'https://media.example.test/session-header.png',
-        );
-      });
-      expect(mockNormalizeSessionMediaUrl).toHaveBeenCalledWith(' ar://session_header_tx ', {
-        contextLabel: 'session_header_image',
-      });
-    } finally {
-      imageRuntime.Image = OriginalImage;
-    }
   });
 
   it('warns non-admin wallets and disables admin-only actions', async () => {

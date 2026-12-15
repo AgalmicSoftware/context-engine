@@ -331,7 +331,9 @@ it.each(['Two  spaces', 'Non\u00a0breaking'])(
     expect(source.ok).toBe(true);
     const snapshot = source.ok && 'snapshot' in source ? source.snapshot : undefined;
     if (!snapshot) throw new Error('Worker did not return a normalized snapshot.');
-    expect(snapshot.responses.map((row) => row.answer)).toEqual(expect.arrayContaining([[option], ['Other']]));
+    expect(snapshot.responses.map((row: { answer: unknown }) => row.answer)).toEqual(
+      expect.arrayContaining([[option], ['Other']]),
+    );
     const state = resolveGeneratedResultsControllerState({
       statusBody: {
         ok: true,

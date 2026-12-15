@@ -18,12 +18,14 @@ type CreateSurveyQuestionTagEntry = Record<string, unknown> & {
   tags?: unknown;
 };
 
+// keptId: the draft's own id, which a session with random IDs keeps through every edit.
 type CreateSurveyQuestionIdGenerator = (
   type: unknown,
   prompt: unknown,
   options: unknown,
   singleSelect: unknown,
   voiceCredits?: unknown,
+  keptId?: unknown,
 ) => unknown;
 type BuildCreateSurveyQuestionOptionListArgs = {
   generateQuestionId?: CreateSurveyQuestionIdGenerator;
@@ -295,6 +297,7 @@ export const buildCreateSurveyQuestionOptionList = ({
     questionToUpdate.options,
     questionToUpdate.singleSelect,
     questionToUpdate.voiceCredits,
+    questionToUpdate.id,
   );
   updatedQuestions[qIndex] = questionToUpdate;
   return updatedQuestions;
@@ -322,6 +325,7 @@ export const buildCreateSurveyQuestionFieldUpdateList = ({
       questionToUpdate.options || [],
       questionToUpdate.singleSelect,
       questionToUpdate.voiceCredits,
+      questionToUpdate.id,
     );
   }
   updatedQuestions[qIndex] = questionToUpdate;
@@ -399,14 +403,18 @@ export const buildCreateSurveyStandaloneToggleState = (prevState: unknown = {}) 
   };
 };
 
-export const removeDuplicateCreateSurveyQuestions = (questions: Iterable<unknown> = []) => {
+// sameAs: what makes two drafts the same question. Their id, unless the session's IDs are random.
+export const removeDuplicateCreateSurveyQuestions = (
+  questions: Iterable<unknown> = [],
+  sameAs: (question: unknown) => unknown = (question) => (question as { id?: unknown }).id,
+) => {
   const unique: unknown[] = [];
-  const setIds = new Set<unknown>();
+  const seen = new Set<unknown>();
   for (const question of questions) {
-    const questionRecord = question as { id?: unknown };
-    if (!setIds.has(questionRecord.id)) {
+    const key = sameAs(question);
+    if (!seen.has(key)) {
       unique.push(question);
-      setIds.add(questionRecord.id);
+      seen.add(key);
     }
   }
   return unique;

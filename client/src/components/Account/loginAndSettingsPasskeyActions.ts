@@ -1,6 +1,14 @@
 import { PasskeysUnavailableError } from '../../wallet/passkey/unavailable';
 import { buildPasskeyWalletNetwork } from './passkeyLoginRestore';
 import { tr } from '../../utilities/i18n/translate';
+import {
+  closeGoogleWindow,
+  forgetGoogleKeptAccount,
+  googleClientId,
+  openGoogleWindow,
+  readGoogleKeptAccount,
+  rememberGoogleKeptAccount,
+} from '../../utilities/session/googleSignIn';
 
 // Kept apart so that the navbar, which restores a saved account at start-up, loads those two and not this file.
 export {
@@ -35,8 +43,9 @@ export type LoginPasskeyNetwork = Record<string, unknown> & {
   name?: unknown;
 };
 
-// 'file' is a login file's sign-in: a step like a passkey Login, with no passkey window to look for.
-export type PasskeyWalletActionMode = '' | 'create' | 'sign-in' | 'file';
+// 'file' is a login file's sign-in: a step like a passkey Login, with no passkey window to look for. 'google' is
+// one whose file is read from the person's Google account: it waits on Google's window.
+export type PasskeyWalletActionMode = '' | 'create' | 'sign-in' | 'file' | 'google';
 
 export type LoginPasskeyWalletPort = {
   cancelPasskeyWalletOperation?: () => void;
@@ -76,6 +85,8 @@ export type LoginPasskeyActions = {
   handlePasskeyWalletCreate: () => Promise<boolean>;
   handlePasskeyWalletSignIn: () => Promise<boolean>;
   handleLoginFileSignIn: (text: string, password?: string) => Promise<boolean>;
+  /** "Continue with Google": the login file kept in the person's Google account. Call it in the press itself. */
+  handleGoogleSignIn: () => Promise<boolean>;
   syncPasskeyWalletChain: (targetNetwork?: unknown) => unknown;
 };
 
@@ -148,6 +159,9 @@ export const createLoginPasskeyActions = (deps: LoginPasskeyActionsDeps): LoginP
       const passkeyNetwork = getPasskeyWalletNetwork();
       const address = await action();
       if (!deps.isCurrentAction(passkeyActionId)) return false;
+      // Signed in another way, to an account other than the one this browser noted as kept with Google: that
+      // note, with its email, was someone else's and goes.
+      if (mode !== 'google' && !readGoogleKeptAccount(String(address || ''))) forgetGoogleKeptAccount();
       _finalizePasskeyWalletLogin(address, passkeyNetwork);
       deps.setActionMode('');
       return true;
@@ -188,11 +202,49 @@ export const createLoginPasskeyActions = (deps: LoginPasskeyActionsDeps): LoginP
     }
   };
 
+  // Google's window, while one is open: Cancel closes it and stops waiting for it.
+  let googleRequest: AbortController | null = null;
+
+  // The login file is read from the person's Google account (made there the first time), then signs in as a
+  // chosen file does. Google's window is opened first, in the press: a browser opens one only then.
+  const handleGoogleSignIn = (): Promise<boolean> => {
+    const googleWindow = openGoogleWindow();
+    googleRequest?.abort();
+    const request = new AbortController();
+    googleRequest = request;
+    return runPasskeyWalletAction({
+      action: async () => {
+        try {
+          const { signInWithGoogle } = await import('../../utilities/session/googleLoginFile');
+          const { address, email } = await signInWithGoogle({
+            clientId: googleClientId(),
+            googleWindow,
+            signInWithLoginFile: deps.passkeyWallet.signInWithLoginFile,
+            // No account is named: signed out, Google always asks which one, so a shared computer's last person is
+            // not taken, and someone with two Google accounts reaches either.
+            signal: request.signal,
+          });
+          rememberGoogleKeptAccount({ address, email });
+          return address;
+        } catch (error) {
+          // Whatever stopped it, Google's window does not stay open behind the page.
+          request.abort();
+          closeGoogleWindow(googleWindow);
+          throw error;
+        } finally {
+          if (googleRequest === request) googleRequest = null;
+        }
+      },
+      mode: 'google',
+    });
+  };
+
   // Cancel on the spinner, or closing the dialog on it, as where the passkey step after Create never ends (its
   // prompt hidden, or the page waiting for focus). The wallet goes no further, and a late end of the action changes
   // nothing here, as a new action id makes it no longer current.
   const cancelPasskeyWalletAction = ({ closing = false }: { closing?: boolean } = {}): void => {
     deps.startAction();
+    googleRequest?.abort();
     deps.passkeyWallet.cancelPasskeyWalletOperation?.();
     deps.setActionMode('');
     if (closing) statusForNextOpening = PASSKEY_STOPPED_MESSAGE;
@@ -221,6 +273,7 @@ export const createLoginPasskeyActions = (deps: LoginPasskeyActionsDeps): LoginP
         action: () => deps.passkeyWallet.signInWithLoginFile(text, password),
         mode: 'file',
       }),
+    handleGoogleSignIn,
     syncPasskeyWalletChain,
   };
 };

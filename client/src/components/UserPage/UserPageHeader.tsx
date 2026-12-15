@@ -71,6 +71,8 @@ type UserPageHeaderProps = {
   addressDisplay: React.ReactNode;
   /** The account dialog's own rows (Bookmarks, Your AI agent, Disconnect), after this page's two. */
   accountMenuRows?: React.ReactNode;
+  /** The account dialog's own line beneath the address: how this account signs in. */
+  accountNote?: React.ReactNode;
   /** Your private label for someone else's account, shown beside their name: 'your label' when it stands in for it. */
   privateLabelTag?: string;
   /** Where your own username is saved: the session's store, or only this device. */
@@ -122,6 +124,7 @@ const PRIVATE_LABEL_NOTE = tr(
 const UserPageHeader = ({
   addressDisplay,
   accountMenuRows = null,
+  accountNote = null,
   privateLabelTag = '',
   usernameSavedTo = 'device',
   analyzeButtonDisplayState,
@@ -238,6 +241,7 @@ const UserPageHeader = ({
               </button>
             )}
           </h1>
+          {accountNote}
           {/* On the full profile, "Set username" and "Bookmarks" stand right beside the address, one over the other. */}
           {!minimized && (showUsernameButton || headerActionVisibility.showBookmarksLink) && (
             <div className={styles.identityActions}>

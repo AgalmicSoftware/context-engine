@@ -3755,6 +3755,7 @@ class UserPage extends Component<any, any> {
         <UserPageHeader
           addressDisplay={addressDisplay}
           accountMenuRows={this.props.accountMenuRows}
+          accountNote={this.props.accountNote}
           privateLabelTag={
             !isOwner && nicknameToUse
               ? theirSessionName

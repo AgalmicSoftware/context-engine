@@ -195,6 +195,8 @@ export const createSessionEnv = ({ configOverrides = {}, onCoordinatorFetch } = 
   const config = buildPublicSessionConfig({ admin: admin.address, overrides: configOverrides });
   const instances = new Map();
   const storages = new Map();
+  // Each object itself, for a test that fires its alarm.
+  const coordinators = new Map();
   const env = {
     GROUP_KV: createMemoryKv({ [`session:${SLUG}:config`]: JSON.stringify(config) }),
     CE_STORAGE_INDEX_KV: createMemoryKv(),
@@ -207,6 +209,7 @@ export const createSessionEnv = ({ configOverrides = {}, onCoordinatorFetch } = 
           const storage = createDurableStorage();
           storages.set(id, storage);
           const coordinator = new SessionWriteCoordinator({ storage }, env);
+          coordinators.set(id, coordinator);
           instances.set(id, {
             fetch: (input, init) => {
               const request = input instanceof Request ? input : new Request(input, init);
@@ -219,7 +222,7 @@ export const createSessionEnv = ({ configOverrides = {}, onCoordinatorFetch } = 
       },
     },
   };
-  return { admin, config, env, storages };
+  return { admin, config, env, storages, coordinators };
 };
 
 export const fetchWorker = (request, env) => sessionWorker.fetch(request, env, { waitUntil() {} });

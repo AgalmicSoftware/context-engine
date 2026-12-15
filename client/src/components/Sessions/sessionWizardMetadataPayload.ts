@@ -2,6 +2,7 @@ import { normalizeLitMetadataNetwork, normalizeSessionNaming } from '../../utili
 import { toStr } from '../../utilities/shared/primitives.js';
 import { sessionRegistryUtils } from '../../utilities/web3/sessionRegistry.js';
 import { tr } from '../../utilities/i18n/translate';
+import { QUESTION_IDS_FIELD, QUESTION_IDS_RANDOM } from '@ce-shared/questions/questionId.mjs';
 import { resolveSessionWizardAutoFeatureBySessionSlug } from './sessionWizardAiConfig';
 import { deepClone } from './sessionWizardCoreUtils';
 import { isSecretFieldPath } from './sessionWizardGateUtils';
@@ -88,6 +89,12 @@ export const resolveSessionWizardMetadataPayloadBase = ({
   delete metadata.contextCardsEnabled;
   // And Manual input.
   delete metadata.manualInputEnabled;
+  // And the Google sign-in choice.
+  delete metadata.googleSignInEnabled;
+  // Which kind of ID the session's questions have is chosen as the session is made, and this page only ever
+  // makes new ones: its questions get random IDs, whatever a draft or template brought. A Worker-hosted
+  // session's choice is its Worker's to keep (buildSessionWizardWorkerConfigPayload asks for it).
+  metadata[QUESTION_IDS_FIELD] = QUESTION_IDS_RANDOM;
   if (metadata.defaultFeaturedSBTs != null) {
     metadata.defaultFeaturedSBTs = normalizeSessionWizardDefaultFeaturedSbtMetadata(metadata.defaultFeaturedSBTs);
   }

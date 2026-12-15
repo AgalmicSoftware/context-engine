@@ -30,6 +30,8 @@ type SetupCreatePanelProps = {
   stage: SetupCreateStage;
   busy: boolean;
   completed: boolean;
+  /** A signed step met the Worker's sign-in limit and carries on by itself in a minute. */
+  waitingForSignInLimit?: boolean;
   onCreate: () => void;
   onCancel: () => void;
   progress?: React.ReactNode;
@@ -51,6 +53,7 @@ const SetupCreatePanel = ({
   stage,
   busy,
   completed,
+  waitingForSignInLimit = false,
   onCreate,
   onCancel,
   progress = null,
@@ -114,6 +117,11 @@ const SetupCreatePanel = ({
         </p>
       ) : null}
       {progress}
+      {waitingForSignInLimit ? (
+        <p className={styles.statusText} role="status" data-testid="ce-setup-sign-in-limit-wait">
+          {tr('The Session Worker takes five sign-ins a minute. Waiting a minute, then carrying on…')}
+        </p>
+      ) : null}
       {results}
     </section>
   );

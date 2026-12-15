@@ -15,6 +15,7 @@ import type { AgentQuestion } from '../../utilities/session/agentSessionData';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import LazyFallback from '../Shared/LazyFallback';
 import WorkerGroupMembershipPanel from './WorkerGroupMembershipPanel';
+import SessionFactsButton from './SessionFactsButton';
 import styles from './OnePageSession.module.scss';
 import { tr } from '../../utilities/i18n/translate';
 
@@ -113,12 +114,25 @@ const OnePageSessionAgentShell = ({
   onResultsModeChange,
   onSubmitAnswer,
 }: OnePageSessionAgentShellProps) => {
+  const factsButton = (
+    <SessionFactsButton
+      id={`session-facts-${displaySessionSlug}`}
+      className={styles.sessionInfoButton}
+      sessionSlug={displaySessionSlug}
+      sessionConfig={sessionConfig}
+      account={loginComplete && typeof account === 'string' ? account : ''}
+      description={sessionInfo}
+    />
+  );
   if (!agentClientEnvelope) {
     return (
       <div className={styles.onePageDemoContainer}>
         <div className={styles.agentOnlyShell}>
           <div className={styles.agentHeaderText}>
-            <h2 className={styles.agentHeaderTitle}>{titleText}</h2>
+            <div className={styles.agentTitleRow}>
+              <h2 className={styles.agentHeaderTitle}>{titleText}</h2>
+              {factsButton}
+            </div>
             {sessionInfo ? <p className={styles.agentHeaderSubtitle}>{sessionInfo}</p> : null}
           </div>
           <Alert
@@ -162,7 +176,10 @@ const OnePageSessionAgentShell = ({
       <div className={styles.agentShell}>
         <header className={styles.agentHeader}>
           <div className={styles.agentHeaderText}>
-            <h2 className={styles.agentHeaderTitle}>{titleText}</h2>
+            <div className={styles.agentTitleRow}>
+              <h2 className={styles.agentHeaderTitle}>{titleText}</h2>
+              {factsButton}
+            </div>
             {sessionInfo ? <p className={styles.agentHeaderSubtitle}>{sessionInfo}</p> : null}
           </div>
           <button

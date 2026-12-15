@@ -1,49 +1,71 @@
-import React from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import React, { useState } from 'react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import LoginModalDisplayBody, { SlowFallback, isLoginIssue, isPasskeyProblem } from './LoginModalDisplayBody';
 
 // The profile, as the dialog's lazy chunk: it puts the dialog's rows in its own list.
 jest.mock('components/UserPage/UserPage', () => ({
   __esModule: true,
-  default: ({ accountMenuRows }: { accountMenuRows?: React.ReactNode }) => (
-    <ul data-testid="profile-menu">{accountMenuRows}</ul>
+  default: ({ accountMenuRows, accountNote }: { accountMenuRows?: React.ReactNode; accountNote?: React.ReactNode }) => (
+    <>
+      <div data-testid="profile-address">{accountNote}</div>
+      <ul data-testid="profile-menu">{accountMenuRows}</ul>
+    </>
   ),
 }));
 
 type Props = React.ComponentProps<typeof LoginModalDisplayBody>;
 
+// The log-in window keeps which way in was chosen, and the body shows it: here a small holder stands in for the
+// window, so that pressing a card opens its view.
+const Body = (props: Props) => {
+  const [[signInMethod, signInMethodLeft], setMethod] = useState<Array<Props['signInMethod']>>(['', '']);
+  return (
+    <LoginModalDisplayBody
+      {...props}
+      signInMethod={signInMethod}
+      signInMethodLeft={signInMethodLeft}
+      onSignInMethod={(method) => setMethod([method, method ? '' : signInMethod])}
+    />
+  );
+};
+
+const body = (props: Partial<Props>, renderAgentHandoffPanel = jest.fn(() => <div data-testid="agent-box" />)) => (
+  <Body
+    {...({
+      account: '',
+      handleLogout: jest.fn(),
+      handlePasskeyWalletCreate: jest.fn(),
+      handleLoginFileChosen: jest.fn(),
+      handleLoginFilePassword: jest.fn(),
+      loginFileProtectedName: '',
+      handleLoginFileCreate: jest.fn(),
+      handleLoginFileBack: jest.fn(),
+      loginFileSavedName: '',
+      handlePasskeyWalletSignIn: jest.fn(),
+      loginComplete: false,
+      loginInProgress: false,
+      openBookmarks: jest.fn(),
+      openCryptoModal: jest.fn(),
+      passkeyWalletStatusMessage: '',
+      passkeyWalletStatusTone: '',
+      passkeyWalletStatusHelp: '',
+      provider: '',
+      renderAgentTokenLoginPanel: () => null,
+      renderAgentHandoffPanel,
+    } as unknown as Props)}
+    {...props}
+    renderAgentHandoffPanel={renderAgentHandoffPanel}
+  />
+);
+
 const renderBody = (props: Partial<Props>) => {
   const renderAgentHandoffPanel = jest.fn(() => <div data-testid="agent-box" />);
-  render(
-    <LoginModalDisplayBody
-      {...({
-        account: '',
-        handleLogout: jest.fn(),
-        handlePasskeyWalletCreate: jest.fn(),
-        handleLoginFileChosen: jest.fn(),
-        handleLoginFilePassword: jest.fn(),
-        loginFileProtectedName: '',
-        handleLoginFileCreate: jest.fn(),
-        handleLoginFileBack: jest.fn(),
-        loginFileSavedName: '',
-        handlePasskeyWalletSignIn: jest.fn(),
-        loginComplete: false,
-        loginInProgress: false,
-        openBookmarks: jest.fn(),
-        openCryptoModal: jest.fn(),
-        passkeyWalletStatusMessage: '',
-        passkeyWalletStatusTone: '',
-        passkeyWalletStatusHelp: '',
-        provider: '',
-        renderAgentTokenLoginPanel: () => null,
-        renderAgentHandoffPanel,
-      } as unknown as Props)}
-      {...props}
-      renderAgentHandoffPanel={renderAgentHandoffPanel}
-    />,
-  );
+  render(body(props, renderAgentHandoffPanel));
   return renderAgentHandoffPanel;
 };
+
+// The first view is the ways in; the passkey buttons, and what a failed passkey offers, are behind the Passkey card.
+const openPasskey = () => fireEvent.click(screen.getByTestId('ce-signin-method-passkey'));
 
 // Before anyone is signed in the store names no provider: the dialog's own passkey step decides.
 it.each([
@@ -149,6 +171,7 @@ describe('Copy my answers after a failed sign-in', () => {
     );
     const prompt = jest.spyOn(window, 'prompt').mockReturnValue(null);
     renderBody(failed);
+    openPasskey();
     const button = await screen.findByRole('button', { name: 'Copy this link' });
     const line = screen.getByTestId('ce-passkey-copy-answers');
     // After the login file's line and an "or", its button leads its sentence.
@@ -184,6 +207,7 @@ describe('Copy my answers after a failed sign-in', () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     try {
       renderBody(failed);
+      openPasskey();
       const button = await screen.findByRole('button', { name: 'Copy this link' });
       expect(button.querySelector('[data-icon="check"]')).toBeNull();
       await act(async () => {
@@ -234,7 +258,7 @@ describe('Copy my answers after a failed sign-in', () => {
     expect(screen.queryByTestId('ce-passkey-copy-answers')).not.toBeInTheDocument();
   });
 
-  it('offers a login file after any sign-in that failed, and "Other options" only where none did', async () => {
+  it('offers a login file beside the passkey buttons after any sign-in that failed', async () => {
     expect(
       [
         'Open this link in Safari or Chrome to sign in.',
@@ -253,12 +277,17 @@ describe('Copy my answers after a failed sign-in', () => {
     // A closed prompt: nothing to copy, no phone offer, and the login file as the one other way in.
     const closed = 'Login failed: Passkey prompt closed or timed out. Try again.';
     renderBody({ passkeyWalletStatusMessage: closed, passkeyWalletStatusTone: 'error' });
+    // Among the cards, the Login file card is that offer: the status says only what failed.
+    expect(screen.getByTestId('ce-passkey-wallet-status')).toHaveTextContent(
+      /^Login failed: Passkey prompt closed or timed out\. Try again\.$/,
+    );
+    openPasskey();
     const status = screen.getByTestId('ce-passkey-wallet-status');
     expect(status).toHaveTextContent(
       /^Login failed: Passkey prompt closed or timed out\. Try again\.Create login file or Login with file ?to login without a passkey\.$/,
     );
     expect(screen.queryByRole('button', { name: 'Scan QR with phone' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Other options' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ce-signin-methods')).not.toBeInTheDocument();
   });
 
   it('keeps the link to another browser first where this one has no passkeys, then the login file', () => {
@@ -266,17 +295,12 @@ describe('Copy my answers after a failed sign-in', () => {
       passkeyWalletStatusMessage: 'Open this link in Safari or Chrome to sign in.',
       passkeyWalletStatusTone: 'error',
     });
+    openPasskey();
     expect(
       within(screen.getByTestId('ce-passkey-wallet-status'))
         .getAllByRole('button')
         .map((button) => button.textContent?.trim() || button.getAttribute('aria-label')),
     ).toEqual(['Copy link', 'Create login file', 'Login file options', 'Login with file']);
-  });
-
-  it('shows "Other options" where no sign-in failed, and for a status that is not a failed sign-in', () => {
-    renderBody({ passkeyWalletStatusMessage: '', passkeyWalletStatusTone: '' });
-    expect(screen.getByRole('button', { name: 'Other options' })).toBeInTheDocument();
-    expect(screen.queryByTestId('ce-passkey-login-file')).not.toBeInTheDocument();
   });
 
   it('counts only errors of the passkey itself, not ones fixed in this browser', async () => {
@@ -305,9 +329,13 @@ describe('Copy my answers after a failed sign-in', () => {
         'Login failed: Wrong password, or the file is damaged.',
         'Login failed: This login file has a password. Enter it to log in.',
         'Create failed: The login file could not be made.',
+        // Google's window or folder, not the passkey: no "finish in another browser" for these.
+        'Login failed: Google sign-in was stopped.',
+        'Login failed: Your browser blocked the Google window. Allow pop-ups for this site, then try again.',
+        "Login failed: That Google account does not keep this account's login file. Choose the one you signed in with.",
         '',
       ].map(isPasskeyProblem),
-    ).toEqual(Array(11).fill(false));
+    ).toEqual(Array(14).fill(false));
     // Only those exact words: a passkey's own error that happens to speak of a password still counts.
     expect(isPasskeyProblem('Login failed: The device asked for a password and was refused.')).toBe(true);
 
@@ -411,5 +439,192 @@ describe('Disconnect with unsent answers', () => {
     const handleLogout = await pressDisconnect();
     expect(confirm).not.toHaveBeenCalled();
     expect(handleLogout).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Continue with Google', () => {
+  it('is the first of the ways in, with what it means behind the (?) in its card\u2019s corner', () => {
+    const handleGoogleSignIn = jest.fn();
+    renderBody({ handleGoogleSignIn });
+    const google = screen.getByRole('button', { name: 'Continue with Google' });
+    // The card's words in view are Google's name alone.
+    expect(google).toHaveTextContent(/^Google$/);
+    expect(
+      within(screen.getByTestId('ce-signin-methods'))
+        .getAllByRole('button')
+        .map((button) => button.textContent?.trim() || button.getAttribute('aria-label')),
+    ).toEqual(['Google', 'About Google sign-in', 'Passkey', 'About passkeys', 'Login file', 'About login files']);
+    const help = screen.getByRole('button', { name: 'About Google sign-in' });
+    expect(help).toHaveAccessibleDescription(
+      'Your login file is kept in your Google account. Anyone with access to that Google account can sign in.',
+    );
+    // Beside the card's button, not inside it, so that pressing it does not open Google's window.
+    expect(google).not.toContainElement(help);
+    expect(screen.getByText(/Your login file is kept in your Google account/)).not.toBeVisible();
+    fireEvent.click(help);
+    expect(handleGoogleSignIn).not.toHaveBeenCalled();
+    fireEvent.click(google);
+    expect(handleGoogleSignIn).toHaveBeenCalledTimes(1);
+  });
+
+  it('says where to look while Google\u2019s window is open, with a way out', () => {
+    const handlePasskeyWalletCancel = jest.fn();
+    renderBody({ loginInProgress: true, passkeyMode: 'google', handlePasskeyWalletCancel } as Partial<Props>);
+    expect(screen.getByText('Finish in the Google window, or press Cancel to try again.')).toBeInTheDocument();
+    expect(screen.queryByText(/no passkey window/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(handlePasskeyWalletCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not offered on a site with no Google client', () => {
+    renderBody({});
+    expect(screen.queryByRole('button', { name: 'Continue with Google' })).toBeNull();
+    expect(screen.queryByTestId('ce-google-signin-button')).toBeNull();
+  });
+
+  it('stays in view beside a sign-in that failed', () => {
+    renderBody({
+      handleGoogleSignIn: jest.fn(),
+      passkeyWalletStatusMessage: 'Login failed: Passkey prompt closed or timed out.',
+      passkeyWalletStatusTone: 'error',
+    });
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeInTheDocument();
+  });
+
+  it('comes back to the cards, with what failed, when Google\u2019s window did not sign in', () => {
+    const { rerender } = render(body({ handleGoogleSignIn: jest.fn() }));
+    rerender(body({ handleGoogleSignIn: jest.fn(), loginInProgress: true, passkeyMode: 'google' } as Partial<Props>));
+    rerender(
+      body({
+        handleGoogleSignIn: jest.fn(),
+        passkeyWalletStatusMessage: 'Login failed: The Google window was closed.',
+        passkeyWalletStatusTone: 'error',
+      }),
+    );
+    expect(screen.getByTestId('ce-signin-methods')).toBeInTheDocument();
+    expect(screen.getByTestId('ce-passkey-wallet-status')).toHaveTextContent(
+      /^Login failed: The Google window was closed\.$/,
+    );
+  });
+
+  it('offers a copy of the login file to an account kept with Google', () => {
+    const handleGoogleFileDownload = jest.fn();
+    renderBody({ loginComplete: true, handleGoogleFileDownload });
+    // Before Disconnect, the last row.
+    const menu = screen.getByTestId('ce-account-menu');
+    expect(Array.from(menu.children).map((row) => row.textContent)).toEqual([
+      'Bookmarks',
+      '',
+      'Download login file',
+      'Disconnect',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Download login file' }));
+    expect(handleGoogleFileDownload).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the Google account in the account window, and only for an account kept with Google', async () => {
+    renderBody({ loginComplete: true, googleEmail: '[redacted-email]' });
+    expect(screen.getByTestId('ce-account-window-google-email')).toHaveTextContent('[redacted-email]');
+    cleanup();
+    // With the profile, the email goes to it, to stand beneath the address.
+    renderBody({
+      loginComplete: true,
+      account: '0x00000000000000000000000000000000000000aa',
+      googleEmail: '[redacted-email]',
+    });
+    expect(await screen.findByTestId('profile-address')).toHaveTextContent('[redacted-email]');
+    cleanup();
+    renderBody({ loginComplete: true });
+    expect(screen.queryByTestId('ce-account-window-google-email')).not.toBeInTheDocument();
+  });
+
+  it('offers no copy to an account that was not signed in with Google', () => {
+    renderBody({ loginComplete: true });
+    expect(screen.getByTestId('ce-account-disconnect')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download login file' })).toBeNull();
+  });
+});
+
+describe('The ways in, as cards', () => {
+  it('shows Passkey and Login file under one heading, and none of the old notice', () => {
+    renderBody({});
+    expect(screen.getByRole('heading', { name: 'Choose a sign-in method' })).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('ce-signin-methods'))
+        .getAllByRole('button')
+        .map((button) => button.textContent?.trim() || button.getAttribute('aria-label')),
+    ).toEqual(['Passkey', 'About passkeys', 'Login file', 'About login files']);
+    expect(screen.getByRole('button', { name: 'About passkeys' })).toHaveAccessibleDescription(/fingerprint/);
+    expect(screen.getByRole('button', { name: 'About login files' })).toHaveAccessibleDescription(
+      /Anyone who has the file can sign in as you/,
+    );
+    // Each way's buttons wait behind its card.
+    expect(screen.queryByTestId('ce-passkey-wallet-create')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ce-login-file')).not.toBeInTheDocument();
+    expect(screen.queryByText('Account uses a passkey:')).not.toBeInTheDocument();
+    expect(screen.queryByText('no password')).not.toBeInTheDocument();
+  });
+
+  it('opens Create and Login from the Passkey card, and Back returns to the cards', () => {
+    const handlePasskeyWalletCreate = jest.fn();
+    const handlePasskeyWalletSignIn = jest.fn();
+    renderBody({ handlePasskeyWalletCreate, handlePasskeyWalletSignIn });
+    openPasskey();
+    expect(screen.queryByTestId('ce-signin-methods')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveFocus();
+    fireEvent.click(screen.getByTestId('ce-passkey-wallet-create'));
+    fireEvent.click(screen.getByTestId('ce-passkey-wallet-sign-in'));
+    expect(handlePasskeyWalletCreate).toHaveBeenCalledTimes(1);
+    expect(handlePasskeyWalletSignIn).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByTestId('ce-signin-methods')).toBeInTheDocument();
+    expect(screen.queryByTestId('ce-passkey-wallet-create')).not.toBeInTheDocument();
+    // The focus went with Back: the card it came from takes it.
+    expect(screen.getByTestId('ce-signin-method-passkey')).toHaveFocus();
+  });
+
+  it('opens the two login file choices from the Login file card, and Back returns to the cards', () => {
+    renderBody({});
+    fireEvent.click(screen.getByTestId('ce-login-file-open'));
+    expect(screen.queryByTestId('ce-signin-methods')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ce-login-file')).toHaveTextContent(
+      /Create login file.*Login with file if you have one\./,
+    );
+    expect(screen.queryByTestId('ce-passkey-wallet-create')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByTestId('ce-signin-methods')).toBeInTheDocument();
+  });
+
+  it('keeps the Passkey view through a sign-in\u2019s spinner, so a failure shows beside its buttons', () => {
+    const { rerender } = render(body({}));
+    openPasskey();
+    rerender(body({ loginInProgress: true, passkeyMode: 'sign-in' } as Partial<Props>));
+    expect(screen.getByRole('heading', { name: 'logging in...' })).toBeInTheDocument();
+    rerender(
+      body({
+        passkeyWalletStatusMessage: 'Login failed: Passkey prompt closed or timed out. Try again.',
+        passkeyWalletStatusTone: 'error',
+      }),
+    );
+    expect(screen.getByTestId('ce-passkey-wallet-sign-in')).toBeInTheDocument();
+    expect(screen.getByTestId('ce-passkey-login-file')).toBeInTheDocument();
+  });
+
+  it('shows a login file\u2019s box in place of the cards and the passkey buttons, and Back returns to where it was', () => {
+    const { rerender } = render(body({}));
+    openPasskey();
+    rerender(body({ loginFileProtectedName: 'mine.json' }));
+    expect(screen.getByTestId('ce-login-file-protected')).toHaveTextContent('mine.json has a password.');
+    expect(screen.queryByTestId('ce-passkey-wallet-create')).not.toBeInTheDocument();
+    rerender(body({}));
+    expect(screen.getByTestId('ce-passkey-wallet-create')).toBeInTheDocument();
+  });
+
+  it('keeps the wallet notice where the account is an Ethereum wallet, and the test network\u2019s line', () => {
+    renderBody({ showWalletIdentity: true, showTestnetOnly: true });
+    expect(screen.getByText(/^Account is an/)).toBeInTheDocument();
+    expect(screen.getByText('controlled by you')).toBeInTheDocument();
+    expect(screen.getByText('test network only')).toBeInTheDocument();
+    expect(screen.getByTestId('ce-signin-methods')).toBeInTheDocument();
   });
 });

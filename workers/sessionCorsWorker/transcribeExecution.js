@@ -4,6 +4,8 @@ import { readTranscribeRequestPayload } from './transcribeRequestNormalization.j
 import { resolveOpenAiTranscribeUrl } from './endpointConfig.js';
 import { STRICT_HTTPS_NO_CREDENTIALS_POLICY } from './outboundUrlSafetyBinding.js';
 
+export const TRANSCRIPTION_NEEDS_OPENAI_KEY = 'This session has no OpenAI key, which transcription needs.';
+
 const normalizeSpeakerSegments = (segments) => (Array.isArray(segments) ? segments : []).flatMap((segment) => {
   const speaker = typeof segment?.speaker === 'string' ? segment.speaker.trim().slice(0, 128) : '';
   const text = typeof segment?.text === 'string' ? segment.text.trim() : '';
@@ -64,8 +66,9 @@ export const transcribe = async ({
     key = requestApiKey;
     outboundUrlPolicy = STRICT_HTTPS_NO_CREDENTIALS_POLICY;
   }
+  // A missing key is the session's setup, not the caller's sign-in: 401 would send people to sign in.
   if (provider !== 'custom' && !key) {
-    return json?.({ error: 'Server misconfigured: openaiKey is missing.' }, 401, baseHeaders);
+    return json?.({ error: TRANSCRIPTION_NEEDS_OPENAI_KEY, reason: 'transcription_needs_openai_key' }, 409, baseHeaders);
   }
 
   if (provider === 'openai' && !requestApiKey && !isSessionTranscriptionModelAllowed({

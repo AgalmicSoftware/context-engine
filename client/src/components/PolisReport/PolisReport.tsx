@@ -2683,6 +2683,9 @@ export default function PolisReport({
         <button type="button" onClick={groupResolution.refresh}>
           {tr('Retry Group filter')}
         </button>
+        {/* The message says to clear the Group filter, so the Filter button stays to clear it with. */}
+        {filterButton}
+        {filterPanel}
       </div>
     );
   return (

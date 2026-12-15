@@ -140,6 +140,33 @@ test('missing nested fields take defaults; a mode profile is taken whole', () =>
   assert.deepEqual(template.sessionModeProfile, { preset: 'custom' });
 });
 
+test('the Session Agent’s own model and the OpenRouter choice travel with a template', () => {
+  const agent = { provider: 'openai', model: 'gpt-6.1-sol' };
+  const draft = {
+    ai: {
+      openrouterZdr: 'off',
+      models: { fast: { provider: 'openrouter', model: 'z-ai/glm-5.3' }, 'session-agent': agent },
+    },
+  };
+  const exported = sessionTemplateFromDraft(draft);
+  assert.equal(exported.ok, true, JSON.stringify(exported.errors));
+  assert.deepEqual(exported.template.ai.models['session-agent'], agent);
+  assert.equal(exported.template.ai.openrouterZdr, 'off');
+  // Imported again, the pair is applied whole and only what the input gave is named.
+  const again = validateSessionTemplate(JSON.parse(JSON.stringify(exported.template)));
+  assert.equal(again.ok, true, JSON.stringify(again.errors));
+  assert.deepEqual(again.given.ai.models['session-agent'], agent);
+  assert.equal(again.given.ai.openrouterZdr, 'off');
+  // A template that says nothing leaves the agent on the fast model and OpenRouter on its default.
+  const plain = validateSessionTemplate({ format: SESSION_TEMPLATE_FORMAT }).template;
+  assert.equal('session-agent' in plain.ai.models, false);
+  assert.equal(plain.ai.openrouterZdr, 'only');
+  const errorsOf = (ai) => validateSessionTemplate({ format: SESSION_TEMPLATE_FORMAT, ai }).errors.map((e) => e.message);
+  assert.deepEqual(errorsOf({ models: { 'session-agent': { provider: 'openai' } } }), ['ai.models.session-agent needs a provider and a model.']);
+  assert.deepEqual(errorsOf({ openrouterZdr: 'prefer' }), ['ai.openrouterZdr must be one of only, off.']);
+  assert.deepEqual(errorsOf({ models: { summarize: agent } }), ['Unknown field: ai.models.summarize.']);
+});
+
 test('unknown fields are rejected by name at any depth', () => {
   const errors = errorsOf({
     format,

@@ -11,6 +11,8 @@ const taskName = (payload) => tasks.has(payload?.taskType) ? payload.taskType : 
 // picks one for a session's OpenAI text calls, and anything else is 'default'.
 export const OPENAI_FAST_SERVICE_TIERS = Object.freeze(['priority', 'fast']);
 export const SESSION_AI_SERVICE_TIERS = Object.freeze(['default', ...OPENAI_FAST_SERVICE_TIERS]);
+// `ai.openrouterZdr`: whether OpenRouter may route only to providers with zero data retention.
+export const OPENROUTER_ZDR_MODES = Object.freeze(['only', 'off']);
 const modelEntry = (entry, provider, fallback = DEFAULT_AI_MODEL) => {
   const obj = record(entry);
   return {
@@ -89,7 +91,7 @@ export const boundSessionAiRequest = ({ payload = {}, provider, config, requestK
   const model = trim(payload.model) || (models.feature?.provider === provider ? models.feature.model : allowed[0]?.model);
   if (!model || !allowed.some((entry) => entry.model === model)) return { ok: false, ...AI_MODEL_NOT_ALLOWED };
 
-  const reasoning = isChatReasoningModel({ model }) ||
+  const reasoning = isChatReasoningModel({ model, provider }) ||
     (models.thinking.provider === provider && models.thinking.model === model);
   const responses = usesOpenAiResponsesApi({ provider, model, endpoint: payload.endpoint });
   const ceiling = task === 'interview-map'

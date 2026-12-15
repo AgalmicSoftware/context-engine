@@ -45,6 +45,7 @@ import {
   sanitizeFileBaseName,
 } from './surveyGeneratorHelpers';
 import styles from './AudioSurveyGenerator.module.scss';
+import { generateQuestionId } from '../../../utilities/shared/questionUtils.mjs';
 
 describe('surveyGeneratorHelpers', () => {
   it('clamps requested question counts to supported bounds', () => {
@@ -557,5 +558,33 @@ describe('surveyGeneratorHelpers', () => {
         transcriptMode: false,
       }),
     ).toThrow('Select at least one question type before generating.');
+  });
+});
+
+describe('IDs of AI-drafted questions', () => {
+  const aiData = {
+    questions: [
+      { questionType: 'binary', prompt: 'Keep this?' },
+      { questionType: 'quadratic', prompt: 'Split it.', options: ['Trees', 'Benches'], voiceCredits: 16 },
+    ],
+  };
+  const draft = (sessionConfig?: unknown) =>
+    buildGeneratedSurveyStatements({ aiData, selectedTypes: ['binary', 'quadratic'], count: 5, sessionConfig })
+      .statements;
+
+  it('are derived from the content, exactly as before, unless the session’s IDs are random', () => {
+    const derived = [
+      generateQuestionId('binary', 'Keep this?', [], false),
+      generateQuestionId('quadratic', 'Split it.', ['Trees', 'Benches'], false, 16),
+    ];
+    expect(draft().map((statement) => statement.id)).toEqual(derived);
+    expect(draft({ questionIds: 'other' }).map((statement) => statement.id)).toEqual(derived);
+  });
+
+  it('are each their own in a session with random IDs', () => {
+    const ids = [...draft({ questionIds: 'random' }), ...draft({ questionIds: 'random' })].map(({ id }) => id);
+    expect(new Set(ids).size).toBe(4);
+    ids.forEach((id) => expect(id).toMatch(/^0x[0-9a-f]{64}$/));
+    expect(ids).not.toContain(generateQuestionId('binary', 'Keep this?', [], false));
   });
 });

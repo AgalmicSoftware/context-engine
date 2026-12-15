@@ -316,10 +316,16 @@ test('an answer too large for one stored row is refused as too large, not as ret
   // The upload answers 413, which no client retries.
   const s = await setup(COORDINATOR, { questions: 1 });
   const one = await s.person();
-  withAnswerCalls(s, 'put', () => Promise.resolve(new Response(JSON.stringify({ ok: true, tooLarge: true }), { status: 200 })));
-  const refused = await uploadJson({ env: s.env, token: one.token, resource: 'responses', data: answer('q-0') });
+  const tooLarge = withAnswerCalls(s, 'put', () => Promise.resolve(new Response(JSON.stringify({ ok: true, tooLarge: true }), { status: 200 })));
+  const send = (value) => uploadJson({ env: s.env, token: one.token, resource: 'responses', data: answer('q-0', value), requestId: 'request-big' });
+  const refused = await send('Agree');
   assert.deepEqual([refused.status, refused.body.error, refused.body.reason], [413, 'This answer is too large to store.', undefined], JSON.stringify(refused.body));
   assert.deepEqual(s.kvKeys(ANSWER_KEYS), []);
+  // Nothing was stored, so the request id is free at once, for other content too.
+  tooLarge.on = false;
+  const kept = await send('Disagree');
+  assert.deepEqual([kept.status, kept.body.replayed], [200, undefined], JSON.stringify(kept.body));
+  assert.deepEqual((await s.get('/storage/list?resource=responses&limit=100')).body.items.map((item) => item.storageRef.id), [kept.body.id]);
 });
 
 test('a list cursor that is not a position in the answer log is refused', async () => {
@@ -338,35 +344,70 @@ test('a list cursor that is not a position in the answer log is refused', async 
   assert.notEqual((await s.get('/storage/list?resource=questions&limit=2&cursor=abc')).status, 400);
 });
 
-test('an answer the store cannot take is refused as retryable and stored once when sent again', async (t) => {
-  const realNow = Date.now.bind(Date);
-  let later = 0;
-  t.mock.method(Date, 'now', () => realNow() + later);
+test('an answer the store cannot take is refused as retryable and stored once as soon as the store answers', async () => {
   const s = await setup(COORDINATOR, { questions: 1 });
   const one = await s.person();
-  const binding = s.env.CE_SESSION_COORDINATOR;
-  let failing = true;
-  s.env.CE_SESSION_COORDINATOR = { idFromName: binding.idFromName, get: (id) => ({ fetch: (input, init) => {
-    const request = input instanceof Request ? input : new Request(input, init);
-    return failing && new URL(request.url).pathname === '/session-config/answers/put'
-      ? Promise.reject(Object.assign(new Error('Durable Object is overloaded.'), { overloaded: true }))
-      : binding.get(id).fetch(request);
-  } }) };
-  const send = () => uploadJson({ env: s.env, token: one.token, resource: 'responses', data: answer('q-0'), requestId: 'request-1' });
-  const refused = await send();
-  assert.equal(refused.status, 503, JSON.stringify(refused.body));
-  assert.equal(refused.body.reason, 'answer_store_unavailable');
-  assert.deepEqual((await s.get('/storage/list?resource=responses&limit=100')).body.items, []);
+  const send = (data = answer('q-0')) => uploadJson({ env: s.env, token: one.token, resource: 'responses', data, requestId: 'request-1' });
+  const stored = async () => (await s.get('/storage/list?resource=responses&limit=100')).body.items.map((item) => item.storageRef.id);
+  // Busy again and again: every reply is the retryable one, never "still in progress".
+  const busy = withAnswerCalls(s, 'put', overloaded);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const refused = await send();
+    assert.deepEqual([refused.status, refused.body.reason, refused.body.retryable], [503, 'answer_store_unavailable', true], JSON.stringify(refused.body));
+  }
+  assert.deepEqual(await stored(), []);
   assert.deepEqual(s.kvKeys(ANSWER_KEYS), []);
-  failing = false;
-  // As after any failed write, the request id is held for its two-minute lease, then stores.
-  assert.deepEqual([(await send()).status, (await send()).body.reason], [503, 'upload_in_progress']);
-  later = 121_000;
-  const stored = await send();
-  assert.equal(stored.status, 200, JSON.stringify(stored.body));
+  // Other content under the request id stays refused: the first may have been stored.
+  assert.equal((await send(answer('q-0', 'Disagree'))).body.reason, 'upload_request_conflict');
+  // A retry that cannot ask whether the first landed is retryable as well.
+  const unread = withAnswerCalls(s, 'read', overloaded);
+  assert.equal((await send()).body.reason, 'answer_store_unavailable');
+  busy.on = false;
+  unread.on = false;
+  const kept = await send();
+  assert.equal(kept.status, 200, JSON.stringify(kept.body));
   const again = await send();
-  assert.deepEqual([again.status, again.body.id], [200, stored.body.id]);
-  assert.deepEqual((await s.get('/storage/list?resource=responses&limit=100')).body.items.map((item) => item.storageRef.id), [stored.body.id]);
+  assert.deepEqual([again.status, again.body.id, again.body.replayed], [200, kept.body.id, true]);
+  assert.deepEqual(await stored(), [kept.body.id]);
+});
+
+test('a put whose reply is lost, or which lands after its retry, leaves one row under one id', async () => {
+  const s = await setup(COORDINATOR, { questions: 1 });
+  const binding = s.env.CE_SESSION_COORDINATOR;
+  const late = [];
+  let mode = '';
+  s.env.CE_SESSION_COORDINATOR = { idFromName: binding.idFromName, get: (id) => ({ fetch: async (input, init) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    if (!mode || new URL(request.url).pathname !== '/session-config/answers/put') return binding.get(id).fetch(request);
+    // 'lost': stored, and the reply never arrives. 'late': not stored yet, and delivered after the retry.
+    if (mode === 'lost') await binding.get(id).fetch(request);
+    else late.push(() => binding.get(id).fetch(request));
+    throw new Error('Network connection lost.');
+  } }) };
+  const stored = async () => (await s.get('/storage/list?resource=responses&limit=100')).body.items.map((item) => item.storageRef.id);
+  const rows = async () => (await callAnswerStore(await s.sessionStorage(), 'list', {})).rows.map((row) => row.id);
+
+  const one = await s.person();
+  const sendOne = () => uploadJson({ env: s.env, token: one.token, resource: 'responses', data: answer('q-0'), requestId: 'request-lost' });
+  mode = 'lost';
+  assert.equal((await sendOne()).body.reason, 'answer_store_unavailable');
+  mode = '';
+  const adopted = await sendOne();
+  assert.deepEqual([adopted.status, adopted.body.replayed], [200, true], JSON.stringify(adopted.body));
+  assert.deepEqual(await stored(), [adopted.body.id]);
+
+  const two = await s.person();
+  const sendTwo = () => uploadJson({ env: s.env, token: two.token, resource: 'responses', data: answer('q-0', 'Disagree'), requestId: 'request-late' });
+  mode = 'late';
+  assert.equal((await sendTwo()).body.reason, 'answer_store_unavailable');
+  mode = '';
+  const retried = await sendTwo();
+  assert.equal(retried.status, 200, JSON.stringify(retried.body));
+  assert.equal(late.length, 1);
+  assert.equal((await late[0]()).status, 200);
+  assert.deepEqual((await stored()).sort(), [adopted.body.id, retried.body.id].sort());
+  assert.deepEqual((await rows()).sort(), [adopted.body.id, retried.body.id].sort());
+  assert.deepEqual([(await sendOne()).body.id, (await sendTwo()).body.id], [adopted.body.id, retried.body.id]);
 });
 
 test('a KV session served beside a coordinator-format one is stored and read in KV as if alone', async () => {

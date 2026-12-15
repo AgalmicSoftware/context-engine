@@ -216,6 +216,23 @@ describe('sessionWizardLocalStateSupport', () => {
     expect(navigate).toHaveBeenCalledWith('/new');
   });
 
+  it('keeps the choices the address asks for when it starts another session', () => {
+    const navigate = jest.fn();
+    const settlement = {
+      workerUrl: 'https://published-worker.example.test',
+      slug: 'published-session',
+      sessionId: 'id',
+    };
+    writeSessionWizardWorkerSettlement({ ...settlement, settledAt: 1 });
+    window.history.pushState({}, '', '/new?answerStore=coordinator-v1&answersPull=off&other=1#setup=abc');
+    try {
+      expect(startFreshSessionWizard({ navigate, settlement }).ok).toBe(true);
+      expect(navigate).toHaveBeenCalledWith('/new?answerStore=coordinator-v1&answersPull=off');
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
   it('does not navigate when durable cache clearing fails', () => {
     const navigate = jest.fn();
     const clearCache = jest.fn<typeof clearSessionWizardCache>(() => ({

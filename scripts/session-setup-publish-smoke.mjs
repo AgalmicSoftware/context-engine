@@ -204,6 +204,7 @@ const fixtureContext = async ({ seed }, { workerEnv = env, failResponseUploadAt 
 };
 const login = async (page, wallet) => {
   await page.getByTestId('ce-account-login-button').click();
+  await page.getByTestId('ce-signin-method-passkey').click();
   await page.getByTestId('ce-passkey-wallet-create').click();
   const display = page.getByTestId('ce-wallet-display');
   await display.waitFor();
@@ -641,8 +642,12 @@ try {
   adminUrl.searchParams.set('sessionId', adminClient.sessionId);
   adminUrl.searchParams.set('sessionSlug', slug);
   adminUrl.searchParams.set('worker', workerOrigin);
+  // Backups and diagnostics are rows of the console's Hosting part; the address opens the first.
+  adminUrl.searchParams.set('part', 'hosting');
+  adminUrl.searchParams.set('open', 'backup');
   await page.goto(adminUrl.href, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('ce-admin-session-backup').waitFor();
+  await page.getByRole('button', { name: 'Toggle Session diagnostics section' }).click();
   const diagnostics = page.getByTestId('ce-admin-session-diagnostics');
   await diagnostics.getByTestId('ce-admin-diagnostics-refresh').click();
   await diagnostics.getByText('Settled upload receipts', { exact: true }).waitFor();
@@ -724,7 +729,8 @@ try {
   const addQuestions = page.getByTestId('ce-setup-questions-publish');
   await importQuestions([5, 10].map((max) => ({ type: 'rating', prompt: 'How useful?', scale: { min: 1, max } })));
   await addQuestions.click();
-  await page.getByTestId('ce-setup-questions-status').filter({ hasText: 'Questions 1 and 2 have the same ID' }).waitFor();
+  // A session made here keeps random question IDs, where two questions that read the same are refused as the same.
+  await page.getByTestId('ce-setup-questions-status').filter({ hasText: 'Questions 1 and 2 are the same.' }).waitFor();
   assert.match(await addQuestions.innerText(), /Add 2 questions/);
   template.sessionName = 'Updated smoke session';
   await importQuestions([{ type: 'binary', prompt: templatePrompt }]);

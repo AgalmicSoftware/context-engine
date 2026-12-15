@@ -693,7 +693,7 @@ test('an account the session gives a power to is never signed in to from a link,
 });
 
 test('a sign-in link is never stored in the session, and junk spends none of a network’s exchanges', async () => {
-  const { env } = await setup();
+  const { env, admin } = await setup({ contextCardsEnabled: true });
   const agent = Wallet.createRandom();
   const token = await tokenOf(env, agent, { headers: AGENT });
   const made = await makeCode(env, agent);
@@ -715,6 +715,31 @@ test('a sign-in link is never stored in the session, and junk spends none of a n
     token, headers: AGENT, body: { data: `Open ${made.body.code} now`, contentType: 'text/plain', resource: 'docsContext', backend: 'cloudflare' },
   });
   assert.deepEqual([noted.status, noted.body.reason], [400, 'sign_in_link_in_content']);
+  // Nor in a text file whose type the browser could not name, nor in an upload's tags.
+  const unnamed = new FormData();
+  unnamed.append('file', new Blob([`# Note\nOpen ${made.body.code} now`]), 'note.md');
+  unnamed.append('backend', 'cloudflare');
+  unnamed.append('resource', 'docsContext');
+  const untyped = await fetchWorker(new Request(`${WORKER_ORIGIN}/storage/upload`, {
+    method: 'POST', headers: { Origin: APP_ORIGIN, Authorization: `Bearer ${token}`, 'X-Group-Slug': SLUG, ...AGENT }, body: unnamed,
+  }), env).then(readJson);
+  assert.deepEqual([untyped.status, untyped.body.reason], [400, 'sign_in_link_in_content']);
+  const tagged = await send(env, '/storage/upload', {
+    token, headers: AGENT, body: { data: 'A note.', contentType: 'text/plain', resource: 'docsContext', backend: 'cloudflare',
+      tags: [{ name: 'Source', value: `agentSignIn=${made.body.code}` }] },
+  });
+  assert.deepEqual([tagged.status, tagged.body.reason], [400, 'sign_in_link_in_content']);
+  // Nor as a context link, its title, or an item's card, which an admin may always add.
+  const adminToken = await tokenOf(env, admin);
+  for (const body of [
+    { action: 'add-link', url: `https://app.example/session/x#agentSignIn=${made.body.code}` },
+    { action: 'add-link', url: 'https://example.org/page', title: made.body.code },
+    { action: 'set-card', id: 'cf_any', card: { summary: `Sign in with ${made.body.code}`, tags: [], names: [] } },
+  ]) {
+    const refused = await send(env, '/storage/context', { token: adminToken, body });
+    assert.equal(refused.status, 400, JSON.stringify(refused.body));
+    assert.match(refused.body.error, /key, token or password/);
+  }
   assert.equal(JSON.stringify([...env.CE_STORAGE_INDEX_KV.values.entries()]).includes(made.body.code), false);
   // Far past the day's count of real tries, something that isn't a code is still just refused.
   for (let tried = 0; tried < 12; tried += 1) assert.equal((await exchange(env, `junk-${tried}`)).status, 401);

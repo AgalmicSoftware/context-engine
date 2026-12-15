@@ -6,12 +6,14 @@ import { CONTEXT_ROLE, contextRoleOf, groupLockedIds, isAdminsOnlyAccess } from 
 import { CONTEXT_READ_LIMITS, forEveryone, loadParticipantContextSources } from './contextSourceLoader.js';
 import { PAYLOAD_ACCESS_GATES, PAYLOAD_ENCRYPTION_MODES } from './payloadAccessControl.js';
 import { evaluateResultsAnalysisViewerEligibility, readPublishedResultsAnalysisArtifact } from './resultsAnalysisGeneration.js';
-import { TOO_LARGE_STORED, TOO_MANY_STORED, TOO_MUCH_STORED, callSessionAgentHistoryStore, readMemberAnswers, resultsText } from './sessionAgentRoute.js';
+import {
+  TOO_LARGE_STORED, TOO_MANY_STORED, TOO_MUCH_STORED, callSessionAgentHistoryStore, readGroupMembers, readMemberAnswers, resultsText,
+} from './sessionAgentRoute.js';
 import { callSessionConfigCoordinator } from './sessionConfigAuthority.js';
 import { resolveCanonicalWorkerSessionIdHex } from './sessionConfigMutation.js';
 import { resolvePayloadAccessControl } from './storageRouteExecution.js';
 import { isWorkerCanonicalSessionConfig } from './workerCanonicalAuthority.js';
-import { MAX_WORKER_GROUP_MEMBER_PAGE_SIZE, listWorkerGroupMembers, normalizeWorkerGroupId } from './workerGroups.js';
+import { normalizeWorkerGroupId } from './workerGroups.js';
 
 // POST /admin/session-agent/export, signed by a full admin: what the Session
 // Agent may give a member, as one file for the session's organisers, with who
@@ -124,40 +126,6 @@ const groupsNamed = (gate, setting, sources, asked) => [...new Set([
   ...asked.flatMap((chat) => (chat?.scope === undefined && Array.isArray(chat?.groups) ? chat.groups : [])),
 ].map(normalizeWorkerGroupId).filter(Boolean))].sort();
 
-// The addresses in one group, a page at a time, within what is left of the
-// export's budget. A member without an address (one who joined through
-// Telegram or as an agent grant) can't be listed and is counted instead.
-// Null when the group can't be read just now.
-const membersOf = async ({ env, slug, sessionId, groupId, budget, deps }) => {
-  const list = deps.listWorkerGroupMembers || listWorkerGroupMembers;
-  const members = [];
-  let withoutAddress = 0;
-  for (let cursor = ''; ;) {
-    const limit = Math.min(MAX_WORKER_GROUP_MEMBER_PAGE_SIZE, budget.left);
-    if (limit < 1) return { groupId, members, withoutAddress, complete: false };
-    let page = null;
-    try {
-      page = await list({ env, slug, sessionId, groupId, cursor, limit });
-    } catch {
-      return null;
-    }
-    // A group the rules name that no longer exists has no members.
-    if (!page?.ok) return page?.status === 404 ? { groupId, members: [], withoutAddress: 0 } : null;
-    const rows = Array.isArray(page.members) ? page.members : [];
-    budget.left -= Math.max(1, rows.length);
-    rows.forEach((member) => {
-      const address = lower(member?.principal?.address);
-      if (address) members.push(address);
-      else withoutAddress += 1;
-    });
-    const next = trim(page.nextCursor);
-    if (!next) return { groupId, members, withoutAddress };
-    // A cursor that doesn't move on would list for ever.
-    if (next === cursor) return null;
-    cursor = next;
-  }
-};
-
 // Names the part that couldn't be read, so one that keeps failing can be looked at.
 const unavailable = (part) => ({
   ok: false,
@@ -247,7 +215,7 @@ export const exportSessionAgent = async ({ env, slug, config, address, deps = {}
   const groups = [];
   for (const [index, groupId] of groupsNamed(gate, setting, context.sources, asked).entries()) {
     const group = index < LIMITS.groups
-      ? await membersOf({ env, slug, sessionId, groupId, budget, deps })
+      ? await readGroupMembers({ env, slug, sessionId, groupId, budget, deps })
       : { groupId, members: [], withoutAddress: 0, complete: false };
     if (!group) return unavailable('a group’s members');
     groups.push(group);

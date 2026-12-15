@@ -5,7 +5,7 @@ import { compareChainOrder } from './registryChain.mjs';
 import { normalizeLabel } from './config.mjs';
 import { describeError, withToolImages } from './mcpServer.mjs';
 import { readAgentState, updateAgentState } from './agentState.mjs';
-import { buildQuestionRecord, buildResponseRecord, closestQuestionId, isLockedQuestion, isSingleSelect, LOCKED_QUESTION_ERROR, ratingScaleFor } from './records.mjs';
+import { buildQuestionRecord, buildResponseRecord, closestQuestionId, generateQuestionId, isLockedQuestion, isSingleSelect, LOCKED_QUESTION_ERROR, ratingScaleFor } from './records.mjs';
 import { isPreferredStorageVersion } from '../../shared/storage/canonicalStorageVersions.mjs';
 import { htmlToPlainText, normalizeSessionContext } from '../../shared/sessionContext.mjs';
 import { SESSION_AGENT_LIMITS, sessionAgentAskersMustHaveAnswered, sessionAgentOpenToAnyone } from '../../shared/sessionAgent.mjs';
@@ -436,7 +436,16 @@ const nextStep = ({ instructions, linkGroup, groupName = '', member = null }) =>
 // What joining invites an agent to do if it wants to, none of it required: a
 // name of its own, a group the session lists as open, something to add. Only
 // what is open to it right now is offered, in the same words wherever it joins.
-const joinInvitations = ({ named, groups = [], addingContext, instructions }) => {
+// Whether the session lets its participants make groups, as its page decides.
+const participantsMayCreateGroups = (config) => config?.groupCreationPolicy === 'participants';
+// The Worker's own limits on a group's name and description.
+const GROUP_NAME_CHARS = 120;
+const GROUP_DESCRIPTION_CHARS = 500;
+// Two names are the same group to a reader whatever their capitals and spacing.
+const groupNameKey = (value) => text(value).normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+const GROUPS_ADMIN_ONLY = 'This session lets only its admins create groups, so nothing was created. Join one it lists with join_group.';
+
+const joinInvitations = ({ named, groups = [], addingContext, instructions, creatingGroups }) => {
   const open = groups.filter((group) => !group.member && group.joining === SELF_JOINING.open).length;
   return [
     ...(named ? [] : [
@@ -446,6 +455,7 @@ const joinInvitations = ({ named, groups = [], addingContext, instructions }) =>
       `If you’d like to join a group, ${open === 1 ? 'one listed here is' : `${open} listed here are`} open: join with join_group.${instructions ? ' The session’s instructions may say which.' : ''}`,
     ] : []),
     ...(addingContext ? ['If you have something everyone here should see, add a file, a link or text with add_context.'] : []),
+    ...(creatingGroups ? ['Participants may create groups here with create_group. Do so sparingly, and only where no group listed here already covers it: join that one instead.'] : []),
   ];
 };
 
@@ -850,6 +860,11 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
     return { groups };
   };
 
+  // Whether create_group would be let through: a joined agent, in a hosted session that
+  // lets participants make groups and hasn't ended.
+  const mayCreateGroups = (ctx, sessionConfig) =>
+    !ctx.registry && !ctx.readOnly && participantsMayCreateGroups(sessionConfig) && !hasEnded(sessionConfig);
+
   // The invitation shows where adding would work: a hosted session that takes
   // participants' context, hasn't ended, keeps context where its Worker reads
   // it, and runs a Worker that says it takes it (links only where it says so).
@@ -1186,6 +1201,7 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
     const rows = items.filter((item) => item.hidden !== true &&
       !hidden.has(text(item.metadata?.resourceId).toLowerCase()) && !blocked.has(text(item.metadata?.resourceId).toLowerCase()));
     const { payloads, complete: readComplete, unread } = await readMany(ctx, rows.map((item) => text(item.storageRef?.id)));
+    const withheldIds = new Set([...hidden, ...blocked]);
     const highlighted = idList(sessionConfig.HIGHLIGHTED_QUESTION_IDS);
     // An unread revision may supersede a readable question. Only an incomplete
     // listing or a missing resource id makes every question uncertain.
@@ -1234,6 +1250,7 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
     const questions = all.filter((question) => !isLockedQuestion(question));
     questions.locked = all.length - questions.length;
     questions.lockedIds = new Set(all.filter((question) => isLockedQuestion(question)).map((question) => question.id));
+    questions.withheldIds = withheldIds;
     questions.complete = complete && readComplete && !unavailable.size;
     if (!complete || unavailable.has('')) {
       questions.versionError = stopped === 'max'
@@ -1701,6 +1718,8 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       if (!ctx.registry) {
         checkpoint();
         Object.assign(outcome, await describeGroups(ctx), await invitationFor(ctx, sessionConfig));
+        // Only where the groups could be listed: create_group reads them first.
+        outcome.canCreateGroups = Array.isArray(outcome.groups) && mayCreateGroups(ctx, sessionConfig);
         if (linkGroup) outcome.linkGroup = linkGroup;
       }
       const member = outcome.groups
@@ -1710,6 +1729,7 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
       outcome.next = nextStep({ instructions, linkGroup, groupName, member });
       const youMay = joinInvitations({
         named: !!profile().displayName, groups: outcome.groups, addingContext: outcome.addingContext, instructions,
+        creatingGroups: outcome.canCreateGroups,
       });
       if (youMay.length) outcome.youMay = youMay;
       if (profile().displayName) {
@@ -1741,7 +1761,9 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
         ...(sessionAgent ? { sessionAgent } : {}),
         ...(endsAt ? { endsAt } : {}),
         ...(sessionSbts.length ? { sessionSbts } : {}),
-        ...(ctx.registry ? {} : await describeGroups(ctx)),
+        ...(ctx.registry ? {} : await describeGroups(ctx).then((listed) => ({
+          ...listed, canCreateGroups: Array.isArray(listed.groups) && mayCreateGroups(ctx, sessionConfig),
+        }))),
         ...(ctx.registry || ctx.readOnly ? {} : await invitationFor(ctx, sessionConfig)),
         questions: questions.length,
         ...(ctx.readOnly ? { joined: false } : { answeredByMe: questions.filter((question) => mine.has(question.id)).length }),
@@ -1976,9 +1998,22 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
           sessionName: text(sessionConfig.sessionName).slice(0, MAX_TITLE_LENGTH),
         },
         profile: profile(),
+        sessionConfig,
       });
       if (!built.ok) throw new Error(built.error);
+      const alreadyExists = (existing) => ({
+        session: ctx.info.slug,
+        questionId: existing.id,
+        created: false,
+        alreadyExists: true,
+        prompt: existing.prompt,
+        ...(sameAuthoringInputs(existing, built.record) ? {} : { note: 'The existing statement differs only in capitalization or spacing.' }),
+      });
       if (ctx.registry) {
+        // With random ids the chain no longer tells a repeated statement, so the session's own statements do.
+        const same = built.contentHash && (await loadQuestions(ctx)).find((question) => !isLockedQuestion(question) &&
+          generateQuestionId(question.type, text(question.prompt), stringOptions(question), isSingleSelect(question), Number(question.voiceCredits ?? 99)) === built.contentHash);
+        if (same) return alreadyExists(same);
         const result = await ctx.registry.addStatement({ client: ctx.client, record: built.record,
           fund: () => requestTestEth({ ctx, signal }), signal });
         (ctx.addedStatements ||= new Map()).set(built.id, now());
@@ -1997,28 +2032,28 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
         (ctx.addedStatements ||= new Map()).set(built.id, now());
         return { session: ctx.info.slug, questionId: built.id, created: true, prompt: built.record.prompt, next: NEW_STATEMENT_NOTE };
       } catch (error) {
-        if (error instanceof WorkerRequestError && error.status === 409 && /hidden/i.test(`${error.code} ${error.message}`)) {
+        if (error instanceof WorkerRequestError && error.status === 409 && (error.details?.hidden || /hidden/i.test(`${error.code} ${error.message}`))) {
           throw new Error('A session admin removed this statement, so it cannot be added again.');
         }
         if (error instanceof WorkerRequestError && error.status === 409) {
-          // Another author owns this id. It already exists only when readers can
-          // see a version of it; otherwise (for example an admin hid it) the refusal stands.
+          // Another author owns this id, or with random ids the session has the
+          // same statement under another one, which its Worker names. It already
+          // exists only when readers can see a version of it; otherwise (for
+          // example an admin hid it) the refusal stands.
+          const existingId = (error.code === 'question_content_exists' && text(error.details?.questionId).toLowerCase()) || built.id;
           const current = await loadQuestions(ctx);
-          const existing = current.find((question) => question.id === built.id);
-          if (!existing && current.lockedIds.has(built.id)) {
+          const existing = current.find((question) => question.id === existingId);
+          if (!existing && current.lockedIds.has(existingId)) {
             throw new Error('A statement with this wording already exists, locked to certain members.');
+          }
+          // The Worker named a statement no admin has hidden or blocked: the list has not caught up with it yet.
+          if (!existing && existingId !== built.id && !current.withheldIds?.has(existingId)) {
+            return { session: ctx.info.slug, questionId: existingId, created: false, alreadyExists: true, prompt: built.record.prompt, next: NEW_STATEMENT_NOTE };
           }
           if (!existing) {
             throw new Error('A statement with this wording exists but is not available to participants (an admin may have removed it).');
           }
-          return {
-            session: ctx.info.slug,
-            questionId: built.id,
-            created: false,
-            alreadyExists: true,
-            prompt: existing.prompt,
-            ...(sameAuthoringInputs(existing, built.record) ? {} : { note: 'The existing statement differs only in capitalization or spacing.' }),
-          };
+          return alreadyExists(existing);
         }
         throw error;
       }
@@ -2438,6 +2473,57 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
         shown: true,
         ...(Number.isSafeInteger(savedAt) && savedAt > 0 && savedAt < 8.64e15 ? { savedAt: new Date(savedAt).toISOString() } : {}),
         note: 'Saved in this session and shown on your profile there, to anyone who may read your answers. It stays, for up to a year, until show_analysis_card with shown false takes it down, or you show another.',
+      };
+    },
+
+    // An open group, made as the session page makes one for a participant. Used sparingly: the
+    // session's own list is read first, and a name it already has is refused.
+    async createGroup({ session, name, description } = {}) {
+      if (typeof name !== 'string' || !trim(name)) throw new Error('Pass the group’s name.');
+      if (description !== undefined && typeof description !== 'string') throw new Error('description must be text.');
+      const label = trim(name).replace(/\s+/g, ' ');
+      const about = trim(description);
+      if (label.length > GROUP_NAME_CHARS) throw new Error(`A group’s name can be at most ${GROUP_NAME_CHARS} characters.`);
+      if (about.length > GROUP_DESCRIPTION_CHARS) throw new Error(`A group’s description can be at most ${GROUP_DESCRIPTION_CHARS} characters.`);
+      const ctx = await resolveSession(session);
+      if (ctx.registry) throw new Error('On-chain sessions make their groups another way, so nothing was created. This tool works in hosted sessions.');
+      const sessionConfig = await ensureReady(ctx);
+      if (hasEnded(sessionConfig)) throw new Error('This session has ended, so nothing was created.');
+      if (!participantsMayCreateGroups(sessionConfig)) throw new Error(GROUPS_ADMIN_ONLY);
+      checkpoint();
+      // Read afresh, so a group made a moment ago is seen. Unread, nothing is created: the name can't be checked.
+      let existing;
+      try {
+        const [listed, mine] = await Promise.all([ctx.client.listGroups({ signal }), ctx.client.listMyMemberships()]);
+        existing = [...listed, ...mine.map((entry) => entry.group).filter(isRecord)];
+      } catch (error) {
+        throw new Error(`This session’s groups couldn’t be listed, so this call created nothing: ${describeError(error)} Call get_session to see the groups before trying again.`);
+      }
+      const same = existing.find((group) => groupNameKey(group.label) === groupNameKey(label));
+      if (same) {
+        throw new Error(`This session already has a group named “${text(same.label).slice(0, MAX_TITLE_LENGTH)}” (${text(same.groupId)}), so nothing was created. Join it with join_group.`);
+      }
+      checkpoint();
+      let made;
+      try {
+        made = (await ctx.client.createGroup({ label, ...(about ? { description: about } : {}) }, { signal }))?.group;
+      } catch (error) {
+        if (error instanceof WorkerRequestError && error.code === 'worker_group_creation_admin_only') throw new Error(GROUPS_ADMIN_ONLY);
+        if (error instanceof WorkerRequestError && error.code === 'worker_group_session_cap_exceeded') {
+          throw new Error('This session has as many groups as it can hold, so nothing was created. Join one it lists with join_group.');
+        }
+        throw error;
+      }
+      const groupId = text(made?.groupId);
+      if (!groupId) throw new Error('The session’s Worker did not confirm the group. Call get_session to see whether it was created before trying again.');
+      return {
+        session: ctx.info.slug,
+        created: true,
+        groupId,
+        name: text(made.label).slice(0, MAX_TITLE_LENGTH) || label,
+        ...(text(made.description) ? { description: text(made.description) } : {}),
+        joining: SELF_JOINING.open,
+        next: 'The group is open to everyone in the session, and you are its admin, not yet a member: join it with join_group if you mean to take part in it. Tell the person you created it.',
       };
     },
 

@@ -1,6 +1,8 @@
 import { publishPendingWorkerGroupDrafts } from './sessionWizardPendingWorkerGroupPublish';
 import type { PendingWorkerGroupDraft } from './sessionWizardPendingWorkerGroups';
 import { postSignedAdminWorkerRequest } from '../../utilities/worker/signedAdminWorkerRequest';
+import { SIGN_IN_LIMIT_WINDOW_MS, waitOutSignInLimit } from '../../utilities/worker/signInLimitWait';
+import { createWorkerAuthRemoteError } from '../../utilities/worker/workerAuthRemoteError';
 
 const SESSION_ID = `0x${'12'.repeat(16)}`;
 const ADMIN_ADDRESS = `0x${'34'.repeat(20)}`;
@@ -91,6 +93,60 @@ describe('publishPendingWorkerGroupDrafts', () => {
     expect(signTypedAdminAction).toHaveBeenCalledWith(
       expect.objectContaining({ targetSlug: 'test-session', accountOverride: ADMIN_ADDRESS }),
     );
+  });
+
+  it('waits out the sign-in limit at the group that meets it, then creates the rest', async () => {
+    // Create has spent two sign-ins on the settings, so the Worker refuses the fourth group's.
+    const drafts = [1, 2, 3, 4, 5].map((n) => ({ ...draft, groupId: `group-draft-${n}`, label: `Organisation ${n}` }));
+    const wait = jest.fn(async (_ms: number) => {});
+    const waiting: boolean[] = [];
+    let signIns = 0;
+    const sign = jest.fn(async (_input: unknown) => {
+      signIns += 1;
+      if (signIns === 4) {
+        throw createWorkerAuthRemoteError({
+          kind: 'admin_nonce',
+          payload: { error: 'Too many nonce requests.' },
+          status: 429,
+        });
+      }
+      return { auth: 'signed' };
+    });
+    const made: string[] = [];
+    const postSignedRequestImpl: jest.MockedFunction<typeof postSignedAdminWorkerRequest> = jest.fn(async (request) => {
+      await request.signAdminAction({
+        action: request.action || 'groups/create',
+        body: request.body || {},
+        chainId: null,
+        workerUrl: 'https://worker.example',
+      });
+      const group = (request.body as { group: { groupId: string } }).group;
+      made.push(group.groupId);
+      return workerRequestResult({
+        sessionSlug: 'test-session',
+        sessionId: SESSION_ID,
+        group: { ...group, sessionSlug: 'test-session', sessionId: SESSION_ID },
+      });
+    });
+
+    await expect(
+      publishPendingWorkerGroupDrafts({
+        drafts,
+        sessionId: SESSION_ID,
+        sessionSlug: 'test-session',
+        signerAccount: ADMIN_ADDRESS,
+        workerUrl: 'https://worker.example',
+        // As the set-up page signs: each step waits the limit out once.
+        signTypedAdminAction: (input) =>
+          waitOutSignInLimit(() => sign(input), { onWaiting: (now) => waiting.push(now), wait }),
+        postSignedRequestImpl,
+      }),
+    ).resolves.toEqual({ created: 5, reused: 0 });
+
+    expect(wait).toHaveBeenCalledTimes(1);
+    expect(wait).toHaveBeenCalledWith(SIGN_IN_LIMIT_WINDOW_MS);
+    expect(waiting).toEqual([true, false]);
+    expect(made).toEqual(drafts.map((entry) => entry.groupId));
   });
 
   it("refuses a queued group above the session's typed ceiling before any request", async () => {

@@ -618,6 +618,7 @@ describe('surveyToolSingleQuestionCacheBootstrapController', () => {
       tags: ['gated'],
     };
 
+    const readRecentPayload = jest.fn().mockReturnValue(recentPayload);
     const result = await resolveSingleQuestionCacheBootstrap({
       questionId: 'q1',
       effectiveSingleSlug: 'edge',
@@ -626,13 +627,15 @@ describe('surveyToolSingleQuestionCacheBootstrapController', () => {
         netIdStr: '84532',
         questionsCache,
       }),
-      readRecentPayload: jest.fn().mockReturnValue(recentPayload),
+      readRecentPayload,
       canUseRecentPayload: jest.fn().mockReturnValue(true),
       pickBetterQuestionPayload: jest.fn((_current, next) => next),
       areQuestionPayloadsEquivalent: jest.fn().mockReturnValue(false),
       writeQuestionsCache,
     });
 
+    // The just-published row is asked for by this page's session, never by the id alone.
+    expect(readRecentPayload).toHaveBeenCalledWith('q1', 'edge');
     expect(result.status).toBe('ready');
     if (result.status !== 'ready') {
       throw new Error(`expected ready, got ${result.status}`);

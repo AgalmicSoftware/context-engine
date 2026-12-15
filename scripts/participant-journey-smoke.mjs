@@ -5,7 +5,7 @@ import {
   PHONES, THEMES, WORKER_ORIGIN,
   assertNoHiddenFaults, assertNoSidewaysScroll, assertReachable, assertReadableText,
   chooseTheme, createJourneySession, createPasskey, loginFileFixture, maxAtOnce, openLoginDialog, openPersonContext, outage, passkeyFixture, settled,
-  signInWithLoginFile, withFilePassword,
+  showPasskeyButtons, signInWithLoginFile, withFilePassword,
 } from './lib/session-journey-harness.mjs';
 
 // A participant's whole visit on a phone, in the built client against the real Session Worker code:
@@ -224,6 +224,10 @@ const runJourney = async (engineName, phoneName) => {
     await settled(page);
     await assertNoSidewaysScroll(page, 'The session page');
     const dialog = await openLoginDialog(page);
+    await assertReachable(page.getByTestId('ce-signin-method-passkey'), 'The Passkey card, in the log-in dialog,');
+    await assertReachable(page.getByTestId('ce-login-file-open'), 'The Login file card, in the log-in dialog,');
+    await readText(engineName, dialog, 'The log-in dialog');
+    await showPasskeyButtons(page);
     await assertReachable(page.getByTestId('ce-passkey-wallet-create'), 'Create passkey, in the log-in dialog,');
     await assertReachable(page.getByTestId('ce-passkey-wallet-sign-in'), 'Sign in, in the log-in dialog,');
     await readText(engineName, dialog, 'The log-in dialog');
@@ -325,8 +329,8 @@ const runJourney = async (engineName, phoneName) => {
     await assertReachable(disconnect, 'Disconnect, in the account dialog,');
     await disconnect.click();
     await page.getByTestId('ce-account-login-button').waitFor();
-    // Signing out leaves the log-in dialog open; the person closes it to look at the page.
-    await page.getByTestId('ce-passkey-wallet-sign-in').waitFor();
+    // Signing out leaves the log-in dialog open, on its cards; the person closes it to look at the page.
+    await page.getByTestId('ce-signin-methods').waitFor();
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
     assert.equal(await firstAnswer(), false, 'A signed-out page shows no saved answer');
@@ -335,6 +339,7 @@ const runJourney = async (engineName, phoneName) => {
       // The same words under a password: a wrong password is refused, the right one opens the same account.
       await signInWithLoginFile(page, await withFilePassword(person));
     } else {
+      await showPasskeyButtons(page);
       await page.getByTestId('ce-passkey-wallet-sign-in').click();
       await page.getByTestId('ce-wallet-display').waitFor().catch(() => assert.fail('Signing in with the passkey did not sign the person in'));
       await page.getByRole('dialog').waitFor({ state: 'hidden' });
@@ -452,6 +457,10 @@ const runLookPass = async (engineName) => {
         }
         assert.equal(seen.size, questions.length, 'The pass looked at every kind of card');
         const dialog = await openLoginDialog(page);
+        await look(() => assertReachable(page.getByTestId('ce-signin-method-passkey'), 'The Passkey card, in the log-in dialog,'));
+        await look(() => assertReachable(page.getByTestId('ce-login-file-open'), 'The Login file card, in the log-in dialog,'));
+        await look(() => assertReadableText(dialog, 'The log-in dialog', contrastRule(engineName)));
+        await showPasskeyButtons(page);
         await look(() => assertReachable(page.getByTestId('ce-passkey-wallet-create'), 'Create passkey, in the log-in dialog,'));
         await look(() => assertReachable(page.getByTestId('ce-passkey-wallet-sign-in'), 'Sign in, in the log-in dialog,'));
         await look(() => assertReadableText(dialog, 'The log-in dialog', contrastRule(engineName)));

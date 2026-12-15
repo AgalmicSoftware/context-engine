@@ -46,6 +46,26 @@ describe('session mode profile client/Worker validator parity', () => {
     }
   });
 
+  it('agrees on which rules may name groups', () => {
+    const withRule = (rule: SessionModeAccessConditionDocument, at: 'encryption' | 'storage') => {
+      const profile = cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE);
+      profile.preset = SESSION_MODE_PRESET_IDS.CUSTOM;
+      if (at === 'encryption') profile.encryption.accessConditions = rule;
+      else profile.storage.payloadAccessControl!.accessConditions = rule;
+      return profile;
+    };
+    const group = { kind: 'worker_group' as const, groupIds: ['rxc'] };
+    const admin = { kind: 'worker_role' as const, role: 'admin' };
+    const storageScope = { kind: 'agent_grant_scope' as const, scope: 'storage' };
+    for (const at of ['encryption', 'storage'] as const) {
+      expectValidatorParity(withRule({ match: 'any', conditions: [admin, group] }, at), true);
+      expectValidatorParity(withRule({ match: 'any', conditions: [admin, storageScope, group] }, at), true);
+      expectValidatorParity(withRule({ match: 'any', conditions: [group] }, at), false);
+      expectValidatorParity(withRule({ match: 'any', conditions: [storageScope, group] }, at), false);
+      expectValidatorParity(withRule({ match: 'all', conditions: [admin, group] }, at), false);
+    }
+  });
+
   it('rejects gated Cloudflare public-results claims on both validators', () => {
     const gatedPublicResults = cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE);
     gatedPublicResults.preset = SESSION_MODE_PRESET_IDS.CUSTOM;

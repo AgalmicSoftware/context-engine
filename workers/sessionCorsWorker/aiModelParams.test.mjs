@@ -32,6 +32,15 @@ test('isChatReasoningModel recognizes GPT-5, GPT-6 and o-series models, never un
   }
 });
 
+test('isChatReasoningModel gives every OpenRouter model a reasoning model’s room', () => {
+  for (const model of ['z-ai/glm-5.4', 'deepseek/deepseek-v4.1-flash', 'anthropic/claude-sonnet-5.5', 'openrouter/auto']) {
+    assert.equal(isChatReasoningModel({ model, provider: 'openrouter' }), true, model);
+    assert.equal(isChatReasoningModel({ model, provider: 'custom' }), false, model);
+  }
+  const body = applyChatCompletionBudget({ body: {}, model: 'z-ai/glm-5.3', thinking: isChatReasoningModel({ provider: 'openrouter' }) });
+  assert.deepEqual(body, { max_completion_tokens: 16000 });
+});
+
 test('the shared rule never sends an effort a model rejects', () => {
   const cases = [
     // Sol and Astra have no none; Terra and Luna do; GPT-5 has minimal instead.

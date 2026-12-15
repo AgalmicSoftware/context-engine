@@ -63,6 +63,9 @@ describe('Talk it through on the page', () => {
     const options = h.options();
     expect(options.instructions).toMatch(/^You help one person set up a Context Engine session/);
     expect(options.instructions).toContain('"sessionName":"Library hours"');
+    // Its own opening, not the interview's, which would tell it to put a survey question.
+    expect(options.openingInstruction).toMatch(/set up a Context Engine session.*what the session is for/);
+    expect(options.openingInstruction).not.toMatch(/opening question/);
     expect(options.workerUrl).toBeUndefined();
     expect(typeof options.connect).toBe('function');
     expect(screen.getByRole('button', { name: 'Hang up' })).toBeInTheDocument();
@@ -166,6 +169,20 @@ describe('Talk it through on the page', () => {
     const h = setup();
     await h.failed(new Error('OpenAI couldn’t start the call: Model not available.'));
     expect(screen.getByRole('alert')).toHaveTextContent('OpenAI couldn’t start the call: Model not available.');
+  });
+
+  it('says when OpenAI could not make a change, while the call goes on', async () => {
+    const h = setup({ model: 'gpt-live-1.1' });
+    await h.connected();
+    expect(screen.queryByTestId('ce-setup-voice-message')).not.toBeInTheDocument();
+    const failed = { type: 'response.failed', response: { error: { message: 'Model overloaded.' } } };
+    act(() => {
+      h.options().onEvent?.({ type: 'response.event', delegation_id: 'd1', event: failed }, () => true);
+    });
+    expect(screen.getByTestId('ce-setup-voice-message')).toHaveTextContent(
+      'A change may not have been made: Model overloaded. Check the page',
+    );
+    expect(screen.getByTestId('ce-setup-voice-status')).toHaveTextContent('Listening');
   });
 
   it('says when the call drops, and keeps what it changed', async () => {

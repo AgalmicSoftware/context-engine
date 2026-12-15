@@ -1,4 +1,4 @@
-import { GROUP_TRANSCRIPTION_MODEL, TRANSCRIPTION_FALLBACK_MODEL } from '../../shared/aiDefaults.mjs';
+import { GROUP_TRANSCRIPTION_MODEL, TRANSCRIPTION_FALLBACK_MODEL, currentOpenAiTranscriptionModel } from '../../shared/aiDefaults.mjs';
 import { toTrimmedString } from './stringCoercion.js';
 
 export const MISSING_TRANSCRIBE_FILE_ERROR = 'Missing file (use field "file"; "audio" also accepted).';
@@ -99,7 +99,8 @@ export const normalizeTranscribeRequestPayload = ({ formData } = {}) => {
 
   const upstreamFormData = new FormData();
   upstreamFormData.append('file', file, file.name || 'audio.mp3');
-  upstreamFormData.append('model', model);
+  // `payload.model` stays the name the request gave, which the session's setting is checked against.
+  upstreamFormData.append('model', provider === 'openai' ? currentOpenAiTranscriptionModel(model) : model);
   upstreamFormData.append('response_format', groupSpeakerLabels ? 'diarized_json' : 'json');
   // The diarization model refuses a prompt.
   const prompt = model === GROUP_TRANSCRIPTION_MODEL ? '' : readTranscriptionPrompt(form);

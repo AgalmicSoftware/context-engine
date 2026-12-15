@@ -62,7 +62,7 @@ describe('Set up with AI', () => {
     const key = await screen.findByLabelText('OpenAI key');
     expect(key).toHaveAttribute('type', 'password');
     expect(key).toHaveValue('sk-page');
-    expect(key).toHaveAccessibleDescription(/Your OpenAI API key\. The same key as under AI\./);
+    expect(key).toHaveAccessibleDescription(/^Your OpenAI API key\./);
     fireEvent.change(key, { target: { value: 'sk-typed' } });
     expect(onChange).toHaveBeenCalledWith('sk-typed');
     rerender(<SetupWithAi setupUrl={SETUP_URL} openaiKey={{ ...field, disabled: true }} onTalk={jest.fn()} />);

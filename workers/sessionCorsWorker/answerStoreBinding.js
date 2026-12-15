@@ -151,8 +151,8 @@ const createRouter = (kv, sessions) => {
     for (const row of rows) session.listed.set(row.id, { m: row.m, at });
   };
   // Answers after `position` as a KV list page; the cursor is the log position.
-  const listAnswers = async (session, { position, limit, responder, mark = '' }) => {
-    const page = await ask(session, 'list', { after: position, limit, ...(responder ? { responder } : {}) });
+  const listAnswers = async (session, { position, limit, responder, questions, mark = '' }) => {
+    const page = await ask(session, 'list', { after: position, limit, ...(responder ? { responder } : {}), ...(questions ? { questions } : {}) });
     keep(session, page.rows);
     return {
       keys: page.rows.map((row) => ({ name: `${session.index}${row.id}`, ...(row.lm ? { metadata: row.lm } : {}) })),
@@ -161,6 +161,8 @@ const createRouter = (kv, sessions) => {
       // Where a reader that has everything up to here asks from next time.
       answerPosition: page.last,
       answersRemoved: page.removed,
+      // A list by question that had to walk the whole log.
+      ...(page.scanned ? { answersScanned: true } : {}),
     };
   };
   const listPayloads = async (session, { after, limit }) => {
@@ -206,6 +208,12 @@ const createRouter = (kv, sessions) => {
       if (!session) throw unavailable();
       await ask(session, 'put', { id, metadata, listMetadata: listMetadata ?? null, ...(payload ? { payload } : {}) });
     },
+    // Any other call on the session's answer store, such as its tally's.
+    askAnswerStore(slug, operation, payload = {}) {
+      const session = sessions.get(sessionSlugStorageKey(slug));
+      if (!session) throw unavailable();
+      return ask(session, operation, payload);
+    },
     async delete(key) {
       const hit = find(key);
       if (!hit) return kv.delete(key);
@@ -215,10 +223,10 @@ const createRouter = (kv, sessions) => {
       return hit.kind === 'payload' && !removed.found ? kv.delete(key) : undefined;
     },
     async list(options = {}) {
-      const { prefix = '', cursor = '', limit, responder, ...rest } = options;
+      const { prefix = '', cursor = '', limit, responder, questions, ...rest } = options;
       for (const session of sessions.values()) {
         if (prefix === session.index) {
-          return listAnswers(session, { position: Number(cursor) || 0, limit, responder });
+          return listAnswers(session, { position: Number(cursor) || 0, limit, responder, questions });
         }
         if (prefix === session.all) {
           return listAcross(session, { ...rest, prefix, cursor, limit,

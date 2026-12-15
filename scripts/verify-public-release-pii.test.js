@@ -309,3 +309,40 @@ test('verify-public-release-pii rejects private planning tokens in Git commit me
     );
   });
 });
+
+test('verify-public-release-pii rejects a private marker a later commit removes from a file', () => {
+  withFixture((rootDir) => {
+    git(rootDir, ['init', '--quiet', '-b', 'main']);
+    git(rootDir, ['config', 'user.name', 'Agalmic']);
+    git(rootDir, ['config', 'user.email', 'agalmicsoftware@protonmail.com']);
+    writeFile(rootDir, 'README.md', '# Public fixture\n');
+    git(rootDir, ['add', 'README.md']);
+    git(rootDir, ['commit', '--quiet', '-m', 'base']);
+    const baseCommit = git(rootDir, ['rev-parse', 'HEAD']);
+
+    const companion = `${'context'}Engine-${'cc'}`;
+    const planningId = `${'PR'}${'D'}-123`;
+    writeFile(rootDir, 'shared/snapshot.mjs', `export const source = 'web';\nexport const other = '${companion}';\n`);
+    // The checks' own files name the markers they look for.
+    writeFile(rootDir, 'scripts/verify-public-text.js', `// forbids ${companion} and ${planningId}\n`);
+    git(rootDir, ['add', 'shared/snapshot.mjs', 'scripts/verify-public-text.js']);
+    git(rootDir, ['commit', '--quiet', '-m', 'add a snapshot source']);
+    writeFile(rootDir, 'shared/snapshot.mjs', "export const source = 'web';\nexport const other = 'terminal';\n");
+    writeFile(rootDir, 'docs/notes.md', `Tracked as ${planningId}.\n`);
+    git(rootDir, ['add', 'shared/snapshot.mjs', 'docs/notes.md']);
+    git(rootDir, ['commit', '--quiet', '-m', 'rename the snapshot source']);
+    git(rootDir, ['rm', '--quiet', 'docs/notes.md']);
+    git(rootDir, ['commit', '--quiet', '-m', 'remove notes']);
+    const candidateCommit = git(rootDir, ['rev-parse', 'HEAD']);
+
+    // The final tree is clean; only the history holds the markers.
+    assert.doesNotMatch(fs.readFileSync(path.join(rootDir, 'shared/snapshot.mjs'), 'utf8'), new RegExp(companion));
+    const result = runGitRangeScanner(rootDir, baseCommit, candidateCommit);
+
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /FAIL private-marker: shared\/snapshot\.mjs:2: private companion path/);
+    assert.match(result.stderr, /FAIL private-marker: docs\/notes\.md:1: internal planning identifier/);
+    assert.equal(result.stderr.match(/FAIL private-marker/g).length, 2, result.stderr);
+    assert.doesNotMatch(result.stderr, new RegExp(companion));
+  });
+});

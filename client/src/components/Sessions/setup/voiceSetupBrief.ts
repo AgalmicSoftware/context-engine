@@ -76,6 +76,13 @@ export const buildVoiceSetupBrief = ({ live, template }: { live: boolean; templa
     `The draft as the call starts: ${draftForBrief(template)}`,
   ].join('\n');
 
+/**
+ * What the voice is told as the call opens. On Realtime these words stand in for the brief on the first turn, so
+ * they say who is on the call and what the brief opens with.
+ */
+export const VOICE_SETUP_OPENING =
+  'You are helping one person set up a Context Engine session, as your session instructions say. Begin now: in one short sentence say you will help them set it up, then ask what the session is for, who will take part and what it should help decide. Then listen.';
+
 /** Live's backend: the Responses model that makes the changes the voice hands it. */
 export const buildVoiceSetupDelegateBrief = (template: SessionTemplate | null) =>
   [

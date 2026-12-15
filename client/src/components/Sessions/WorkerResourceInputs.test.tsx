@@ -78,4 +78,28 @@ describe('WorkerResourceInputs', () => {
     expect(screen.queryByTestId('secret-litUsageApiKey')).not.toBeInTheDocument();
     expect(screen.queryByDisplayValue(/0x/i)).not.toBeInTheDocument();
   });
+
+  it('shows a key as typed while its eye is pressed, and hides it again', () => {
+    render(
+      <WorkerResourceInputs
+        resourceKey="ai"
+        fields={[
+          { key: 'openrouterKey', label: 'OpenRouter key', type: 'password' },
+          { key: 'customRpcUrl', label: 'Custom RPC URL', type: 'text' },
+        ]}
+        workerSecrets={{ openrouterKey: 'typed-key' }}
+        workerSecretsEnabled
+        getSecretFieldTestId={buildSecretFieldTestId}
+        onUpdateSecret={jest.fn()}
+      />,
+    );
+    const input = screen.getByTestId('secret-openrouterKey');
+    expect(input).toHaveAttribute('type', 'password');
+    fireEvent.click(screen.getByRole('button', { name: 'Show OpenRouter key' }));
+    expect(input).toHaveAttribute('type', 'text');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide OpenRouter key' }));
+    expect(input).toHaveAttribute('type', 'password');
+    // Only secrets get an eye.
+    expect(screen.queryByTestId('ce-resource-show-customRpcUrl')).toBeNull();
+  });
 });

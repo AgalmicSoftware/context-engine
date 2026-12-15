@@ -10,6 +10,7 @@ import sessionCorsWorker from '../../workers/sessionCorsWorker/worker.js';
 import { installSessionCoordinatorBinding } from '../helpers/sessionCorsWorkerTestUtils.mjs';
 import { loadParticipantContextSources } from '../../workers/sessionCorsWorker/contextSourceLoader.js';
 import { callSessionConfigCoordinator } from '../../workers/sessionCorsWorker/sessionConfigAuthority.js';
+import { writeStorageResourceHidden } from '../../workers/sessionCorsWorker/storageResourceOwnership.js';
 import { createParticipant, submitInBatches } from '../../mcp/lib/participant.mjs';
 import { buildTools } from '../../mcp/lib/tools.mjs';
 import { AGENT_NAME_ADVICE } from '../../shared/agentParticipationGuide.mjs';
@@ -634,6 +635,51 @@ test('results count only participants with a valid answer, and cleared answers d
   assert.deepEqual(results.questions[0].counts, { Agree: 1, Unsure: 0, Disagree: 0 });
 });
 
+test('in a session with random question ids a statement gets an id of its own, and a repeat is told by its wording', async () => {
+  const env = createEnv([{ ...sessionConfig(), questionIds: 'random' }]);
+  const { participant: author } = await createAgent(env, 'author', []);
+  // For one call the session's list of questions lags, as a live Worker's can just after a statement is added.
+  let lagging = false;
+  const worker = workerFetch(env);
+  const { participant: other } = await createAgent(env, 'other', [], async (url, init = {}) => {
+    const response = await worker(url, init);
+    const at = new URL(url);
+    if (!lagging || at.pathname !== '/storage/list' || at.searchParams.get('resource') !== 'questions') return response;
+    return editJson(response, (body) => ({ ...body, items: [] }));
+  });
+  await author.joinSession({ link: LINK });
+  await other.joinSession({ link: LINK });
+  const derived = ethers.utils.id('binary:same words, new ids.');
+  const created = await author.addStatement({ prompt: 'Same words, new ids.' });
+  assert.equal(created.created, true);
+  assert.match(created.questionId, /^0x[0-9a-f]{64}$/);
+  assert.notEqual(created.questionId, derived);
+  // The stored statement keeps what its id would have been, so its Worker can tell a repeat.
+  const store = env.CE_STORAGE_INDEX_KV.store;
+  const row = storedRecords(env, 'questions').find((meta) => meta.resourceId === created.questionId && meta.id);
+  const { payloadBase64url } = JSON.parse(store.get(`ce-storage-payload:${SLUG}:${row.id}`));
+  assert.equal(JSON.parse(Buffer.from(payloadBase64url, 'base64url').toString()).contentHash, derived);
+
+  for (const [agent, prompt] of [[other, '  SAME words, new ids. '], [author, 'Same words, new ids.']]) {
+    const duplicate = await agent.addStatement({ prompt });
+    assert.deepEqual({ created: duplicate.created, alreadyExists: duplicate.alreadyExists, questionId: duplicate.questionId },
+      { created: false, alreadyExists: true, questionId: created.questionId });
+  }
+  assert.equal((await other.listQuestions({ filter: 'all' })).total, 1);
+  assert.equal((await other.addStatement({ prompt: 'Other words.' })).created, true);
+  // The Worker names the statement before the list shows it: it is still reported as existing.
+  lagging = true;
+  const early = await other.addStatement({ prompt: 'Same words, new ids.' });
+  lagging = false;
+  assert.deepEqual([early.created, early.alreadyExists, early.questionId], [false, true, created.questionId]);
+  assert.match(early.next, /can take about a minute/);
+
+  // A statement an admin hid keeps its wording: it is not reported as existing, and not added again.
+  await writeStorageResourceHidden({ index: env.CE_STORAGE_INDEX_KV, slug: SLUG, resource: 'questions', resourceId: created.questionId, hidden: true, actor: `0x${'1'.repeat(40)}` });
+  await assert.rejects(other.addStatement({ prompt: 'Same words, new ids.' }), /session admin removed this statement/);
+  assert.equal((await other.listQuestions({ filter: 'all' })).questions.some((question) => question.id === created.questionId), false);
+});
+
 test('a statement an admin hid is not reported as already existing', async () => {
   const env = createEnv([sessionConfig()]);
   const { participant: author } = await createAgent(env, 'author', []);
@@ -827,6 +873,49 @@ test('a session that changes identity behind the same link does not reuse rememb
   assert.equal(again.created, true);
   const listed = await participant.listQuestions({ filter: 'all' });
   assert.equal(listed.answeredByMe, 0);
+});
+
+test('an answer given in one session is never offered in another that has the same question', async () => {
+  const OTHER = 'second-hall';
+  const OTHER_ID = '0xffeeddccbbaa99887766554433221100';
+  const env = createEnv([sessionConfig(), sessionConfig({ slug: OTHER, sessionId: OTHER_ID })]);
+  const { participant, wallet } = await createAgent(env, 'visitor', []);
+  await participant.joinSession({ link: LINK });
+  const first = await participant.addStatement({ prompt: 'Same words in two sessions.' });
+  await participant.answer({ answers: [{ questionId: first.questionId, value: 'Agree' }] });
+
+  await participant.joinSession({ link: LINK.replace(SLUG, OTHER) });
+  const second = await participant.addStatement({ prompt: 'Same words in two sessions.' });
+  assert.equal(second.created, true);
+  assert.equal(second.questionId, first.questionId, 'the same words make the same id in sessions of this kind');
+
+  // A stray copy of the first session's answer under the second session's keys,
+  // as a mistaken upload to an earlier Worker could have left it.
+  const store = env.CE_STORAGE_INDEX_KV.store;
+  const moved = (text) => text.split(`:${SLUG}:`).join(`:${OTHER}:`).split(`"${SLUG}"`).join(`"${OTHER}"`).split(SESSION_ID).join(OTHER_ID);
+  let planted = 0;
+  for (const [key, value] of [...store.entries()]) {
+    if (key.startsWith(`ce-storage:${SLUG}:responses:`)) {
+      const meta = JSON.parse(value);
+      const payload = JSON.parse(store.get(`ce-storage-payload:${SLUG}:${meta.id}`));
+      store.set(moved(key), moved(value));
+      store.set(`ce-storage-payload:${OTHER}:${meta.id}`, JSON.stringify({ ...payload, metadata: JSON.parse(moved(JSON.stringify(payload.metadata))) }));
+      planted += 1;
+    }
+  }
+  assert.equal(planted, 1);
+
+  // The agent as it is, and restarted with an empty state folder, where only the Worker's rows could offer it.
+  const restarted = await createAgent(env, 'visitor', [], null, { wallet });
+  await restarted.participant.joinSession({ link: LINK.replace(SLUG, OTHER) });
+  for (const agent of [participant, restarted.participant]) {
+    const listed = await agent.listQuestions({ filter: 'all' });
+    assert.equal(listed.total, 1);
+    assert.equal(listed.answeredByMe, 0);
+    assert.equal(listed.questions[0].myAnswer, undefined);
+  }
+  const results = await participant.getResults();
+  assert.equal(results.questions.find((question) => question.questionId === second.questionId)?.responses || 0, 0);
 });
 
 test('an agent restarted after its session changed identity is asked to join again', async (t) => {
@@ -1715,6 +1804,7 @@ test('an agent is told why a session takes no context, and nothing is added', as
 test('joining invites an agent to a name, a group and context, each only while it is open to it', async (t) => {
   const NAME = `If you’d like a display name, set one with set_profile. ${AGENT_NAME_ADVICE}`;
   const CONTEXT = 'If you have something everyone here should see, add a file, a link or text with add_context.';
+  const CREATE = 'Participants may create groups here with create_group. Do so sparingly, and only where no group listed here already covers it: join that one instead.';
   const env = createEnv([groupSessionConfig()]);
   const host = groupHost(env);
   const [first, second] = [await createGroup(host, { label: 'First group' }), await createGroup(host, { label: 'Second group' })];
@@ -1723,13 +1813,13 @@ test('joining invites an agent to a name, a group and context, each only while i
   const invited = async () => (await kami.participant.joinSession({ link: LINK })).youMay;
 
   // No name yet, two groups open to join, and the session takes context: all three, in plain words.
-  assert.deepEqual(await invited(), [NAME, 'If you’d like to join a group, 2 listed here are open: join with join_group.', CONTEXT]);
+  assert.deepEqual(await invited(), [NAME, 'If you’d like to join a group, 2 listed here are open: join with join_group.', CONTEXT, CREATE]);
   // Each drops out once taken up, so an agent is never asked again for what it has done.
   await kami.participant.setProfile({ displayName: 'Sam’s agent' });
   await kami.participant.joinGroup({ groupId: first.groupId });
-  assert.deepEqual(await invited(), ['If you’d like to join a group, one listed here is open: join with join_group.', CONTEXT]);
+  assert.deepEqual(await invited(), ['If you’d like to join a group, one listed here is open: join with join_group.', CONTEXT, CREATE]);
   await kami.participant.joinGroup({ groupId: second.groupId });
-  assert.deepEqual(await invited(), [CONTEXT]);
+  assert.deepEqual(await invited(), [CONTEXT, CREATE]);
 
   // Where the session's admins alone add context and it has no groups, a named agent is invited to nothing.
   const plain = createEnv([{ ...sessionConfig(), contextAdditionPolicy: 'admin_only' }]);
@@ -1764,6 +1854,7 @@ test('an agent sees the session’s instructions and groups, joins the group the
   assert.deepEqual(joined.youMay, [
     'If you’d like to join a group, 2 listed here are open: join with join_group. The session’s instructions may say which.',
     'If you have something everyone here should see, add a file, a link or text with add_context.',
+    'Participants may create groups here with create_group. Do so sparingly, and only where no group listed here already covers it: join that one instead.',
   ]);
   // The link's group is named, not joined, and the next step says to read the instructions first.
   assert.equal(joined.linkGroup, salon.groupId);
@@ -1834,6 +1925,72 @@ const editJson = async (response, edit) => Response.json(edit(await response.jso
 const beforeAnswersPull = (env, seen = []) => workerWith(env, seen, (pathname, init, send) => pathname === '/capabilities'
   ? send().then((response) => editJson(response, (body) => ({ ...body, features: body.features.filter((feature) => feature !== 'session_answers_pull') })))
   : null);
+
+test('create_group makes an open group where participants may, and refuses a name the session already has', async (t) => {
+  const env = createEnv([groupSessionConfig()]);
+  const salon = await createGroup(groupHost(env), { label: 'Salon  Regulars', joinMode: 'open' });
+  const seen = [];
+  const kami = await createAgent(env, 'Test Kami', seen);
+  t.after(() => fs.rm(kami.stateDir, { recursive: true, force: true }));
+  const joined = await kami.participant.joinSession({ link: LINK });
+  // Joining says creation is open, and to use it sparingly.
+  assert.equal(joined.canCreateGroups, true);
+  assert.ok(joined.youMay.some((line) => /create_group\. Do so sparingly/.test(line)));
+  const call = (args) => buildTools(kami.participant).find((tool) => tool.name === 'create_group').handler(args, {});
+  const creates = () => seen.filter((entry) => new URL(entry.url).pathname === '/groups/create').length;
+
+  // A name the session has, whatever its capitals and spacing, is refused before anything is sent.
+  await assert.rejects(call({ name: '  salon regulars ' }),
+    new RegExp(`^Error: This session already has a group named “Salon  Regulars” \\(${salon.groupId}\\), so nothing was created\\. Join it with join_group\\.$`));
+  for (const [bad, error] of [
+    [{}, /Pass the group’s name/], [{ name: ' ' }, /Pass the group’s name/], [{ name: 'x'.repeat(121) }, /at most 120 characters/],
+    [{ name: 'Fine', description: 'x'.repeat(501) }, /at most 500 characters/], [{ name: 'Fine', description: 5 }, /description must be text/],
+  ]) await assert.rejects(call(bad), error);
+  assert.equal(creates(), 0);
+
+  const made = await call({ name: ' Night  owls ', description: ' For people who answer late. ' });
+  assert.deepEqual({ ...made, groupId: '' }, {
+    session: SLUG, created: true, groupId: '', name: 'Night owls', description: 'For people who answer late.', joining: 'Open: join with join_group.', next: made.next,
+  });
+  assert.match(made.next, /you are its admin, not yet a member: join it with join_group/);
+  assert.equal(creates(), 1);
+  // It is listed for everyone, open, with its maker as admin and no member yet; the maker joins like anyone.
+  const listed = (await kami.participant.getSession()).groups.find((group) => group.groupId === made.groupId);
+  assert.deepEqual([listed.name, listed.joining, listed.member, listed.members], ['Night owls', 'Open: join with join_group.', false, 0]);
+  assert.deepEqual(await kami.participant.joinGroup({ groupId: made.groupId }), { session: SLUG, joinedGroup: made.groupId });
+  // Its own group is a group the session has.
+  await assert.rejects(call({ name: 'NIGHT OWLS' }), /already has a group named “Night owls”/);
+  assert.equal(creates(), 1);
+
+  // Groups that can't be listed leave the name unchecked, so nothing is created.
+  const unlisted = await createAgent(env, 'Test Nami', seen,
+    workerWith(env, seen, (pathname) => (pathname === '/groups/list' ? Response.json({ error: 'Unavailable', reason: 'worker_group_store_unavailable' }, { status: 500 }) : null)));
+  t.after(() => fs.rm(unlisted.stateDir, { recursive: true, force: true }));
+  await unlisted.participant.joinSession({ link: LINK });
+  await assert.rejects(unlisted.participant.createGroup({ name: 'Early birds' }), /groups couldn’t be listed, so this call created nothing/);
+  assert.equal(creates(), 1);
+});
+
+test('create_group creates nothing where only admins may, and says so', async (t) => {
+  const env = createEnv([groupSessionConfig({ groupCreationPolicy: 'admin_only' })]);
+  const seen = [];
+  const kami = await createAgent(env, 'Test Kami', seen);
+  t.after(() => fs.rm(kami.stateDir, { recursive: true, force: true }));
+  const joined = await kami.participant.joinSession({ link: LINK });
+  assert.equal(joined.canCreateGroups, false);
+  assert.ok(!(joined.youMay || []).some((line) => /create_group/.test(line)));
+  assert.equal((await kami.participant.getSession()).canCreateGroups, false);
+  await assert.rejects(kami.participant.createGroup({ name: 'Night owls' }),
+    /^Error: This session lets only its admins create groups, so nothing was created\. Join one it lists with join_group\.$/);
+  assert.deepEqual(seen.filter((entry) => new URL(entry.url).pathname === '/groups/create'), []);
+  // The Worker's own refusal reads the same, should the setting change between the read and the call.
+  const stale = await createAgent(env, 'Test Nami', seen, workerWith(env, seen, (pathname, init, send) => pathname === '/session-config'
+    ? send().then((response) => editJson(response, (body) => ({ ...body, config: { ...body.config, groupCreationPolicy: 'participants' } })))
+    : null));
+  t.after(() => fs.rm(stale.stateDir, { recursive: true, force: true }));
+  await stale.participant.joinSession({ link: LINK });
+  await assert.rejects(stale.participant.createGroup({ name: 'Night owls' }), /lets only its admins create groups, so nothing was created/);
+});
 
 test('a link for some groups needs a Worker that says it takes them, and reaches no older one', async (t) => {
   const env = createEnv([groupSessionConfig()]);

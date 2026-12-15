@@ -204,6 +204,20 @@ describe('renderSurveyResultsFilterExportControls', () => {
     expect(props.onToggleExportArea).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['survey', 'questions'])(
+    'withholds the %s export actions while a Group filter’s members are not known',
+    (viewMode) => {
+      const props = createProps({ viewMode, filterState: { sbtFilter: null }, groupMembersPending: true });
+      const { rerender } = render(renderSurveyResultsFilterExportControls(props));
+      expect(screen.queryByRole('button', { name: 'Export Data' })).toBeNull();
+      rerender(renderSurveyResultsFilterExportControls({ ...props, groupMembersPending: false }));
+      fireEvent.click(screen.getByRole('button', { name: 'Export Data' }));
+      expect(props.onToggleExportArea).toHaveBeenCalledTimes(1);
+      rerender(renderSurveyResultsFilterExportControls({ ...props, groupMembersPending: true }));
+      expect(screen.queryByRole('button', { name: 'Export Data' })).toBeNull();
+    },
+  );
+
   it('requires a resolved map for the current saved Questions selection, even when returning to an earlier filter', () => {
     const selected = (hex: string) =>
       createProps({

@@ -5,7 +5,7 @@ import { applySessionConfigMutation } from '../../../../../workers/sessionCorsWo
 import { resolveAiDailyLimit } from '../../../../../workers/sessionCorsWorker/aiRateLimitPolicy.js';
 import { projectPublicWorkerSessionConfig } from '../../../../../workers/shared/workerSessionConfig.mjs';
 import { WORKER_CANONICAL_SET_CONFIG_KEYS } from '@ce-shared/sessionConfigEdits.mjs';
-import { GROUP_JOIN_CHOICES_FIELD } from '@ce-shared/workerSessionPublicConfig.mjs';
+import { GROUP_AGENTS_READY_FIELD, GROUP_JOIN_CHOICES_FIELD } from '@ce-shared/workerSessionPublicConfig.mjs';
 import { readWorkerGroupMemberCeiling } from '@ce-shared/workerGroupJoin.mjs';
 import { cloneSessionModePreset, compileSessionModeProfile } from '../../../utilities/session/sessionModeProfile';
 import { buildSessionWizardDefaultTemplate } from '../sessionWizardDraftState';
@@ -15,9 +15,15 @@ import { editSessionSetupProfile, setEncryptionMode, setResultsVisibility } from
 import { normalizeInterviewSettings } from '@ce-shared/interviewSettings.mjs';
 import { normalizeResultsAnalysisSettings } from '@ce-shared/resultsAnalysisSettings.mjs';
 import { SESSION_TEMPLATE_FORMAT, sessionTemplateFromDraft } from '@ce-shared/sessionTemplate.mjs';
-import { SESSION_AGENT_DEFAULT_INSTRUCTIONS } from '@ce-shared/sessionAgent.mjs';
+import {
+  SESSION_AGENT_DEFAULT_INSTRUCTIONS,
+  type SessionAgentStyle,
+  groupAgentsCeiling,
+  validateGroupAgents,
+} from '@ce-shared/sessionAgent.mjs';
 import {
   applyTemplateToSessionSettingsDraft,
+  keepSettingsWorkerRefuses,
   buildSessionSettingsDraft,
   buildSessionSettingsSave,
   describeSessionSettingsPath,
@@ -401,6 +407,78 @@ describe('saving the edit page through the Session Worker', () => {
     expect(buildSessionSettingsSave(before, draft).patch).not.toHaveProperty('sessionModeProfile');
   });
 
+  it('keeps the session’s own value where its Worker does not take a setting an imported template brings', () => {
+    const before = projectPublicWorkerSessionConfig(publishedSession());
+    const own = buildSessionSettingsDraft(before);
+    const made = sessionTemplateFromDraft(own);
+    if (!made.ok) throw new Error('Expected the session to export as a template');
+    const memberProfile = structuredClone(before.sessionModeProfile);
+    expect(memberProfile.results.visibility).not.toBe('session_member_full');
+    memberProfile.results.visibility = 'session_member_full';
+    // A template from a newer release: settings an older Worker refuses, with the whole save.
+    const template = {
+      ...made.template,
+      interviewMode: {
+        ...made.template.interviewMode,
+        dataNote: 'Kept by the research team.',
+        keepDraftTextForAdmins: true,
+        voiceSessionContext: true,
+        questionOrder: 'arranged',
+        openingPrompt: 'What brought you here?',
+      },
+      sessionModeProfile: memberProfile,
+    };
+    const imported = applyTemplateToSessionSettingsDraft(own, template).draft;
+    const everything = {
+      dataNoteSupported: true,
+      draftTextSupported: true,
+      voiceContextSupported: true,
+      questionOrderSupported: true,
+      memberResultsSupported: true,
+    };
+
+    // A Worker that takes them all gets them all.
+    expect(keepSettingsWorkerRefuses(imported, own, everything)).toEqual(imported);
+    expect(readCacheFixture(imported, ['sessionModeProfile', 'results', 'visibility'])).toBe('session_member_full');
+
+    const older = keepSettingsWorkerRefuses(imported, own, {
+      dataNoteSupported: false,
+      draftTextSupported: false,
+      voiceContextSupported: false,
+      questionOrderSupported: false,
+      memberResultsSupported: false,
+    });
+    const interview = spreadFixture(older.interviewMode);
+    const ownInterview = spreadFixture(own.interviewMode);
+    for (const key of ['dataNote', 'keepDraftTextForAdmins', 'voiceSessionContext', 'questionOrder']) {
+      expect(interview[key]).toEqual(ownInterview[key]);
+    }
+    // What every supported Worker takes still follows the template.
+    expect(interview.openingPrompt).toBe('What brought you here?');
+    expect(readCacheFixture(older, ['sessionModeProfile', 'results', 'visibility'])).toBe(
+      before.sessionModeProfile.results.visibility,
+    );
+    const { patch } = buildSessionSettingsSave(before, older);
+    for (const key of ['dataNote', 'keepDraftTextForAdmins', 'voiceSessionContext', 'questionOrder']) {
+      expect(patch.interviewMode).not.toHaveProperty(key);
+    }
+    expect(patch.interviewMode).toMatchObject({ openingPrompt: 'What brought you here?' });
+    expect(patch).not.toHaveProperty('sessionModeProfile');
+    // Without the fix the same import sends them, and such a Worker answers 400.
+    expect(buildSessionSettingsSave(before, imported).patch.interviewMode).toMatchObject({
+      dataNote: 'Kept by the research team.',
+      voiceSessionContext: true,
+    });
+
+    // Not yet known is not a refusal: the page shows those two settings while they are on.
+    const unknown = keepSettingsWorkerRefuses(imported, own, {
+      ...everything,
+      voiceContextSupported: null,
+      questionOrderSupported: null,
+    });
+    expect(readCacheFixture(unknown, ['interviewMode', 'voiceSessionContext'])).toBe(true);
+  });
+
   it('leaves who can add context alone when a template is imported, and saves a change without signing anyone out', () => {
     const stored = { ...publishedSession(), contextAdditionPolicy: 'admin_only' };
     const before = projectPublicWorkerSessionConfig(stored);
@@ -659,6 +737,35 @@ describe('saving the edit page through the Session Worker', () => {
     });
     expect(off.save.patch).toEqual({ namesPublic: false });
     expect(off.result).toMatchObject({ ok: true });
+
+    // Left alone, it is never sent, so a Worker too old to know it refuses nothing.
+    const untouched = editAndSave(stored, (draft) => {
+      draft.sessionName = 'Renamed';
+    });
+    expect(untouched.save.patch).toEqual({ sessionName: 'Renamed' });
+  });
+
+  it('saves the Google sign-in choice only when it changes, and signs no one out', () => {
+    const stored = publishedSession();
+    // Offered unless turned off: a session that never set it shows the box ticked.
+    const off = editAndSave(stored, (draft) => {
+      expect(draft.googleSignInEnabled).toBe(true);
+      draft.googleSignInEnabled = false;
+    });
+    expect(off.save.patch).toEqual({ googleSignInEnabled: false });
+    expect(off.save.classification).toMatchObject({ content: ['googleSignInEnabled'], signsParticipantsOut: false });
+    expect(describeSessionSettingsPath('googleSignInEnabled')).toBe('Offer Google sign-in');
+    expect(off.result).toMatchObject({ ok: true });
+    expect(projectPublicWorkerSessionConfig(readCacheFixture(off, ['result', 'config'])).googleSignInEnabled).toBe(
+      false,
+    );
+
+    const on = editAndSave(readCacheFixture(off, ['result', 'config']), (draft) => {
+      expect(draft.googleSignInEnabled).toBe(false);
+      draft.googleSignInEnabled = true;
+    });
+    expect(on.save.patch).toEqual({ googleSignInEnabled: true });
+    expect(on.result).toMatchObject({ ok: true });
 
     // Left alone, it is never sent, so a Worker too old to know it refuses nothing.
     const untouched = editAndSave(stored, (draft) => {
@@ -996,6 +1103,25 @@ describe('saving the edit page through the Session Worker', () => {
       draft.sessionName = 'Renamed';
     });
     expect(untouched.save.patch).toEqual({ sessionName: 'Renamed' });
+  });
+
+  // The page has no control for it yet. The site's code reads it with the shared names, which are typed.
+  it('reads whether a session’s groups may have agents, and leaves the setting as it is on a save', () => {
+    const allowed = workerSave(publishedSession(), { groupAgents: { answers: 'general' } });
+    expect(allowed).toMatchObject({ ok: true });
+    const stored = cacheFixtureObject(readCacheFixture(allowed, ['config']));
+    const shown = projectPublicWorkerSessionConfig(stored);
+    expect(shown[GROUP_AGENTS_READY_FIELD]).toBe(true);
+    const ceiling: SessionAgentStyle | null = groupAgentsCeiling(shown.groupAgents);
+    expect([ceiling, groupAgentsCeiling(undefined)]).toEqual(['general', null]);
+    const refused = validateGroupAgents({ answers: 'everything' });
+    expect(refused.ok ? '' : refused.error).toContain('General or Detailed');
+
+    const renamed = editAndSave(stored, (draft) => {
+      draft.sessionName = 'Renamed';
+    });
+    expect(renamed.save.patch).toEqual({ sessionName: 'Renamed' });
+    expect(readCacheFixture(renamed.result, ['config'])).toMatchObject({ groupAgents: { answers: 'general' } });
   });
 
   it('saves nothing when nothing changed', () => {

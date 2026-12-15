@@ -1119,6 +1119,7 @@ export const mapInterviewEvidenceToResponses = async ({
         aiData: { questions: proposed },
         selectedTypes: ['freeform', 'rating', 'multichoice', 'binary', 'quadratic'],
         count: MAX_SUGGESTED_QUESTIONS_PER_ROUND,
+        sessionConfig,
       }).statements,
     );
   }

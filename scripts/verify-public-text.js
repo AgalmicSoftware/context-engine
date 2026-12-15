@@ -50,6 +50,20 @@ function lineForOffset(text, offset) {
   return text.slice(0, offset).split('\n').length;
 }
 
+// The private markers in one file's text. The history scan uses it on each
+// replayed commit, where a marker a later commit removes would stay public.
+function findForbiddenMarkers(text) {
+  const findings = [];
+  for (const marker of FORBIDDEN_MARKERS) {
+    marker.re.lastIndex = 0;
+    let match;
+    while ((match = marker.re.exec(text)) !== null) {
+      findings.push({ line: lineForOffset(text, match.index), kind: marker.label, detail: match[0].trim() });
+    }
+  }
+  return findings;
+}
+
 function isProbablyBinary(buffer) {
   if (buffer.includes(0)) return true;
   const sampleLength = Math.min(buffer.length, 4096);
@@ -131,18 +145,7 @@ function verifyPublicText(rootDir = path.resolve(__dirname, '..')) {
   const findings = [];
 
   for (const file of textFiles) {
-    for (const marker of FORBIDDEN_MARKERS) {
-      marker.re.lastIndex = 0;
-      let match;
-      while ((match = marker.re.exec(file.text)) !== null) {
-        findings.push({
-          file: file.relativePath,
-          line: lineForOffset(file.text, match.index),
-          kind: marker.label,
-          detail: match[0].trim(),
-        });
-      }
-    }
+    for (const marker of findForbiddenMarkers(file.text)) findings.push({ file: file.relativePath, ...marker });
   }
 
   return { findings, scannedFiles: textFiles.length };
@@ -172,6 +175,8 @@ if (require.main === module) process.exitCode = main();
 
 module.exports = {
   collectGitVisiblePaths,
+  findForbiddenMarkers,
   formatFindings,
+  isExemptPath,
   verifyPublicText,
 };

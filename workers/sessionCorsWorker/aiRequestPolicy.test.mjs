@@ -29,6 +29,8 @@ const invoke = async (adapter, payload = {}, config) => {
 
 for (const adapter of adapters) {
   const [provider, , model, otherModel] = adapter;
+  // OpenRouter counts thinking against the limit, so its requests get a reasoning model's room.
+  const chatCeiling = provider === 'openrouter' ? 16000 : 2048;
   test(`${provider}: session model swaps are refused before contacting a provider`, async () => {
     const { response, calls } = await invoke(adapter, { model: otherModel });
     assert.equal(response.status, 403);
@@ -40,7 +42,7 @@ for (const adapter of adapters) {
       for (const value of [64000, '64000', -1, 0, null, {}, 'unlimited']) {
         const { response, calls } = await invoke(adapter, { [name]: value, thinking: true });
         assert.equal(response.status, 200);
-        assert.equal(calls[0].body.max_tokens, 2048, `${name}: ${JSON.stringify(value)}`);
+        assert.equal(calls[0].body.max_tokens, chatCeiling, `${name}: ${JSON.stringify(value)}`);
         assert.equal(calls[0].body.max_completion_tokens, undefined);
       }
     }
@@ -69,7 +71,7 @@ for (const adapter of adapters) {
     for (const [taskType, requested, expected] of [
       ['generate', 32768, 16000], ['analysis', 7000, 7000], ['interview-map', 8000, 8000],
       ['summarize', 1200, 1200], ['interview-opening', 2000, 2000], ['interview-opening', 8000, 2000], ['rewrite', 64000, 16000], ['rank', 64000, 16000], ['summarize', 32768, 16000],
-      ['compare', 16384, 16000], ['categorize', 16384, 16000], ['session-agent', 64000, 16000], ['unknown-task', 64000, 2048],
+      ['compare', 16384, 16000], ['categorize', 16384, 16000], ['session-agent', 64000, 16000], ['unknown-task', 64000, chatCeiling],
     ]) {
       const { calls } = await invoke(adapter, { taskType, max_output_tokens: requested });
       assert.equal(calls[0].body.max_tokens, expected, taskType);
@@ -109,6 +111,8 @@ test('interview mapping gets a long reply only on a model documented to take one
     ['openai', 'gpt-4.1'], ['openai', 'o4-mini'], ['anthropic', 'claude-opus-5-5'], ['anthropic', 'claude-sonnet-5-5'],
     ['anthropic', 'claude-haiku-4-5'], ['anthropic', 'claude-opus-4-5-20251101'], ['openrouter', 'openai/gpt-6.1-sol'],
     ['openrouter', 'anthropic/claude-opus-5-5'], ['openrouter', 'anthropic/claude-sonnet-4.5'], ['openrouter', 'anthropic/claude-opus-5.5'],
+    ['openrouter', 'z-ai/glm-5.4'], ['openrouter', 'z-ai/glm-5.3'], ['openrouter', 'deepseek/deepseek-v4-pro'],
+    ['openrouter', 'deepseek/deepseek-v4.1-flash'], ['openrouter', 'moonshotai/kimi-k3.1-pro'], ['openrouter', 'openai/gpt-oss-120b'],
   ]) {
     assert.equal(bound(provider, model, 64000), 32000, model);
     assert.equal(bound(provider, model, 12000), 12000, model);
@@ -170,6 +174,28 @@ test('custom rpcKey and credential-free endpoints do not spend the stored key', 
   assert.equal(body.max_tokens, 5000);
 });
 
+test('a session that stores a retired transcription model keeps its name and reaches gpt-transcribe', async () => {
+  for (const stored of ['gpt-4o-transcribe', 'gpt-4o-mini-transcribe']) {
+    for (const model of [stored, 'gpt-transcribe']) {
+      const formData = new FormData();
+      formData.set('file', new File(['synthetic audio'], 'clip.wav'));
+      formData.set('model', model);
+      const calls = [];
+      const result = await transcribe({ transcribeRequest: normalizeTranscribeRequestPayload({ formData }),
+        config: { ai: { models: { transcription: { provider: 'openai', model: stored } } } },
+        secrets: { openaiKey: 'synthetic-session-key' },
+        deps: { json: (body, status) => Response.json(body, { status }), safeFetch: async (_, init) => {
+          calls.push(init.body.get('model'));
+          return Response.json({ text: 'Synthetic transcript' });
+        } },
+      });
+      // The stored name is still the only one allowed: a request naming the replacement is a swap.
+      assert.equal(result.status, model === stored ? 200 : 403);
+      assert.deepEqual(calls, model === stored ? ['gpt-transcribe'] : []);
+    }
+  }
+});
+
 test('transcription accepts only the configured session model and leaves BYO unchanged', async () => {
   for (const apiKey of ['', 'synthetic-byo-key']) {
     for (const model of ['whisper-1', 'gpt-transcribe']) {
@@ -188,7 +214,8 @@ test('transcription accepts only the configured session model and leaves BYO unc
       });
       const allowed = apiKey || model === 'whisper-1';
       assert.equal(result.status, allowed ? 200 : 403);
-      assert.deepEqual(calls, allowed ? [model] : []);
+      // OpenAI retires whisper-1 for every key, so a participant's own key gets the replacement too.
+      assert.deepEqual(calls, allowed ? ['gpt-transcribe'] : []);
       if (!allowed) assert.equal((await result.json()).reason, 'ai_model_not_allowed');
     }
   }
@@ -206,11 +233,14 @@ for (const [provider, model] of [['openrouter', 'openai/gpt-5'], ['openrouter', 
       assert.equal(bounded.payload.reasoning_effort, 'low');
       const { response, calls } = await invoke(adapter, payload, config);
       assert.equal(response.status, 200);
-      assert.equal(calls[0].body.max_completion_tokens, expected);
-      assert.equal(calls[0].body.max_tokens, undefined);
+      // OpenRouter names the same limit max_tokens.
+      const [field, other] = provider === 'openrouter' ? ['max_tokens', 'max_completion_tokens'] : ['max_completion_tokens', 'max_tokens'];
+      assert.equal(calls[0].body[field], expected);
+      assert.equal(calls[0].body[other], undefined);
     }
     const photo = await invoke(adapter, { model, taskType: 'summarize', max_tokens: 1200 }, config);
-    assert.equal(photo.calls[0].body.max_completion_tokens, 1200, 'A smaller caller bound still wins');
+    const sent = photo.calls[0].body;
+    assert.equal(sent.max_completion_tokens ?? sent.max_tokens, 1200, 'A smaller caller bound still wins');
   });
 }
 

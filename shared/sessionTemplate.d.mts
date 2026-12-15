@@ -48,7 +48,15 @@ export type SessionTemplate = {
   resultsAnalysis: ResultsAnalysisSettings;
   ai: {
     reasoningEffort: string;
-    models: { fast: SessionTemplateModel; thinking: SessionTemplateModel; transcription: SessionTemplateModel };
+    /** Whether OpenRouter may use only zero-data-retention providers. */
+    openrouterZdr: 'only' | 'off';
+    models: {
+      fast: SessionTemplateModel;
+      thinking: SessionTemplateModel;
+      transcription: SessionTemplateModel;
+      /** The Session Agent's own model; left out, it follows the fast model. */
+      'session-agent'?: SessionTemplateModel;
+    };
   };
   /** Shape-checked only; validateSessionModeProfile judges it. null keeps the page's default profile. */
   sessionModeProfile: Record<string, unknown> | null;

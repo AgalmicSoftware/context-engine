@@ -310,7 +310,8 @@ export const createWorkerClient = ({
       throw new WorkerRequestError(explainFailure(response.status, error, path, isRecord(data) ? text(data.reason) : ''), {
         status: response.status,
         code: isRecord(data) ? text(data.code) || text(data.reason) || error : '',
-        details: { balanceEth: text(data?.balanceEth), thresholdEth: text(data?.thresholdEth) },
+        // questionId, hidden: the question a repeated one says the same as, in a session with random ids.
+        details: { balanceEth: text(data?.balanceEth), thresholdEth: text(data?.thresholdEth), questionId: text(data?.questionId), hidden: data?.hidden === true },
       });
     }
     return asText ? raw : data;
@@ -551,6 +552,8 @@ export const createWorkerClient = ({
   const joinGroup = (groupId, { signal, secret, proof } = {}) => request('/groups/join', {
     method: 'POST', auth: true, signal, body: { sessionId, groupId, ...(secret ? { secret } : {}), ...(proof ? { proof } : {}) },
   });
+  /** Makes an open group, as the session page does for a participant; the caller becomes its admin. */
+  const createGroup = (group, { signal } = {}) => request('/groups/create', { method: 'POST', auth: true, signal, body: { sessionId, group } });
   const leaveGroup = (groupId, { signal } = {}) => request('/groups/leave', { method: 'POST', auth: true, signal, body: { sessionId, groupId } });
 
   /** The groups this agent may see, with their member counts. Signed out, a private session lists the one group `joinGroup` names.
@@ -609,6 +612,7 @@ export const createWorkerClient = ({
     uploadForm,
     contextAction,
     readContextText,
+    createGroup,
     joinGroup,
     leaveGroup,
     listGroups,

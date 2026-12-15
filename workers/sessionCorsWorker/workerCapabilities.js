@@ -15,6 +15,7 @@ import { AGENT_SIGN_IN_FEATURE } from '../../shared/agentSignIn.mjs';
 import { MANUAL_INPUT_FEATURE } from '../../shared/manualInput.mjs';
 import { WORKER_GROUP_READ_CODE_FEATURE, WORKER_GROUP_READ_PROOF_V2_FEATURE } from '../../shared/workerGroupJoin.mjs';
 
+import { QUESTION_IDS_FEATURE } from '../../shared/questions/questionId.mjs';
 import { ANSWER_STORE_FEATURE } from './answerStoreBinding.js';
 import { SESSION_ANSWERS_FEATURE } from './sessionAnswersRoute.js';
 export const FEATURES = Object.freeze([
@@ -40,6 +41,13 @@ export const FEATURES = Object.freeze([
   'context_sources_v1',
   'draft_text_v1',
   'envelope_export_identity_v1',
+  // googleSignInEnabled, by which a session's page leaves out "Continue with Google"; an older Worker refuses
+  // the key on save.
+  'google_sign_in_switch_v1',
+  // A group may have an agent of its own: the session's groupAgents setting, a group record's `agent`,
+  // /group-agent/status and /group-agent/ask, and each group's stored chats, carried by a backup. An older Worker
+  // refuses the session's setting on save and drops a group's `agent` unsaved, so sites check before offering either.
+  'group_agents_v1',
   // A one-use group code can read without being spent, with a proof made for this Worker. Listed only by a
   // Worker deployed with CE_GROUP_CODE_READS on (see workerGroupCodeReadsOn).
   WORKER_GROUP_READ_CODE_FEATURE,
@@ -56,8 +64,14 @@ export const FEATURES = Object.freeze([
   // manualInputEnabled, POST /manual-input/grant and the check on uploads marked as an admin's manual input; an
   // older Worker refuses the key on save and stores such a record unchecked.
   MANUAL_INPUT_FEATURE,
+  // ai.openrouterZdr: whether OpenRouter may route only to providers with zero data retention. An older Worker
+  // ignores the key, so a site checks before it saves 'only'.
+  'openrouter_zdr_v1',
   'participant_context_links_v1',
   'participant_context_v1',
+  // A session made here may give its questions random IDs (the questionIds setting) and then refuses a second
+  // readable question with the same content; an older Worker refuses the key on save.
+  QUESTION_IDS_FEATURE,
   'recovery_key_export',
   'response_upload_receipts',
   'results_analysis_retry_v1',
@@ -81,6 +95,8 @@ export const FEATURES = Object.freeze([
   'storage_read_batch_v1',
   'upload_authority_stamps',
   'worker_groups',
+  // POST /admin/update-worker: an admin with a Cloudflare token replaces this Worker's code with a newer release.
+  'worker_self_update_v1',
 ]);
 // The Session Agent can answer on Cloudflare's models: only a Worker with the AI binding.
 export const WORKERS_AI_FEATURE = 'workers_ai_v1';

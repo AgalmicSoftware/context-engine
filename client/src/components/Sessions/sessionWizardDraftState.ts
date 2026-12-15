@@ -287,6 +287,8 @@ export const buildSessionWizardDefaultTemplate = (): AnyRecord => {
   draft.ai = {
     ...(draft.ai && typeof draft.ai === 'object' ? draft.ai : {}),
     reasoningEffort: DEFAULT_REASONING_EFFORT,
+    // Stated, so that Create checks the session's Worker can apply it.
+    openrouterZdr: 'only',
     models: {
       ...aiModels,
       fast: {

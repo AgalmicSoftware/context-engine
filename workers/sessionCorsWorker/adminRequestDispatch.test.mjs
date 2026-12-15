@@ -2569,3 +2569,51 @@ test('a refused group action is a failed admin sign-in only when its signer runs
     assert.deepEqual(events, counted, `${sessionAdmin ? 'session admin' : 'signer'}: ${reason}`);
   }
 });
+
+test('update-worker passes the signed token to the updater and never caches the reply', async () => {
+  const seen = [];
+  const result = await dispatchAdminRequest({
+    request: {
+      url: 'https://ce-session-a.example-sub.workers.dev/admin/update-worker',
+      json: async () => createSignedBody({ cloudflareApiToken: 'cf-token', targetBundleSha256: 'a'.repeat(64) }),
+    },
+    env: { CE_DEPLOYMENT_ID: 'deployment-1' },
+    baseHeaders: {},
+    slug: 'session-a',
+    action: 'update-worker',
+    deps: createAdminDeps({
+      executeWorkerSelfUpdate: async (args) => {
+        seen.push(args);
+        return { ok: true, status: 200, body: { ok: true, updated: true } };
+      },
+    }),
+  });
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body, { ok: true, updated: true });
+  assert.equal(result.headers.get('Cache-Control'), 'no-store');
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].apiToken, 'cf-token');
+  assert.equal(seen[0].requestUrl, 'https://ce-session-a.example-sub.workers.dev/admin/update-worker');
+  assert.equal(seen[0].env.CE_DEPLOYMENT_ID, 'deployment-1');
+});
+
+test('update-worker is refused before the updater runs when the signer is not an admin', async () => {
+  let ran = false;
+  const result = await dispatchAdminRequest({
+    request: { url: 'https://ce-session-a.example-sub.workers.dev/admin/update-worker', json: async () => createSignedBody({ cloudflareApiToken: 'cf-token' }) },
+    env: {},
+    baseHeaders: {},
+    slug: 'session-a',
+    action: 'update-worker',
+    deps: createAdminDeps({
+      resolveAdminRequestAuthority: async () => ({ ok: false, response: { body: { error: 'Not an admin.' }, status: 403 } }),
+      recordAbuseEvent: async () => ({ ok: true }),
+      executeWorkerSelfUpdate: async () => {
+        ran = true;
+        return { ok: true, status: 200, body: {} };
+      },
+    }),
+  });
+  assert.equal(result.status, 403);
+  assert.equal(ran, false);
+});

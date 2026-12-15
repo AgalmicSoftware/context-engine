@@ -2,7 +2,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-CE_PUBLIC_RELEASE_STRIP_PATTERNS="$SCRIPT_DIR/lib/public-release-strip-patterns.sh" node - "$@" <<'NODE'
+CE_PUBLIC_RELEASE_STRIP_PATTERNS="$SCRIPT_DIR/lib/public-release-strip-patterns.sh" \
+  CE_PUBLIC_TEXT_VERIFIER="$SCRIPT_DIR/verify-public-text.js" node - "$@" <<'NODE'
 'use strict';
 
 const { execFileSync } = require('node:child_process');
@@ -357,6 +358,9 @@ function scanGitRange(repoDir, baseRef, candidateRef, findings, warnings) {
     .split(/\s+/)
     .filter(Boolean);
   const privateReleasePath = loadPrivateReleasePathMatcher();
+  // The same markers the final tree is checked for. A commit that adds one and
+  // a later commit that removes it would leave it in public history.
+  const publicText = require(path.resolve(String(process.env.CE_PUBLIC_TEXT_VERIFIER || '')));
   let scannedFiles = 0;
 
   for (const commit of commits) {
@@ -396,7 +400,12 @@ function scanGitRange(repoDir, baseRef, candidateRef, findings, warnings) {
         continue;
       }
       const buffer = gitBuffer(repoDir, ['cat-file', 'blob', objectSpec]);
-      if (scanBuffer(toPosix(relativePath), buffer, findings, warnings)) scannedFiles += 1;
+      if (!scanBuffer(toPosix(relativePath), buffer, findings, warnings)) continue;
+      scannedFiles += 1;
+      if (privatePattern || publicText.isExemptPath(toPosix(relativePath))) continue;
+      for (const marker of publicText.findForbiddenMarkers(buffer.toString('utf8'))) {
+        addFinding(findings, 'private-marker', toPosix(relativePath), marker.line, marker.kind);
+      }
     }
   }
 

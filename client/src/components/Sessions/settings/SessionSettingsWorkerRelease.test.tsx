@@ -22,6 +22,7 @@ const renderWith = (workerOrigin: string, capabilities: Record<string, unknown>)
   ) as unknown as typeof fetch;
   render(
     <SessionSettingsPage
+      embedded
       account={ADMIN}
       loginComplete
       toggleLoginModal={jest.fn()}

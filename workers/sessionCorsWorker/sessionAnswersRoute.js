@@ -16,6 +16,8 @@
 // other questions' records are never read; an entry that names none is read
 // and matched on its record.
 
+import { answerQuestionKey } from './answerTally.js';
+
 export const SESSION_ANSWERS_PATH = '/storage/answers';
 // An older Worker has no such route and refuses the setting on save.
 export const SESSION_ANSWERS_FEATURE = 'session_answers_pull';
@@ -26,14 +28,14 @@ const CURSOR_CHARS = 2048;
 // The most questions one page may be limited to, and the longest id taken.
 export const SESSION_ANSWERS_QUESTIONS = 100;
 const QUESTION_ID_CHARS = 200;
-// An answer's list entry holds its question id cut to this length, so ids are compared that far.
-const QUESTION_ID_COMPARED = 128;
-const questionKey = (value) => (typeof value === 'string' ? value.trim().slice(0, QUESTION_ID_COMPARED).toLowerCase() : '');
+const questionKey = answerQuestionKey;
 // With `questionIds`, the answer list is still read in its own order and the
-// other questions' rows passed over: there is no index by question. One call
-// lists on until it has `limit` rows or has made this many list calls, so it
-// passes over at most this many times `limit` rows, and then hands back the
-// list's cursor for the next call.
+// other questions' rows passed over. A session whose coordinator keeps its
+// answers lists them by question from its tally's index once that is built
+// (answerTally.js); until then, and in every other session, one call lists on
+// until it has `limit` rows or has made this many list calls, so it passes
+// over at most this many times `limit` rows, and then hands back the list's
+// cursor for the next call.
 export const SESSION_ANSWERS_SCAN_LISTS = 5;
 // The most record text one page carries, as one batch read's own bound: past
 // it the rest answer 413, to be read on their own, so a page of the largest
@@ -92,7 +94,7 @@ export const sessionAnswersPage = async ({ request, config, address, baseHeaders
     // Never more rows than the page still has room for, so the list's cursor is exactly where this page stopped.
     const query = new URLSearchParams({ resource: 'responses', limit: String(limit - rows.length) });
     if (at) query.set('cursor', at);
-    const listed = await list(query.toString());
+    const listed = await list(query.toString(), wanted ? [...wanted] : null);
     // The list's own refusal, as it gives it: who may list answers is its decision.
     if (!listed.ok) {
       // A later list that fails ends the page at the rows already gathered; the cursor still points at that list.

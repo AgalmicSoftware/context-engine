@@ -19,6 +19,14 @@ export class InterviewCatalogSignInError extends Error {
   }
 }
 
+/** The session has no question an AI could draft an answer to. */
+export class InterviewCatalogEmptyError extends Error {
+  constructor() {
+    super(tr('This session has no questions yet for an AI to draft answers to.'));
+    this.name = 'InterviewCatalogEmptyError';
+  }
+}
+
 /** The signed-in person's catalog ticket, or '' when they have none. `fresh` skips one the Worker refused. */
 export type InterviewCatalogTicketSource = (request: { fresh: boolean }) => Promise<string>;
 
@@ -205,7 +213,7 @@ export const readInterviewKickoffCatalog = async ({
   // A prompt is only ever given with its question ids: an AI whose web tool returns a summary of the catalog
   // can't make the review link without them.
   if (!Array.isArray(catalog.questions) || !catalog.questions.length) {
-    throw new Error(tr('This session has no questions yet for an AI to draft answers to.'));
+    throw new InterviewCatalogEmptyError();
   }
   if (!hasKickoffQuestionIds(catalog, sessionSlug)) throw new Error(INCOMPATIBLE_CATALOG);
   return { ticket: usedTicket, catalog };

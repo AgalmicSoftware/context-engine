@@ -60,6 +60,7 @@ const ADMIN_ONLY_ACTIONS = [
   ['feedback/delete', {}],
   ['session-agent/export', {}],
   ['session-agent/chats/delete', {}],
+  ['group-agent/chats/delete', { groupId: 'circle' }],
   ['refresh-interview-opening', {}],
   ['issue-sponsored-grants', {}],
   ['export-storage-envelopes', {}],

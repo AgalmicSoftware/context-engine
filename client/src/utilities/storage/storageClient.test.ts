@@ -497,6 +497,28 @@ describe('storageClient', () => {
     });
   });
 
+  test('keeps which question a repeated one says the same as, and whether that one is hidden', async () => {
+    const existing = `0x${'e'.repeat(64)}`;
+    fetchWorkerWithAuth.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: 'A session admin hid a question with this content, so it cannot be added again.',
+          reason: 'question_content_exists',
+          questionId: existing,
+          hidden: true,
+        }),
+        { status: 409, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    await expect(
+      uploadDataToSessionStorage({ id: `0x${'a'.repeat(64)}` }, 'json', {
+        sessionSlug: 'alpha',
+        resource: 'questions',
+        sessionConfig: { storageProfile: { backend: 'cloudflare', payloadAccessControl: { mode: 'public_read' } } },
+      }),
+    ).rejects.toMatchObject({ status: 409, reason: 'question_content_exists', questionId: existing, hidden: true });
+  });
+
   test('rejects plaintext uploads when Cloudflare lit_encrypted mode is selected', async () => {
     await expect(
       uploadDataToSessionStorage({ ok: true }, 'json', {

@@ -577,21 +577,29 @@ it("leaves out one's own answer stamped for another session and loads the rest",
     'other-id': { sessionSlug: 'demo-sh', sessionId: `0x${'9'.repeat(32)}`, questionID: 'q2', answer: { value: 'x' } },
     'other-link': { sessionSlug: 'rxc-test', sessionId: SESSION_ID, questionID: 'q3', answer: { value: 'y' } },
   };
+  const deps = {
+    listSessionStorageRefsPage: async () => ({
+      items: Object.keys(payloads).map((id) => ({
+        storageRef: { id },
+        metadata: { responder: '0xabc', createdAt: '2026-01-01T00:00:00Z' },
+      })),
+      cursor: null,
+      listComplete: true,
+    }),
+    readSessionStorageBlob: async ({ storageRef }: any) => new Response(JSON.stringify(payloads[storageRef.id])),
+  };
+  const onOtherSession = jest.fn();
   const rows = await loadWorkerResponses(
-    { sessionSlug: 'demo-sh', sessionConfig: workerConfig, account: '0xabc', ownResponses: true },
-    {
-      listSessionStorageRefsPage: async () => ({
-        items: Object.keys(payloads).map((id) => ({
-          storageRef: { id },
-          metadata: { responder: '0xabc', createdAt: '2026-01-01T00:00:00Z' },
-        })),
-        cursor: null,
-        listComplete: true,
-      }),
-      readSessionStorageBlob: async ({ storageRef }: any) => new Response(JSON.stringify(payloads[storageRef.id])),
-    },
+    { sessionSlug: 'demo-sh', sessionConfig: workerConfig, account: '0xabc', ownResponses: true, onOtherSession },
+    deps,
   );
   expect(rows.map((row) => row.storageRefId)).toEqual(['mine']);
+  // Each one left out is reported, so the page can say so.
+  expect(onOtherSession).toHaveBeenCalledTimes(2);
+  // Results leave such an answer out too, and say nothing: it is somebody's stray, not the reader's own.
+  onOtherSession.mockClear();
+  await loadWorkerResponses({ sessionSlug: 'demo-sh', sessionConfig: workerConfig, onOtherSession }, deps);
+  expect(onOtherSession).not.toHaveBeenCalled();
 });
 
 it('never considers repeated cursors or malformed own payloads a complete empty history', async () => {

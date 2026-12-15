@@ -26,7 +26,7 @@ import {
   mergeTranscriptText,
   normalizeAudioToWav,
   splitAudioBlobToWavChunks,
-  transcriptionChunkSeconds,
+  TRANSCRIBE_MAX_CHUNK_SECONDS,
 } from './aiClientAudioTranscription.js';
 import { getEffectiveArweaveKey } from '../session/resourceKeys.js';
 import { getCorsProxyUrlOrThrow } from '../worker/corsProxy.js';
@@ -442,7 +442,7 @@ const splitWithinWait = async <T>(split: () => Promise<T[]>): Promise<T[]> => {
  * If the file uses an odd/unknown container, we try a minimal client-side
  * normalization to mono WAV (~16 kHz) using Web Audio.
  * Files above the upstream 25 MB limit are chunked client-side before upload, as is
- * audio longer than five minutes for models after whisper-1.
+ * audio longer than five minutes.
  *
  * Return contract unchanged: resolves to string (may be empty) or throws on error.
  */
@@ -492,15 +492,15 @@ export async function transcribeAudio(audioBlobOrFile: AudioUploadBlob, opts: un
   }
 
   const transport = await resolveTranscriptionTransport(opts);
-  const maxSeconds = transcriptionChunkSeconds(transport.transcriptionCfg?.model);
+  const maxSeconds = TRANSCRIBE_MAX_CHUNK_SECONDS;
   const exceedsUploadLimit = (uploadFile?.size || 0) > maxUploadBytes || isTooBig;
   const split = () =>
     splitAudioBlobToWavChunks(uploadFile, { maxUploadBytes, maxSeconds, targetHz: TRANSCRIBE_WAV_TARGET_HZ });
 
   // Regression guard: OpenAI's /transcribe endpoint accepts at most 25 MB per file.
   // Oversize uploads must be chunked client-side or they fail after multipart wrapping.
-  // Models after whisper-1 also stop short on long audio, so theirs is cut by length.
-  const chunkedUploads = exceedsUploadLimit ? await split() : maxSeconds ? await splitWithinWait(split) : [];
+  // Transcription models also stop short on long audio, so it is cut by length.
+  const chunkedUploads = exceedsUploadLimit ? await split() : await splitWithinWait(split);
   // A request cancelled while its settings or audio were prepared starts no upload.
   signal?.throwIfAborted();
   if (exceedsUploadLimit && !chunkedUploads.length) {

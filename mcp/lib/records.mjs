@@ -7,7 +7,7 @@ import {
   ratingScaleFor,
 } from '../../shared/questions/answerValue.mjs';
 import { validateQuadraticQuestion } from '../../shared/questions/quadraticAllocation.mjs';
-import { createQuestionIdDerivation } from '../../shared/questions/questionId.mjs';
+import { createQuestionIdDerivation, newQuestionId, usesRandomQuestionIds } from '../../shared/questions/questionId.mjs';
 
 // Builds the same stored records the web client writes for a passkey
 // participant in a Worker-hosted session, plus a self-declared agent marker.
@@ -177,9 +177,10 @@ const normalizeOptionList = (options) => {
 
 /**
  * Builds one question record for a new statement. Returns { ok, id, record }.
- * `session` is { sessionSlug, sessionId, sessionName }.
+ * `session` is { sessionSlug, sessionId, sessionName }; `sessionConfig` is the
+ * session's settings, which say whether its question ids are random.
  */
-export const buildQuestionRecord = ({ type = 'binary', prompt, options, singleSelect = false, voiceCredits, tags = [], creator, session, profile = {} }) => {
+export const buildQuestionRecord = ({ type = 'binary', prompt, options, singleSelect = false, voiceCredits, tags = [], creator, session, profile = {}, sessionConfig = null }) => {
   if (!QUESTION_TYPES.includes(type)) return fail(`Question type must be one of: ${QUESTION_TYPES.join(', ')}.`);
   // Stored as written (trimmed), like the web client, so ids match its hashing.
   const text = trim(prompt);
@@ -212,6 +213,15 @@ export const buildQuestionRecord = ({ type = 'binary', prompt, options, singleSe
   record.sessionName = trim(session.sessionName) || session.sessionSlug;
   record.sessionSlug = session.sessionSlug;
   record.sessionId = session.sessionId;
-  record.id = generateQuestionId(type, text, optionList, record.singleSelect === true, credits);
-  return { ok: true, id: record.id, record };
+  // What the id always was: a hash of the content. A session with random ids
+  // gives the statement an id of its own and keeps that hash beside it, so its
+  // Worker can still tell a repeated statement.
+  const contentHash = generateQuestionId(type, text, optionList, record.singleSelect === true, credits);
+  if (!usesRandomQuestionIds(sessionConfig)) {
+    record.id = contentHash;
+    return { ok: true, id: record.id, record };
+  }
+  record.id = newQuestionId();
+  record.contentHash = contentHash;
+  return { ok: true, id: record.id, record, contentHash };
 };

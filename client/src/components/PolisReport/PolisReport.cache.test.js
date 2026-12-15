@@ -3302,6 +3302,55 @@ it('uses native Group members for all answer sections and blocks unreadable coho
   }
 });
 
+it('keeps the Filter button while a Group filter’s members can’t be read, so the filter can be cleared', async () => {
+  const tokenSpy = jest
+    .spyOn(require('../../utilities/worker/workerAuth'), 'getWorkerSessionToken')
+    .mockResolvedValue('synthetic-token');
+  const memberSpy = jest
+    .spyOn(require('../../domains/worker/workerGroupPorts'), 'loadWorkerGroupMembers')
+    .mockRejectedValue(new Error('worker_group_member_list_forbidden'));
+  const sessionConfig = {
+    slug: 'group-report',
+    sessionIdHex: '0x' + '3'.repeat(32),
+    corsWorkerUrl: 'https://group-report.example',
+    sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+  };
+  const selection = {
+    sessionSlug: sessionConfig.slug,
+    sessionId: sessionConfig.sessionIdHex,
+    workerUrl: sessionConfig.corsWorkerUrl,
+    creatorInclude: [],
+    creatorExclude: [],
+    responderInclude: [{ groupId: 'eddy-2026', label: 'EDDY-2026' }],
+    responderExclude: [],
+  };
+  const onFilterChange = jest.fn();
+  try {
+    render(
+      <PolisReport
+        {...baseReportProps}
+        account={'0x' + 'a'.repeat(40)}
+        sessionConfig={sessionConfig}
+        slug={sessionConfig.slug}
+        questionResponses={{}}
+        filterState={{ workerGroupFilter: selection }}
+        onFilterChange={onFilterChange}
+      />,
+    );
+    // While the members load, and once the load has failed.
+    expect(screen.getByRole('button', { name: /^Filter: / })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Clear the filter'));
+    expect(screen.getByRole('button', { name: 'Retry Group filter' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Filter: / }));
+    const panel = await screen.findByTestId('report-filter-panel');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Pick housing' }));
+    expect(onFilterChange).toHaveBeenCalledWith(expect.objectContaining({ selectedTags: ['housing'] }));
+  } finally {
+    tokenSpy.mockRestore();
+    memberSpy.mockRestore();
+  }
+});
+
 it('updates all-type summary counts on response nonce changes without waiting for binary analysis', () => {
   const responses = {
     text: [{ responder: 'person-a', response: { type: 'freeform', prompt: 'Explain', answer: { value: 'First' } } }],

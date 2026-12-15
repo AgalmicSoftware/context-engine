@@ -13,8 +13,8 @@ import styles from './Account.module.scss';
 import { tr } from '../../utilities/i18n/translate';
 import { trRich } from '../../utilities/i18n/translateRich';
 
-const LOGIN_FILE_HELP = tr(
-  'A login file signs you in without a passkey. Anyone who has the file can sign in as you, so keep it private, and keep it: it cannot be replaced. This browser asks for the file again after 6 hours, and after you disconnect. If no file was saved, open this page in Safari or Chrome and create it there.',
+export const LOGIN_FILE_HELP = tr(
+  'A login file signs you in without a passkey. Anyone who has the file can sign in as you, so keep it private, and keep it: it cannot be replaced. This browser asks for the file again after 7 days, and after you disconnect. If no file was saved, open this page in Safari or Chrome and create it there.',
 );
 
 const NEW_PASSWORD_HELP = tr(
@@ -369,13 +369,16 @@ export const LoginFilePairLine = ({
   );
 };
 
-const BackRow = ({ onBack }: { onBack: () => void }) => (
+/** Back, on a row of its own. `toMethods` is the one that leaves a way in for the list of them, and takes the focus. */
+export const BackRow = ({ onBack, toMethods = false }: { onBack: () => void; toMethods?: boolean }) => (
   <div className={styles.loginFileBackRow}>
     <button
       type="button"
       className={styles.loginFileBack}
       data-ce-control-appearance="frameless"
-      data-testid="ce-login-file-back"
+      data-testid={toMethods ? 'ce-signin-back' : 'ce-login-file-back'}
+      // The card that opened this view is gone, and the focus with it.
+      autoFocus={toMethods}
       onClick={onBack}
     >
       <FontAwesomeIcon icon={faArrowLeft} /> {tr('Back')}
@@ -456,12 +459,14 @@ type LoginFileAccessProps = {
   passwordRefusedBy: string;
   /** Leaves the notice or the password box, back to the choices. */
   onBack: () => void;
+  /** Leaves the choices, back to the log-in window's ways in. */
+  onLeave: () => void;
 };
 
 // Sign-in for someone whose device cannot use a passkey here: a file they keep, and choose again to sign in.
 // Creating one never signs in by itself: choosing the file to sign in shows that the person has it.
-// One box at most, in one of four states: the "Other options" button; its two choices; once a file was saved, a
-// notice that says how to sign in with it; and, for a chosen file that has a password, the box that asks for it.
+// One box, in one of three states: its two choices; once a file was saved, a notice that says how to sign in with
+// it; and, for a chosen file that has a password, the box that asks for it.
 const LoginFileAccess = ({
   onCreate,
   onChoose,
@@ -470,8 +475,8 @@ const LoginFileAccess = ({
   onPassword,
   passwordRefusedBy,
   onBack,
+  onLeave,
 }: LoginFileAccessProps) => {
-  const [opened, setOpened] = useState(false);
   const chooseFile = (
     <LoginWithFileButton onChoose={onChoose} testId="ce-login-file-choose" inputTestId="ce-login-file-input" />
   );
@@ -502,25 +507,9 @@ const LoginFileAccess = ({
       </div>
     );
   }
-  if (!opened) {
-    return (
-      // In the status box, whose text reads on the dialog in every theme.
-      <div className={styles.passkeyWalletStatus}>
-        <button
-          type="button"
-          className={styles.loginFileToggle}
-          data-ce-control-appearance="frameless"
-          data-testid="ce-login-file-open"
-          aria-expanded={false}
-          onClick={() => setOpened(true)}
-        >
-          {tr('Other options')}
-        </button>
-      </div>
-    );
-  }
   return (
     <div className={styles.passkeyWalletStatus} data-testid="ce-login-file">
+      <BackRow onBack={onLeave} toMethods />
       <CreateLoginFileLine onCreate={onCreate} help={help} />
       <div className={styles.passkeyCopyAnswers}>
         <OrLine />

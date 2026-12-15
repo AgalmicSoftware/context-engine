@@ -14,8 +14,10 @@ import {
 import { classifySessionModeProfileSupport, type SessionModeProfile } from '../../utilities/session/sessionModeProfile';
 import { CHIPOTLE_LIT_CONFIG_FIELDS } from './sessionWizardWorkerSecretSupport';
 import { fingerprintSessionWizardJson } from './sessionWizardCanonicalJson';
+import { readSetupAddressChoices } from './setup/setupAddressChoices';
 import { sanitizeSessionSlug as normalizeSlug } from '../../utilities/session/sessionSlug';
 import { tr } from '../../utilities/i18n/translate';
+import { QUESTION_IDS_FEATURE, QUESTION_IDS_FIELD, QUESTION_IDS_RANDOM } from '@ce-shared/questions/questionId.mjs';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -75,14 +77,20 @@ const WORKER_MANAGED_PUBLIC_CONFIG_FIELDS = Object.freeze([
   'authzEpoch',
   WORKER_CANONICAL_PUBLICATION_REVISION_KEY,
   'responseFieldEncryption',
+  // The Worker keeps the kind of question ID only when asked as the session is made (withQuestionIdsAsked).
+  QUESTION_IDS_FIELD,
   ...WORKER_SUPPORT_FIELDS,
 ]);
 // Only a finalizing write claims a revision. Before that, a stored revision
 // (such as one the deploy helper staged) is not part of the checked config.
-const resolveIgnoredPublicConfigFields = (finalizePublication: boolean): readonly string[] =>
-  finalizePublication
-    ? WORKER_MANAGED_PUBLIC_CONFIG_FIELDS
-    : [...WORKER_MANAGED_PUBLIC_CONFIG_FIELDS, 'configRevision'];
+// Whether groups may have agents has no control on the page. set-config merges, so a save that leaves the
+// setting out keeps what the Worker holds, and the readback skips it; a save that states it is checked.
+const KEPT_WHEN_LEFT_OUT = Object.freeze(['groupAgents']);
+const resolveIgnoredPublicConfigFields = (finalizePublication: boolean, config: UnknownRecord): readonly string[] => [
+  ...WORKER_MANAGED_PUBLIC_CONFIG_FIELDS,
+  ...KEPT_WHEN_LEFT_OUT.filter((field) => !Object.prototype.hasOwnProperty.call(config, field)),
+  ...(finalizePublication ? [] : ['configRevision']),
+];
 const ADDRESS_PATTERN = /^0x[0-9a-f]{40}$/;
 const REVISION_PATTERN = /^[a-z0-9._:-]{1,128}$/i;
 const LIT_CREDENTIAL_DESCRIPTOR_FIELDS = new Set<string>(CHIPOTLE_LIT_CONFIG_FIELDS);
@@ -435,25 +443,63 @@ const withSwitchesTheWorkerHas = async <T extends UnknownRecord>(
   return rest as T;
 };
 
+// Google sign-in is offered unless a session turns it off, and a Worker too old to keep the choice refuses
+// the key. So off is sent as it is, and checked first: it is a choice the admin made on the page, and a Worker
+// too old for it, or one that cannot be asked, stops the save and says so, rather than leaving the button
+// showing. On is sent only to a session that already holds the switch, which its Worker therefore keeps; a
+// session that never saved it is given none, since absent means offered.
+const withGoogleSignInOffChecked = async <T extends UnknownRecord>(
+  config: T,
+  workerOrigin: string,
+  slug: string,
+  fetchImpl: SessionWizardWorkerConfigFetchPort,
+): Promise<T> => {
+  const features = await readWorkerFeatures(workerOrigin, slug, fetchImpl);
+  if (!features) {
+    throw new Error(
+      tr(
+        "The Session Worker couldn't be checked for the Google sign-in choice, so the settings weren't saved. Try again.",
+      ),
+    );
+  }
+  if (!features.includes('google_sign_in_switch_v1')) {
+    throw new Error(
+      tr(
+        'This Session Worker is too old to leave out Google sign-in. Tick Offer Google sign-in under Participation, or update the Worker, then try again.',
+      ),
+    );
+  }
+  return config;
+};
+// held: what the session's Worker holds; undefined where it holds none, or there is no session yet.
+const withGoogleSignInKept = <T extends UnknownRecord>(config: T, held: boolean | undefined): T => {
+  const said = config.googleSignInEnabled;
+  if (said === false) return config;
+  const { googleSignInEnabled: _none, ...rest } = config;
+  if (held === undefined) return rest as T;
+  // A box never moved says nothing, so what an admin set in Settings stays.
+  const kept: UnknownRecord = { ...rest, googleSignInEnabled: said === true ? true : held };
+  return kept as T;
+};
+
 // A session made from `/new?answerStore=coordinator-v1` keeps its answers in
 // its coordinator. The Worker accepts the key only as the session is made and
 // never lets it change, so it is sent only when the address asks, and a Worker
 // that cannot keep answers there stops the save rather than quietly using KV.
-const ANSWER_STORE = 'coordinator-v1';
 const withAnswerStoreAsked = async <T extends UnknownRecord>(
   config: T,
   workerOrigin: string,
   slug: string,
   fetchImpl: SessionWizardWorkerConfigFetchPort,
 ): Promise<T> => {
-  if (typeof window === 'undefined') return config;
-  if (new URLSearchParams(window.location.search).get('answerStore') !== ANSWER_STORE) return config;
+  const { answerStore } = readSetupAddressChoices();
+  if (!answerStore) return config;
   const features = await readWorkerFeatures(workerOrigin, slug, fetchImpl);
   if (!features) {
     throw new Error(tr("The Session Worker couldn't be reached, so the settings weren't saved. Try again."));
   }
   if (!features.includes('answer_store_coordinator_v1')) throw new Error(tr('Worker update required'));
-  return { ...config, answerStore: ANSWER_STORE };
+  return { ...config, answerStore };
 };
 
 // Whether people's own software may read the session's answers as data
@@ -467,15 +513,33 @@ const withAnswersPullAsked = async <T extends UnknownRecord>(
   slug: string,
   fetchImpl: SessionWizardWorkerConfigFetchPort,
 ): Promise<T> => {
-  if (typeof window === 'undefined') return config;
-  const asked = new URLSearchParams(window.location.search).get('answersPull');
-  if (asked !== 'on' && asked !== 'off') return config;
+  const asked = readSetupAddressChoices().answersPull;
+  if (!asked) return config;
   const features = await readWorkerFeatures(workerOrigin, slug, fetchImpl);
   if (!features) {
     throw new Error(tr("The Session Worker couldn't be reached, so the settings weren't saved. Try again."));
   }
   if (!features.includes('session_answers_pull')) throw new Error(tr('Worker update required'));
   return { ...config, answersPull: asked === 'on' };
+};
+
+// The page asks for random question IDs in every session it makes. The key goes only to a Worker that says
+// it keeps the choice: an older one would refuse the whole save, and one that cannot be asked is sent none,
+// so that session is made with IDs derived from each question's content. A check that fails must never be
+// what stops a session being made. Such a Worker takes the choice only as the session is made and keeps
+// what it holds after that, so a later save changes nothing.
+const withQuestionIdsAsked = async <T extends UnknownRecord>(
+  config: T,
+  workerOrigin: string,
+  slug: string,
+  fetchImpl: SessionWizardWorkerConfigFetchPort,
+): Promise<T> => {
+  if (!Object.prototype.hasOwnProperty.call(config, QUESTION_IDS_FIELD)) return config;
+  const { [QUESTION_IDS_FIELD]: _asked, ...rest } = config;
+  const features = await readWorkerFeatures(workerOrigin, slug, fetchImpl);
+  return (
+    features?.includes(QUESTION_IDS_FEATURE) ? { ...rest, [QUESTION_IDS_FIELD]: QUESTION_IDS_RANDOM } : rest
+  ) as T;
 };
 
 type StoredConfigKeptInput<T> = {
@@ -494,7 +558,56 @@ export const withStoredConfigKept = async <T extends UnknownRecord>(input: Store
     input.slug,
     input.fetchImpl,
   );
-  return withAnswersPullAsked(kept, input.workerOrigin, input.slug, input.fetchImpl);
+  const asked = await withQuestionIdsAsked(
+    await withAnswersPullAsked(kept, input.workerOrigin, input.slug, input.fetchImpl),
+    input.workerOrigin,
+    input.slug,
+    input.fetchImpl,
+  );
+  // Only the page's own off is checked: an off the session already holds, its Worker already keeps.
+  const google =
+    input.config.googleSignInEnabled === false
+      ? await withGoogleSignInOffChecked(asked, input.workerOrigin, input.slug, input.fetchImpl)
+      : asked;
+  return withOpenRouterZdrSettled(google, input.workerOrigin, input.slug, input.fetchImpl);
+};
+
+// OpenRouter's zero-data-retention choice. With no use on OpenRouter it is left out, so an unseen "off" can't
+// outlive a change of provider. Stated as "only", it is a promise the session's Worker must be able to keep: a
+// Worker from before the choice sends OpenRouter no such filter, so the save stops and says so.
+const withOpenRouterZdrSettled = async <T extends UnknownRecord>(
+  config: T,
+  workerOrigin: string,
+  slug: string,
+  fetchImpl: SessionWizardWorkerConfigFetchPort,
+): Promise<T> => {
+  const ai = config.ai && typeof config.ai === 'object' ? (config.ai as UnknownRecord) : null;
+  if (!ai || !Object.prototype.hasOwnProperty.call(ai, 'openrouterZdr')) return config;
+  const models = ai.models && typeof ai.models === 'object' ? (ai.models as UnknownRecord) : {};
+  const onOpenRouter = ['fast', 'thinking', 'session-agent'].some(
+    (use) => String((models[use] as UnknownRecord | undefined)?.provider || '').toLowerCase() === 'openrouter',
+  );
+  if (!onOpenRouter) {
+    const { openrouterZdr: _unused, ...rest } = ai;
+    return { ...config, ai: rest };
+  }
+  if (ai.openrouterZdr !== 'only') return config;
+  const features = await readWorkerFeatures(workerOrigin, slug, fetchImpl);
+  if (!features) {
+    throw new Error(
+      tr(
+        "The Session Worker couldn't be checked for the zero-data-retention choice, so the settings weren't saved. Try again.",
+      ),
+    );
+  }
+  if (!features.includes('openrouter_zdr_v1')) {
+    throw new Error(
+      tr(
+        'This Session Worker is too old to keep OpenRouter to zero-data-retention providers. Untick Only zero-data-retention providers under AI, or update the Worker, then try again.',
+      ),
+    );
+  }
+  return config;
 };
 
 const storedConfigKept = async <T extends UnknownRecord>({
@@ -513,7 +626,11 @@ const storedConfigKept = async <T extends UnknownRecord>({
   const switches = CARD_SWITCHES.filter((field) => !has(field) || config[field] === true);
   const limits = config.limits && typeof config.limits === 'object' ? (config.limits as UnknownRecord) : null;
   const keepsAiLimit = !!limits && !Object.prototype.hasOwnProperty.call(limits, 'aiPerWalletPerDay');
-  if (!leftOut.length && !switches.length && !keepsAiLimit) return config;
+  // The Google sign-in choice stated as on is sent only where the session already holds the switch, so it
+  // needs the look at what is stored. Unstated, it is settled below with that look, which every save from
+  // /new makes: its card switches are each left out or on.
+  const googleSaidOn = config.googleSignInEnabled === true;
+  if (!leftOut.length && !switches.length && !keepsAiLimit && !googleSaidOn) return config;
   let response: Response;
   try {
     response = await fetchImpl(`${workerOrigin}/session-config`, {
@@ -526,7 +643,9 @@ const storedConfigKept = async <T extends UnknownRecord>({
     throw new Error(tr("The Session Worker couldn't be reached, so the settings weren't saved. Try again."));
   }
   // No session there yet: it is made as the page says.
-  if (response.status === 404) return withSwitchesTheWorkerHas(config, switches, workerOrigin, slug, fetchImpl);
+  if (response.status === 404) {
+    return withSwitchesTheWorkerHas(withGoogleSignInKept(config, undefined), switches, workerOrigin, slug, fetchImpl);
+  }
   if (!response.ok) {
     throw new Error(
       tr("The Session Worker's settings couldn't be read ({status}), so the settings weren't saved. Try again.", {
@@ -542,6 +661,9 @@ const storedConfigKept = async <T extends UnknownRecord>({
       : { ...config };
   const held = (field: string): boolean | undefined =>
     typeof stored[field] === 'boolean' ? (stored[field] as boolean) : undefined;
+  const google = withGoogleSignInKept(next, held('googleSignInEnabled'));
+  if ('googleSignInEnabled' in google) next.googleSignInEnabled = google.googleSignInEnabled;
+  else delete next.googleSignInEnabled;
   // Context cards or Manual input left out: what the Worker holds stays. Ticked is this page's choice, checked below.
   const ticked = TICKED_CHOICE_FIELDS.filter((field) => switches.includes(field) && has(field));
   TICKED_CHOICE_FIELDS.forEach((field) => {
@@ -731,7 +853,7 @@ export const persistAndVerifySessionWizardWorkerConfig = async ({
     corsWorkerUrl: workerOrigin,
     ...(finalizePublication ? { configRevision: revision } : {}),
   };
-  const ignoredPublicConfigFields = resolveIgnoredPublicConfigFields(finalizePublication);
+  const ignoredPublicConfigFields = resolveIgnoredPublicConfigFields(finalizePublication, configToPersist);
   const expectedPublicConfig = buildExpectedPublicConfig(configToPersist, ignoredPublicConfigFields);
   const requestBody: SessionWizardWorkerConfigWriteBody = {
     sessionSlug: normalizedSlug,

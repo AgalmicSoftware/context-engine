@@ -1080,7 +1080,8 @@ $muted-text: var(--ce-panel-text-muted);
 
 .resourceInputGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  // A label, its "?", the input and its eye need about 320px; narrower, each field takes a row.
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   gap: 10px;
 }
 
@@ -1127,6 +1128,7 @@ $muted-text: var(--ce-panel-text-muted);
   }
   input {
     flex: 1;
+    min-width: 0;
   }
 }
 
@@ -1350,6 +1352,8 @@ $muted-text: var(--ce-panel-text-muted);
     padding: 8px 10px;
     font-size: 0.85rem;
     line-height: 1.2;
+    // A blank line in a help text separates its parts.
+    white-space: pre-line;
   }
 
   :global(.tooltip-arrow::before) {

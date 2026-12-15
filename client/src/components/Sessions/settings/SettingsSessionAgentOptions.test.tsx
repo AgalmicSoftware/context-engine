@@ -24,6 +24,7 @@ describe('Session settings options for the Session Agent', () => {
     ) as unknown as typeof fetch;
     render(
       <SessionSettingsPage
+        embedded
         account={ADMIN_ADDRESS}
         loginComplete
         toggleLoginModal={jest.fn()}

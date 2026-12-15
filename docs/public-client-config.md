@@ -104,6 +104,15 @@ For a custom-domain self-host, the values to check first are:
   wallet address namespace. Changing it changes derived wallet addresses.
 - `REACT_APP_CE_SHARED_WORKER_URL` when the deployment should use your own
   default/shared `sessionCorsWorker` instead of the demo fallback.
+- `REACT_APP_CE_GOOGLE_CLIENT_ID` turns on "Continue with Google" for your
+  site: the client ID of a Google OAuth client registered for the site's own
+  address. It is public, and no client secret is used. Without it a site other
+  than Context Engine's own shows no Google button. Set it to `off` to have
+  no Google button on any address.
+  [google-sign-in.md](google-sign-in.md) has the steps. Do not change it on a
+  site people already use: the storage at Google belongs to the registration
+  behind it, so under another project's ID returning people would get new,
+  empty accounts.
 - `REACT_APP_CE_CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT` selects the Worker
   release. The Netlify build sets it to its own `COMMIT_REF`; builds without it
   use the release pinned in `client/src/variables/workerReleasePin.json`. The
@@ -114,6 +123,9 @@ For a custom-domain self-host, the values to check first are:
   the reviewed `deploy/cloudflare/session-worker/` package. Branch names, tags,
   abbreviated hashes, and non-GitHub sources fail closed: the native card and
   default bundle downloads are disabled rather than falling back to `latest`.
+  On a Netlify preview or branch build that commit's bundle is never
+  published, so the Admin page's **Update Worker** offers the pinned release
+  there (the build reads Netlify's `CONTEXT`).
 - `REACT_APP_CE_DEPLOY_HELPER_URL` when `/new` should deploy through your own
   deploy-helper, the Worker that receives the Cloudflare API token, instead of
   the project's.

@@ -1,7 +1,7 @@
 import { AI_MODEL_NOT_ALLOWED, boundSessionAiRequest } from './aiRequestPolicy.js';
 import { STRICT_HTTPS_NO_CREDENTIALS_POLICY } from './outboundUrlSafetyBinding.js';
 import { DEFAULT_AI_MODEL, DEFAULT_ANTHROPIC_MODEL } from '../../shared/aiDefaults.mjs';
-import { fitReasoningEffort, isOpenAiReasoningModel, takesReasoningEffort } from '../../shared/aiModelFamily.mjs';
+import { fitReasoningEffort, isOpenAiReasoningModel, takesReasoningEffort, toModelLeaf } from '../../shared/aiModelFamily.mjs';
 import {
   applyChatCompletionBudget,
   isChatReasoningModel,
@@ -18,6 +18,13 @@ const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 const OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
 const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
 const OPENROUTER_CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
+// Route only to providers that keep no prompts or replies (zero data retention), never to ones that
+// may store them, and only to ones that take every parameter sent, so a JSON schema is never ignored.
+// A session's `ai.openrouterZdr`: 'off' lets OpenRouter route to any provider; anything else, a config that says
+// nothing included, asks only for providers with zero data retention. Calls on a caller's own key follow it too.
+// `require_parameters` is about the reply's format, not privacy, so it is always sent.
+const OPENROUTER_ZDR_ONLY = Object.freeze({ zdr: true, data_collection: 'deny' });
+const openRouterZdrOnly = (config) => config?.ai?.openrouterZdr !== 'off';
 
 export const CUSTOM_RPC_URL_OVERRIDE_REQUIRES_REQUEST_KEY_ERROR =
   'Custom provider rpcUrl override requires a request apiKey/rpcKey.';
@@ -333,13 +340,18 @@ export const proxyOpenRouter = async ({
     max_completion_tokens,
     reasoning_effort,
   } = payload || {};
-  const isReasoning = isChatReasoningModel({ model, thinking: payload?.thinking === true });
+  const isReasoning = isChatReasoningModel({ model, thinking: payload?.thinking === true, provider: 'openrouter' });
 
+  const zdrOnly = openRouterZdrOnly(config);
   const body = {
     model: model || 'openrouter/auto',
     messages: messages || [{ role: 'user', content: String(prompt || '') }],
+    provider: { ...(zdrOnly ? OPENROUTER_ZDR_ONLY : {}), require_parameters: true },
   };
-  if (response_format) body.response_format = response_format;
+  // A JSON object with no schema has no Claude form, as on the direct Claude path: sent with `require_parameters`
+  // it would leave OpenRouter no provider to route to, so the request relies on the prompt's wording.
+  const schemalessToClaude = response_format?.type === 'json_object' && toModelLeaf(body.model).startsWith('claude-');
+  if (response_format && !schemalessToClaude) body.response_format = response_format;
   if (payload?.tools) body.tools = payload.tools;
   if (payload?.functions && !payload?.tools) body.functions = payload.functions;
   if (reasoning_effort) body.reasoning_effort = fitReasoningEffort(body.model, reasoning_effort);
@@ -352,6 +364,9 @@ export const proxyOpenRouter = async ({
     max_completion_tokens,
     temperature,
   });
+  // OpenRouter's own name for the same limit, which every model there takes.
+  body.max_tokens = body.max_completion_tokens;
+  delete body.max_completion_tokens;
 
   const headers = {
     'content-type': 'application/json',
@@ -373,11 +388,21 @@ export const proxyOpenRouter = async ({
     const retryAfter = response.headers?.get?.('retry-after');
     const responseHeaders = new Headers(baseHeaders);
     if (retryAfter) responseHeaders.set('retry-after', retryAfter);
-    return json({ error: data?.error?.message || 'OpenRouter error', details: data }, response.status,
+    // OpenRouter answers 404 when no provider fits what was asked, which under this setting is most likely the filter.
+    const noRoute = zdrOnly && response.status === 404
+      ? ` This session only uses providers with zero data retention, and ${body.model} may have none.`
+      : '';
+    return json({ error: `${data?.error?.message || 'OpenRouter error'}${noRoute}`, details: data }, response.status,
       retryAfter ? responseHeaders : baseHeaders);
   }
 
   const completion = data?.choices?.[0]?.message?.content || '';
+  // A model that spent its whole limit thinking returns no answer at all: an error the caller can show or retry,
+  // as on Cloudflare's models, where an empty text would pass for a reply.
+  if (!toStr(completion).trim() && data?.choices?.[0]?.finish_reason === 'length') {
+    return json({ error: 'The model ran out of room before it answered. Try again, or use a lower reasoning effort.', reason: 'ai_empty' },
+      422, baseHeaders);
+  }
   return json({ completion, raw: data }, 200, baseHeaders);
 };
 

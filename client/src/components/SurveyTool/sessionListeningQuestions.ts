@@ -168,9 +168,11 @@ export const buildListeningQuestionStatements = (
   {
     count = LISTENING_QUESTION_COUNT,
     questionTypes = LISTENING_QUESTION_TYPES,
+    sessionConfig,
   }: ListeningQuestionGenerationOptions = {},
 ) =>
   buildGeneratedSurveyStatements({
+    sessionConfig,
     aiData: payload,
     selectedTypes: getSelectedQuestionTypes(questionTypes),
     count,
