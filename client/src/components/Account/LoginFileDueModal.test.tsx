@@ -35,8 +35,8 @@ jest.mock('../../utilities/session/googleLoginFile', () => ({
 const renderModal = () => {
   const onSignedIn = jest.fn();
   const onClose = jest.fn();
-  render(<LoginFileDueModal account={ACCOUNT} onSignedIn={onSignedIn} onClose={onClose} />);
-  return { onSignedIn, onClose };
+  const { unmount } = render(<LoginFileDueModal account={ACCOUNT} onSignedIn={onSignedIn} onClose={onClose} />);
+  return { onSignedIn, onClose, unmount };
 };
 
 // The default name is the earlier pattern: a file downloaded before the names changed still signs in.
@@ -98,6 +98,40 @@ describe('LoginFileDueModal', () => {
     expect(onSignedIn).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeEnabled();
     expect(mockRememberGoogle).not.toHaveBeenCalled();
+  });
+
+  it("offers Cancel while it waits on Google's window, and stops waiting when this window closes", async () => {
+    mockGoogleClientId = 'client-1';
+    mockGoogleKept = { address: ACCOUNT, email: '[redacted-email]' };
+    const signals: AbortSignal[] = [];
+    // Google's window was closed by the person: no answer ever comes, until the wait is stopped.
+    mockGoogleSignIn.mockImplementation(
+      ({ signal }: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          signals.push(signal);
+          signal.addEventListener('abort', () => reject(new Error('stopped')));
+        }),
+    );
+    const { onSignedIn, unmount } = renderModal();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeDisabled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    });
+    expect(signals[0].aborted).toBe(true);
+    // Both ways in are back at once, with nothing said.
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Login with file' })).toBeEnabled();
+    expect(screen.getByTestId('ce-login-file-due-error')).toHaveTextContent('');
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+    await act(async () => {});
+    unmount();
+    expect(signals[1].aborted).toBe(true);
+    expect(onSignedIn).not.toHaveBeenCalled();
   });
 
   it("drops the noted email when that Google account does not hold this account's file", async () => {

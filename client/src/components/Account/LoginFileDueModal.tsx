@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button, Card, CardBody, CardHeader, Modal } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faWindowClose } from '@fortawesome/free-solid-svg-icons';
@@ -65,9 +65,17 @@ const LoginFileDueModal = ({ account, onSignedIn, onClose }: LoginFileDueModalPr
   // An account whose login file is kept in the person's Google account: Google hands the same file back. Its
   // window opens in the press. A copy of the file saved to the device works here too, by the button beside it.
   const googleAccount = googleClientId() ? readGoogleKeptAccount(account) : null;
+  // Google's window, while this waits on it. The page cannot see that window close, so Cancel stops the wait,
+  // and so does closing this one.
+  const googleRequest = useRef<AbortController | null>(null);
+  const [waitingOnGoogle, setWaitingOnGoogle] = useState(false);
+  useEffect(() => () => googleRequest.current?.abort(), []);
   const signInWithGoogle = async () => {
     const googleWindow = openGoogleWindow();
+    const request = new AbortController();
+    googleRequest.current = request;
     setBusy(true);
+    setWaitingOnGoogle(true);
     setError('');
     try {
       const google = await import('../../utilities/session/googleLoginFile');
@@ -77,11 +85,20 @@ const LoginFileDueModal = ({ account, onSignedIn, onClose }: LoginFileDueModalPr
         loginHint: googleAccount?.email,
         expectedAddress: account,
         signInWithLoginFile: passkeyWallet.signInWithLoginFile,
+        signal: request.signal,
       });
       rememberGoogleKeptAccount({ address, email });
       onSignedIn();
     } catch (failure) {
       closeGoogleWindow(googleWindow);
+      // Stopped by Cancel or by closing this window: nothing more to say, and after closing nothing to show.
+      if (request.signal.aborted) {
+        if (googleRequest.current === request) {
+          setWaitingOnGoogle(false);
+          setBusy(false);
+        }
+        return;
+      }
       accountLog.error('Google sign-in error:', failure);
       // The Google account named did not hold this account's file: its email goes, so the next press lets the
       // person choose another.
@@ -93,8 +110,14 @@ const LoginFileDueModal = ({ account, onSignedIn, onClose }: LoginFileDueModalPr
           ? message
           : tr('Google did not sign you in. Try again.'),
       );
+      setWaitingOnGoogle(false);
       setBusy(false);
     }
+  };
+  const cancelGoogle = () => {
+    googleRequest.current?.abort();
+    setWaitingOnGoogle(false);
+    setBusy(false);
   };
   const choose = (file: ChosenLoginFile) => {
     setError('');
@@ -190,6 +213,22 @@ const LoginFileDueModal = ({ account, onSignedIn, onClose }: LoginFileDueModalPr
                       <GoogleMark />
                       {tr('Continue with Google')}
                     </Button>
+                    {waitingOnGoogle ? (
+                      <>
+                        <p>{tr('Finish in the Google window, or press Cancel to try again.')}</p>
+                        <Button
+                          type="button"
+                          size="sm"
+                          color="secondary"
+                          outline
+                          className={styles.passkeyButtonOutline}
+                          data-testid="ce-login-file-due-google-cancel"
+                          onClick={cancelGoogle}
+                        >
+                          {tr('Cancel')}
+                        </Button>
+                      </>
+                    ) : null}
                     <OrLine />
                   </>
                 ) : null}
