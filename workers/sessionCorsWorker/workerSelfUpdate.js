@@ -33,6 +33,23 @@ const KEPT_BINDING_TYPES = Object.freeze([
 const CARRIED_SETTINGS = Object.freeze(['observability', 'placement', 'limits', 'logpush', 'tail_consumers']);
 const DEFAULT_COMPATIBILITY_DATE = '2024-09-02';
 const DEFAULT_COMPATIBILITY_FLAGS = Object.freeze(['nodejs_compat', 'global_fetch_strictly_public']);
+// A release is this project's own: an asset of a `worker-bundles-<commit>`
+// release of its public repository on GitHub, and nothing else. An admin key
+// with a Cloudflare token must not be able to install code from anywhere.
+const CANONICAL_REPOSITORY = 'AgalmicSoftware/context-engine';
+const RELEASE_ASSET = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/releases\/download\/worker-bundles-([a-f0-9]{40})\/(sessionCorsWorker\.bundle\.js|worker-release-manifest\.json)$/;
+// GitHub serves a release asset by a redirect to one of its own asset hosts.
+const RELEASE_HOSTS = Object.freeze(['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com']);
+const releaseAsset = (url) => {
+  const [, repository = '', commit = '', file = ''] = RELEASE_ASSET.exec(url) || [];
+  return { repository, commit, file };
+};
+// A copy of the project that publishes its own releases records one on the
+// Workers it deploys, in WORKER_BUNDLE_URL: a setting only someone who can
+// already change the Worker's code can write. A Worker with no such record
+// takes this project's releases. The request never names the repository.
+export const workerReleaseRepository = (env = {}) => releaseAsset(text(env.WORKER_BUNDLE_URL)).repository || CANONICAL_REPOSITORY;
+
 const CONFIRM_DELAYS_MS = Object.freeze([500, 1000, 2000, 3000]);
 // An upload Cloudflare accepted is live; its settings can take longer to show
 // it, and the check for lost bindings needs them.
@@ -69,10 +86,10 @@ const sha256OfText = async (value) => Array.from(
 
 // The bundle a release names. A site that pins a release knows its manifest's
 // hash; a manifest with any other hash is refused before it is read.
-const readReleaseBundleDigest = async ({ bundleManifestUrl, manifestSha256, fetchImpl }) => {
+const readReleaseBundleDigest = async ({ bundleManifestUrl, manifestSha256, release, fetchImpl }) => {
   let manifestText = '';
   try {
-    manifestText = await fetchArtifactText(bundleManifestUrl, { fetchImpl, maxBytes: MAX_MANIFEST_BYTES, accept: 'application/json' });
+    manifestText = await fetchArtifactText(bundleManifestUrl, { fetchImpl, maxBytes: MAX_MANIFEST_BYTES, accept: 'application/json', allowedHosts: RELEASE_HOSTS });
   } catch (error) {
     return refuse(502, 'update_manifest_unread', `Could not fetch the release manifest: ${text(error?.message || error)}`);
   }
@@ -81,7 +98,12 @@ const readReleaseBundleDigest = async ({ bundleManifestUrl, manifestSha256, fetc
   }
   let read = { ok: false, error: 'The release manifest is not JSON.' };
   try {
-    read = readWorkerBundleDigestFromManifest(JSON.parse(manifestText), { artifactFile: 'sessionCorsWorker.bundle.js', artifactKind: 'session-cors-worker' });
+    const manifest = JSON.parse(manifestText);
+    // The manifest must say it was built from the repository and commit its address names.
+    if (text(manifest?.source?.repository) !== release.repository || text(manifest?.source?.commit) !== release.commit) {
+      return refuse(409, 'update_release_not_allowed', 'The release manifest was not built from the release its address names.');
+    }
+    read = readWorkerBundleDigestFromManifest(manifest, { artifactFile: 'sessionCorsWorker.bundle.js', artifactKind: 'session-cors-worker' });
   } catch { /* keeps the not-JSON refusal */ }
   return read.ok ? read : refuse(502, 'update_manifest_unread', read.error);
 };
@@ -113,6 +135,10 @@ export const executeWorkerSelfUpdate = async ({
   // of the manifest or the bundle, when the site knows one, is held to below.
   if (!bundleUrl || !bundleManifestUrl || deriveWorkerReleaseManifestUrl(bundleUrl) !== bundleManifestUrl) {
     return refuse(400, 'update_release_missing', 'Name the release to update to: its bundle address and the manifest address beside it.');
+  }
+  const release = releaseAsset(bundleUrl);
+  if (release.file !== 'sessionCorsWorker.bundle.js' || release.repository !== workerReleaseRepository(env)) {
+    return refuse(400, 'update_release_not_allowed', `An update must be a published release of ${workerReleaseRepository(env)} on GitHub.`);
   }
   const workerName = workerNameFromUrl(requestUrl) || text(body.workerName);
   if (!/^[a-z0-9][a-z0-9_-]{0,62}$/i.test(workerName)) {
@@ -149,7 +175,7 @@ export const executeWorkerSelfUpdate = async ({
     ? plainValue(bindings, DEPLOYMENT_ID_BINDING) === ownDeploymentId
     : plainValue(bindings, SESSION_SLUG_BINDING) === ownSlug;
   if (!sameWorker) return refuse(409, 'update_not_this_worker', 'The Worker this token reaches under that name is not this session\'s Worker.');
-  const manifest = await readReleaseBundleDigest({ bundleManifestUrl, manifestSha256, fetchImpl });
+  const manifest = await readReleaseBundleDigest({ bundleManifestUrl, manifestSha256, release, fetchImpl });
   if (!manifest.ok) return manifest;
   const target = manifest.digest;
   if (askedBundle && askedBundle !== target) return refuse(409, 'update_bundle_mismatch', 'The release manifest names a different bundle from the one asked for.');
@@ -180,7 +206,7 @@ export const executeWorkerSelfUpdate = async ({
 
   let bundleSource = '';
   try {
-    bundleSource = await fetchArtifactText(bundleUrl, { fetchImpl });
+    bundleSource = await fetchArtifactText(bundleUrl, { fetchImpl, allowedHosts: RELEASE_HOSTS });
   } catch (error) {
     return refuse(502, 'update_bundle_unread', `Could not fetch the release bundle: ${text(error?.message || error)}`);
   }

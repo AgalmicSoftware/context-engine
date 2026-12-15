@@ -2,25 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
-import { executeWorkerSelfUpdate, workerNameFromUrl } from './workerSelfUpdate.js';
+import { executeWorkerSelfUpdate, workerNameFromUrl, workerReleaseRepository } from './workerSelfUpdate.js';
 
 const ACCOUNT = 'a'.repeat(32);
 const WORKER = 'ce-town-hall-0123456789ab';
 const WORKER_URL = `https://${WORKER}.example-sub.workers.dev/admin/update-worker`;
 const API = 'https://api.cloudflare.com/client/v4';
 const SCRIPT = `${API}/accounts/${ACCOUNT}/workers/scripts/${WORKER}`;
-const BUNDLE_URL = 'https://releases.example.test/r2/sessionCorsWorker.bundle.js';
-const MANIFEST_URL = 'https://releases.example.test/r2/worker-release-manifest.json';
+const REPOSITORY = 'AgalmicSoftware/context-engine';
+const COMMIT = 'c'.repeat(40);
+const releaseUrl = (file, { host = 'https://github.com', repository = REPOSITORY, commit = COMMIT } = {}) => (
+  `${host}/${repository}/releases/download/worker-bundles-${commit}/${file}`
+);
+const BUNDLE_URL = releaseUrl('sessionCorsWorker.bundle.js');
+const MANIFEST_URL = releaseUrl('worker-release-manifest.json');
 const NEW_BUNDLE = 'export class SessionWriteCoordinator {}\nexport default { fetch() {} };\n';
 const sha = (value) => createHash('sha256').update(value).digest('hex');
 const NEW_SHA = sha(NEW_BUNDLE);
 const OLD_SHA = 'b'.repeat(64);
 const ENV = Object.freeze({ CE_DEPLOYMENT_ID: 'deployment-1', DEFAULT_SESSION_SLUG: 'town-hall' });
 
-const manifestFor = (digest) => ({
+const manifestFor = (digest, source = {}) => ({
   schemaVersion: 1,
   artifactSet: 'context-engine-worker-bundles',
-  source: { commit: 'c'.repeat(40), tree: 'd'.repeat(40), ref: 'refs/heads/main' },
+  source: { repository: REPOSITORY, commit: COMMIT, tree: 'd'.repeat(40), ref: 'refs/heads/main', ...source },
   replay: { privateSourceCommit: 'e'.repeat(40), publicReplayCommit: 'f'.repeat(40), publicCommit: 'c'.repeat(40), publicTree: 'd'.repeat(40) },
   builder: { workflow: 'CI', runId: '7' },
   artifacts: [{ file: 'sessionCorsWorker.bundle.js', kind: 'session-cors-worker', sha256: digest, bytes: 100 }],
@@ -34,8 +39,8 @@ const OLD_BINDINGS = Object.freeze([
   { name: 'DEFAULT_SESSION_SLUG', type: 'plain_text', text: 'town-hall' },
   { name: 'CE_DEPLOYMENT_ID', type: 'plain_text', text: 'deployment-1' },
   { name: 'CE_BUNDLE_SHA256', type: 'plain_text', text: OLD_SHA },
-  { name: 'WORKER_BUNDLE_URL', type: 'plain_text', text: 'https://releases.example.test/r1/sessionCorsWorker.bundle.js' },
-  { name: 'WORKER_BUNDLE_MANIFEST_URL', type: 'plain_text', text: 'https://releases.example.test/r1/worker-release-manifest.json' },
+  { name: 'WORKER_BUNDLE_URL', type: 'plain_text', text: releaseUrl('sessionCorsWorker.bundle.js', { commit: '9'.repeat(40) }) },
+  { name: 'WORKER_BUNDLE_MANIFEST_URL', type: 'plain_text', text: releaseUrl('worker-release-manifest.json', { commit: '9'.repeat(40) }) },
   { name: 'AI', type: 'ai' },
 ]);
 
@@ -55,6 +60,7 @@ const cloudflare = (options = {}) => {
     const url = String(input?.url || input);
     const method = init.method || input?.method || 'GET';
     state.calls.push(`${method} ${url}`);
+    if (options.release?.[url]) return options.release[url]();
     if (url === MANIFEST_URL) return new Response(JSON.stringify(options.manifest || manifestFor(NEW_SHA)));
     if (url === BUNDLE_URL) return new Response(options.bundle ?? NEW_BUNDLE);
     const authorization = new Headers(init.headers).get('Authorization');
@@ -235,6 +241,72 @@ test('a release is named by its addresses, and held to the manifest hash a site 
   assert.equal(unnamed.body.reason, 'update_release_missing');
   const elsewhere = await run(cloudflare(), { body: { bundleManifestUrl: 'https://other.example.test/worker-release-manifest.json' } });
   assert.equal(elsewhere.body.reason, 'update_release_missing');
+});
+
+// Any https address used to do, checked only against the manifest beside it.
+test('code from anywhere but the project’s own releases is refused, and nothing is fetched or changed', async () => {
+  const refused = async (bundleUrl, more = {}) => {
+    const cf = cloudflare(more.cf);
+    const result = await run(cf, { env: more.env || ENV, body: { bundleUrl, bundleManifestUrl: bundleUrl.replace(/[^/]*$/, 'worker-release-manifest.json') } });
+    // An address that is not written plainly is refused a step earlier, as no release at all.
+    assert.ok(['update_release_not_allowed', ...(more.orMissing ? ['update_release_missing'] : [])].includes(result.body.reason), `${bundleUrl}: ${result.body.reason}`);
+    assert.equal(cf.state.uploads.length, 0);
+    assert.equal(cf.state.calls.some((call) => !call.includes('api.cloudflare.com') && !call.includes(MANIFEST_URL)), false, 'no other host is asked');
+    return cf;
+  };
+  // Another host, with a manifest that vouches for its own bundle.
+  await refused('https://evil.example/sessionCorsWorker.bundle.js');
+  // Another repository on GitHub.
+  await refused(releaseUrl('sessionCorsWorker.bundle.js', { repository: 'evil/fork' }));
+  // Hosts that only look like GitHub.
+  await refused(releaseUrl('sessionCorsWorker.bundle.js', { host: 'https://github.com.evil.example' }));
+  await refused(releaseUrl('sessionCorsWorker.bundle.js', { host: 'https://[redacted-email]' }));
+  await refused(releaseUrl('sessionCorsWorker.bundle.js', { host: 'https://evil.example/github.com' }));
+  // Paths that reach something other than a release asset.
+  await refused(`https://github.com/${REPOSITORY}/releases/download/worker-bundles-${COMMIT}/../../../../evil/fork/raw/main/sessionCorsWorker.bundle.js`, { orMissing: true });
+  await refused(`https://github.com/${REPOSITORY}/raw/main/worker-bundles-${COMMIT}/sessionCorsWorker.bundle.js`);
+  await refused(`${BUNDLE_URL}?x=1`, { orMissing: true });
+  await refused(releaseUrl('sessionCorsWorker.bundle.js', { commit: 'main' }));
+  // A manifest built from another repository, or from another commit than its release names.
+  await refused(BUNDLE_URL, { cf: { manifest: manifestFor(NEW_SHA, { repository: 'evil/fork' }) } });
+  await refused(BUNDLE_URL, { cf: { manifest: manifestFor(NEW_SHA, { commit: 'a'.repeat(40) }) } });
+  await refused(BUNDLE_URL, { cf: { manifest: { ...manifestFor(NEW_SHA), source: { commit: COMMIT, tree: 'd'.repeat(40), ref: 'refs/heads/main' } } } });
+});
+
+test('a release asset is followed only to GitHub’s own asset hosts', async () => {
+  const moved = (to) => () => new Response(null, { status: 302, headers: { location: to } });
+  const assets = 'https://release-assets.githubusercontent.com/github-production-release-asset/1/2';
+  const github = cloudflare({ release: {
+    [MANIFEST_URL]: moved(`${assets}?manifest`),
+    [`${assets}?manifest`]: () => new Response(JSON.stringify(manifestFor(NEW_SHA))),
+    [BUNDLE_URL]: moved(`${assets}?bundle`),
+    [`${assets}?bundle`]: () => new Response(NEW_BUNDLE),
+  } });
+  assert.equal((await run(github)).body.updated, true);
+  const away = cloudflare({ release: { [MANIFEST_URL]: moved('https://evil.example/worker-release-manifest.json') } });
+  assert.equal((await run(away)).body.reason, 'update_manifest_unread');
+  assert.equal(away.state.calls.some((call) => call.includes('evil.example')), false);
+  const bundleAway = cloudflare({ release: { [BUNDLE_URL]: moved('https://evil.example/sessionCorsWorker.bundle.js') } });
+  assert.equal((await run(bundleAway)).body.reason, 'update_bundle_unread');
+  assert.equal(bundleAway.state.uploads.length, 0);
+});
+
+test('a copy of the project takes its own releases, named by the Worker’s settings and never by the request', async () => {
+  const fork = 'example-org/context-engine';
+  assert.equal(workerReleaseRepository({}), REPOSITORY);
+  assert.equal(workerReleaseRepository({ WORKER_BUNDLE_URL: 'https://releases.example.test/sessionCorsWorker.bundle.js' }), REPOSITORY);
+  const env = { ...ENV, WORKER_BUNDLE_URL: releaseUrl('sessionCorsWorker.bundle.js', { repository: fork, commit: '9'.repeat(40) }) };
+  assert.equal(workerReleaseRepository(env), fork);
+  const bundleUrl = releaseUrl('sessionCorsWorker.bundle.js', { repository: fork });
+  const manifestUrl = releaseUrl('worker-release-manifest.json', { repository: fork });
+  const cf = cloudflare({ release: {
+    [manifestUrl]: () => new Response(JSON.stringify(manifestFor(NEW_SHA, { repository: fork }))),
+    [bundleUrl]: () => new Response(NEW_BUNDLE),
+  } });
+  assert.equal((await run(cf, { env, body: { bundleUrl, bundleManifestUrl: manifestUrl } })).body.updated, true);
+  // That Worker no longer takes the original project's releases, and a request cannot say otherwise.
+  const other = await run(cloudflare(), { env, body: { repository: REPOSITORY } });
+  assert.equal(other.body.reason, 'update_release_not_allowed');
 });
 
 test('a dry run makes every check and changes nothing', async () => {

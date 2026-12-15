@@ -1835,7 +1835,7 @@ Admin-signed `POST /admin/update-worker` takes:
 | Field | Meaning |
 | --- | --- |
 | `cloudflareApiToken` | A token for the Cloudflare account that hosts the Worker, allowed to edit Workers Scripts. Used for this request only; never stored, logged or echoed. |
-| `bundleUrl`, `bundleManifestUrl` | The release's `sessionCorsWorker.bundle.js` and the `worker-release-manifest.json` beside it. |
+| `bundleUrl`, `bundleManifestUrl` | The release's `sessionCorsWorker.bundle.js` and the `worker-release-manifest.json` beside it: assets of a `worker-bundles-<commit>` release of the project's public repository on GitHub. |
 | `manifestSha256` (optional) | The manifest's SHA-256, when the site pins the release; any other manifest is refused. |
 | `targetBundleSha256` (optional) | The bundle the caller expects the manifest to name. |
 | `fromBundleSha256` (optional) | The bundle the caller saw running; the update is refused if the Worker has moved since. |
@@ -1845,6 +1845,14 @@ Admin-signed `POST /admin/update-worker` takes:
 
 Before anything changes, the Worker checks that:
 
+- both addresses are
+  `https://github.com/<repository>/releases/download/worker-bundles-<commit>/<file>`,
+  fetched from GitHub and its release asset hosts only, and the manifest's
+  `source.repository` and `source.commit` are that repository and commit. The
+  repository is this project's, `AgalmicSoftware/context-engine`, unless the
+  Worker's own `WORKER_BUNDLE_URL` setting already names a release of another
+  repository (a copy of the project that publishes its own releases). The
+  request cannot name it;
 - the token reads this script's settings, and the script's `CE_DEPLOYMENT_ID`
   (or, on a Worker without one, its `DEFAULT_SESSION_SLUG`) is this Worker's;
 - the manifest names a bundle other than the one running, and the downloaded
@@ -1866,7 +1874,7 @@ A refusal carries a `reason`:
 | --- | --- |
 | `update_token_missing`, `update_token_rejected`, `update_wrong_account`, `update_account_unresolved` | The token is absent, refused, or for an account that does not host this Worker. |
 | `update_not_this_worker`, `update_worker_name_unknown`, `update_identity_missing` | The script the token reaches is not provably this Worker. |
-| `update_release_missing`, `update_manifest_unread`, `update_manifest_mismatch`, `update_bundle_unread`, `update_bundle_mismatch` | The release is not named, not published yet, or does not match its hashes. |
+| `update_release_missing`, `update_release_not_allowed`, `update_manifest_unread`, `update_manifest_mismatch`, `update_bundle_unread`, `update_bundle_mismatch` | The release is not named, is not one of the project's own releases, is not published yet, or does not match its hashes. |
 | `update_already_current`, `update_worker_changed` | The Worker already runs that bundle, or no longer runs the one the caller saw. |
 | `update_unkept_bindings`, `update_deployment_unclear`, `update_settings_unread` | The Worker has a binding the upload would drop, serves more than one version, or could not be read. |
 | `update_upload_refused`, `update_upload_failed` | Cloudflare did not take the upload. The old Worker is still running. |

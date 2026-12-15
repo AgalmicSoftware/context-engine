@@ -11,6 +11,7 @@ export const fetchArtifactText = async (url, {
   fetchImpl = globalThis.fetch,
   maxBytes = MAX_ARTIFACT_BYTES,
   accept = 'application/javascript',
+  allowedHosts = null,
 } = {}) => {
   const { safeFetch } = createOutboundUrlSafetyHelpersWithWorkerDeps({ deps: { fetch: fetchImpl } });
   // No RequestInit.cache: Workers at compatibility date 2024-09-02 throw on it.
@@ -18,6 +19,7 @@ export const fetchArtifactText = async (url, {
   const response = await safeFetch(url, {
     method: 'GET', headers: { Accept: accept },
     outboundUrlPolicy: PUBLIC_HTTPS_ARTIFACT_POLICY,
+    ...(allowedHosts ? { allowedHosts } : {}),
   });
   if (!response.ok) {
     await response.body?.cancel?.();

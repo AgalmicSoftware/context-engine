@@ -27,8 +27,9 @@ const WORKER_ORIGIN = `https://${WORKER}.example-sub.workers.dev`;
 const ACCOUNT = 'a'.repeat(32);
 const API = 'https://api.cloudflare.com/client/v4';
 const SCRIPT = `${API}/accounts/${ACCOUNT}/workers/scripts/${WORKER}`;
-const BUNDLE_URL = 'https://releases.example.test/next/sessionCorsWorker.bundle.js';
-const MANIFEST_URL = 'https://releases.example.test/next/worker-release-manifest.json';
+const RELEASE = `https://github.com/AgalmicSoftware/context-engine/releases/download/worker-bundles-${'c'.repeat(40)}`;
+const BUNDLE_URL = `${RELEASE}/sessionCorsWorker.bundle.js`;
+const MANIFEST_URL = `${RELEASE}/worker-release-manifest.json`;
 const TOKEN = 'rehearsal-cloudflare-token';
 const sha = (value) => createHash('sha256').update(value).digest('hex');
 
@@ -72,7 +73,7 @@ after(() => {
 const manifestFor = (digest) => JSON.stringify({
   schemaVersion: 1,
   artifactSet: 'context-engine-worker-bundles',
-  source: { commit: 'c'.repeat(40), tree: 'd'.repeat(40), ref: 'refs/heads/main' },
+  source: { repository: 'AgalmicSoftware/context-engine', commit: 'c'.repeat(40), tree: 'd'.repeat(40), ref: 'refs/heads/main' },
   replay: { privateSourceCommit: 'e'.repeat(40), publicReplayCommit: 'f'.repeat(40), publicCommit: 'c'.repeat(40), publicTree: 'd'.repeat(40) },
   builder: { workflow: 'CI', runId: '7' },
   artifacts: [{ file: 'sessionCorsWorker.bundle.js', kind: 'session-cors-worker', sha256: digest, bytes: 100 }],
