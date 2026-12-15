@@ -5796,6 +5796,7 @@
   "Wait for analysis generation to finish before downloading the report.": "Tunggu pembuatan analisis selesai sebelum mengunduh laporan.",
   "Wait: {seconds}s": "Tunggu: {seconds} dtk",
   "Waiting": "Menunggu",
+  "Waiting a minute before adding the questions…": "Menunggu satu menit sebelum menambahkan pertanyaan…",
   "Waiting for AI... {seconds}s": "Menunggu AI... {seconds}s",
   "Waiting for accessible session questions.": "Menunggu pertanyaan sesi yang dapat diakses.",
   "Waiting for new drafts…": "Menunggu draf baru…",
@@ -6582,6 +6583,9 @@
   },
   "{count} question added below. | {count} questions added below.": {
     "other": "{count} pertanyaan ditambahkan di bawah."
+  },
+  "{count} question is not in the session yet. | {count} questions are not in the session yet.": {
+    "other": "{count} pertanyaan belum ada di sesi."
   },
   "{count} question | {count} questions": {
     "other": "{count} pertanyaan"

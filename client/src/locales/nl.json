@@ -5847,6 +5847,7 @@
   "Wait for analysis generation to finish before downloading the report.": "Wacht tot het genereren van de analyse klaar is voordat je het rapport downloadt.",
   "Wait: {seconds}s": "Wachten: {seconds} s",
   "Waiting": "Wachten",
+  "Waiting a minute before adding the questions…": "Een minuut wachten voordat de vragen worden toegevoegd…",
   "Waiting for AI... {seconds}s": "Wachten op AI... {seconds} s",
   "Waiting for accessible session questions.": "Wachten op toegankelijke sessievragen.",
   "Waiting for new drafts…": "Wachten op nieuwe concepten…",
@@ -6702,6 +6703,10 @@
   "{count} question added below. | {count} questions added below.": {
     "one": "{count} vraag hieronder toegevoegd.",
     "other": "{count} vragen hieronder toegevoegd."
+  },
+  "{count} question is not in the session yet. | {count} questions are not in the session yet.": {
+    "one": "{count} vraag staat nog niet in de sessie.",
+    "other": "{count} vragen staan nog niet in de sessie."
   },
   "{count} question | {count} questions": {
     "one": "{count} vraag",

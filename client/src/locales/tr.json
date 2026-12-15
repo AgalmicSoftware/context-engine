@@ -5847,6 +5847,7 @@
   "Wait for analysis generation to finish before downloading the report.": "Raporu indirmeden önce analizin oluşturulmasının bitmesini bekleyin.",
   "Wait: {seconds}s": "Bekleyin: {seconds} sn",
   "Waiting": "Bekliyor",
+  "Waiting a minute before adding the questions…": "Sorular eklenmeden önce bir dakika bekleniyor…",
   "Waiting for AI... {seconds}s": "Yapay zeka bekleniyor... {seconds} sn",
   "Waiting for accessible session questions.": "Erişilebilir oturum soruları bekleniyor.",
   "Waiting for new drafts…": "Yeni taslaklar bekleniyor…",
@@ -6702,6 +6703,10 @@
   "{count} question added below. | {count} questions added below.": {
     "one": "Aşağıya {count} soru eklendi.",
     "other": "Aşağıya {count} soru eklendi."
+  },
+  "{count} question is not in the session yet. | {count} questions are not in the session yet.": {
+    "one": "{count} soru henüz oturumda değil.",
+    "other": "{count} soru henüz oturumda değil."
   },
   "{count} question | {count} questions": {
     "one": "{count} soru",

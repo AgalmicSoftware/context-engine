@@ -91,7 +91,7 @@ import SessionPublishAdvancedSettingsPanel from './SessionPublishAdvancedSetting
 import SessionPublishProgressPanel from './SessionPublishProgressPanel';
 import SessionPublishResultLinks from './SessionPublishResultLinks';
 import { SetupVoiceKeyNote } from './setup/SetupAiSection';
-import { describeContextProblem, readSetupQuestions, withoutPublishedQuestions } from './setup/SetupContentSections';
+import { describeContextProblem, readSetupQuestions } from './setup/SetupContentSections';
 import {
   SetupContextFiles,
   SetupContextPublisher,
@@ -113,6 +113,9 @@ import {
 } from '@ce-shared/sessionTemplate.mjs';
 import { decodeSessionTemplateLink, hasSessionTemplateLink } from '@ce-shared/sessionTemplateLink.mjs';
 import type { SetupCreateStage } from './setup/SetupCreatePanel';
+import SetupCreateQuestions from './setup/SetupCreateQuestions';
+import { keepPendingSetupQuestions } from './setup/setupPendingQuestions';
+import useSetupQuestionsAtCreate from './hooks/useSetupQuestionsAtCreate';
 import { defaultSessionSetupProfile, editSessionSetupProfile } from './setup/sessionSetupProfile';
 import SetupSlugPreview from './setup/SetupSlugPreview';
 import SetupWorkerQuick from './setup/SetupWorkerQuick';
@@ -856,6 +859,23 @@ const SessionWizard = ({
     publishStatus: sessionPublishState.status,
     setSessionUrl,
     setAdminUrl,
+  });
+  const setDraftQuestions = useCallback((update: (current: unknown) => unknown[]) => {
+    setDraft((prev) => {
+      const next = { ...prev, questions: update(prev.questions) };
+      draftRef.current = next;
+      return next;
+    });
+  }, []);
+  // Create's last step for a Worker-hosted session: its drafted questions go in, and stay kept until they are.
+  const setupQuestions = useSetupQuestionsAtCreate({
+    created: workerCanonicalSettlement.settlement,
+    sessionConfig: publishedSessionConfig,
+    questions: draft.questions,
+    readQuestions: () => (Array.isArray(draftRef.current?.questions) ? draftRef.current.questions : []),
+    setQuestions: setDraftQuestions,
+    account: toStr(account).trim(),
+    provider,
   });
   const visibleWorkerResourceKeys = workerResourceKeys.filter((key) =>
     sessionModeRequirements.selected
@@ -2088,6 +2108,10 @@ const SessionWizard = ({
             pendingDraftSnapshot: publishRequestDescriptor.pendingDraftSnapshot,
           }),
         );
+        // Settling clears the saved draft; its questions are kept first, until they are in the session.
+        if (sessionModeRequirements.isWorkerCanonical) {
+          keepPendingSetupQuestions({ slug: draft?.slug, sessionId }, readSetupQuestions(draft));
+        }
         await sessionWizardPublishRuntimeController.settleRegistration({
           preservedPendingSbtDrafts,
           publishExecutionPlan,
@@ -2120,6 +2144,12 @@ const SessionWizard = ({
             setPublishStep: ignoreSessionPublishStep,
           },
         });
+        // The session exists: its drafted questions go in last, on their own, so Create is done either way and
+        // a failed upload leaves them kept, with a button to try again.
+        const createdConfig = publishControllerResult.verifiedWorkerConfig?.publicConfig;
+        if (sessionModeRequirements.isWorkerCanonical && createdConfig) {
+          void setupQuestions.publish({ sessionConfig: createdConfig, sessionSlug: toStr(draft?.slug).trim() });
+        }
       } catch (err) {
         const publishFailureSettlement = resolveSessionWizardPublishFailureSettlementDescriptor({ error: err });
         markSessionPublishEffectFailed(
@@ -2787,6 +2817,14 @@ const SessionWizard = ({
     void run.then(finish, () => finish('idle'));
   }, [createStage, handleDeployWorker, loginComplete, needsWorkerDeploy]);
   const publishStatus = describeWorkerModeError(status, draft.sessionModeProfile) || status;
+  // Shown in the Create panel and under Questions, so the outcome is where the eye is either way.
+  const createdQuestions = (testId?: string) => (
+    <SetupCreateQuestions
+      publication={setupQuestions}
+      pending={readSetupQuestions(draft).length}
+      {...(testId ? { testId } : {})}
+    />
+  );
   const visibleResourceKeysWithoutAi = visibleWorkerResourceKeys.filter((key) => key !== 'ai');
   // Where the AI section asks for an OpenAI key, Set up with AI asks for the same one.
   const openaiKeyField = visibleWorkerResourceKeys.includes('ai')
@@ -2901,20 +2939,16 @@ const SessionWizard = ({
         />
       }
       questionsPublisher={
-        sessionModeRequirements.isWorkerCanonical ? (
+        workerCanonicalSettlement.settlement ? (
+          createdQuestions('ce-setup-questions-created')
+        ) : sessionModeRequirements.isWorkerCanonical ? (
           <SetupQuestionsPublisher
             questions={readSetupQuestions(draft)}
-            sessionConfig={sessionCreated ? publishedSessionConfig : null}
+            sessionConfig={null}
             sessionSlug={toStr(draft.slug).trim()}
             account={toStr(account).trim()}
             provider={provider}
-            onPublished={(published) =>
-              setDraft((prev) => {
-                const next = { ...prev, questions: withoutPublishedQuestions(prev.questions, published) };
-                draftRef.current = next;
-                return next;
-              })
-            }
+            onPublished={() => undefined}
           />
         ) : null
       }
@@ -3148,18 +3182,21 @@ const SessionWizard = ({
             />
           ) : null,
         results: (
-          <SessionPublishResultLinks
-            adminUrl={adminUrl}
-            adminUrlStatus={adminUrlStatus}
-            onCreateAnotherSession={workerCanonicalSettlement.onCreateAnotherSession}
-            onCopyAdminUrl={handleCopyAdminUrl}
-            publishMetadataDisplayState={publishUiPlan.publishMetadataDisplayState}
-            publishedPendingSbtLinks={publishedPendingSbtLinks}
-            registerExplorerBaseUrl={registerExplorerBaseUrl}
-            registerTxs={registerTxs}
-            sessionUrl={sessionUrl}
-            status={publishStatus}
-          />
+          <>
+            {workerCanonicalSettlement.settlement ? createdQuestions() : null}
+            <SessionPublishResultLinks
+              adminUrl={adminUrl}
+              adminUrlStatus={adminUrlStatus}
+              onCreateAnotherSession={workerCanonicalSettlement.onCreateAnotherSession}
+              onCopyAdminUrl={handleCopyAdminUrl}
+              publishMetadataDisplayState={publishUiPlan.publishMetadataDisplayState}
+              publishedPendingSbtLinks={publishedPendingSbtLinks}
+              registerExplorerBaseUrl={registerExplorerBaseUrl}
+              registerTxs={registerTxs}
+              sessionUrl={sessionUrl}
+              status={publishStatus}
+            />
+          </>
         ),
       }}
       modalsProps={{

@@ -5949,6 +5949,7 @@
   "Wait for analysis generation to finish before downloading the report.": "Перш ніж завантажувати звіт, дочекайтеся завершення аналізу.",
   "Wait: {seconds}s": "Зачекайте: {seconds} с",
   "Waiting": "Очікування",
+  "Waiting a minute before adding the questions…": "Очікування протягом хвилини перед додаванням запитань…",
   "Waiting for AI... {seconds}s": "Очікування ШІ... {seconds} с",
   "Waiting for accessible session questions.": "Чекаємо на доступні запитання сесії.",
   "Waiting for new drafts…": "Очікування нових чернеток…",
@@ -6942,6 +6943,12 @@
     "many": "{count} запитань додано нижче.",
     "one": "{count} запитання додано нижче.",
     "other": "{count} запитання додано нижче."
+  },
+  "{count} question is not in the session yet. | {count} questions are not in the session yet.": {
+    "one": "{count} запитання ще немає в сесії.",
+    "few": "{count} запитань ще немає в сесії.",
+    "many": "{count} запитань ще немає в сесії.",
+    "other": "{count} запитання ще немає в сесії."
   },
   "{count} question | {count} questions": {
     "few": "{count} запитання",

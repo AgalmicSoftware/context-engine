@@ -5949,6 +5949,7 @@
   "Wait for analysis generation to finish before downloading the report.": "Прежде чем скачивать отчёт, дождитесь завершения анализа.",
   "Wait: {seconds}s": "Подождите: {seconds} с",
   "Waiting": "Ожидание",
+  "Waiting a minute before adding the questions…": "Ожидание в течение минуты перед добавлением вопросов…",
   "Waiting for AI... {seconds}s": "Ожидание ИИ... {seconds} с",
   "Waiting for accessible session questions.": "Ждём доступные вопросы сессии.",
   "Waiting for new drafts…": "Ожидание новых черновиков…",
@@ -6942,6 +6943,12 @@
     "many": "{count} вопросов добавлено ниже.",
     "one": "{count} вопрос добавлен ниже.",
     "other": "{count} вопроса добавлено ниже."
+  },
+  "{count} question is not in the session yet. | {count} questions are not in the session yet.": {
+    "one": "{count} вопроса ещё нет в сессии.",
+    "few": "{count} вопросов ещё нет в сессии.",
+    "many": "{count} вопросов ещё нет в сессии.",
+    "other": "{count} вопроса ещё нет в сессии."
   },
   "{count} question | {count} questions": {
     "few": "{count} вопроса",

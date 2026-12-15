@@ -5898,6 +5898,7 @@
   "Wait for analysis generation to finish before downloading the report.": "Attendez la fin de la génération de l’analyse avant de télécharger le rapport.",
   "Wait: {seconds}s": "Attente : {seconds} s",
   "Waiting": "En attente",
+  "Waiting a minute before adding the questions…": "Attente d’une minute avant d’ajouter les questions…",
   "Waiting for AI... {seconds}s": "En attente de l’IA… {seconds} s",
   "Waiting for accessible session questions.": "En attente de questions de session accessibles.",
   "Waiting for new drafts…": "En attente de nouveaux brouillons…",
@@ -6822,6 +6823,11 @@
     "many": "{count} de questions ajoutées ci-dessous.",
     "one": "{count} question ajoutée ci-dessous.",
     "other": "{count} questions ajoutées ci-dessous."
+  },
+  "{count} question is not in the session yet. | {count} questions are not in the session yet.": {
+    "one": "{count} question n’est pas encore dans la session.",
+    "many": "{count} de questions ne sont pas encore dans la session.",
+    "other": "{count} questions ne sont pas encore dans la session."
   },
   "{count} question | {count} questions": {
     "many": "{count} de questions",

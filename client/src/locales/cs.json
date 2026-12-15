@@ -5949,6 +5949,7 @@
   "Wait for analysis generation to finish before downloading the report.": "Před stažením přehledu počkejte na dokončení generování analýzy.",
   "Wait: {seconds}s": "Počkejte: {seconds} s",
   "Waiting": "Čeká",
+  "Waiting a minute before adding the questions…": "Před přidáním otázek se čeká minutu…",
   "Waiting for AI... {seconds}s": "Čekání na AI... {seconds} s",
   "Waiting for accessible session questions.": "Čekání na dostupné otázky relace.",
   "Waiting for new drafts…": "Čekání na nové návrhy…",
@@ -6942,6 +6943,12 @@
     "many": "Níže přidáno {count} otázky.",
     "one": "Níže přidána {count} otázka.",
     "other": "Níže přidáno {count} otázek."
+  },
+  "{count} question is not in the session yet. | {count} questions are not in the session yet.": {
+    "one": "{count} otázka ještě není v relaci.",
+    "few": "{count} otázky ještě nejsou v relaci.",
+    "many": "{count} otázky ještě není v relaci.",
+    "other": "{count} otázek ještě není v relaci."
   },
   "{count} question | {count} questions": {
     "few": "{count} otázky",

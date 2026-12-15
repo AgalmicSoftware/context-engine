@@ -5796,6 +5796,7 @@
   "Wait for analysis generation to finish before downloading the report.": "请等待分析生成完成后再下载报告。",
   "Wait: {seconds}s": "等待：{seconds} 秒",
   "Waiting": "等待中",
+  "Waiting a minute before adding the questions…": "添加问题前需等待一分钟…",
   "Waiting for AI... {seconds}s": "正在等待 AI… {seconds} 秒",
   "Waiting for accessible session questions.": "正在等待可访问的会话问题。",
   "Waiting for new drafts…": "正在等待新的草稿…",
@@ -6582,6 +6583,9 @@
   },
   "{count} question added below. | {count} questions added below.": {
     "other": "已在下方添加 {count} 个问题。"
+  },
+  "{count} question is not in the session yet. | {count} questions are not in the session yet.": {
+    "other": "{count} 个问题尚未加入会话。"
   },
   "{count} question | {count} questions": {
     "other": "{count} 个问题"

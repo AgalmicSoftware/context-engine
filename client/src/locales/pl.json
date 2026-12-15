@@ -5949,6 +5949,7 @@
   "Wait for analysis generation to finish before downloading the report.": "Przed pobraniem raportu poczekaj na zakończenie generowania analizy.",
   "Wait: {seconds}s": "Czekaj: {seconds} s",
   "Waiting": "Oczekuje",
+  "Waiting a minute before adding the questions…": "Oczekiwanie minutę przed dodaniem pytań…",
   "Waiting for AI... {seconds}s": "Oczekiwanie na AI... {seconds} s",
   "Waiting for accessible session questions.": "Oczekiwanie na dostępne pytania sesji.",
   "Waiting for new drafts…": "Oczekiwanie na nowe szkice…",
@@ -6942,6 +6943,12 @@
     "many": "Dodano {count} pytań poniżej.",
     "one": "Dodano {count} pytanie poniżej.",
     "other": "Dodano {count} pytania poniżej."
+  },
+  "{count} question is not in the session yet. | {count} questions are not in the session yet.": {
+    "one": "{count} pytania nie ma jeszcze w sesji.",
+    "few": "{count} pytań nie ma jeszcze w sesji.",
+    "many": "{count} pytań nie ma jeszcze w sesji.",
+    "other": "{count} pytania nie ma jeszcze w sesji."
   },
   "{count} question | {count} questions": {
     "few": "{count} pytania",

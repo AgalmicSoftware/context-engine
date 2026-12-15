@@ -5796,6 +5796,7 @@
   "Wait for analysis generation to finish before downloading the report.": "Hãy chờ tạo phân tích xong trước khi tải báo cáo xuống.",
   "Wait: {seconds}s": "Chờ: {seconds}s",
   "Waiting": "Đang chờ",
+  "Waiting a minute before adding the questions…": "Đang chờ một phút trước khi thêm câu hỏi…",
   "Waiting for AI... {seconds}s": "Đang chờ AI... {seconds}s",
   "Waiting for accessible session questions.": "Đang chờ các câu hỏi của phiên có thể truy cập.",
   "Waiting for new drafts…": "Đang chờ bản nháp mới…",
@@ -6582,6 +6583,9 @@
   },
   "{count} question added below. | {count} questions added below.": {
     "other": "Đã thêm {count} câu hỏi bên dưới."
+  },
+  "{count} question is not in the session yet. | {count} questions are not in the session yet.": {
+    "other": "{count} câu hỏi chưa có trong phiên."
   },
   "{count} question | {count} questions": {
     "other": "{count} câu hỏi"

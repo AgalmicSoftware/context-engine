@@ -5796,6 +5796,7 @@
   "Wait for analysis generation to finish before downloading the report.": "レポートをダウンロードする前に、分析の生成が終わるまでお待ちください。",
   "Wait: {seconds}s": "待機：{seconds}秒",
   "Waiting": "待機中",
+  "Waiting a minute before adding the questions…": "質問を追加する前に1分待っています…",
   "Waiting for AI... {seconds}s": "AI を待っています… {seconds}秒",
   "Waiting for accessible session questions.": "アクセスできるセッションの質問を待っています。",
   "Waiting for new drafts…": "新しい下書きを待っています…",
@@ -6582,6 +6583,9 @@
   },
   "{count} question added below. | {count} questions added below.": {
     "other": "下に{count}件の質問を追加しました。"
+  },
+  "{count} question is not in the session yet. | {count} questions are not in the session yet.": {
+    "other": "{count}件の質問がまだセッションにありません。"
   },
   "{count} question | {count} questions": {
     "other": "{count}件の質問"

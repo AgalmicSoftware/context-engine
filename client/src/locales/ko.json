@@ -5796,6 +5796,7 @@
   "Wait for analysis generation to finish before downloading the report.": "보고서를 다운로드하기 전에 분석 생성이 끝날 때까지 기다리세요.",
   "Wait: {seconds}s": "대기: {seconds}초",
   "Waiting": "대기 중",
+  "Waiting a minute before adding the questions…": "질문을 추가하기 전에 1분 기다리는 중…",
   "Waiting for AI... {seconds}s": "AI 대기 중… {seconds}초",
   "Waiting for accessible session questions.": "접근할 수 있는 세션 질문을 기다리는 중입니다.",
   "Waiting for new drafts…": "새 초안을 기다리는 중…",
@@ -6582,6 +6583,9 @@
   },
   "{count} question added below. | {count} questions added below.": {
     "other": "아래에 질문 {count}개를 추가했습니다."
+  },
+  "{count} question is not in the session yet. | {count} questions are not in the session yet.": {
+    "other": "질문 {count}개가 아직 세션에 없습니다."
   },
   "{count} question | {count} questions": {
     "other": "질문 {count}개"

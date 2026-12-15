@@ -5796,6 +5796,7 @@
   "Wait for analysis generation to finish before downloading the report.": "รอให้สร้างการวิเคราะห์เสร็จก่อนดาวน์โหลดรายงาน",
   "Wait: {seconds}s": "รอ: {seconds} วิ",
   "Waiting": "กำลังรอ",
+  "Waiting a minute before adding the questions…": "กำลังรอหนึ่งนาทีก่อนเพิ่มคำถาม…",
   "Waiting for AI... {seconds}s": "กำลังรอ AI... {seconds} วินาที",
   "Waiting for accessible session questions.": "กำลังรอคำถามของเซสชันที่เข้าถึงได้",
   "Waiting for new drafts…": "กำลังรอร่างใหม่…",
@@ -6582,6 +6583,9 @@
   },
   "{count} question added below. | {count} questions added below.": {
     "other": "เพิ่มคำถาม {count} ข้อไว้ด้านล่างแล้ว"
+  },
+  "{count} question is not in the session yet. | {count} questions are not in the session yet.": {
+    "other": "คำถาม {count} ข้อยังไม่อยู่ในเซสชัน"
   },
   "{count} question | {count} questions": {
     "other": "{count} คำถาม"

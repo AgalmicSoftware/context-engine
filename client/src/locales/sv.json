@@ -5847,6 +5847,7 @@
   "Wait for analysis generation to finish before downloading the report.": "Vänta tills analysen har genererats innan du laddar ned rapporten.",
   "Wait: {seconds}s": "Vänta: {seconds} s",
   "Waiting": "Väntar",
+  "Waiting a minute before adding the questions…": "Väntar en minut innan frågorna läggs till…",
   "Waiting for AI... {seconds}s": "Väntar på AI... {seconds} s",
   "Waiting for accessible session questions.": "Väntar på sessionsfrågor som går att läsa.",
   "Waiting for new drafts…": "Väntar på nya utkast…",
@@ -6702,6 +6703,10 @@
   "{count} question added below. | {count} questions added below.": {
     "one": "{count} fråga har lagts till nedan.",
     "other": "{count} frågor har lagts till nedan."
+  },
+  "{count} question is not in the session yet. | {count} questions are not in the session yet.": {
+    "one": "{count} fråga finns inte i sessionen än.",
+    "other": "{count} frågor finns inte i sessionen än."
   },
   "{count} question | {count} questions": {
     "one": "{count} fråga",

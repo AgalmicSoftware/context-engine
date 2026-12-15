@@ -5847,6 +5847,7 @@
   "Wait for analysis generation to finish before downloading the report.": "रिपोर्ट डाउनलोड करने से पहले विश्लेषण बनने तक प्रतीक्षा करें।",
   "Wait: {seconds}s": "प्रतीक्षा: {seconds} सेकंड",
   "Waiting": "प्रतीक्षा में",
+  "Waiting a minute before adding the questions…": "प्रश्न जोड़ने से पहले एक मिनट प्रतीक्षा की जा रही है…",
   "Waiting for AI... {seconds}s": "AI का इंतज़ार... {seconds} सेकंड",
   "Waiting for accessible session questions.": "सत्र के उन प्रश्नों की प्रतीक्षा है जिन तक पहुँच हो।",
   "Waiting for new drafts…": "नए ड्राफ़्ट की प्रतीक्षा है…",
@@ -6702,6 +6703,10 @@
   "{count} question added below. | {count} questions added below.": {
     "one": "{count} प्रश्न नीचे जोड़ा गया।",
     "other": "{count} प्रश्न नीचे जोड़े गए।"
+  },
+  "{count} question is not in the session yet. | {count} questions are not in the session yet.": {
+    "one": "{count} प्रश्न अभी सत्र में नहीं है।",
+    "other": "{count} प्रश्न अभी सत्र में नहीं हैं।"
   },
   "{count} question | {count} questions": {
     "one": "{count} प्रश्न",
