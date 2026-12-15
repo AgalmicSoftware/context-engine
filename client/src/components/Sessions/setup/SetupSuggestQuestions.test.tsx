@@ -32,26 +32,51 @@ describe('Suggest questions on /new', () => {
     globalThis.fetch = realFetch;
   });
 
-  it('shows the context action only for a matching key and usable context, without probing the key', () => {
+  it('explains why From context is disabled, enables it for usable context and never probes the key', () => {
     globalThis.fetch = jest.fn();
     const { rerender } = render(
       <SetupSuggestQuestions draft={DRAFT} pending={NO_FILES} apiKey=" " onAdd={jest.fn()} />,
     );
-    expect(screen.getByRole('group', { name: 'Suggest questions' })).toHaveTextContent('Thinking · OpenAI');
-    expect(screen.queryByTestId('ce-setup-suggest-questions')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ce-setup-suggest-provider')).not.toBeInTheDocument();
+    const button = screen.getByRole('button', { name: 'From context' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(/Add a key for OpenAI under AI\./);
     expect(screen.getByRole('button', { name: 'About Suggest questions' })).toBeInTheDocument();
     expect(screen.getByTestId('ce-setup-suggest-status')).toHaveTextContent('Add a key for OpenAI under AI.');
 
     const empty = { ...DRAFT, sessionContext: { title: '', paragraphs: [], links: [] } };
     rerender(<SetupSuggestQuestions draft={empty} pending={NO_FILES} apiKey="sk-test" onAdd={jest.fn()} />);
-    expect(screen.queryByTestId('ce-setup-suggest-questions')).not.toBeInTheDocument();
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(/Add text or a URL in Context\./);
 
     rerender(<SetupSuggestQuestions draft={DRAFT} pending={NO_FILES} apiKey="sk-test" onAdd={jest.fn()} />);
-    const button = screen.getByRole('button', { name: 'From context above' });
     expect(button).toBeEnabled();
+    expect(button).toHaveAccessibleDescription(/OpenAI · gpt-6\.1-sol/);
     expect(button).toHaveAccessibleDescription(/Drafts up to 5 questions with your Thinking provider and key/);
     expect(screen.queryByTestId('ce-setup-suggest-status')).not.toBeInTheDocument();
     expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it('puts the selected provider and model in help and sends text only on request with AI analyze off', async () => {
+    const fetchMock = answer(200, draftsReply);
+    globalThis.fetch = fetchMock;
+    const draft = {
+      contextCardsEnabled: false,
+      sessionContext: { paragraphs: ['cool'] },
+      ai: { models: { thinking: { provider: 'openai', model: 'gpt-6-astra' } } },
+    };
+    const onAdd = jest.fn();
+    render(<SetupSuggestQuestions draft={draft} pending={NO_FILES} apiKey="test" onAdd={onAdd} />);
+    const button = screen.getByRole('button', { name: 'From context' });
+    expect(button).toBeEnabled();
+    expect(button).toHaveAccessibleDescription(/OpenAI · gpt-6-astra/);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body.model).toBe('gpt-6-astra');
+    expect(body.input[0].content.at(-1).text).toContain('"notes":["cool"]');
   });
 
   it('shows a visible notice before sending restricted context, and hides it when the file is excluded', () => {
@@ -70,7 +95,9 @@ describe('Suggest questions on /new', () => {
     expect(screen.getByTestId('ce-setup-suggest-questions')).toBeEnabled();
     rerender(view(false));
     expect(screen.queryByText(/restricted context files/)).not.toBeInTheDocument();
-    expect(screen.queryByTestId('ce-setup-suggest-questions')).not.toBeInTheDocument();
+    const button = screen.getByRole('button', { name: 'From context' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(/To include a PDF, select “Analyze with the session’s AI” in Context/);
   });
 
   it('does not offer web search or PDF inputs with OpenRouter', () => {
@@ -219,7 +246,7 @@ describe('Suggest questions on /new', () => {
       globalThis.fetch = fetchMock;
       const onAdd = jest.fn();
       render(<SetupSuggestQuestions draft={EMPTY} pending={NO_FILES} apiKey="sk-test" onAdd={onAdd} />);
-      expect(screen.queryByTestId('ce-setup-suggest-questions')).not.toBeInTheDocument();
+      expect(screen.getByTestId('ce-setup-suggest-questions')).toBeDisabled();
       fireEvent.click(screen.getByRole('button', { name: 'From a link' }));
       const suggest = screen.getByTestId('ce-setup-suggest-generate');
       const field = screen.getByLabelText('Links to read');
@@ -229,7 +256,7 @@ describe('Suggest questions on /new', () => {
       expect(suggest).toBeDisabled();
       fireEvent.change(field, { target: { value: PAGE } });
       expect(suggest).toBeEnabled();
-      expect(screen.queryByTestId('ce-setup-suggest-questions')).not.toBeInTheDocument();
+      expect(screen.getByTestId('ce-setup-suggest-questions')).toBeDisabled();
       expect(fetchMock).not.toHaveBeenCalled();
       fireEvent.click(suggest);
       expect(await screen.findByText('Added 1 draft. Edit or remove them before Create.')).toBeInTheDocument();

@@ -12,6 +12,7 @@ import {
 } from '../../utilities/session/globalSessionState';
 import { normalizeSessionSlug } from '../../utilities/session/sessionNaming';
 import { buildSessionListOptions, sessionListName } from '../../utilities/session/sessionListing';
+import { readListedSessions, sessionDirectoryEnabled } from '../../utilities/session/sessionDirectory';
 import styles from '../Account/Account.module.scss';
 import { tr } from '../../utilities/i18n/translate';
 
@@ -48,6 +49,24 @@ const GlobalSessionSelector = ({
   const requiredSlugsKey = JSON.stringify(['', selection.primarySessionSlug, ...selection.selectedSessionSlugs]);
   const [catalog, setCatalog] = useState<Array<{ slug: string; name: string; href?: string }>>([]);
   const readingCatalog = useRef(false);
+  const [listed, setListed] = useState<Awaited<ReturnType<typeof readListedSessions>>>([]);
+  useEffect(() => {
+    if (!sessionDirectoryEnabled()) return;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    void readListedSessions(controller.signal)
+      .then((rows) => {
+        if (!controller.signal.aborted) setListed(rows);
+      })
+      .catch(() => {
+        /* Bundled and local sessions are still available. */
+      })
+      .finally(() => clearTimeout(timeout));
+    return () => {
+      controller.abort();
+      clearTimeout(timeout);
+    };
+  }, []);
   // A browser may block a tab opened from a menu; then offer a real link instead.
   const [blockedOpen, setBlockedOpen] = useState<{ href: string; label: string } | null>(null);
   const refresh = useCallback(() => {
@@ -84,9 +103,13 @@ const GlobalSessionSelector = ({
 
   const slugs = Array.from(
     new Set(
-      ['', selection.primarySessionSlug, ...selection.selectedSessionSlugs, ...catalog.map(({ slug }) => slug)].map(
-        normalizeSessionSlug,
-      ),
+      [
+        '',
+        selection.primarySessionSlug,
+        ...selection.selectedSessionSlugs,
+        ...catalog.map(({ slug }) => slug),
+        ...listed.map(({ slug }) => slug),
+      ].map(normalizeSessionSlug),
     ),
   );
   // Sentinels must not hide real sessions with the same slug.
@@ -154,8 +177,14 @@ const GlobalSessionSelector = ({
     sessionListName(slug, exactConfigEntryFor(slug)?.name || catalog.find((entry) => entry.slug === slug)?.name || '');
   const sessionHref = hasConcreteSelection ? currentHref || hrefFor(value) : null;
   const sessionLabel = labelFor(value);
-  const openInNewTab = (slug: string) => {
-    const target = { href: hrefFor(slug), label: labelFor(slug) };
+  // A full link can name a different Worker under the same slug. Keep both choices.
+  const collisions = listed.filter(({ slug, worker }) => {
+    const explicit = slug === value && currentHref ? currentHref : hrefFor(slug);
+    const origin = new URLSearchParams(explicit.split('?')[1] || '').get('worker');
+    return origin && origin.replace(/\/+$/, '') !== worker;
+  });
+  const openInNewTab = (slug: string, href = hrefFor(slug)) => {
+    const target = { href, label: labelFor(slug) };
     const opened = window.open(target.href, '_blank');
     if (opened) opened.opener = null;
     setBlockedOpen(opened ? null : target);
@@ -173,6 +202,14 @@ const GlobalSessionSelector = ({
           onFocus={refresh}
           onChange={(event) => {
             const nextValue = event.target.value;
+            const listedMatch = collisions.find(({ slug }) => nextValue === 'directory:' + slug);
+            if (listedMatch) {
+              const { slug } = listedMatch;
+              const href = buildSettingsSessionHref(slug);
+              if (opensInNewTab) openInNewTab(slug, href);
+              else onChange({ primarySessionSlug: slug, selectedSessionScope: 'active' }, { href });
+              return;
+            }
             if (nextValue === listValue) return;
             if (opensInNewTab) {
               // The value stays on the current session; the page beneath is left as it is.
@@ -205,6 +242,11 @@ const GlobalSessionSelector = ({
           {options.map(({ slug, label }) => (
             <option key={slug} value={slug}>
               {label}
+            </option>
+          ))}
+          {collisions.map(({ slug }) => (
+            <option key={'directory:' + slug} value={'directory:' + slug}>
+              {slug} · {tr('Public link')}
             </option>
           ))}
         </select>

@@ -7,8 +7,12 @@ import { readLimitedText, text, WorkerRequestError } from './workerClient.mjs';
 // The list is as trusted as the link: read only over https (or from a local
 // site in development), with a timeout and a size cap, through at most two
 // redirects to the same path on another public https site, and kept a minute.
+// A site can advertise per-slug lookups for sessions absent from this list.
 
 const LIST_PATH = '/known-sessions.json';
+const DIRECTORY_PATH = '/session-directory/v1/sessions/';
+const MAX_ENTRY_BYTES = 1024;
+const DIRECTORY_WORKER = /^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.[a-z0-9][a-z0-9-]{0,62}\.workers\.dev$/;
 const TIMEOUT_MS = 10_000;
 const MAX_LIST_BYTES = 512 * 1024;
 const MAX_AGE_MS = 60_000;
@@ -63,7 +67,7 @@ export const createKnownSessions = ({ fetchImpl = globalThis.fetch, now = () => 
         throw new Unreadable('the list is not valid JSON');
       }
       if (!isRecord(list)) throw new Unreadable('the list is not a set of sessions');
-      return list;
+      return { entries: list, directory: response.headers.get('X-CE-Session-Directory') === 'v1' };
     }
   };
 
@@ -77,6 +81,35 @@ export const createKnownSessions = ({ fetchImpl = globalThis.fetch, now = () => 
       if (cache.get(site)?.list === list) cache.delete(site);
     });
     return list;
+  };
+
+  // A directory entry is an identity pin only. Fetch each time so a miss before
+  // a session was registered never masks the new address. No link parameters travel.
+  const lookupDirectory = async (site, slug) => {
+    const listUrl = `${site}${DIRECTORY_PATH}${encodeURIComponent(slug)}`;
+    const unreadable = (reason) => ({ status: 'unreadable', listUrl, reason });
+    try {
+      const response = await fetchImpl(listUrl, {
+        method: 'GET', credentials: 'omit', redirect: 'error', cache: 'no-store',
+        headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (response.status === 404 || response.status === 409) return { status: 'unlisted' };
+      if (response.status !== 200) return unreadable(`the directory answered ${response.status}`);
+      if (!/^application\/json(?:\s*;|$)/i.test(text(response.headers.get('content-type')))) {
+        return unreadable('the directory did not return JSON');
+      }
+      const entry = JSON.parse(await readLimitedText(response, MAX_ENTRY_BYTES));
+      const sessionId = normalizeSessionIdHex(entry?.sessionId);
+      if (!isRecord(entry) || Object.keys(entry).length !== 2 ||
+          typeof entry.worker !== 'string' || !DIRECTORY_WORKER.test(entry.worker) ||
+          !sessionId || entry.sessionId !== sessionId) {
+        return unreadable('the directory returned an invalid Worker or session ID');
+      }
+      return { status: 'listed', workerOrigin: entry.worker, sessionId };
+    } catch (error) {
+      if (error instanceof WorkerRequestError) return unreadable('the directory entry is too large');
+      return unreadable(error?.name === 'TimeoutError' ? 'the site took too long to answer' : 'the directory entry could not be read');
+    }
   };
 
   /**
@@ -98,8 +131,11 @@ export const createKnownSessions = ({ fetchImpl = globalThis.fetch, now = () => 
     } catch (error) {
       return { status: 'unreadable', listUrl, reason: error instanceof Unreadable ? error.message : 'the list could not be read' };
     }
-    if (!list || !Object.hasOwn(list, slug)) return { status: 'unlisted' };
-    const entry = list[slug];
+    if (!list) return { status: 'unlisted' };
+    if (!Object.hasOwn(list.entries, slug)) {
+      return list.directory ? lookupDirectory(site, slug) : { status: 'unlisted' };
+    }
+    const entry = list.entries[slug];
     let workerOrigin = '';
     try {
       workerOrigin = normalizeWorkerOrigin(text(entry?.worker), { allowLocalWorkers });

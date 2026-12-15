@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Input } from 'reactstrap';
 
+import { CONTEXT_FILE_TYPES, resolveContextFileType } from '@ce-shared/sessionContextSources.mjs';
 import { contextFileAccept } from '../../../utilities/docLibrary/contextSources';
 import { tr, trPlural } from '../../../utilities/i18n/translate';
 import { AI_PROVIDER_OPTIONS } from '../sessionWizardAiConfig';
@@ -13,7 +14,7 @@ import {
   hasSuggestionContext,
   readSuggestionLinks,
   suggestSetupQuestions,
-  suggestionProvider,
+  thinkingSelection,
 } from './setupQuestionSuggestions';
 import { asList, asRecord, type SetupDraft, type SetupQuestion } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
@@ -52,10 +53,11 @@ export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) 
   // The organiser can edit or import questions while the model is answering.
   const currentQuestions = useRef(draft.questions);
   currentQuestions.current = draft.questions;
-  const provider = suggestionProvider(draft);
+  const selected = thinkingSelection(draft);
+  const provider = selected?.provider;
   const label = AI_PROVIDER_OPTIONS.find((entry) => entry.value === provider)?.label || '';
   const ready = !!provider && !!apiKey.trim();
-  const showContext = ready && hasSuggestionContext(draft, pending);
+  const canUseContext = ready && hasSuggestionContext(draft, pending);
   const allowLinks = ready && provider === 'openai';
   const showLinks = allowLinks && linksOpen;
   const typed = showLinks ? readSuggestionLinks(linkText) : { links: [], error: '' };
@@ -70,7 +72,7 @@ export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) 
   }
   const canGenerate = showExtras && !typed.error && hasSuggestionContext({ ai: draft.ai }, extras, typed.links);
   const restricted =
-    showContext &&
+    canUseContext &&
     readContextFiles(draft).some(
       ({ name, adminsOnly, groupIds }) =>
         (adminsOnly || groupIds?.length) &&
@@ -101,7 +103,7 @@ export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) 
   }, [inputs, pending.files, apiKey, picked, linksOpen, linkText]);
 
   const suggest = async (includeExtras: boolean) => {
-    if (request.current || !(includeExtras ? canGenerate : showContext)) return;
+    if (request.current || !(includeExtras ? canGenerate : canUseContext)) return;
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
@@ -144,14 +146,24 @@ export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) 
   let guidance = typed.error;
   if (!provider) guidance = tr('Choose a supported Thinking provider under AI.');
   else if (!ready) guidance = tr('Add a key for {provider} under AI.', { provider: label });
-  else if (!typed.error && ((pickedNames.length && !canGenerate) || (!showContext && !showExtras))) {
+  else if (!typed.error && pickedNames.length && !canGenerate) {
     guidance =
       provider === 'openrouter'
         ? tr('OpenRouter accepts text, Word and PowerPoint files here. PDFs need OpenAI or Anthropic.')
         : tr('Add context that {provider} can read.', { provider: label });
+  } else if (!canUseContext && !showExtras) {
+    const pdfs = Object.values(pending.files).filter(
+      ({ file }) => resolveContextFileType(file) === CONTEXT_FILE_TYPES.pdf,
+    );
+    if (provider === 'openrouter' && pdfs.length) {
+      guidance = tr('OpenRouter accepts text, Word and PowerPoint files here. PDFs need OpenAI or Anthropic.');
+    } else if (pdfs.some(({ analyze }) => !analyze)) {
+      guidance = tr('To include a PDF, select “{option}” in Context.', { option: tr('Analyze with the session’s AI') });
+    } else guidance = tr('Add text or a URL in Context.');
   }
   const aboutId = setupHelpId('ce-setup-suggest');
   const about = restricted ? `${aboutId} ce-setup-suggest-restricted` : aboutId;
+  const contextAbout = !canUseContext && guidance && !showExtras ? `${about} ce-setup-suggest-status` : about;
   return (
     <div
       className={styles.suggestionBox}
@@ -160,32 +172,27 @@ export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) 
       data-testid="ce-setup-suggest-box"
     >
       <div className={styles.suggestionRow}>
-        <div className={`${styles.buttonRow} ${styles.centeredRow}`}>
-          <span className={styles.fieldLabelRow}>
-            <span id="ce-setup-suggest-title" className={styles.fieldLabel}>
-              {tr('Suggest questions')}
-            </span>
-            <SetupHelp id="ce-setup-suggest" label={tr('Suggest questions')} help={ABOUT} />
+        <span className={styles.fieldLabelRow}>
+          <span id="ce-setup-suggest-title" className={styles.fieldLabel}>
+            {tr('Suggest questions')}
           </span>
-          {provider ? (
-            <span className={styles.hint} data-testid="ce-setup-suggest-provider">
-              {tr('Thinking')} · {label}
-            </span>
-          ) : null}
-        </div>
+          <SetupHelp
+            id="ce-setup-suggest"
+            label={tr('Suggest questions')}
+            help={selected ? `${label} · ${selected.model}\n\n${ABOUT}` : ABOUT}
+          />
+        </span>
         <div className={styles.buttonRow}>
-          {showContext ? (
-            <button
-              type="button"
-              className={`${styles.button} ${styles.primaryButton}`}
-              disabled={busy}
-              aria-describedby={about}
-              data-testid="ce-setup-suggest-questions"
-              onClick={() => void suggest(false)}
-            >
-              {tr('From context above')}
-            </button>
-          ) : null}
+          <button
+            type="button"
+            className={`${styles.button} ${styles.primaryButton}`}
+            disabled={busy || !canUseContext}
+            aria-describedby={contextAbout}
+            data-testid="ce-setup-suggest-questions"
+            onClick={() => void suggest(false)}
+          >
+            {tr('From context')}
+          </button>
           <button
             type="button"
             className={styles.button}
@@ -293,6 +300,7 @@ export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) 
       ) : null}
       {status || guidance ? (
         <p
+          id="ce-setup-suggest-status"
           className={status?.alert ? styles.errorText : styles.hint}
           role={status?.alert ? 'alert' : 'status'}
           data-testid="ce-setup-suggest-status"

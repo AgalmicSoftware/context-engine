@@ -394,6 +394,9 @@ export const applySessionConfigMutation = ({ existingConfig, mutation, slug } = 
         error: `resultsAdminAddresses must list at most ${MAX_RESULTS_ADMINS} different addresses.`,
       };
     }
+    if (hasOwn(incomingConfig, 'sessionDirectory') && !['off', 'link', 'listed'].includes(incomingConfig.sessionDirectory)) {
+      return { ok: false, status: 400, error: 'Invalid session directory choice.' };
+    }
     if (hasOwn(incomingConfig, 'agentInstructions') && !validAgentInstructions(incomingConfig.agentInstructions)) {
       return {
         ok: false,

@@ -1,6 +1,6 @@
 import type { SessionSetupConflict } from '../../../utilities/session/sessionModeRuleMessages';
 import type { SessionModeProfile } from '../../../utilities/session/sessionModeProfile';
-import { tr } from '../../../utilities/i18n/translate';
+export { QUESTION_TYPE_CHOICES as SETUP_QUESTION_TYPES } from '../../../utilities/survey/questionTypeChoices';
 
 export type SetupDraft = Record<string, unknown>;
 
@@ -35,13 +35,5 @@ export type SetupQuestion = {
   scale?: { min: number; max: number; minLabel: string; maxLabel: string };
   voiceCredits?: number;
 };
-
-export const SETUP_QUESTION_TYPES = Object.freeze([
-  { value: 'binary', label: tr('Agree or disagree') },
-  { value: 'freeform', label: tr('Open answer') },
-  { value: 'rating', label: tr('Rating') },
-  { value: 'multichoice', label: tr('Multiple choice') },
-  { value: 'quadratic', label: tr('Quadratic vote') },
-]);
 
 export const setupQuestionUsesOptions = (type: string): boolean => type === 'multichoice' || type === 'quadratic';

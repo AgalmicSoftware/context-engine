@@ -192,7 +192,17 @@ describe('a voice tool call on the draft', () => {
     const changed = run('change_question', { number: 1, type: 'freeform' });
     expect(changed.given?.questions?.[0]).toEqual({ prompt: 'Which evening suits you?', type: 'freeform' });
     const removed = run('remove_question', { number: 2 });
+    expect(removed.removedQuestionIndex).toBe(1);
     expect(removed.given?.questions?.map((question) => question.prompt)).toEqual(['Which evening suits you?']);
+  });
+
+  it('refuses duplicate additions and edits by content while allowing a question to keep its own ID', () => {
+    const duplicate = { type: 'binary', prompt: ' OPEN ON SUNDAYS. ' };
+    for (const result of [run('add_question', duplicate), run('change_question', { number: 1, ...duplicate })]) {
+      expect(result.given).toBeUndefined();
+      expect(output(result)).toMatchObject({ ok: false, error: expect.stringMatching(/same ID/) });
+    }
+    expect(run('change_question', { number: 2, ...duplicate }).given?.questions?.[1]).toEqual(duplicate);
   });
 
   it('refuses a change the template check refuses, and applies nothing', () => {

@@ -18,29 +18,38 @@ export type KnownSession = {
 export const KNOWN_SESSIONS: Readonly<Record<string, KnownSession>> = knownSessions;
 
 // Each entry as the bundled clean-route config the session routes read.
+const routeConfig = (slug: string, { worker, sessionId, name }: KnownSession) => ({
+  slug,
+  sessionId,
+  ...(name ? { sessionName: name } : {}),
+  corsWorkerUrl: worker,
+  workerCanonicalCleanRoute: true,
+  sessionModeProfile: {
+    profileVersion: 1,
+    preset: 'custom',
+    authority: { mode: 'worker_canonical' },
+    evm: { registryChainId: null },
+  },
+});
 export const KNOWN_SESSION_CONFIGS: Readonly<Record<string, Record<string, unknown>>> = Object.fromEntries(
-  Object.entries(KNOWN_SESSIONS).map(([slug, { worker, sessionId, name }]) => [
-    slug,
-    {
-      slug,
-      sessionId,
-      ...(name ? { sessionName: name } : {}),
-      corsWorkerUrl: worker,
-      workerCanonicalCleanRoute: true,
-      sessionModeProfile: {
-        profileVersion: 1,
-        preset: 'custom',
-        authority: { mode: 'worker_canonical' },
-        evm: { registryChainId: null },
-      },
-    },
-  ]),
+  Object.entries(KNOWN_SESSIONS).map(([slug, entry]) => [slug, routeConfig(slug, entry)]),
 );
+
+// Directory results last only for this visit. They never join the bundled public list.
+const discovered = new Map<string, KnownSession>();
+export const rememberDirectorySession = (slug: string, entry: KnownSession) => {
+  if (!Object.hasOwn(KNOWN_SESSIONS, slug)) discovered.set(slug, entry);
+};
+export const directorySessionConfig = (slug: string) => {
+  const entry = discovered.get(slug);
+  return entry ? routeConfig(slug, entry) : null;
+};
+export const knownSessionConfig = (slug: string) =>
+  Object.hasOwn(KNOWN_SESSION_CONFIGS, slug) ? KNOWN_SESSION_CONFIGS[slug] : directorySessionConfig(slug);
 
 /** Whether the site lists this session on this Worker, so its links need no `worker=`. */
 export const isKnownSessionWorker = ({ workerUrl, sessionSlug }: { workerUrl: string; sessionSlug: string }): boolean =>
-  Object.prototype.hasOwnProperty.call(KNOWN_SESSIONS, sessionSlug) &&
-  KNOWN_SESSIONS[sessionSlug].worker === workerUrl.replace(/\/+$/, '');
+  knownSessionConfig(sessionSlug)?.corsWorkerUrl === workerUrl.replace(/\/+$/, '');
 
 // Some chat AIs refuse a Worker's own host, so the site passes each listed catalog through at an
 // address of its own (client/public/_redirects, written by scripts/sync-known-session-catalogs.js).

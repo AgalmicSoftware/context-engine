@@ -1,5 +1,6 @@
 /** @file App.tsx */
 import React, { Suspense } from 'react';
+import { directorySlug, sessionDirectoryEnabled } from '../utilities/session/sessionDirectory';
 import { Routes, Route } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import store from '../store.js';
@@ -25,6 +26,7 @@ import { appQueryFoundation } from '../app/runtime/appQueryClient';
 import { WalletUiProvider } from '../app/runtime/walletUiRuntime.js';
 
 const AppShell = React.lazy(() => import('./MainSite/AppShell'));
+const SessionDirectoryRoute = React.lazy(() => import('./MainSite/SessionDirectoryRoute'));
 const AppQueryClientProvider = appQueryFoundation.Provider;
 
 const log = createLogger('general');
@@ -252,6 +254,8 @@ class App extends React.Component<AppProps> {
       search: location.search,
       firstVisit,
     };
+    const shell = <AppShell path={urlPath} {...siteProps} />;
+    const lookUp = sessionDirectoryEnabled() && directorySlug(urlPath, location.search || '');
 
     return (
       <WagmiConfig client={wagmiClient}>
@@ -266,7 +270,13 @@ class App extends React.Component<AppProps> {
                     path="*"
                     element={
                       <Suspense fallback={null}>
-                        <AppShell path={urlPath} {...siteProps} />
+                        {lookUp ? (
+                          <SessionDirectoryRoute path={urlPath} search={location.search}>
+                            {shell}
+                          </SessionDirectoryRoute>
+                        ) : (
+                          shell
+                        )}
                       </Suspense>
                     }
                   />

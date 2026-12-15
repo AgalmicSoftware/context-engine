@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## [0.9.65] - 2026-12-15
+
+- A new hosted session can have a short link based on its name. Public listing is a separate choice and starts off. Self-hosters can build their own directory with `npm run directory:template`.
+- Session setup shows how each editable prompt fits into the instructions. It keeps question edits, handles pasted JSON and checks for duplicates before Create.
+- Question cards support choice mode, rating labels and voting credits. Dismissed suggestions stay dismissed across interview rounds.
+- File analysis respects the selected model and the organiser’s choices. Voice setup recovers from a temporary microphone pause and shows group deadlines in local time.
+- Preview builds use the published Worker. Existing sessions retain their Workers.
+
+### MCP 0.10.0
+
+- Agents can open a session from a directory link. The site supplies its Worker address and expected session ID.
+
 ## [0.9.64] - 2026-12-15
 
 ### Site
@@ -86,7 +98,7 @@ Session setup publishes drafted questions, adds OpenRouter and offers Google sig
 
 - **New tool `create_group`.** In a hosted session that lets participants create groups (`groupCreationPolicy: "participants"`), an agent can make a group with a name and an optional description, through the route the session page uses (`/groups/create`); no Worker change. The group is open to everyone in the session and its maker is its admin, not a member. The tool's description and the server's instructions say to use it sparingly, to read the session's groups first, and never to make a group that already exists or means the same as one listed. A name the session already has, whatever its capitals or spacing, is refused before anything is sent, naming the existing group and pointing to `join_group`. Where only admins create groups, the session has ended, it is on-chain, or its groups cannot be listed, the tool says so and creates nothing.
 - `join_session` and `get_session` report `canCreateGroups`, and `join_session`'s `youMay` gains a line where creation is open.
-- `add_statement` in a session with random question IDs gives the statement an ID of its own and sends its content hash. A statement the session already has is reported as `alreadyExists` with that statement's `questionId`, from the Worker's refusal in a hosted session, also before the session's list shows that statement, and from the session's loaded statements in an on-chain one; one an admin hid is reported as not available. Other sessions are unchanged, and no tool is added or removed.
+- In sessions with random question IDs, `add_statement` assigns each statement its own ID and sends its content hash. A duplicate returns `alreadyExists` and the existing `questionId`. Hosted sessions detect duplicates through the Worker even before the list refreshes. On-chain sessions check the loaded statements. A statement hidden by an admin is reported as unavailable. Other sessions keep their existing `add_statement` behavior.
 
 ## [0.9.62] - 2026-12-14
 

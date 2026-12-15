@@ -110,6 +110,7 @@ test('Netlify builds the client from the repository-root deployment contract', (
       '/agents /skill.md 302',
       '/agents.md /skill.md 302',
       '/agent-guide /skill.md 302',
+      '/session-directory/* https://ce-session-directory.agalmic.workers.dev/:splat 200',
       '/* /index.html 200',
       '',
     ].join('\n'),
@@ -262,11 +263,13 @@ test('client static headers cache only existing versioned media and leave assets
   ];
   assert.deepEqual(Object.keys(rules), [
     '/*',
+    '/known-sessions.json',
     '/skill.md',
     '/agent-guide.md',
     '/.well-known/security.txt',
     ...mediaPaths,
   ]);
+  assert.equal(rules['/known-sessions.json']['X-CE-Session-Directory'], 'v1');
   // security.txt is served as plain text and, like the guides, never cached for a year.
   assert.equal(rules['/.well-known/security.txt']['Content-Type'], 'text/plain; charset=utf-8');
   assert.equal(rules['/.well-known/security.txt']['Cache-Control'], undefined);

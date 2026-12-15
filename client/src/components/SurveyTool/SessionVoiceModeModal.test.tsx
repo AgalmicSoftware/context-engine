@@ -52,7 +52,11 @@ jest.mock('./sessionInterviewGroupRecommendations', () => ({
 
 jest.mock('./CreateQuestionsAndSurveys', () => ({
   __esModule: true,
-  default: () => <div data-testid="mock-create-questions">Question creation editor</div>,
+  default: ({ onDraftQuestionsChange }: { onDraftQuestionsChange: (rows: []) => void }) => (
+    <button type="button" data-testid="mock-create-questions" onClick={() => onDraftQuestionsChange([])}>
+      Remove question
+    </button>
+  ),
 }));
 
 jest.mock('./useInterviewReadiness', () => ({
@@ -402,6 +406,10 @@ describe('SessionVoiceModeModal', () => {
     expect(section.closest('details')).toHaveAttribute('open');
     expect(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_STATUS)).toHaveTextContent('Review drafts');
     expect(screen.getByText(/No matching answers yet. Review the suggested questions below./)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('mock-create-questions'));
+    expect(screen.queryByText('Suggested new questions (1)')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Review the suggested questions below/)).not.toBeInTheDocument();
+    expect(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_STATUS)).toHaveTextContent('Ready');
     expect(baseProps.onApplyAnswer).not.toHaveBeenCalled();
     expect(baseProps.onSubmitResponses).not.toHaveBeenCalled();
   });

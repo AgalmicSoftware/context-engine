@@ -227,6 +227,8 @@ describe('context sources panel', () => {
     await act(async () => fireEvent.click(screen.getByTestId('ce-context-add-file')));
     expect(uploadContextFile).toHaveBeenLastCalledWith({ file: notes, groupIds: ['hosts', 'salon'] }, options);
     fireEvent.change(screen.getByTestId('ce-context-file'), { target: { files: [notes] } });
+    // Uploading is an outside click. Open the picker again for the next file.
+    fireEvent.click(screen.getByTestId('ce-context-file-access'));
     fireEvent.click(screen.getByRole('button', { name: 'Admins only' }));
     await act(async () => fireEvent.click(screen.getByTestId('ce-context-add-file')));
     expect(uploadContextFile).toHaveBeenLastCalledWith({ file: notes, adminsOnly: true }, options);

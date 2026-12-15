@@ -41,6 +41,23 @@ const renderAgent = ({
 };
 
 describe('SetupSessionAgent', () => {
+  it.each(['general', 'detailed'] as const)(
+    'previews the %s override with the effective rules and fallback',
+    (style) => {
+      renderAgent({ value: { audiences: [everyone], instructions: { [style]: 'Be brief.' } } });
+      const input = screen.getByTestId(`ce-setup-session-agent-${style}`);
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`Preview ${style} instructions`, 'i') }));
+      expect(input).toHaveValue('Be brief.');
+      const rules = screen.getByText(/These rules always apply/);
+      expect(input.compareDocumentPosition(rules)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(rules).toHaveTextContent('this session does not record chats');
+      fireEvent.click(screen.getByTestId('ce-setup-session-agent-record-chats'));
+      expect(rules).toHaveTextContent('this session stores a chat');
+      fireEvent.change(input, { target: { value: '' } });
+      expect(screen.getByText(SESSION_AGENT_DEFAULT_INSTRUCTIONS[style])).toBeInTheDocument();
+    },
+  );
+
   it('is off until turned on, then lets everyone signed in ask for General answers', () => {
     const last = renderAgent();
     expect(screen.getByTestId('ce-setup-session-agent')).not.toBeChecked();

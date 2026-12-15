@@ -99,7 +99,7 @@ type Props = {
     onGroups: (next: NonNullable<VoiceForm['groups']>) => void;
   };
   /** Applies a change as Import applies a template's given fields. */
-  onApply: (given: SessionTemplateGiven) => void;
+  onApply: (given: SessionTemplateGiven, removedQuestionIndex?: number) => void;
   /** The sections the latest change touched, to mark on the page. */
   onChanged: (sections: SetupSectionKey[]) => void;
   onClose: () => void;
@@ -107,6 +107,7 @@ type Props = {
 
 export default function SetupVoice({ apiKey, model, draft, form, onApply, onChanged, onClose }: Props) {
   const [phase, setPhase] = useState<Phase>('connecting');
+  const [paused, setPaused] = useState(false);
   const [error, setError] = useState('');
   // A change OpenAI could not make during the call; the voice may not say so itself.
   const [missed, setMissed] = useState('');
@@ -150,6 +151,7 @@ export default function SetupVoice({ apiKey, model, draft, form, onApply, onChan
     setStartedFrom(from);
     setChangedSections(new Set());
     setPhase('connecting');
+    setPaused(false);
     setTurns([]);
     setShowTranscript(false);
     setError('');
@@ -193,7 +195,8 @@ export default function SetupVoice({ apiKey, model, draft, form, onApply, onChan
           ...(given.interviewMode ? { interviewMode: { ...current.interviewMode, ...given.interviewMode } } : {}),
         };
         if (controls) formRef.current.draft = applySessionTemplateToDraft(outcome.given, formRef.current.draft);
-        props.current.onApply(outcome.given);
+        if (outcome.removedQuestionIndex === undefined) props.current.onApply(outcome.given);
+        else props.current.onApply(outcome.given, outcome.removedQuestionIndex);
         mark([
           ...new Set(
             Object.keys(given)
@@ -224,6 +227,9 @@ export default function SetupVoice({ apiKey, model, draft, form, onApply, onChan
       }),
       audioElement: audioRef.current!,
       signal: controller.signal,
+      onRecordingState: (state) => {
+        if (!controller.signal.aborted) setPaused(state === 'paused');
+      },
       onError: () => {
         if (controller.signal.aborted) return;
         controller.abort();
@@ -332,14 +338,14 @@ export default function SetupVoice({ apiKey, model, draft, form, onApply, onChan
         </h2>
         {phase === 'connecting' || phase === 'live' ? (
           <span className={styles.voiceStatus} role="status" data-testid="ce-setup-voice-status">
-            {phase === 'live' ? <span className={styles.listening} aria-hidden="true" /> : null}
+            {phase === 'live' && !paused ? <span className={styles.listening} aria-hidden="true" /> : null}
             {/* Not the client's own steps, which speak of an interviewer. */}
-            {phase === 'live' ? tr('Listening') : tr('Connecting…')}
+            {phase === 'connecting' ? tr('Connecting…') : paused ? tr('Paused') : tr('Listening')}
           </span>
         ) : null}
         {showWaveform ? (
           <div className={styles.waveform} aria-hidden="true" data-testid="ce-setup-voice-waveform">
-            <SessionListeningWaveform streamRef={streamRef} isActive isPaused={false} />
+            <SessionListeningWaveform streamRef={streamRef} isActive isPaused={paused} />
           </div>
         ) : null}
         <div className={setupStyles.buttonRow}>

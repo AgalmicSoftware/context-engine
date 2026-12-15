@@ -47,12 +47,17 @@ export function repeatsField(json: string) {
 type JsonResult = { ok: true; questions: SetupQuestion[] } | { ok: false; error: string };
 const fail = (error: string): JsonResult => ({ ok: false, error });
 
+// Accept one whole Markdown code block from a model, never commentary or trailing JSON.
+export const stripQuestionJsonFence = (text: string): string => {
+  const trimmed = text.trim();
+  return /^```(?:json)?\s*\n([\s\S]*?)\n```$/i.exec(trimmed)?.[1] ?? trimmed;
+};
+
 export function readQuestionJson(text: string, current: SetupQuestion[]): JsonResult {
   if (text.length > SESSION_TEMPLATE_MAX_BYTES || new Blob([text]).size > SESSION_TEMPLATE_MAX_BYTES) {
     return fail(tr('Question JSON must fit within {size} KB.', { size: SESSION_TEMPLATE_MAX_BYTES / 1024 }));
   }
-  const trimmed = text.trim();
-  const json = /^```(?:json)?\s*\n([\s\S]*?)\n```$/i.exec(trimmed)?.[1] ?? trimmed;
+  const json = stripQuestionJsonFence(text);
   let input: unknown;
   try {
     input = JSON.parse(json);
@@ -74,8 +79,8 @@ export function readQuestionJson(text: string, current: SetupQuestion[]): JsonRe
   return validateQuestionAdditions(current, incoming);
 }
 
-/** Both pasted and generated questions must be publishable together with the current draft. */
-export function validateQuestionAdditions(current: unknown[], incoming: unknown[]): JsonResult {
+/** Pasted batches are atomic. Create checks the whole draft, including rows still being edited. */
+function validateQuestionAdditions(current: unknown[], incoming: unknown[]): JsonResult {
   const checked = validateSessionTemplate({ format: SESSION_TEMPLATE_FORMAT, questions: [...current, ...incoming] });
   if (!checked.ok) {
     const path = /^questions\.(\d+)(?:\.(.*))?$/.exec(checked.errors[0].path);
@@ -91,24 +96,61 @@ export function validateQuestionAdditions(current: unknown[], incoming: unknown[
           }),
     );
   }
+  const problem = questionIdentityProblem(checked.template.questions);
+  return problem ? fail(problem) : { ok: true, questions: checked.template.questions.slice(current.length) };
+}
+
+export function describeQuestionProblem(questions: SetupQuestion[]): string {
+  if (!questions.length) return '';
+  const result = validateQuestionAdditions(questions, []);
+  return result.ok ? '' : result.error;
+}
+
+const contentHash = (question: SetupQuestion): string => {
+  try {
+    return questionContentHash(question);
+  } catch {
+    return '';
+  }
+};
+
+/** These IDs match publication even when the session will assign random storage IDs. */
+export function questionIdentityProblem(questions: SetupQuestion[]): string {
   const seen = new Map<string, number>();
-  for (const [index, question] of checked.template.questions.entries()) {
-    let hash: string;
-    try {
-      hash = questionContentHash(question);
-    } catch {
-      return fail(tr('Question {number} contains invalid text.', { number: index + 1 }));
-    }
+  for (const [index, question] of questions.entries()) {
+    const hash = contentHash(question);
+    if (!hash) return tr('Question {number} contains invalid text.', { number: index + 1 });
     const first = seen.get(hash);
     if (first !== undefined) {
-      return fail(
-        tr('Questions {first} and {second} have the same ID. Give them different prompts.', {
-          first: first + 1,
-          second: index + 1,
-        }),
-      );
+      return tr('Questions {first} and {second} have the same ID. Give them different prompts.', {
+        first: first + 1,
+        second: index + 1,
+      });
     }
     seen.set(hash, index);
   }
-  return { ok: true, questions: checked.template.questions.slice(current.length) };
+  return '';
+}
+
+/** One unfinished or invalid row must not invalidate unrelated suggestions. */
+export function readQuestionCandidate(value: unknown) {
+  const checked = validateSessionTemplate({ format: SESSION_TEMPLATE_FORMAT, questions: [value] });
+  if (!checked.ok) return null;
+  const question = checked.template.questions[0];
+  const hash = contentHash(question);
+  return hash ? { question, hash } : null;
+}
+
+// Before calling the provider, check that at least a minimal draft could fit.
+const shortestQuestion: SetupQuestion = { type: 'binary', prompt: '?' };
+export function canFitSuggestion(current: unknown[], candidate = shortestQuestion): boolean {
+  const questions = [...current, candidate];
+  const checked = validateSessionTemplate({ format: SESSION_TEMPLATE_FORMAT, questions });
+  if (checked.ok) return true;
+  if (checked.errors.some(({ path }) => !path || path === 'questions')) return false;
+  // A malformed cached row can short-circuit the template's count check. Count every place it occupies.
+  return validateSessionTemplate({
+    format: SESSION_TEMPLATE_FORMAT,
+    questions: questions.map(() => shortestQuestion),
+  }).ok;
 }

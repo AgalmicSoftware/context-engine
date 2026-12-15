@@ -14,6 +14,7 @@ import {
   workerReadsSessionLinks,
 } from '../../../utilities/docLibrary/contextSources';
 import { sessionTemplateFromDraft } from '@ce-shared/sessionTemplate.mjs';
+import { SetupSuggestQuestions } from './SetupSuggestQuestions';
 import type { SetupDraft } from './setupSectionTypes';
 
 jest.mock('../../../utilities/docLibrary/contextSources', () => ({
@@ -33,12 +34,14 @@ let latest: SetupDraft = {};
 const Harness = ({
   initial,
   created = false,
+  suggest = false,
   groups = [],
   made = [],
   config = { slug: 'salon' },
 }: {
   initial: SetupDraft;
   created?: boolean;
+  suggest?: boolean;
   groups?: SetupGroupOption[];
   made?: SetupGroupOption[];
   config?: Record<string, unknown>;
@@ -56,6 +59,7 @@ const Harness = ({
         groups={created ? made : groups}
         sessionConfig={created ? config : null}
       />
+      {suggest && <SetupSuggestQuestions draft={draft} pending={pending} apiKey="test" onAdd={() => {}} />}
       <SetupContextPublisher
         draft={draft}
         onChange={onChange}
@@ -241,8 +245,58 @@ describe('setup context files', () => {
     expect(screen.queryByTestId('ce-setup-context-publish')).not.toBeInTheDocument();
   });
 
-  it('offers no AI reading of a PDF where the everyday model is not on OpenAI or Claude, and asks for none', async () => {
-    const ai = { models: { fast: { provider: 'openrouter', model: 'z-ai/glm-5.3' } } };
+  it.each(['openai', 'anthropic'])(
+    'lets a host exclude a restricted file from %s suggestions when Everyday uses OpenRouter',
+    async (provider) => {
+      const ai = { models: { fast: { provider: 'openrouter' }, thinking: { provider } } };
+      const { rerender } = render(<Harness initial={{ ai }} suggest />);
+      const deck = new File(['%PDF'], 'deck.pdf', { type: 'application/pdf' });
+      fireEvent.change(screen.getByTestId('ce-setup-context-file-input'), { target: { files: [deck] } });
+      choose(0, 'Admins only');
+      const analyze = screen.getByLabelText('Analyze with the session’s AI');
+      expect(analyze).toBeChecked();
+      expect(analyze).toHaveAccessibleDescription(/Suggest questions sends this file to your Thinking provider/);
+      expect(screen.getByTestId('ce-setup-suggest-questions')).toHaveAccessibleDescription(/restricted context files/);
+      fireEvent.click(analyze);
+      expect(analyze).not.toBeChecked();
+      expect(screen.getByTestId('ce-setup-suggest-questions')).toBeDisabled();
+      expect(screen.getByTestId('ce-setup-suggest-status')).toHaveTextContent(/To include a PDF/);
+      expect(screen.queryByText(/restricted context files/)).not.toBeInTheDocument();
+      fireEvent.click(analyze);
+      expect(screen.getByTestId('ce-setup-suggest-questions')).toBeEnabled();
+      rerender(<Harness initial={{}} created />);
+      fireEvent.click(await screen.findByTestId('ce-setup-context-publish'));
+      await screen.findByText('Context added to the session.');
+      expect(uploadContextFile).toHaveBeenCalledTimes(1);
+      expect(readContextPdf).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps the audience and analysis opt-out when Add file replaces a PDF with the same name', async () => {
+    const { rerender } = render(<Harness initial={{}} suggest />);
+    const input = screen.getByTestId('ce-setup-context-file-input');
+    const original = new File(['%PDF'], 'deck.pdf', { type: 'application/pdf' });
+    fireEvent.change(input, { target: { files: [original] } });
+    choose(0, 'Admins only');
+    fireEvent.click(screen.getByLabelText('Analyze with the session’s AI'));
+
+    const replacement = new File(['%PDF updated'], 'deck.pdf', { type: 'application/pdf' });
+    fireEvent.change(input, { target: { files: [replacement] } });
+    expect(screen.getByLabelText('Analyze with the session’s AI')).not.toBeChecked();
+    expect(screen.getByTestId('ce-setup-suggest-questions')).toBeDisabled();
+    expect(latest.contextFiles).toEqual([{ name: 'deck.pdf', adminsOnly: true }]);
+    rerender(<Harness initial={{}} created />);
+    fireEvent.click(await screen.findByTestId('ce-setup-context-publish'));
+    await screen.findByText('Context added to the session.');
+    expect(uploadContextFile).toHaveBeenCalledTimes(1);
+    const [upload] = jest.mocked(uploadContextFile).mock.calls[0];
+    expect(upload.file).toBe(replacement);
+    expect(upload.adminsOnly).toBe(true);
+    expect(readContextPdf).not.toHaveBeenCalled();
+  });
+
+  it('offers no AI reading of a PDF where both providers use OpenRouter, and asks for none', async () => {
+    const ai = { models: { fast: { provider: 'openrouter' }, thinking: { provider: 'openrouter' } } };
     const { rerender } = render(<Harness initial={{ contextFiles: [], ai }} />);
     const deck = new File(['%PDF'], 'deck.pdf', { type: 'application/pdf' });
     fireEvent.change(screen.getByTestId('ce-setup-context-file-input'), { target: { files: [deck] } });

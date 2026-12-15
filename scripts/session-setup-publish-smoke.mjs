@@ -282,10 +282,15 @@ try {
   }), { times: 1 });
   await page.getByTestId('ce-setup-more-questions').click();
   const suggest = page.getByTestId('ce-setup-suggest-box');
-  assert.equal(await suggest.getByRole('button', {name:'From context above'}).count(), 0);
+  const fromContext = suggest.getByRole('button', { name: 'From context', exact: true });
+  assert.ok(await fromContext.isDisabled());
+  assert.equal(await suggest.getByTestId('ce-setup-suggest-provider').count(), 0);
   await page.getByTestId('ce-setup-context-add-paragraph').click();
   await page.getByLabel('Text 1', { exact: true }).fill('Library spending on accessibility and study rooms.');
-  await suggest.getByRole('button', {name:'From context above'}).click();
+  assert.equal(await page.getByTestId('ce-setup-context-add-title').count(), 0);
+  assert.equal(await page.getByTestId('ce-setup-context-title').count(), 0);
+  assert.ok(await fromContext.isEnabled());
+  await fromContext.click();
   const drafts = page.getByTestId('ce-setup-question');
   const draft = drafts.first();
   await draft.getByRole('heading', { name: suggestions[0].prompt }).waitFor();
@@ -326,6 +331,27 @@ try {
   await encryption.selectOption('worker_envelope');
   // The prompts an admin writes sit together under AI.
   await page.getByTestId('ce-setup-more-ai').click();
+  const questionPrompt = page.getByLabel('Question-generation prompt', { exact: true });
+  const guidance = 'Ask about safe paths to school.';
+  await questionPrompt.fill('Ask about paths to school.');
+  const desktop = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.getByRole('button', { name: 'Preview Question-generation prompt' }).press('Enter');
+  await assertReadable(page.getByText(/rules on privacy and grounding/));
+  const hide = page.getByRole('button', { name: 'Hide preview for Question-generation prompt' });
+  assert.ok(await hide.evaluate(({ parentElement: row }) => row.scrollWidth <= row.clientWidth),
+    'The prompt label and preview button fit a narrow phone');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    'The setup page fits a narrow phone while previewing a prompt');
+  await questionPrompt.fill(guidance);
+  await hide.press('Space');
+  assert.equal(await questionPrompt.inputValue(), guidance);
+  await page.setViewportSize(desktop);
+  const interviewPrompt = page.getByLabel('Interview steering prompt', { exact: true });
+  await page.getByRole('button', { name: 'Preview Interview steering prompt' }).click();
+  await interviewPrompt.pressSequentially('Ask why.');
+  assert.equal(await interviewPrompt.inputValue(), 'Ask why.');
+  await page.getByRole('button', { name: 'Preview Instructions for AI agents' }).click();
   await page.getByTestId('ce-setup-agent-instructions').fill(agentInstructions);
   await page.getByTestId('ce-setup-more-hosting').click();
   await page.getByRole('checkbox', { name: 'Agents (HTTP API)', exact: true }).check();
@@ -367,6 +393,7 @@ try {
   });
   const config = await adminClient.loadConfig();
   assert.equal(config.sessionName, 'Setup smoke session');
+  assert.equal(config.questionsGenPrompt, guidance, 'Only the organiser’s text is saved from the preview');
   assert.equal(config.sessionModeProfile.authority.mode, 'worker_canonical');
   assert.equal(config.sessionModeProfile.encryption.mode, 'worker_envelope');
   assert.equal(config.sessionModeProfile.surfaces.agentHttp, true);

@@ -1,4 +1,5 @@
 import { contextOfficeText } from '@ce-shared/contextOfficeText.mjs';
+import { CONTEXT_SOURCE_LIMITS } from '@ce-shared/sessionContextSources.mjs';
 import { buildSessionContextPrompt } from '@ce-shared/sessionContextText.mjs';
 import { SETUP_QUESTIONS_RESPONSE_FORMAT } from '../../../prompts/seedGenPrompt.js';
 import type { PendingContextFiles } from './SetupContextSources';
@@ -264,6 +265,21 @@ describe('setup question suggestions', () => {
     ]);
   });
 
+  it('keeps new questions while an existing row is incomplete, duplicated or unhashable', () => {
+    const existing = { type: 'binary', prompt: 'Open late.' };
+    const current = [
+      { type: 'binary', prompt: '' },
+      { type: 'multichoice', prompt: 'Which day?', options: ['Tuesday'] },
+      { type: 'binary', prompt: '\ud800' },
+      existing,
+      { ...existing },
+    ];
+    const data = reply([binary(''), binary('OPEN LATE. '), binary('New hours.'), binary('NEW HOURS.')]);
+    expect(readSuggestedQuestions(data, 5, current)).toEqual([
+      { type: 'binary', prompt: 'New hours.', tags: ['budget'] },
+    ]);
+  });
+
   it('counts only unique IDs across both the existing draft and the response', async () => {
     const fetchImpl = fetchReply(
       reply([binary('  THE LIBRARY SHOULD OPEN ON SUNDAYS.'), binary('Open late.'), binary('OPEN LATE. ')]),
@@ -275,8 +291,28 @@ describe('setup question suggestions', () => {
       questions: Array.from({ length: 200 }, (_, i) => ({ type: 'binary', prompt: 'Topic ' + i })),
     });
     await expect(suggestSetupQuestions({ draft: full, pending: pendingOf(), apiKey: KEY, fetchImpl })).rejects.toThrow(
-      'The AI sent no usable questions. Try again.',
+      'The combined draft exceeds the question or size limit.',
     );
+    // A malformed cached row still occupies a place, even if the schema stops checking its fields.
+    const malformed = draftOf({ questions: [null, ...full.questions.slice(1)] });
+    await expect(
+      suggestSetupQuestions({ draft: malformed, pending: pendingOf(), apiKey: KEY, fetchImpl }),
+    ).rejects.toThrow('The combined draft exceeds the question or size limit.');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads one complete fenced JSON response from OpenRouter or Claude and still checks for repeated keys', () => {
+    const json = JSON.stringify({ questions: [binary('Open late.')] });
+    const content = '```json\n' + json + '\n```';
+    for (const response of [
+      { choices: [{ message: { content } }] },
+      { content: [{ type: 'text', text: '\n```\n' + json + '\n```\n' }] },
+    ]) {
+      expect(readSuggestedQuestions(response)).toEqual([{ type: 'binary', prompt: 'Open late.', tags: ['budget'] }]);
+    }
+    for (const output_text of [content.replace('"prompt":', '"prompt":"ignored","prompt":'), content + ' extra']) {
+      expect(() => readSuggestedQuestions({ output_text })).toThrow('The AI sent no questions. Try again.');
+    }
   });
 
   it('rejects partial JSON, repeated fields and truncated responses without reflecting provider text', () => {
@@ -322,6 +358,55 @@ describe('setup question suggestions', () => {
       await expect(suggestSetupQuestions({ draft, pending, apiKey: KEY, fetchImpl })).rejects.toThrow(/Add context/);
     }
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('skips oversized text and Markdown before reading them into memory', async () => {
+    const read = jest.spyOn(FileReader.prototype, 'readAsText');
+    const pending = pendingOf(
+      ['notes.md', 'notes.txt'].map((name) => ({
+        name,
+        type: '',
+        body: 'Too large',
+        size: CONTEXT_SOURCE_LIMITS.textFileBytes + 1,
+      })),
+    );
+    const fetchImpl = fetchReply(reply([]));
+    try {
+      expect(hasSuggestionContext({ sessionContext: {} }, pending)).toBe(false);
+      const result = await suggestSetupQuestions({ draft: draftOf(), pending, apiKey: KEY, fetchImpl });
+      expect(result.skipped).toEqual(['notes.md', 'notes.txt']);
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it('omits secret-shaped context and files, and makes no request if nothing safe remains', async () => {
+    const unsafe = 'https://example.org/?token=private';
+    const draft = draftOf({
+      sessionContext: {
+        title: unsafe,
+        paragraphs: ['A quiet area would help.', unsafe],
+        links: [{ label: 'Private link', url: unsafe }],
+      },
+      sessionInfo: unsafe,
+      questions: [{ type: 'binary', prompt: unsafe }],
+      questionsGenPrompt: unsafe,
+      defaultTags: unsafe,
+    });
+    const pending = pendingOf([{ name: 'private.txt', type: 'text/plain', body: unsafe }]);
+    const fetchImpl = fetchReply(reply([]));
+    const result = await suggestSetupQuestions({ draft, pending, apiKey: KEY, fetchImpl });
+    expect(result.skipped).toEqual(['private.txt']);
+    expect(fetchImpl.mock.calls[0][1]?.body).toContain('A quiet area would help.');
+    expect(fetchImpl.mock.calls[0][1]?.body).not.toContain(unsafe);
+    for (const sessionContext of [{ paragraphs: [unsafe] }, { html: '<p>' + unsafe + '</p>' }]) {
+      expect(hasSuggestionContext({ sessionContext }, pendingOf())).toBe(false);
+      await expect(
+        suggestSetupQuestions({ draft: { sessionContext }, pending, apiKey: KEY, fetchImpl }),
+      ).rejects.toThrow(/Add context/);
+    }
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it('stops before sending if all selected files turn out to be unreadable or blank', async () => {

@@ -25291,6 +25291,7 @@ var init_sessionConfigEdits = __esm({
       "defaultSbtTags",
       "questionsGenPrompt",
       "agentInstructions",
+      "sessionDirectory",
       "interviewMode",
       "interviewModeEnabled",
       "analysisCardEnabled",
@@ -26073,6 +26074,7 @@ var init_workerSessionPublicConfig = __esm({
       "defaultSbtTags",
       "questionsGenPrompt",
       "agentInstructions",
+      "sessionDirectory",
       "defaultFilterState",
       "defaultFeaturedSBTs",
       "autoFeatureSBTsBySessionSlug",
@@ -32611,6 +32613,9 @@ var init_sessionConfigMutation = __esm({
             status: 400,
             error: `resultsAdminAddresses must list at most ${MAX_RESULTS_ADMINS} different addresses.`
           };
+        }
+        if (hasOwn4(incomingConfig, "sessionDirectory") && !["off", "link", "listed"].includes(incomingConfig.sessionDirectory)) {
+          return { ok: false, status: 400, error: "Invalid session directory choice." };
         }
         if (hasOwn4(incomingConfig, "agentInstructions") && !validAgentInstructions(incomingConfig.agentInstructions)) {
           return {
@@ -112266,6 +112271,7 @@ var FEATURES = Object.freeze([
   // /storage/answers and the answersPull setting: answers read as data, a page at a time, unless the session turns it off; an older Worker refuses the setting.
   SESSION_ANSWERS_FEATURE,
   "session_backup_v1",
+  "session_directory_v1",
   "session_feedback",
   // The Worker reads the links saved in sessionContext as context sources, in the background;
   // sessionLinkReading sets how. An older Worker refuses the key on save and reads no links itself.
@@ -112281,7 +112287,7 @@ var FEATURES = Object.freeze([
   "worker_self_update_v1"
 ]);
 var WORKERS_AI_FEATURE = "workers_ai_v1";
-var workerRelease = () => "0.9.64" ? "0.9.64" : null;
+var workerRelease = () => "0.9.65" ? "0.9.65" : null;
 var dispatchWorkerCapabilities = async ({ request, env = {}, headers: headers2 = {} }) => {
   const deployed = FEATURES.filter((feature) => feature !== WORKER_GROUP_READ_CODE_FEATURE || workerGroupCodeReadsOn(env));
   const body = {
@@ -118142,6 +118148,18 @@ var dispatchSessionConfigBootstrapRequest = async ({
   });
   if ("response" in read) return read.response;
   const { slug, config } = read;
+  if (new URL(request.url).searchParams.get("directory") === "1") {
+    const mode = config.sessionDirectory;
+    if (!config.workerCanonicalPublicationRevision || !["link", "listed"].includes(mode)) {
+      return deps.json({ ok: false }, 404, read.headers);
+    }
+    return deps.json({
+      slug,
+      mode,
+      worker: config.corsWorkerUrl,
+      sessionId: config.sessionIdHex || config.sessionId
+    }, 200, read.headers);
+  }
   const access2 = await readPrivateSessionAccess({ request, env, slug, config, headers: read.headers, deps });
   if (access2.refusal) return access2.refusal;
   if (access2.shell) {

@@ -17,8 +17,9 @@ credentials.
 
 A link with `?worker=<origin>` goes to that Session Worker. A normal link such
 as `https://contextengine.sh/session/<slug>` goes to the Worker its site lists
-for the slug in `/known-sessions.json`, and otherwise to the OP Sepolia session
-registry. Registry participation supports unencrypted sessions and standalone
+for the slug in `/known-sessions.json` or its session directory. If neither
+lists that name, resolution continues with the OP Sepolia session registry.
+Registry participation supports unencrypted sessions and standalone
 questions.
 The creation-block lookup is reused for each registry creation timestamp during a joined session; explicit start-block settings still take precedence.
 Reads honor configured start/end blocks, and bounded results retain each answer
@@ -246,6 +247,14 @@ losing remembered sessions. A lock left by a process that stopped during a
 write is cleared by the next write. If a call still reports "Agent state is
 busy", stop every server using that directory before removing its `state.lock`
 directory and restarting. Keep the key and `state.json` files.
+
+## Upgrading to 0.10.0
+
+Sites can advertise a session directory with `X-CE-Session-Directory: v1`
+on the response for `/known-sessions.json`. Bundled entries take precedence.
+For a new short link, the client looks up just the slug on the same site
+and checks that the Worker reports the expected session ID. If the directory
+cannot be reached, use the full `worker=` link.
 
 ## Upgrading to 0.9.63
 

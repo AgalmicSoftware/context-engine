@@ -178,9 +178,8 @@ export default function SessionInterviewPanel({
     hasQuestions: initialQuestions.length > 0,
   });
   const [responderContext, setResponderContext] = useState(kept.responderContext);
-  const [status, setStatus] = useState(
-    initialError ? tr('Error') : kept.drafts.length ? tr('Review drafts') : tr('Ready'),
-  );
+  const hasKeptDrafts = kept.drafts.length || kept.suggestedQuestions.length;
+  const [status, setStatus] = useState(initialError ? tr('Error') : hasKeptDrafts ? tr('Review drafts') : tr('Ready'));
   const [transcript, setTranscript] = useState(kept.transcript);
   const transcriptRef = useRef(kept.transcript);
   const roundBaseTranscriptRef = useRef(kept.transcript);
@@ -192,7 +191,7 @@ export default function SessionInterviewPanel({
     setTranscript(combined);
   };
   const [mapping, setMapping] = useState(false);
-  const [mappingNotice, setMappingNotice] = useState('');
+  const [mappingResult, setMappingNotice] = useState<string | { noMatchDetails: string }>('');
   // Drafts left out of review because the person already answered their questions, and of those,
   // the answers a claim's AI reconsidered and repeated.
   const [leftOutIds, setLeftOutIds] = useState<string[]>([]);
@@ -211,6 +210,7 @@ export default function SessionInterviewPanel({
     setStatus(tr('Error'));
   }, [initialError]);
   const [suggestedQuestions, setSuggestedQuestions] = useState<GeneratedSurveyStatement[]>(kept.suggestedQuestions);
+  const { dismissedSuggestionPrompts } = kept;
   const [groupRecommendationRequest, setGroupRecommendationRequest] =
     useState<SessionInterviewGroupRecommendationRequest | null>(null);
   const [drafts, setDrafts] = useState<InterviewDraftResponse[]>(kept.drafts);
@@ -693,12 +693,7 @@ export default function SessionInterviewPanel({
             // Suggestions already waiting in review count as asked, so a later round brings only new ones.
             sessionQuestions: [
               ...questions,
-              ...suggestedQuestions.map(({ id, type, prompt, options }) => ({
-                id,
-                type,
-                prompt,
-                options: options || [],
-              })),
+              ...suggestedQuestions.map(({ id, type, prompt, options = [] }) => ({ id, type, prompt, options })),
             ],
             reconsideration: usedClaimRef.current
               ? {
@@ -721,7 +716,7 @@ export default function SessionInterviewPanel({
         );
         for (const question of proposedQuestions) {
           const key = normalizeQuestionWording(question.prompt);
-          if (!knownPrompts.has(key)) {
+          if (!knownPrompts.has(key) && !dismissedSuggestionPrompts.has(key)) {
             combinedQuestions.push(question);
             knownPrompts.add(key);
           }
@@ -810,18 +805,8 @@ export default function SessionInterviewPanel({
               })
             : null,
         );
-        setMappingNotice(
-          [
-            ...importNotices,
-            review.drafts.length || review.leftOut.length
-              ? ''
-              : combinedQuestions.length
-                ? tr('No matching answers yet. Review the suggested questions below.')
-                : tr('Not enough information to generate response drafts.'),
-          ]
-            .filter(Boolean)
-            .join(' '),
-        );
+        const details = importNotices.filter(Boolean).join(' ');
+        setMappingNotice(review.drafts.length || review.leftOut.length ? details : { noMatchDetails: details });
         setStatus(review.drafts.length || combinedQuestions.length ? tr('Review drafts') : tr('Ready'));
       } catch (mappingError) {
         if (disposedRef.current) return;
@@ -845,6 +830,7 @@ export default function SessionInterviewPanel({
       reviewedDraftValues,
       selected,
       suggestedQuestions,
+      dismissedSuggestionPrompts,
       mappingModelId,
       prefillNotice,
       prefillPacket,
@@ -1211,6 +1197,14 @@ export default function SessionInterviewPanel({
           : tr('Start voice interview');
   const leftOutCount = leftOutIds.length;
   const leftOutNotice = describeLeftOutDrafts(leftOutIds, stillFitIds, drafts.length > 0);
+  // A suggestion can be dismissed after mapping, so only point to the section while it's still there.
+  const noMatchNotice = suggestedQuestions.length
+    ? tr('No matching answers yet. Review the suggested questions below.')
+    : tr('Not enough information to generate response drafts.');
+  const mappingNotice =
+    typeof mappingResult === 'string'
+      ? mappingResult
+      : [mappingResult.noMatchDetails, noMatchNotice].filter(Boolean).join(' ');
   // Drafts that were left out came from the evidence already mapped, so mapping it again won't help.
   const canGenerateDrafts = Boolean(
     !isInterviewBusy &&
@@ -1443,6 +1437,11 @@ export default function SessionInterviewPanel({
           {suggestedQuestions.length > 0 ? (
             <SessionInterviewSuggestions
               questions={suggestedQuestions}
+              onChange={(remaining, removed) => {
+                for (const { prompt } of removed) dismissedSuggestionPrompts.add(normalizeQuestionWording(prompt));
+                setSuggestedQuestions(remaining);
+                if (!remaining.length && !drafts.length) setStatus(tr('Ready'));
+              }}
               creatorProps={questionCreatorProps || {}}
               hidden={isInterviewBusy || mapping || shouldHideSuggestedQuestionSection(suggestedQuestionAuthoringState)}
             />

@@ -1,25 +1,23 @@
 /** @file setupQuestionSuggestions.ts: question drafts on /new from its context, before any Worker exists. */
 import { fitReasoningEffort, inferAiProviderFromModel, usesOpenAiResponsesApi } from '@ce-shared/aiModelFamily.mjs';
+import { htmlToPlainText, normalizeSessionContext } from '@ce-shared/sessionContext.mjs';
 import {
   CONTEXT_FILE_TYPES,
   CONTEXT_OFFICE_LIMITS,
+  CONTEXT_SOURCE_LIMITS,
   contextOfficeKind,
   isContextImage,
   resolveContextFileType,
 } from '@ce-shared/sessionContextSources.mjs';
 import { buildSessionContextPrompt } from '@ce-shared/sessionContextText.mjs';
 import { looksSecret } from '@ce-shared/secretText.mjs';
-import {
-  CHOICE_MODE_INSTRUCTION,
-  SETUP_QUESTIONS_RESPONSE_FORMAT,
-  seedGenPrompt,
-} from '../../../prompts/seedGenPrompt.js';
+import { SETUP_QUESTIONS_RESPONSE_FORMAT, seedGenPrompt } from '../../../prompts/seedGenPrompt.js';
 import { buildSingleGenerationPrompt } from '../../SurveyTool/SurveyGenerator/surveyGeneratorHelpers';
 import { officeFileAsText } from '../../../utilities/docLibrary/contextSources';
 import { tr } from '../../../utilities/i18n/translate';
 import { AI_PROVIDER_OPTIONS, getAiModelOptions, normalizeAiProvider } from '../sessionWizardAiConfig';
 import type { PendingContextFiles } from './SetupContextSources';
-import { repeatsField, validateQuestionAdditions } from './setupQuestionJson';
+import { canFitSuggestion, readQuestionCandidate, repeatsField, stripQuestionJsonFence } from './setupQuestionJson';
 import { SETUP_QUESTION_TYPES, asList, asRecord, text, type SetupDraft, type SetupQuestion } from './setupSectionTypes';
 
 const ENDPOINTS = {
@@ -39,7 +37,7 @@ export const MAX_SUGGESTION_LINKS = 3;
 type PdfPart = { name: string; data: string };
 
 // A sparse draft takes the setup defaults. An explicit choice never moves to a different provider or model.
-const thinkingSelection = (draft: SetupDraft): { provider: SuggestionProvider; model: string } | null => {
+export const thinkingSelection = (draft: SetupDraft): { provider: SuggestionProvider; model: string } | null => {
   const entry = asRecord(asRecord(draft.ai).models).thinking;
   const model = text(typeof entry === 'string' ? entry : asRecord(entry).model).trim();
   const inferred = inferAiProviderFromModel(model);
@@ -62,12 +60,13 @@ const pendingType = (
   provider: SuggestionProvider,
   pdfBytes = 0,
 ) => {
+  if (looksSecret(file.name)) return '';
   const office = contextOfficeKind(file);
   if (office) return file.size && file.size <= CONTEXT_OFFICE_LIMITS.fileBytes ? office : '';
   const type = resolveContextFileType(file);
   if (type === CONTEXT_FILE_TYPES.pdf && !analyze) return null;
   if (!type || isContextImage(type) || !file.size) return '';
-  if (type !== CONTEXT_FILE_TYPES.pdf) return 'text';
+  if (type !== CONTEXT_FILE_TYPES.pdf) return file.size <= CONTEXT_SOURCE_LIMITS.textFileBytes ? 'text' : '';
   return provider !== 'openrouter' && pdfBytes + file.size <= MAX_PDF_BYTES ? 'pdf' : '';
 };
 
@@ -96,6 +95,22 @@ export const readSuggestionLinks = (typed: string): { links: string[]; error: st
   return { links: [...links], error: '' };
 };
 
+const safeText = (value: unknown) => {
+  const trimmed = text(value).trim();
+  return looksSecret(trimmed) ? '' : trimmed;
+};
+
+// Setup can hold unvalidated text while the host is typing. Leave out the affected items before building a prompt.
+const suggestionContext = (draft: SetupDraft) => {
+  const { title, paragraphs, links, html } = normalizeSessionContext(draft.sessionContext);
+  return {
+    title: safeText(title),
+    paragraphs: paragraphs.filter((paragraph) => !looksSecret(paragraph)),
+    links: links.filter(({ label, url }) => !looksSecret(label) && !looksSecret(url)),
+    html: html && !looksSecret(htmlToPlainText(html)) ? safeText(html) : '',
+  };
+};
+
 /** True when the page holds context the AI can draft from, or links for it to read. */
 export const hasSuggestionContext = (
   draft: SetupDraft,
@@ -106,7 +121,7 @@ export const hasSuggestionContext = (
   if (!provider) return false;
   if (links.length) return provider === 'openai' && readSuggestionLinks(links.join(' ')).links.length > 0;
   return (
-    !!buildSessionContextPrompt({ sessionContext: draft.sessionContext }).text ||
+    !!buildSessionContextPrompt({ sessionContext: suggestionContext(draft) }).text ||
     Object.values(pending.files).some((entry) => pendingType(entry, provider))
   );
 };
@@ -139,7 +154,7 @@ const readPendingFiles = async (pending: PendingContextFiles, provider: Suggesti
       if (type !== 'pdf') {
         const textFile = type === 'text' ? file : await officeFileAsText(file, type);
         const content = await readFile(textFile, 'readAsText');
-        if (content.trim()) texts.push({ title: name, kind: 'file', text: content });
+        if (content.trim() && !looksSecret(content)) texts.push({ title: name, kind: 'file', text: content });
         else skipped.push(name);
       } else {
         const dataUrl = await readFile(file, 'readAsDataURL');
@@ -162,14 +177,16 @@ export const buildSuggestionPrompt = (
   count: number = SUGGESTED_QUESTION_COUNT,
 ): string => {
   const drafted = (Array.isArray(draft.questions) ? draft.questions : [])
-    .map((question) => text(asRecord(question).prompt).trim())
+    .map((question) => safeText(asRecord(question).prompt))
     .filter(Boolean)
     .slice(0, 50);
+  const name = safeText(draft.sessionName);
+  const description = safeText(draft.sessionInfo);
   const source = [
     // i18n-ignore: part of the prompt sent to the AI
-    text(draft.sessionName).trim() && `Session name: ${text(draft.sessionName).trim()}`,
+    name && `Session name: ${name}`,
     // i18n-ignore: part of the prompt sent to the AI
-    text(draft.sessionInfo).trim() && `Session description: ${text(draft.sessionInfo).trim()}`,
+    description && `Session description: ${description}`,
     contextBlock,
     // i18n-ignore: part of the prompt sent to the AI
     pdfNames.length && `Attached PDF files, part of this context: ${pdfNames.join(', ')}.`,
@@ -183,7 +200,7 @@ export const buildSuggestionPrompt = (
     .filter(Boolean)
     .join('\n\n');
   const instructions = [
-    text(draft.questionsGenPrompt).trim(),
+    safeText(draft.questionsGenPrompt),
     drafted.length &&
       [
         // i18n-ignore: part of the prompt sent to the AI
@@ -195,12 +212,12 @@ export const buildSuggestionPrompt = (
     .join('\n\n');
   return buildSingleGenerationPrompt({
     // i18n-ignore: instructions for generated JSON, not interface text
-    promptTemplate: `${seedGenPrompt}\n${CHOICE_MODE_INSTRUCTION}
+    promptTemplate: `${seedGenPrompt}
 Also include "scale" on every question. For a custom rating scale use numeric "min" below "max" and text "minLabel" and "maxLabel". Otherwise use null.`,
     sourceDocContent: source,
     count,
     selectedTypes: QUESTION_TYPES,
-    defaultTags: text(draft.defaultTags),
+    defaultTags: safeText(draft.defaultTags),
     sessionInstructions: instructions,
   });
 };
@@ -313,7 +330,7 @@ export const readSuggestedQuestions = (
   count: number = SUGGESTED_QUESTION_COUNT,
   current: unknown[] = [],
 ): SetupQuestion[] => {
-  const json = outputText(data);
+  const json = stripQuestionJsonFence(outputText(data));
   let incoming: unknown;
   try {
     const { questions, surveyTitle = '', ...extra } = asRecord(JSON.parse(json));
@@ -323,6 +340,7 @@ export const readSuggestedQuestions = (
     incoming = null;
   }
   if (!Array.isArray(incoming)) throw new Error(tr('The AI sent no questions. Try again.'));
+  const seen = new Set(current.map((row) => readQuestionCandidate(row)?.hash));
   const questions: SetupQuestion[] = [];
   for (const value of incoming.slice(0, count)) {
     // Remove only the strict schema's empty placeholders. The template validator checks all supplied values
@@ -340,8 +358,11 @@ export const readSuggestedQuestions = (
       ...(scale == null ? {} : { scale }),
       ...(voiceCredits != null || questionType === 'quadratic' ? { voiceCredits: voiceCredits ?? 99 } : {}),
     };
-    const checked = validateQuestionAdditions([...current, ...questions], [candidate]);
-    if (checked.ok) questions.push(...checked.questions);
+    const checked = readQuestionCandidate(candidate);
+    if (!checked || seen.has(checked.hash)) continue;
+    if (!canFitSuggestion([...current, ...questions], checked.question)) continue;
+    seen.add(checked.hash);
+    questions.push(checked.question);
   }
   // None is an answer, as the AI writes only what the context supports; only unusable ones are an error.
   if (!questions.length && incoming.length) {
@@ -375,9 +396,12 @@ export const suggestSetupQuestions = async ({
   if (!key) throw new Error(tr('Add a key for {provider} under AI.', { provider: label }));
   const pages = readSuggestionLinks(links.join(' '));
   if (pages.error) throw new Error(pages.error);
+  if (!canFitSuggestion(getCurrentQuestions())) {
+    throw new Error(tr('The combined draft exceeds the question or size limit.'));
+  }
   const { texts, pdfs, skipped } = await readPendingFiles(pending, provider);
   const { text: contextBlock, items } = buildSessionContextPrompt({
-    sessionContext: draft.sessionContext,
+    sessionContext: suggestionContext(draft),
     sources: texts,
   });
   const included = new Set(items.filter(({ part }) => part === 'sources').map(({ index }) => index));

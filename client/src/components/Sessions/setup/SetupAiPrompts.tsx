@@ -1,12 +1,9 @@
 import React from 'react';
-import { Input } from 'reactstrap';
 
-import { normalizeInterviewSettings } from '../../../../../shared/interviewSettings.mjs';
 import { STEERING_HELP, withSteeringPrompt } from '../InterviewSettingsFields';
 import SetupAgentInstructionsField from './SetupAgentInstructionsField';
-import { SetupField, setupHelpId } from './SetupPrimitives';
-import { text, type SetupSectionProps } from './setupSectionTypes';
-import styles from './SessionSetup.module.scss';
+import SetupPromptField from './SetupPromptField';
+import { asRecord, text, type SetupSectionProps } from './setupSectionTypes';
 import { tr } from '../../../utilities/i18n/translate';
 
 type Props = Pick<SetupSectionProps, 'draft' | 'onChange'> & {
@@ -15,42 +12,39 @@ type Props = Pick<SetupSectionProps, 'draft' | 'onChange'> & {
 };
 
 // The prompts an admin can write, together under AI on /new and in Settings.
-const SetupAiPrompts = ({ draft, onChange, workerHosted }: Props): React.ReactElement => (
-  <>
-    <SetupField
-      id="ce-setup-questions-prompt"
-      label={tr('Question-generation prompt')}
-      help={tr('Extra instructions for the AI when it writes questions for this session.')}
-    >
-      <Input
+const SetupAiPrompts = ({ draft, onChange, workerHosted }: Props): React.ReactElement => {
+  // Keep spaces and line breaks while typing. Normalization trims the saved value.
+  const interview = asRecord(draft.interviewMode);
+  return (
+    <>
+      <SetupPromptField
+        kind="questions"
         id="ce-setup-questions-prompt"
-        type="textarea"
-        className={styles.textarea}
+        label={tr('Question-generation prompt')}
+        help={tr('Extra instructions for the AI when it writes questions for this session.')}
         value={text(draft.questionsGenPrompt)}
-        aria-describedby={setupHelpId('ce-setup-questions-prompt')}
-        onChange={(event) => onChange(['questionsGenPrompt'], event.target.value)}
+        onChange={(value) => onChange(['questionsGenPrompt'], value)}
       />
-    </SetupField>
-    {draft.interviewModeEnabled !== false ? (
-      <SetupField id="ce-setup-steering-prompt" label={tr('Interview steering prompt')} help={STEERING_HELP}>
-        <Input
+      {draft.interviewModeEnabled !== false ? (
+        <SetupPromptField
+          kind="interview"
           id="ce-setup-steering-prompt"
-          type="textarea"
-          className={styles.textarea}
+          label={tr('Interview steering prompt')}
+          help={STEERING_HELP}
           maxLength={3000}
-          value={normalizeInterviewSettings(draft.interviewMode).steeringPrompt}
-          aria-describedby={setupHelpId('ce-setup-steering-prompt')}
-          onChange={(event) => onChange(['interviewMode'], withSteeringPrompt(draft.interviewMode, event.target.value))}
+          suggestQuestions={interview.suggestQuestions === true}
+          value={text(interview.steeringPrompt)}
+          onChange={(value) => onChange(['interviewMode'], withSteeringPrompt(draft.interviewMode, value))}
         />
-      </SetupField>
-    ) : null}
-    {workerHosted ? (
-      <SetupAgentInstructionsField
-        value={text(draft.agentInstructions)}
-        onChange={(value) => onChange(['agentInstructions'], value)}
-      />
-    ) : null}
-  </>
-);
+      ) : null}
+      {workerHosted ? (
+        <SetupAgentInstructionsField
+          value={text(draft.agentInstructions)}
+          onChange={(value) => onChange(['agentInstructions'], value)}
+        />
+      ) : null}
+    </>
+  );
+};
 
 export default SetupAiPrompts;

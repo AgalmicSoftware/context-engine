@@ -32,6 +32,7 @@ export type KeptInterviewReview = {
   editedDrafts: Record<string, InterviewDraftResponse>;
   prefillDraftIds: string[];
   suggestedQuestions: GeneratedSurveyStatement[];
+  dismissedSuggestionPrompts: string[];
   ownEvidenceIds: string[];
   hidden: Record<string, HiddenInterviewDraft>;
   includeProvenance: boolean;
@@ -104,6 +105,7 @@ const emptyReview = (packet: InterviewPrefillPacket | null): KeptInterviewReview
   editedDrafts: {},
   prefillDraftIds: [],
   suggestedQuestions: [],
+  dismissedSuggestionPrompts: [],
   ownEvidenceIds: [],
   hidden: {},
   includeProvenance: true,
@@ -156,6 +158,7 @@ export const readKeptReview = (sessionSlug: string, owner: string, now = Date.no
         editedDrafts: records(review.editedDrafts),
         prefillDraftIds: strings(review.prefillDraftIds),
         suggestedQuestions: Array.isArray(review.suggestedQuestions) ? review.suggestedQuestions : [],
+        dismissedSuggestionPrompts: strings(review.dismissedSuggestionPrompts),
         ownEvidenceIds: strings(review.ownEvidenceIds),
         hidden: records(review.hidden),
         includeProvenance: review.includeProvenance !== false,
@@ -209,7 +212,7 @@ export const useRestoredHiddenDrafts = () => {
   return review?.drafts.length ? review.hidden : undefined;
 };
 
-type KeptParts = Omit<KeptInterviewReview, 'packet' | 'ownEvidenceIds' | 'hidden'>;
+type KeptParts = Omit<KeptInterviewReview, 'packet' | 'ownEvidenceIds' | 'dismissedSuggestionPrompts' | 'hidden'>;
 
 /**
  * A review's starting values, restored or empty, with `ownEvidenceIds` as a live set, and `keep`, given the review on every
@@ -223,6 +226,8 @@ export const useKeptInterviewReview = (packet: InterviewPrefillPacket | null, cl
   const [initial] = useState(() => source?.restored?.review ?? emptyReview(packet));
   // Shared with the panel, which adds and removes questions in it as drafts change.
   const [ownEvidenceIds] = useState(() => new Set(initial.ownEvidenceIds));
+  // A new round can give the same question a fresh random ID, so remember its normalized wording.
+  const [dismissedSuggestionPrompts] = useState(() => new Set(initial.dismissedSuggestionPrompts));
   const keptFor = useRef(source?.restored?.owner || '');
   const storedFor = useRef(source?.restored?.owner || '');
   const since = useRef(source?.restored?.since || 0);
@@ -308,6 +313,7 @@ export const useKeptInterviewReview = (packet: InterviewPrefillPacket | null, cl
       ),
       packet,
       ownEvidenceIds: [...ownEvidenceIds],
+      dismissedSuggestionPrompts: [...dismissedSuggestionPrompts],
       hidden,
     };
     latest.current = { review, json: JSON.stringify(review) };
@@ -315,5 +321,5 @@ export const useKeptInterviewReview = (packet: InterviewPrefillPacket | null, cl
       setKeptFor(sourceRef.current.owner);
     }
   };
-  return { ...initial, ownEvidenceIds, keep };
+  return { ...initial, ownEvidenceIds, dismissedSuggestionPrompts, keep };
 };

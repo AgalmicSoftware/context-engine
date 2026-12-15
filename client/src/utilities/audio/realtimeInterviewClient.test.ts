@@ -74,6 +74,7 @@ function harness(protocol = 'live') {
     muted: false,
     onended: null as (() => void) | null,
     onmute: null as (() => void) | null,
+    onunmute: null as (() => void) | null,
     stop: jest.fn(() => {
       track.readyState = 'ended';
     }),
@@ -412,13 +413,63 @@ describe('interview connection lifecycle', () => {
     expect(h.track.stop).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['track', 'mute', 'peer', 'channel', 'api', 'closed', 'playback'])(
+  it('pauses on a temporary browser mute and resumes the same interview when input returns', async () => {
+    const h = harness();
+    const session = await h.start();
+    h.track.muted = true;
+    h.track.onmute?.();
+    expect(h.options.onRecordingState).toHaveBeenLastCalledWith('paused');
+    expect(h.audio.muted).toBe(true);
+    expect(h.track.stop).not.toHaveBeenCalled();
+    expect(h.channel.close).not.toHaveBeenCalled();
+    h.track.muted = false;
+    h.track.onunmute?.();
+    expect(h.options.onRecordingState).toHaveBeenLastCalledWith('recording');
+    expect(h.track.enabled).toBe(true);
+    expect(h.audio.muted).toBe(false);
+    expect(h.options.onError).not.toHaveBeenCalled();
+    await session.stop();
+    expect(h.track.onmute).toBeNull();
+    expect(h.track.onunmute).toBeNull();
+  });
+
+  it('waits for an initially muted live microphone before starting the greeting', async () => {
+    const h = harness();
+    h.track.muted = true;
+    const starting = h.start();
+    await tick();
+    expect(h.channel.send).not.toHaveBeenCalled();
+    expect(h.track.enabled).toBe(false);
+    h.track.muted = false;
+    h.track.onunmute?.();
+    const session = await starting;
+    expect(h.options.onRecordingState).toHaveBeenLastCalledWith('recording');
+    expect(h.channel.send).toHaveBeenCalledTimes(1);
+    await session.stop();
+  });
+
+  it('keeps the microphone off on unmute when the user paused', async () => {
+    const h = harness();
+    const session = await h.start();
+    session.pause();
+    h.track.muted = true;
+    h.track.onmute?.();
+    h.track.muted = false;
+    h.track.onunmute?.();
+    expect(h.options.onRecordingState).toHaveBeenLastCalledWith('paused');
+    expect(h.track.enabled).toBe(false);
+    expect(h.audio.muted).toBe(true);
+    session.resume();
+    expect(h.options.onRecordingState).toHaveBeenLastCalledWith('recording');
+    await session.stop();
+  });
+
+  it.each(['track', 'peer', 'channel', 'api', 'closed', 'playback'])(
     'recovers truthfully from a running %s failure',
     async (failure) => {
       const h = harness();
       const session = await h.start();
       if (failure === 'track') h.track.onended?.();
-      if (failure === 'mute') h.track.onmute?.();
       if (failure === 'peer') {
         h.peer.connectionState = 'disconnected';
         h.peer.onconnectionstatechange?.();

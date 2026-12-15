@@ -11,6 +11,27 @@ describe('SessionWizardInfoTooltip interaction', () => {
     jest.useRealTimers();
   });
 
+  it('keeps focused help open after a tap produces mouseout and closes on blur or a hover-only exit', async () => {
+    render(<SessionWizardInfoTooltip enabled id="suggest-help" content="OpenAI · gpt-6.1-sol" />);
+    const help = screen.getByRole('button');
+    fireEvent.mouseOver(help);
+    act(() => help.focus());
+    fireEvent.click(help);
+    fireEvent.mouseOut(help);
+    await act(async () => jest.advanceTimersByTimeAsync(500));
+    expect(help).toHaveFocus();
+    expect(screen.getByRole('tooltip')).toHaveTextContent('OpenAI · gpt-6.1-sol');
+    act(() => help.blur());
+    await act(async () => jest.advanceTimersByTimeAsync(500));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.mouseOver(help);
+    await act(async () => jest.advanceTimersByTimeAsync(500));
+    expect(screen.getByRole('tooltip')).toBeVisible();
+    fireEvent.mouseOut(help);
+    await act(async () => jest.advanceTimersByTimeAsync(500));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
   it('keeps help open across focus and click, dismisses with Escape, and opens again on click', async () => {
     const props = {
       enabled: true,

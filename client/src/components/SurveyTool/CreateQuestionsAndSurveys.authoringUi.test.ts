@@ -1,4 +1,5 @@
 import { createElement } from 'react';
+import { render, screen } from '@testing-library/react';
 import {
   E2E_TESTIDS,
   REGISTRY_CACHE_KEY,
@@ -285,6 +286,22 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
     ]);
   });
 
+  it('previews the proposed rating endpoints and quadratic budget in interview review', () => {
+    const scale = { min: 1, max: 5, minLabel: 'Not ready', maxLabel: 'Ready' };
+    const instance = makeInstance({
+      interviewQuestionReview: true,
+      preformedQuestions: [
+        { type: 'rating', prompt: 'How ready are you?', scale },
+        { type: 'quadratic', prompt: 'Allocate support', options: ['Parks', 'Transit'], voiceCredits: 25 },
+      ],
+      preformedMode: 'questions',
+    });
+    render(instance.render());
+    expect(screen.getByText('1 Not ready')).toBeInTheDocument();
+    expect(screen.getByText('5 Ready')).toBeInTheDocument();
+    expect(screen.getByTestId('ce-quadratic-budget')).toHaveTextContent('25 credits left');
+  });
+
   it('shows interview suggestion type, options, and compact tag authoring while keeping review-only chrome hidden', () => {
     const instance = makeInstance({
       interviewQuestionReview: true,
@@ -303,7 +320,7 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
     const tree = instance.render();
     const markup = renderToStaticMarkup(tree);
 
-    expect(markup).toContain('Multichoice');
+    expect(markup).toContain('Multiple choice');
     // The card previews the answer, options included; their fields wait behind Edit.
     expect(markup).toMatch(/aria-label="Answer preview"[\s\S]*Pilot[\s\S]*Full launch/);
     expect(markup).not.toContain('Add Option');

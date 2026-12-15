@@ -53,6 +53,9 @@ describe('Context AI prompt model preview', () => {
     expect(presentFixture(container).textContent).toContain(`AI Prompt — OpenAI ${expectedModel}`);
     await act(async () => presentFixture(findGenerateQuestionsButton()).click());
     expect(mockCallAI).toHaveBeenCalledTimes(1);
+    const prompt = mockCallAI.mock.calls[0][0];
+    expect(prompt).toContain('"singleSelect"');
+    expect(prompt).not.toContain('None / Comment');
     const requestOptions = fixtureRecord(mockCallAI.mock.calls[0][1]);
     // The task is named, so an edited prompt keeps the generation token ceiling and effort.
     expect(requestOptions.taskType).toBe('generate');

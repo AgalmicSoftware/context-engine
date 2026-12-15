@@ -11,6 +11,7 @@ import {
   sessionLinksReadChars,
 } from './SetupContentSections';
 import SetupAiPrompts from './SetupAiPrompts';
+import { SetupReadOnly } from './SetupPrimitives';
 import type { SetupDraft, SetupSectionProps } from './setupSectionTypes';
 import { readContextHtmlPage } from '../../OnePageSession/SessionContextHtml';
 
@@ -29,7 +30,7 @@ const Harness = ({
   return (
     <Section
       draft={draft}
-      onChange={([key], value) => setDraft((prev) => ({ ...prev, [key]: value }))}
+      onChange={([key], value) => setDraft((prev) => ({ ...JSON.parse(JSON.stringify(prev)), [key]: value }))}
       mode="create"
       open
       onToggle={() => {}}
@@ -100,7 +101,9 @@ describe('setup content sections', () => {
     expect(screen.getByRole('region', { name: /Suggested questions/ }).querySelectorAll('article')).toHaveLength(2);
     const imported = within(screen.getAllByTestId('ce-setup-question')[1]);
     fireEvent.click(imported.getByRole('button', { name: 'Edit suggested question' }));
-    fireEvent.change(imported.getByRole('textbox'), { target: { value: 'Where should we start?' } });
+    fireEvent.change(imported.getByRole('textbox', { name: 'Edit suggested question' }), {
+      target: { value: 'Where should we start?' },
+    });
     fireEvent.click(imported.getByRole('button', { name: 'Done editing' }));
     expect(latest.questions).toEqual([first, { ...added, prompt: 'Where should we start?' }]);
     fireEvent.click(imported.getByRole('button', { name: 'Remove question 2' }));
@@ -134,6 +137,64 @@ describe('setup content sections', () => {
     expect(preview).not.toBeVisible();
     fireEvent.change(field, { target: { value: 'https://example.org/other.png' } });
     expect(screen.getByTestId('ce-setup-header-image-preview')).toBeVisible();
+  });
+
+  it('shows the actual question template around one editable field without including session content', () => {
+    render(<Harness Section={WorkerPrompts} initial={{ sessionInfo: 'Private working notes' }} />);
+    const toggle = screen.getByRole('button', { name: 'Preview Question-generation prompt' });
+    const input = screen.getByLabelText('Question-generation prompt');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const before = screen.getByText(/Write survey questions for a group discussion/);
+    const after = screen.getByText(/rules on privacy and grounding/);
+    expect(before).toHaveTextContent('Session instructions:');
+    expect(before.compareDocumentPosition(input)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(input.compareDocumentPosition(after)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after).toHaveTextContent('Return one JSON object');
+    expect(after).not.toHaveTextContent('Private working notes');
+    const custom = 'Focus on paths, <trees> & $&.';
+    fireEvent.change(input, { target: { value: custom } });
+    expect(latest.questionsGenPrompt).toBe(custom);
+    fireEvent.click(toggle);
+    expect(before).not.toBeInTheDocument();
+    expect(input).toHaveValue(custom);
+    expect(input).toBeInTheDocument();
+  });
+
+  it('keeps inactive preview buttons out of the read-only About section', () => {
+    render(
+      <SetupReadOnly.Provider value>
+        <Harness Section={WorkerPrompts} initial={{ questionsGenPrompt: 'Ask about access.' }} />
+      </SetupReadOnly.Provider>,
+    );
+    expect(screen.getByLabelText('Question-generation prompt')).toHaveValue('Ask about access.');
+    expect(screen.queryByRole('button', { name: /^Preview / })).toBeNull();
+  });
+
+  it('shows the interviewer’s rules and the separate public note for participating agents', () => {
+    render(<Harness Section={WorkerPrompts} initial={{}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Preview Interview steering prompt' }));
+    const input = screen.getByLabelText('Interview steering prompt');
+    expect(screen.getByText(/Ask one short question at a time/).compareDocumentPosition(input)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(input.compareDocumentPosition(screen.getByText(/Ask this opening question immediately/))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Preview Instructions for AI agents' }));
+    expect(screen.getByRole('link', { name: 'agent guide' })).toHaveAttribute('href', '/agent-guide.md');
+    expect(latest).toEqual({});
+  });
+
+  it('keeps spaces and newlines while typing interview instructions in the preview', () => {
+    render(<Harness Section={WorkerPrompts} initial={{}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Preview Interview steering prompt' }));
+    const input = screen.getByLabelText<HTMLTextAreaElement>('Interview steering prompt');
+    const guidance = 'Ask why.\nThen wait.';
+    for (const letter of guidance) fireEvent.change(input, { target: { value: input.value + letter } });
+    expect(input).toHaveValue(guidance);
+    expect(latest.interviewMode).toMatchObject({ steeringPrompt: guidance });
   });
 
   it('takes instructions for AI agents on Worker-hosted sessions, saying they add to the site’s guide and are public', () => {
@@ -286,8 +347,10 @@ describe('setup content sections', () => {
     expect(latest.agentInstructions).toBe('Earlier');
   });
 
-  it('edits the context title, paragraphs and https links, and asks for files again', () => {
-    render(<Harness Section={SetupContextSection} initial={{ contextFiles: [{ name: 'brief.pdf' }] }} />);
+  const SettingsContext = (props: SetupSectionProps) => <SetupContextSection {...props} mode="edit" />;
+
+  it('edits the context title, paragraphs and https links in Settings, and asks for files again', () => {
+    render(<Harness Section={SettingsContext} initial={{ contextFiles: [{ name: 'brief.pdf' }] }} />);
     expect(screen.getByTestId('ce-setup-summary-context')).toHaveTextContent('No context yet');
     expect(screen.getByTestId('ce-setup-context-files')).toHaveTextContent(
       'Attach these files again after setup: brief.pdf.',
@@ -298,7 +361,11 @@ describe('setup content sections', () => {
     expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('ce-setup-context-add-paragraph'));
     fireEvent.change(screen.getByLabelText('Text 1'), { target: { value: 'Parks need shade.' } });
-    fireEvent.click(screen.getByTestId('ce-setup-context-add-title'));
+    const addTitle = screen.getByTestId('ce-setup-context-add-title');
+    expect(addTitle).toHaveAccessibleDescription(
+      'Names the context for screen readers, and the session’s AI reads it. It isn’t shown as a heading on the session page.',
+    );
+    fireEvent.click(addTitle);
     expect(screen.getByLabelText('Title')).toHaveFocus();
     expect(screen.queryByTestId('ce-setup-context-add-title')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Background' } });
@@ -372,7 +439,7 @@ describe('setup content sections', () => {
     render(<Harness Section={SetupContextSection} initial={{}} />);
     fireEvent.click(screen.getByTestId('ce-setup-context-add-html'));
     expect(screen.getByTestId('ce-setup-context-add-html')).toBeDisabled();
-    expect(screen.getByTestId('ce-setup-context-add-title')).toBeInTheDocument();
+    expect(screen.queryByTestId('ce-setup-context-add-title')).not.toBeInTheDocument();
 
     uploadHtml('<h2>Atlas</h2><script>steal()</script><p style="color:red">Who decides?</p>');
     expect(await screen.findByTestId('ce-setup-context-html-removed')).toHaveTextContent(
@@ -454,7 +521,7 @@ describe('setup content sections', () => {
     }
   });
 
-  it('shows stored HTML in the HTML form, and asks before text replaces it', () => {
+  it('keeps the imported title without showing a title field on /new when replacing stored HTML with text', () => {
     const confirm = jest.spyOn(window, 'confirm');
     try {
       render(
@@ -463,6 +530,7 @@ describe('setup content sections', () => {
           initial={{ sessionContext: { title: 'Atlas', paragraphs: [], links: [], html: '<p>Page</p>' } }}
         />,
       );
+      expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
       expect(screen.getByTestId('ce-setup-context-add-html')).toBeDisabled();
       expect(screen.getByTestId('ce-setup-context-html-file')).toBeInTheDocument();
       confirm.mockReturnValueOnce(false);
@@ -471,6 +539,7 @@ describe('setup content sections', () => {
       confirm.mockReturnValueOnce(true);
       fireEvent.click(screen.getByTestId('ce-setup-context-add-paragraph'));
       expect(latest.sessionContext).toEqual({ title: 'Atlas', paragraphs: [''], links: [] });
+      expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
       expect(screen.getByLabelText('Text 1')).toBeInTheDocument();
       expect(screen.getByTestId('ce-setup-context-add-html')).toBeEnabled();
     } finally {
@@ -478,7 +547,7 @@ describe('setup content sections', () => {
     }
   });
 
-  it('shows the add row while the section is closed, and says truthfully what the title does', () => {
+  it('shows the add row while the section is closed on /new, without offering a title after adding text', () => {
     const onChange = jest.fn();
     const { rerender } = render(
       <SetupContextSection
@@ -511,15 +580,13 @@ describe('setup content sections', () => {
         conflicts={[]}
       />,
     );
-    const addTitle = screen.getByTestId('ce-setup-context-add-title');
-    expect(addTitle).toHaveAccessibleDescription(
-      'Names the context for screen readers, and the session’s AI reads it. It isn’t shown as a heading on the session page.',
-    );
+    expect(screen.queryByTestId('ce-setup-context-add-title')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
   });
 
   it('keeps a stored title’s field, and its focus, while the title is cleared to retype', () => {
     render(
-      <Harness Section={SetupContextSection} initial={{ sessionContext: { title: 'Plan', paragraphs: ['Parks'] } }} />,
+      <Harness Section={SettingsContext} initial={{ sessionContext: { title: 'Plan', paragraphs: ['Parks'] } }} />,
     );
     const title = screen.getByTestId('ce-setup-context-title');
     title.focus();
@@ -560,11 +627,25 @@ describe('setup content sections', () => {
     expect(within(row).getByRole('button', { name: 'Add HTML' })).toBeDisabled();
   });
 
+  it('can remove an invalid restored title without losing context on /new', () => {
+    render(
+      <Harness
+        Section={SetupContextSection}
+        initial={{ sessionContext: { title: 'x'.repeat(81), paragraphs: ['Notes'], links: [] } }}
+      />,
+    );
+    const problem = screen.getByTestId('ce-setup-context-problems');
+    fireEvent.click(within(problem).getByRole('button', { name: 'Remove' }));
+    expect(describeContextProblem(latest)).toBe('');
+    expect(screen.getByLabelText('Text 1')).toHaveValue('Notes');
+    expect(screen.queryByLabelText('Title')).toBeNull();
+  });
+
   it('names what set-config would refuse and stops adding past the limits', () => {
     const paragraphs = Array.from({ length: 6 }, (_, index) => `Paragraph ${index}`);
     render(
       <Harness
-        Section={SetupContextSection}
+        Section={SettingsContext}
         initial={{ sessionContext: { title: 'x'.repeat(81), paragraphs, links: [] } }}
       />,
     );
@@ -582,14 +663,16 @@ describe('setup content sections', () => {
     );
   });
 
-  it('shows a template scale without end labels as empty brackets', () => {
+  it('shows just the endpoint values when a template omits the rating labels', () => {
     render(
       <Harness
         Section={SetupQuestionsSection}
         initial={{ questions: [{ prompt: 'How safe?', type: 'rating', scale: { min: 1, max: 5 } }] }}
       />,
     );
-    expect(screen.getByText('Scale 1 () to 5 ()')).toBeInTheDocument();
+    const preview = within(screen.getByRole('group', { name: 'Answer preview' }));
+    expect(preview.getByText('1')).toBeInTheDocument();
+    expect(preview.getByText('5')).toBeInTheDocument();
   });
 
   it('keeps a single choice, a credit budget and the remaining preview when removing a draft in edit mode', () => {
@@ -613,6 +696,107 @@ describe('setup content sections', () => {
     expect(screen.getByRole('status')).toHaveTextContent('9 credits left');
   });
 
+  it('keeps the focused editor through cloned draft updates, voice edits and a sibling removal', () => {
+    const first = { prompt: 'First?', type: 'freeform' };
+    const active = { prompt: 'Typed so far', type: 'freeform' };
+    const view = (sessionName: string, questions: (typeof first)[]) => (
+      <SetupQuestionsSection
+        draft={{ sessionName, questions: questions.map((question) => ({ ...question })) }}
+        mode="create"
+        conflicts={[]}
+        open
+        onToggle={jest.fn()}
+        onChange={jest.fn()}
+      />
+    );
+    const { rerender } = render(view('', [first, active]));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit suggested question' })[1]);
+    const input = screen.getByRole('textbox', { name: 'Edit suggested question' });
+    for (const questions of [[first, active], [{ ...first, prompt: 'A voice change' }, active], [active]]) {
+      rerender(view('Library', questions));
+      expect(input).toHaveFocus();
+      expect(input).toHaveValue('Typed so far');
+    }
+    rerender(view('Library', [{ ...active, prompt: 'Updated by voice' }]));
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue('Updated by voice');
+  });
+
+  it('keeps a second identical editor after a clone and removal of the first unedited copy', () => {
+    const copy = { prompt: 'Same question?', type: 'freeform' };
+    const Sections = (props: SetupSectionProps) => (
+      <>
+        <SetupBasicsSection {...props} />
+        <SetupQuestionsSection {...props} />
+      </>
+    );
+    render(<Harness Section={Sections} initial={{ questions: [copy, { ...copy }] }} />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit suggested question' })[1]);
+    const input = screen.getByRole('textbox', { name: 'Edit suggested question' });
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Library' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove question 1' }));
+    expect(input).toHaveFocus();
+    fireEvent.change(input, { target: { value: 'New question?' } });
+    expect(latest.questions).toEqual([{ ...copy, prompt: 'New question?' }]);
+  });
+
+  it.each([0, 1])('keeps editor %i when a voice change removes the other identical cloned question', (index) => {
+    const view = (count: number) => (
+      <SetupQuestionsSection
+        draft={{ questions: Array.from({ length: count }, () => ({ prompt: 'Same question?', type: 'freeform' })) }}
+        mode="create"
+        conflicts={[]}
+        open
+        onToggle={jest.fn()}
+        onChange={jest.fn()}
+      />
+    );
+    const { rerender } = render(view(2));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit suggested question' })[index]);
+    const input = screen.getByRole('textbox', { name: 'Edit suggested question' });
+    rerender(view(2));
+    expect(input).toHaveFocus();
+    rerender(view(1));
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue('Same question?');
+  });
+
+  it('does not move an explicitly removed editor to the identical sibling kept by voice', () => {
+    const first = { prompt: 'Same question?', type: 'freeform' };
+    const second = { ...first };
+    const props = { mode: 'create' as const, conflicts: [], open: true, onToggle: jest.fn(), onChange: jest.fn() };
+    const { rerender } = render(<SetupQuestionsSection {...props} draft={{ questions: [first, second] }} />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit suggested question' })[0]);
+    expect(screen.getByRole('textbox', { name: 'Edit suggested question' })).toHaveFocus();
+    rerender(<SetupQuestionsSection {...props} draft={{ questions: [second] }} />);
+    expect(screen.queryByRole('textbox', { name: 'Edit suggested question' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Same question?' })).toBeVisible();
+  });
+
+  it('rejects a duplicate Add, preserves the typed text, and flags duplicate edits until corrected', () => {
+    const first = { type: 'binary', prompt: 'Open late.' };
+    render(<Harness Section={SetupQuestionsSection} initial={{ questions: [first] }} />);
+    const types = screen.getByRole('group', { name: 'New question type' });
+    fireEvent.click(within(types).getByRole('button', { name: /Agree or disagree/ }));
+    const prompt = screen.getByTestId('ce-setup-question-prompt');
+    const add = screen.getByTestId('ce-setup-question-add');
+    fireEvent.change(prompt, { target: { value: ' OPEN LATE. ' } });
+    fireEvent.click(add);
+    expect(latest.questions).toEqual([first]);
+    expect(prompt).toHaveValue(' OPEN LATE. ');
+    expect(screen.getByRole('alert')).toHaveTextContent('Questions 1 and 2 have the same ID.');
+    fireEvent.change(prompt, { target: { value: 'Other.' } });
+    fireEvent.click(add);
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit suggested question' })[1]);
+    const input = screen.getByRole('textbox', { name: 'Edit suggested question' });
+    fireEvent.change(input, { target: { value: 'Open late.' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Questions 1 and 2 have the same ID.');
+    fireEvent.change(input, { target: { value: 'Open late. Why?' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(latest.questions).toEqual([first, { type: 'binary', prompt: 'Open late. Why?', tags: [] }]);
+  });
+
   it('keeps the same options editor when a different draft is removed', () => {
     const prompt = { prompt: 'Where first?', type: 'multichoice', options: ['North', 'South'] };
     render(<Harness Section={SetupQuestionsSection} initial={{ questions: [prompt, { ...prompt }] }} />);
@@ -633,7 +817,9 @@ describe('setup content sections', () => {
         initial={{ questions: [{ prompt: 'How safe?', type: 'rating', scale }] }}
       />,
     );
-    expect(screen.getByText('Scale 1 (Low) to 5 (High)')).toBeInTheDocument();
+    const preview = within(screen.getByRole('group', { name: 'Answer preview' }));
+    expect(preview.getByText('1 Low')).toBeInTheDocument();
+    expect(preview.getByText('5 High')).toBeInTheDocument();
     expect(screen.getByRole('slider')).toHaveAttribute('max', '5');
     // No type is chosen at first, so the new question's fields wait for one.
     const types = screen.getByRole('group', { name: 'New question type' });
@@ -673,7 +859,9 @@ describe('setup content sections', () => {
 
     const rows = screen.getAllByTestId('ce-setup-question');
     fireEvent.click(within(rows[1]).getByRole('button', { name: 'Edit suggested question' }));
-    fireEvent.change(within(rows[1]).getByRole('textbox'), { target: { value: 'Parks need more shade.' } });
+    fireEvent.change(within(rows[1]).getByRole('textbox', { name: 'Edit suggested question' }), {
+      target: { value: 'Parks need more shade.' },
+    });
     fireEvent.click(within(rows[1]).getByRole('button', { name: 'Done editing' }));
     expect(within(rows[1]).getByRole('heading')).toHaveTextContent('Parks need more shade.');
     fireEvent.click(within(rows[2]).getByRole('button', { name: 'Edit suggested question' }));

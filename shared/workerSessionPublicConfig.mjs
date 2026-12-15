@@ -28,6 +28,7 @@ export const PUBLIC_WORKER_CONFIG_FIELDS = Object.freeze([
   'defaultSbtTags',
   'questionsGenPrompt',
   'agentInstructions',
+  'sessionDirectory',
   'defaultFilterState',
   'defaultFeaturedSBTs',
   'autoFeatureSBTsBySessionSlug',

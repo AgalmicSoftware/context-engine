@@ -810,6 +810,31 @@ a.button {
   border-radius: var(--ce-radius-20);
 }
 
+.draftQuestionFields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: end;
+
+  > label {
+    flex: 1 1 10rem;
+    margin: 0;
+  }
+
+  select {
+    appearance: auto;
+  }
+}
+
+.draftScaleEnd {
+  flex: 1 1 17rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 8px;
+  align-items: end;
+  min-width: 0;
+}
+
 .listRow {
   display: flex;
   align-items: flex-start;
@@ -837,6 +862,50 @@ a.button {
 
 .textarea {
   min-height: 96px;
+}
+
+.previewToggle {
+  composes: aiPromptToggle;
+  margin-inline-start: auto;
+  min-width: 44px;
+  max-width: 38%;
+  align-self: center;
+  flex-shrink: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.fieldLabelRow:has(.previewToggle) .fieldLabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.promptPreview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.promptText,
+.promptRules {
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--ce-card-border);
+  color: var(--ce-panel-text-muted);
+  white-space: pre-wrap;
+}
+
+.promptRules {
+  max-height: 12rem;
+  overflow-y: auto;
+
+  &:focus-visible {
+    outline: 2px solid var(--ce-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 // A heading inside a section; global heading colors would otherwise win.
@@ -947,6 +1016,8 @@ a.button {
 
   .sectionHeader {
     align-items: flex-start;
+    flex-wrap: wrap;
+    row-gap: 6px;
   }
 
   .sectionHeader:has(.jsonToggle) .sectionActions {

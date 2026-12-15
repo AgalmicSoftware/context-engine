@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Input } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCaretDown, faCaretUp, faPlus, faTimes } from '@fortawesome/free-solid-svg-icons';
@@ -8,6 +8,7 @@ import InterviewSettingsFields, {
   DRAFT_TEXT_NEEDS_WORKER,
 } from '../InterviewSettingsFields';
 import { SESSION_CONTEXT_LIMITS, isHttpsUrl, validateSessionContext } from '@ce-shared/sessionContext.mjs';
+import { stableCanonicalSerialize } from '@ce-shared/canonicalJson.mjs';
 import { WORKER_GROUP_MEMBER_CEILING_MAX } from '@ce-shared/workerGroupJoin.mjs';
 import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import {
@@ -24,7 +25,9 @@ import SetupContextHtmlField from './SetupContextHtmlField';
 import InterviewSuggestedQuestionPrompt from '../../SurveyTool/InterviewSuggestedQuestionPrompt';
 import reviewStyles from '../../SurveyTool/CreateQuestionsAndSurveys.module.scss';
 import SetupQuestionTypes from './SetupQuestionTypes';
+import SetupQuestionEditor from './SetupQuestionEditor';
 import SetupQuestionJsonImport from './SetupQuestionJsonImport';
+import { describeQuestionProblem } from './setupQuestionJson';
 import {
   asList,
   asRecord,
@@ -316,12 +319,12 @@ const NEW_LINK_URL_HELP = tr(
 const LEAVE_TEXT = tr('Use an HTML file instead? The paragraphs and links will be removed.');
 const LEAVE_HTML = tr('Use typed text instead? The HTML file will be removed.');
 
-// sessionContext's paragraphs, links or HTML page, and its title once there is an entry, then the session's
-// files and links for its AI. The add row shows while the section is closed; on the edit page its files and
-// links wait under More. Without `sources`, file names from a template come back as a reminder to attach them.
+// The add row stays visible while the section is closed. In edit mode, files and links for the AI sit
+// under More. Without `sources`, file names from a template come back as a reminder to attach them.
 export const SetupContextSection = ({
   draft,
   onChange,
+  mode,
   open,
   onToggle,
   sources = null,
@@ -342,7 +345,7 @@ export const SetupContextSection = ({
   const [chosenFormat, setChosenFormat] = useState<'text' | 'html'>(context.html ? 'html' : 'text');
   // Stored or imported HTML always shows as the HTML form.
   const format = context.html.trim() ? 'html' : chosenFormat;
-  // The title is offered once there is something for it to name.
+  // /new keeps imported titles when saving the other fields. Only edit mode offers title controls.
   const hasEntry = format === 'html' || context.paragraphs.length > 0 || context.links.length > 0;
   const [titleChosen, setTitleChosen] = useState(false);
   const showTitle = !!context.title || titleChosen;
@@ -426,7 +429,7 @@ export const SetupContextSection = ({
   );
   const entries = (
     <>
-      {showTitle ? (
+      {mode === 'create' ? null : showTitle ? (
         <SetupField inline id="ce-setup-context-heading" label={tr('Title')} help={TITLE_HELP}>
           <Input
             id="ce-setup-context-heading"
@@ -548,7 +551,14 @@ export const SetupContextSection = ({
       {problems.length ? (
         <ul className={styles.errorText} role="alert" data-testid="ce-setup-context-problems">
           {problems.map((problem) => (
-            <li key={problem.path}>{problem.message}</li>
+            <li key={problem.path}>
+              {problem.message}
+              {mode === 'create' && problem.path === 'sessionContext.title' ? (
+                <button className={styles.button} type="button" onClick={() => save({ title: '' })}>
+                  {tr('Remove')}
+                </button>
+              ) : null}
+            </li>
           ))}
         </ul>
       ) : null}
@@ -631,6 +641,57 @@ const QUESTION_PROMPT_HELP = tr(
 );
 const QUESTION_OPTIONS_HELP = tr('The choices people pick from, at least two, one per line.');
 
+// Local edits and removals retain the specific row, even between identical siblings.
+// Voice and form updates clone the draft, so match remaining copies by their full contents in order.
+const useQuestionKeys = (source: unknown[], questions: SetupQuestion[]) => {
+  const [ids] = useState(() => new WeakMap<object, number>());
+  const previous = useRef<{ content: string; key: number }[]>([]);
+  const focused = useRef<number>();
+  const retained = new Set<number>();
+  const known = source.map((item) => {
+    const key = ids.get(asRecord(item));
+    if (!key || retained.has(key)) return undefined;
+    retained.add(key);
+    return key;
+  });
+  const available = new Map<string, number[]>();
+  let next = 0;
+  for (const { key, content } of previous.current) {
+    next = Math.max(next, key);
+    if (retained.has(key)) continue;
+    const matches = available.get(content) ?? [];
+    matches.push(key);
+    available.set(content, matches);
+  }
+  const rows = questions.map((question, index) => {
+    const content = stableCanonicalSerialize(question);
+    return { content, key: known[index] ?? available.get(content)?.shift() ?? 0 };
+  });
+  // An import can replace every object and collapse multiple identical copies into one. Prefer the active copy
+  // only for a truly ambiguous clone, never when a local or voice removal identifies the surviving row.
+  if (rows.length < previous.current.length && !rows.some(({ key }) => key === focused.current)) {
+    const active = previous.current.find(({ key }) => key === focused.current);
+    const copy = rows.findLast((row, index) => !known[index] && row.content === active?.content);
+    if (active && copy) copy.key = active.key;
+  }
+  // A voice edit can replace the open row itself. Reuse its place only after matching every unchanged sibling.
+  const matched = new Set(rows.map(({ key }) => key));
+  rows.forEach((row, index) => {
+    if (row.key) return;
+    const prior = previous.current[index];
+    row.key = rows.length === previous.current.length && !matched.has(prior.key) ? prior.key : ++next;
+  });
+  useLayoutEffect(() => {
+    previous.current = rows;
+    rows.forEach(({ key }, index) => {
+      ids.set(questions[index], key);
+      const original = asRecord(source[index]);
+      if (!ids.has(original)) ids.set(original, key);
+    });
+  });
+  return { rows, focused, retain: (index: number, edited: SetupQuestion) => ids.set(edited, rows[index].key) };
+};
+
 // Questions travel with a template. They're added to the session once it
 // exists, as the question editor adds them, so a draft only lists them.
 export const SetupQuestionsSection = ({
@@ -643,24 +704,13 @@ export const SetupQuestionsSection = ({
   suggest = null,
 }: QuestionsProps) => {
   const questions = readSetupQuestions(draft);
-  // Drafts have no IDs. Keep keys off the saved data and carry them across
-  // normalization and edits. Appending or publishing siblings keeps focus.
-  const [rowKey] = useState(() => {
-    const keys = new WeakMap<object, number>();
-    let next = 0;
-    return (source: object, copy: SetupQuestion) => {
-      const key = keys.get(source) ?? ++next;
-      keys.set(source, key);
-      keys.set(copy, key);
-      return key;
-    };
-  });
-  const source = asList(draft.questions);
-  const keys = questions.map((question, index) => rowKey(asRecord(source[index]), question));
+  const { rows, focused, retain } = useQuestionKeys(asList(draft.questions), questions);
+  const problem = describeQuestionProblem(questions);
   // No type is chosen at first: the new question's fields appear once one is.
   const [newType, setNewType] = useState('');
   const [newPrompt, setNewPrompt] = useState('');
   const [newOptions, setNewOptions] = useState('');
+  const [addAttempted, setAddAttempted] = useState(false);
   const [jsonOpen, setJsonOpen] = useState(false);
   // Applying a voice change clones the whole draft. Reopen only for edits to the questions themselves.
   const [collapsedAt, setCollapsedAt] = useState<string | null>(null);
@@ -673,17 +723,22 @@ export const SetupQuestionsSection = ({
     importing.current = false;
   }, [draft.questions, collapsedAt]);
   const save = (next: SetupQuestion[]) => onChange(['questions'], next);
-  const update = (index: number, patch: Partial<SetupQuestion>) => {
-    const edited = { ...questions[index], ...patch };
-    rowKey(questions[index], edited);
+  const update = (index: number, edited: SetupQuestion) => {
+    retain(index, edited);
     save(questions.map((question, at) => (at === index ? edited : question)));
   };
   const canAdd = !!newPrompt.trim() && (!setupQuestionUsesOptions(newType) || splitOptions(newOptions).length >= 2);
+  const question: SetupQuestion = { prompt: newPrompt.trim(), type: newType, tags: [] };
+  if (setupQuestionUsesOptions(newType)) question.options = splitOptions(newOptions);
+  const addProblem = addAttempted && canAdd && !problem ? describeQuestionProblem([...questions, question]) : '';
   const add = () => {
     if (!canAdd) return;
-    const question: SetupQuestion = { prompt: newPrompt.trim(), type: newType, tags: [] };
-    if (setupQuestionUsesOptions(newType)) question.options = splitOptions(newOptions);
+    if (describeQuestionProblem([...questions, question])) {
+      setAddAttempted(true);
+      return;
+    }
     save([...questions, question]);
+    setAddAttempted(false);
     setNewPrompt('');
     setNewOptions('');
   };
@@ -775,6 +830,11 @@ export const SetupQuestionsSection = ({
               {tr('Add question')}
             </button>
           </div>
+          {addProblem && (
+            <p className={styles.errorText} role="alert">
+              {addProblem}
+            </p>
+          )}
         </>
       ) : null}
       {suggest}
@@ -793,10 +853,18 @@ export const SetupQuestionsSection = ({
             <FontAwesomeIcon icon={reviewOpen ? faCaretUp : faCaretDown} aria-hidden="true" />
             {tr('Suggested questions')} ({questions.length})
           </button>
+          {problem && (
+            <p className={styles.errorText} role="alert">
+              {problem}
+            </p>
+          )}
           <div hidden={!reviewOpen} id="ce-setup-suggested-list">
             {questions.map((question, index) => (
               <article
-                key={keys[index]}
+                key={rows[index].key}
+                onFocusCapture={() => {
+                  focused.current = rows[index].key;
+                }}
                 aria-label={tr('Question {number}', { number: index + 1 })}
                 className={styles.draftQuestion}
                 data-testid="ce-setup-question"
@@ -808,7 +876,7 @@ export const SetupQuestionsSection = ({
                   singleSelect={question.singleSelect}
                   scale={question.scale}
                   voiceCredits={question.voiceCredits}
-                  onChange={(prompt) => update(index, { prompt })}
+                  onChange={(prompt) => update(index, { ...question, prompt })}
                   actions={
                     <button
                       type="button"
@@ -820,28 +888,13 @@ export const SetupQuestionsSection = ({
                     </button>
                   }
                   editor={
-                    setupQuestionUsesOptions(question.type) ? (
-                      <Input
-                        type="textarea"
-                        rows={Math.max(2, Math.min(8, question.options?.length || 0))}
-                        aria-label={tr('Question {number} options, one per line', { number: index + 1 })}
-                        value={(question.options || []).join('\n')}
-                        onChange={(event) => update(index, { options: event.target.value.split('\n') })}
-                        onBlur={(event) => update(index, { options: splitOptions(event.target.value) })}
-                      />
-                    ) : null
+                    <SetupQuestionEditor
+                      question={question}
+                      number={index + 1}
+                      onChange={(edited) => update(index, edited)}
+                    />
                   }
                 />
-                {question.scale ? (
-                  <p className={styles.hint}>
-                    {tr('Scale {min} ({minLabel}) to {max} ({maxLabel})', {
-                      min: question.scale.min,
-                      minLabel: question.scale.minLabel ?? '',
-                      max: question.scale.max,
-                      maxLabel: question.scale.maxLabel ?? '',
-                    })}
-                  </p>
-                ) : null}
               </article>
             ))}
           </div>

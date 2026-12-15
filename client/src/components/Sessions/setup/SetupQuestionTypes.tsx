@@ -23,7 +23,7 @@ const PREVIEWS: Record<string, React.ReactNode> = {
   ),
   rating: (
     <span className={tiles.ratingPreview} aria-hidden="true">
-      <span className={tiles.ratingPreviewEndpoint}>1</span>
+      <span className={tiles.ratingPreviewEndpoint}>0</span>
       <span className={tiles.ratingPreviewWrap}>
         <span className={tiles.ratingPreviewFill} />
         <span className={tiles.ratingPreviewHandle} />

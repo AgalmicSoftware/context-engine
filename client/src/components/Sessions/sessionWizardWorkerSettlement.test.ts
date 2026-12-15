@@ -15,6 +15,17 @@ const publishedIdentity = {
 describe('sessionWizardWorkerSettlement', () => {
   beforeEach(() => localStorage.clear());
 
+  it('keeps directory consent on the exact completed session only', () => {
+    writeSessionWizardWorkerSettlement({ ...publishedIdentity, sessionDirectory: 'link' });
+    expect(readSessionWizardWorkerSettlement({ identity: publishedIdentity })).toMatchObject({
+      sessionDirectory: 'link',
+    });
+    writeSessionWizardWorkerSettlement({ ...publishedIdentity, slug: 'other' });
+    expect(readSessionWizardWorkerSettlement({ identity: { ...publishedIdentity, slug: 'other' } })).not.toHaveProperty(
+      'sessionDirectory',
+    );
+  });
+
   it('persists independent durable records per worker and session identity', () => {
     const result = writeSessionWizardWorkerSettlement({
       ...publishedIdentity,

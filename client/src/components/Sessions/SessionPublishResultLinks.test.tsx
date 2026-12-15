@@ -16,6 +16,43 @@ const metadataDisplayState = {
 };
 
 describe('SessionPublishResultLinks', () => {
+  it('keeps the full link if registration fails and shortens only after verified retry', async () => {
+    const worker = 'https://ce-fair.team.workers.dev';
+    const directory = { workerUrl: worker, slug: 'fair', sessionId: '0x' + 'ab'.repeat(16) };
+    const full = 'https://contextengine.sh/session/fair?worker=' + encodeURIComponent(worker);
+    const initial = global.fetch;
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ status: 503 })
+      .mockResolvedValueOnce({
+        status: 200,
+        json: async () => ({ worker, sessionId: directory.sessionId }),
+      });
+    try {
+      render(
+        <SessionPublishResultLinks
+          adminUrl=""
+          adminUrlStatus=""
+          onCopyAdminUrl={jest.fn()}
+          publishMetadataDisplayState={metadataDisplayState}
+          publishedPendingSbtLinks={[]}
+          registerExplorerBaseUrl=""
+          registerTxs={[]}
+          sessionUrl={full}
+          directory={directory}
+          status=""
+        />,
+      );
+      const retry = await screen.findByRole('button', { name: 'Retry' });
+      expect(screen.getByText(full)).toHaveAttribute('href', full);
+      fireEvent.click(retry);
+      const short = 'https://contextengine.sh/session/fair';
+      expect(await screen.findByText(short)).toHaveAttribute('href', short);
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      global.fetch = initial;
+    }
+  });
   it('renders metadata, register, session, admin, pending SBT, and status links', () => {
     const onCopyAdminUrl = jest.fn();
     const onCreateAnotherSession = jest.fn();

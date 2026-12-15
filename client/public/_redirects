@@ -32,4 +32,5 @@
 /questions/coevcon/:page https://ce-coevcon.agalmic.workers.dev/agent/interview-catalog/:page?slug=coevcon&sessionUrl=https://contextengine.sh/session/coevcon&site=1 200
 /questions/coevcon/size/:size/:page https://ce-coevcon.agalmic.workers.dev/agent/interview-catalog/size/:size/:page?slug=coevcon&sessionUrl=https://contextengine.sh/session/coevcon&site=1 200
 # /known-session-catalogs
+/session-directory/* https://ce-session-directory.agalmic.workers.dev/:splat 200
 /* /index.html 200

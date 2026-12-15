@@ -87,7 +87,7 @@ const WORKER_MANAGED_PUBLIC_CONFIG_FIELDS = Object.freeze([
 // (such as one the deploy helper staged) is not part of the checked config.
 // set-config preserves stored group agents and the answer store selected
 // during setup. Explicit settings are checked.
-const KEPT_WHEN_LEFT_OUT = Object.freeze(['groupAgents', 'answerStore']);
+const KEPT_WHEN_LEFT_OUT = Object.freeze(['groupAgents', 'answerStore', 'sessionDirectory']);
 const resolveIgnoredPublicConfigFields = (finalizePublication: boolean, config: UnknownRecord): readonly string[] => [
   ...WORKER_MANAGED_PUBLIC_CONFIG_FIELDS,
   ...KEPT_WHEN_LEFT_OUT.filter((field) => !Object.prototype.hasOwnProperty.call(config, field)),
@@ -559,12 +559,19 @@ const withQuestionIdsAsked = async <T extends UnknownRecord>(
   slug: string,
   fetchImpl: SessionWizardWorkerConfigFetchPort,
 ): Promise<T> => {
-  if (!Object.prototype.hasOwnProperty.call(config, QUESTION_IDS_FIELD)) return config;
-  const { [QUESTION_IDS_FIELD]: _asked, ...rest } = config;
+  const askIds = Object.hasOwn(config, QUESTION_IDS_FIELD);
+  if (!askIds && !Object.hasOwn(config, 'sessionDirectory')) return config;
+  const { [QUESTION_IDS_FIELD]: _asked, sessionDirectory, ...rest } = config;
   const features = await readWorkerFeatures(workerOrigin, slug, fetchImpl);
-  return (
-    features?.includes(QUESTION_IDS_FEATURE) ? { ...rest, [QUESTION_IDS_FIELD]: QUESTION_IDS_RANDOM } : rest
-  ) as T;
+  if (sessionDirectory && !features) throw new Error(tr('Could not check the session. Try again.'));
+  if (sessionDirectory && sessionDirectory !== 'off' && !features?.includes('session_directory_v1')) {
+    throw new Error(tr('This Worker needs an update for public links. Uncheck Public link to continue.'));
+  }
+  return {
+    ...rest,
+    ...(askIds && features?.includes(QUESTION_IDS_FEATURE) ? { [QUESTION_IDS_FIELD]: QUESTION_IDS_RANDOM } : {}),
+    ...(sessionDirectory && features?.includes('session_directory_v1') ? { sessionDirectory } : {}),
+  } as T;
 };
 
 type StoredConfigKeptInput<T> = {

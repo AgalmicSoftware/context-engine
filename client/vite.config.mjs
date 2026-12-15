@@ -425,7 +425,22 @@ const walletProfileBundleGuardPlugin = (walletRuntimeProfile) => ({
   },
 });
 
-const publicAssetsCompatibilityPlugin = () => ({
+// Keep the browser and MCP on the same site. A fork without a directory
+// must not forward session names to another installation.
+export function directoryHostingRules(redirects, headers, configured, site) {
+  const origin = String(configured || '').trim().replace(/\/$/, '');
+  if (origin && !/^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.[a-z0-9][a-z0-9-]{0,62}\.workers\.dev$/.test(origin)) {
+    throw new Error('REACT_APP_CE_SESSION_DIRECTORY_URL must be a directory Worker HTTPS origin.');
+  }
+  if (origin) return { redirects: redirects.replace('https://ce-session-directory.agalmic.workers.dev',origin), headers };
+  if (/^https:\/\/contextengine\.sh\/?$/.test(site || '')) return {redirects,headers};
+  return {
+    redirects: redirects.replace(/^\/session-directory\/\* .*(?:\r?\n|$)/m,''),
+    headers: headers.replace(/^\/known-sessions\.json\r?\n  X-CE-Session-Directory: v1(?:\r?\n|$)/m,''),
+  };
+}
+
+const publicAssetsCompatibilityPlugin = (clientEnv) => ({
   name: 'ce-public-assets-compatibility',
   configureServer(server) {
     server.middlewares.use((req, res, next) => {
@@ -440,7 +455,14 @@ const publicAssetsCompatibilityPlugin = () => ({
     });
   },
   writeBundle(options) {
-    copyDirectoryExcluding(publicDir, options.dir || path.resolve(__dirname, 'build'), new Set(['index.html']));
+    const out = options.dir || path.resolve(__dirname, 'build');
+    copyDirectoryExcluding(publicDir, out, new Set(['index.html']));
+    const headers = path.join(out, '_headers');
+    const redirects = path.join(out, '_redirects');
+    const rules=directoryHostingRules(fs.readFileSync(redirects,'utf8'),fs.readFileSync(headers,'utf8'),
+      clientEnv.REACT_APP_CE_SESSION_DIRECTORY_URL,process.env.URL);
+    fs.writeFileSync(redirects,rules.redirects);
+    fs.writeFileSync(headers,rules.headers);
   },
 });
 
@@ -626,7 +648,7 @@ export default defineConfig(({ mode }) => {
       bundledModuleIdsPlugin({ modules: bundledModules }),
       ...(process.env.CE_BUNDLE_REPORT === '1' ? [createBundleReportPlugin({ rootDir: __dirname })] : []),
       publicRewritesPlugin(),
-      publicAssetsCompatibilityPlugin(),
+      publicAssetsCompatibilityPlugin(clientEnv),
       immutableAssetHeadersPlugin(),
       startupPreloadPlugin(),
       postsAssetsCompatibilityPlugin(),

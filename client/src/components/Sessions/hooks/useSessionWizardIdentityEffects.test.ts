@@ -15,6 +15,7 @@ const renderIdentityEffects = (
     sessionId: unknown;
     slugPinnedByPendingSbtDrafts: boolean;
     draftSessionName: unknown;
+    directoryActive: boolean;
     draftSlug: unknown;
     lastManualSlug: string;
     hasPrivateSbtName: boolean;
@@ -30,7 +31,7 @@ const renderIdentityEffects = (
   const privateSlugModeRef = { current: overrides.privateSlugModeCurrent ?? false };
   const togglePrivateSlugModeRef = { current: togglePrivateSlugMode };
 
-  renderHook(() =>
+  const { rerender } = renderHook(() =>
     useSessionWizardIdentityEffects<DraftState>({
       initialRegistryChainId: overrides.initialRegistryChainId,
       setRegistryChainId,
@@ -41,6 +42,7 @@ const renderIdentityEffects = (
       sessionId: overrides.sessionId ?? '',
       slugPinnedByPendingSbtDrafts: overrides.slugPinnedByPendingSbtDrafts ?? false,
       draftSessionName: overrides.draftSessionName ?? '',
+      directoryActive: overrides.directoryActive,
       draftSlug: overrides.draftSlug ?? '',
       lastManualSlugRef,
       hasPrivateSbtName: overrides.hasPrivateSbtName ?? false,
@@ -51,6 +53,10 @@ const renderIdentityEffects = (
   );
 
   return {
+    rename(name: string) {
+      overrides.draftSessionName = name;
+      rerender();
+    },
     lastHasPrivateSbtNameRef,
     setDraft,
     setRegistryChainId,
@@ -121,6 +127,30 @@ describe('useSessionWizardIdentityEffects', () => {
       lastManualSlug: 'manual-slug',
     });
     expect(blocked.setDraft).not.toHaveBeenCalled();
+  });
+
+  it('keeps a chosen directory suffix until the organiser renames the draft', () => {
+    const { setDraft, rename } = renderIdentityEffects({
+      directoryActive: true,
+      draftSessionName: 'Town planning',
+      draftSlug: 'town-planning-3',
+      lastManualSlug: 'town-planning-3',
+    });
+    expect(setDraft).not.toHaveBeenCalled();
+    rename('Private board');
+    expect(setDraft).toHaveBeenCalledTimes(1);
+    expect(setDraft.mock.calls[0][0]({ slug: 'town-planning-3' })).toEqual({ slug: 'private-board' });
+  });
+
+  it('clears the old directory link when a name is erased', () => {
+    const { setDraft, rename } = renderIdentityEffects({
+      directoryActive: true,
+      draftSessionName: 'Town planning',
+      draftSlug: 'town-planning',
+    });
+    rename('');
+    expect(setDraft).toHaveBeenCalledTimes(1);
+    expect(setDraft.mock.calls[0][0]({ slug: 'town-planning' })).toEqual({ slug: '' });
   });
 
   it('starts an auto-generated slug with a letter or digit', () => {

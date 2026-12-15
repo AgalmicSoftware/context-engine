@@ -2,13 +2,15 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import SessionVoiceModeModal from './SessionVoiceModeModal';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
+import { startSessionRealtimeInterview } from '../../utilities/audio/realtimeInterviewClient';
+import { mapInterviewEvidenceToResponses } from './sessionInterview';
+import type { GeneratedSurveyStatement } from './SurveyGenerator/surveyGeneratorHelpers';
 import type { TranscriptClaim } from './sessionTranscriptClaim';
 
 jest.mock('./SessionInterviewRecommendedGroups', () => ({ __esModule: true, default: () => null }));
 jest.mock('./useSessionInterviewGroupRecommendations', () => ({
   useSessionInterviewGroupRecommendations: jest.fn(() => ({ availability: 'idle', recommendations: [] })),
 }));
-jest.mock('./CreateQuestionsAndSurveys', () => ({ __esModule: true, default: () => null }));
 jest.mock('./useInterviewReadiness', () => ({
   useInterviewReadiness: jest.fn(() => ({ state: 'ready', detail: 'Voice setup ready.', retry: jest.fn() })),
 }));
@@ -46,11 +48,11 @@ const prefillPacket = {
     { questionId: 'b2', answer: 'Agree', confidence: 0.7 },
   ],
 };
-type Who = { account?: string; loginComplete?: boolean; shareByDefault?: boolean };
+type Who = { account?: string; loginComplete?: boolean; shareByDefault?: boolean; suggestQuestions?: boolean };
 const onSubmitResponses = jest.fn();
 const onApplyAnswer = jest.fn();
 const modal = (
-  { account = alice, loginComplete = true, shareByDefault = false }: Who = {},
+  { account = alice, loginComplete = true, shareByDefault = false, suggestQuestions = false }: Who = {},
   packet: unknown = null,
   claim: TranscriptClaim | null = null,
 ) => (
@@ -64,7 +66,7 @@ const modal = (
     account={account}
     loginComplete={loginComplete}
     workerUrl="https://worker.example"
-    sessionConfig={{ interviewMode: { shareDraftChangesByDefault: shareByDefault } }}
+    sessionConfig={{ interviewMode: { shareDraftChangesByDefault: shareByDefault, suggestQuestions } }}
     questionPool={questionPool}
     prefillPacket={packet as typeof prefillPacket | null}
     claim={claim}
@@ -108,6 +110,74 @@ it('saves the last edit when app navigation unmounts the dialog before autosave'
   render(modal());
   await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
   expect(answer('b2')).toHaveValue('Disagree');
+});
+
+it('keeps a dismissed suggestion out of an interview after reloading, even after editing its prompt', async () => {
+  const accountKey = `account:${alice}`;
+  (await startReview()).unmount();
+  const record = JSON.parse(kept(accountKey)!);
+  record.review.suggestedQuestions = [
+    { id: 'first', type: 'freeform', prompt: 'Which paths are available?', tags: [] },
+    { id: 'second', type: 'freeform', prompt: 'What are the alternatives?', tags: [] },
+  ];
+  window.localStorage.setItem(keyFor(accountKey), JSON.stringify(record));
+  const view = render(modal());
+  fireEvent.click((await screen.findAllByLabelText('Edit suggested question'))[0]);
+  fireEvent.change(screen.getByRole('textbox', { name: 'Edit suggested question', hidden: true }), {
+    target: { value: 'Reworded question?' },
+  });
+  fireEvent.click(screen.getAllByLabelText('Remove question')[0]);
+  view.unmount();
+  render(modal());
+  expect(await screen.findByText('What are the alternatives?')).toBeInTheDocument();
+  expect(screen.queryByText('Which paths are available?')).not.toBeInTheDocument();
+  expect(screen.queryByText('Reworded question?')).not.toBeInTheDocument();
+});
+
+it('does not count or restore a dismissed suggestion proposed again in a later voice round', async () => {
+  const first = { id: 'first', type: 'freeform', prompt: 'Which paths are available?', tags: [] };
+  const second = { id: 'second', type: 'freeform', prompt: 'What are the alternatives?', tags: [] };
+  const third = { id: 'third', type: 'freeform', prompt: 'How long would a trial take?', tags: [] };
+  const round = async (transcript: string, proposals: GeneratedSurveyStatement[]) => {
+    jest.mocked(startSessionRealtimeInterview).mockImplementationOnce(async (options) => {
+      options.onRecordingState?.('recording');
+      options.onTranscript?.(transcript, []);
+      return {
+        mediaStream: {} as MediaStream,
+        stop: async () => ({ transcript, turns: [] }),
+        pause: jest.fn(),
+        resume: jest.fn(),
+        getTranscript: () => transcript,
+      };
+    });
+    const mapped = jest.fn();
+    jest.mocked(mapInterviewEvidenceToResponses).mockImplementationOnce(async ({ onSuggestedQuestions }) => {
+      onSuggestedQuestions?.(proposals);
+      mapped();
+      return [];
+    });
+    fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_START));
+    await screen.findByLabelText('Pause interview');
+    fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_STOP));
+    await waitFor(() => expect(mapped).toHaveBeenCalled());
+  };
+  const view = render(modal({ suggestQuestions: true }));
+  await round('Responder: Consider different paths.', [first, second]);
+  fireEvent.click(screen.getAllByLabelText('Remove question')[0]);
+  await round('Responder: Routes are important.', [first]);
+  expect(screen.getAllByLabelText('Remove question')).toHaveLength(1);
+  expect(screen.getByText('Suggested new questions (1)')).toBeInTheDocument();
+  view.unmount();
+  render(modal({ suggestQuestions: true }));
+  expect(await screen.findByText(second.prompt)).toBeInTheDocument();
+  expect(screen.queryByText(first.prompt)).not.toBeInTheDocument();
+  await round('Responder: We could try a short trial.', [
+    { ...first, id: 'new-id', prompt: 'WHICH paths are available!' },
+    third,
+  ]);
+  expect(screen.getByText(third.prompt)).toBeInTheDocument();
+  expect(screen.getByText('Suggested new questions (2)')).toBeInTheDocument();
+  expect(screen.getAllByLabelText('Remove question')).toHaveLength(2);
 });
 
 it('retries a failed save on page hide before removing the previous browser copy', async () => {

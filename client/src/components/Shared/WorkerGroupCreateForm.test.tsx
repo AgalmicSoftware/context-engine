@@ -20,6 +20,7 @@ const Harness = ({
   onSubmit = () => {},
   submitLabel,
   initialAdmins = [],
+  initialDeadline = '',
   fixedAdminAddress,
   offersGroupAdmins,
   editableAdmins = true,
@@ -30,6 +31,7 @@ const Harness = ({
   onSubmit?: (preparedImageUrl?: string) => void;
   submitLabel?: string;
   initialAdmins?: string[];
+  initialDeadline?: string;
   fixedAdminAddress?: string;
   offersGroupAdmins?: boolean;
   editableAdmins?: boolean;
@@ -38,7 +40,7 @@ const Harness = ({
   const [tags, setTags] = useState<string[]>([]);
   const [documentURLs, setDocumentURLs] = useState<string[]>([]);
   const [memberLimit, setMemberLimit] = useState('');
-  const [joinEndsAt, setJoinEndsAt] = useState('');
+  const [joinEndsAt, setJoinEndsAt] = useState(initialDeadline);
   const [adminAddresses, setAdminAddresses] = useState<string[]>(initialAdmins);
   return (
     <WorkerGroupCreateForm
@@ -83,6 +85,17 @@ const Harness = ({
     />
   );
 };
+
+it('shows a cached offset deadline in local time and accepts local edits or clearing', () => {
+  const deadline = '2099-07-15T09:30:00+05:30';
+  render(<Harness initialDeadline={deadline} />);
+  const input = screen.getByLabelText<HTMLInputElement>('Join deadline');
+  expect(new Date(input.value).getTime()).toBe(Date.parse(deadline));
+  fireEvent.change(input, { target: { value: '2099-08-15T12:05' } });
+  expect(input).toHaveValue('2099-08-15T12:05');
+  fireEvent.change(input, { target: { value: '' } });
+  expect(input).toHaveValue('');
+});
 
 describe('WorkerGroupCreateForm image chooser', () => {
   beforeEach(() => {

@@ -1,10 +1,10 @@
 /** @file Which Session Worker release this site can update a Worker to, or take it back to, and what changes. */
 import {
   CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT,
+  SITE_COMMIT_IS_PUBLISHED,
   WORKER_BUNDLE_URL,
   WORKER_RELEASE_MANIFEST_URL,
 } from '../../variables/publicDeploymentConfig';
-import { readPublicEnv } from '../../variables/publicEnv';
 import { buildPublicRepoReleaseAssetUrl } from '../../variables/publicRepoMetadata';
 import releaseNotes from '../../variables/workerReleaseNotes.json';
 import releasePin from '../../variables/workerReleasePin.json';
@@ -36,12 +36,6 @@ export type WorkerUpdatePlan = {
   /** The Worker is older than the oldest entry, so the list is not the whole story. */
   earlier: boolean;
 };
-
-// A preview or branch build on Netlify is of a commit whose Worker bundle is never published, so only the
-// production site's own commit can be offered. vite.config.mjs passes Netlify's build context through.
-const SITE_COMMIT_IS_PUBLISHED = !['deploy-preview', 'branch-deploy', 'dev'].includes(
-  readPublicEnv('REACT_APP_CE_NETLIFY_CONTEXT'),
-);
 
 export const compareReleases = (left: string, right: string): number => {
   const a = left.split('.').map(Number);

@@ -8,7 +8,7 @@ it('shows a question heading and lets the owner edit it explicitly', () => {
     <InterviewSuggestedQuestionPrompt prompt="Which AI impact matters?" onChange={onChange} />,
   );
   expect(screen.getByRole('heading', { name: 'Which AI impact matters?' })).toBeInTheDocument();
-  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: 'Edit suggested question' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Edit suggested question' }));
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Which policy matters?' } });
   expect(onChange).toHaveBeenCalledWith('Which policy matters?');
@@ -29,7 +29,7 @@ it('previews a multichoice answer with its options, as respondents see it', () =
     />,
   );
 
-  expect(screen.getByText('Multichoice')).toBeInTheDocument();
+  expect(screen.getByText('Multiple choice')).toBeInTheDocument();
   expect(preview().getByRole('checkbox', { name: 'Pilot' })).toBeDisabled();
   expect(preview().getByRole('checkbox', { name: 'Full launch' })).toBeDisabled();
   expect(preview().getAllByRole('checkbox')).toHaveLength(2);
@@ -41,18 +41,22 @@ it('previews binary and rating answers with the controls respondents use', () =>
   const { rerender } = render(
     <InterviewSuggestedQuestionPrompt prompt="Councils should publish prompts." type="binary" onChange={jest.fn()} />,
   );
+  expect(screen.getByText('Agree or disagree')).toBeInTheDocument();
   for (const choice of ['Agree', 'Unsure', 'Disagree'])
     expect(preview().getByRole('radio', { name: choice })).toBeDisabled();
 
   rerender(<InterviewSuggestedQuestionPrompt prompt="How concerned are you?" type="rating" onChange={jest.fn()} />);
   expect(preview().getByRole('slider')).toBeDisabled();
+  expect(preview().getByText('0')).toBeInTheDocument();
+  expect(preview().getByText('10')).toBeInTheDocument();
   expect(screen.queryByRole('radio')).not.toBeInTheDocument();
 });
 
-it('shows no answer preview for a freeform question', () => {
+it('shows a compact disabled text field for an open answer', () => {
   render(<InterviewSuggestedQuestionPrompt prompt="What would build trust?" onChange={jest.fn()} />);
-  expect(screen.getByText('Freeform')).toBeInTheDocument();
-  expect(screen.queryByRole('group', { name: 'Answer preview' })).not.toBeInTheDocument();
+  expect(screen.getByText('Open answer')).toBeInTheDocument();
+  expect(preview().getByRole('textbox')).toBeDisabled();
+  expect(preview().getByRole('textbox')).toHaveAttribute('placeholder', 'Write an answer...');
 });
 
 it('swaps the preview for the editors while the question is edited', () => {
@@ -104,8 +108,8 @@ it('labels quadratic suggestions correctly and previews their allocation', () =>
       onChange={jest.fn()}
     />,
   );
-  expect(screen.getByText('Quadratic allocation', { selector: 'span' })).toBeInTheDocument();
-  expect(screen.queryByText('Freeform')).not.toBeInTheDocument();
+  expect(screen.getByText('Quadratic vote', { selector: 'span' })).toBeInTheDocument();
+  expect(screen.queryByText('Open answer')).not.toBeInTheDocument();
   expect(preview().getByText('Parks')).toBeInTheDocument();
   expect(preview().getByText('Transit')).toBeInTheDocument();
   expect(preview().getByRole('status')).toHaveTextContent('9 credits left');
