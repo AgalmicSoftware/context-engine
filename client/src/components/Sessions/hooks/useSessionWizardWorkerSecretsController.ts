@@ -1,5 +1,5 @@
 import { describeHostedFaucetSetup, faucetAddressFromKey } from '../sessionWizardHostedFaucet';
-import { useCallback, useEffect, useMemo, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useMemo, useState, type MutableRefObject } from 'react';
 import {
   createLitHooks,
   getGlobalLitHooks,
@@ -8,6 +8,8 @@ import {
 } from '../../../utilities/crypto/litProtocol.js';
 import { buildSponsoredFlagFields as buildSponsoredSessionFlagFields } from '../../../utilities/session/sponsoredFlags.js';
 import { toStr } from '../../../utilities/shared/primitives.js';
+import { waitOutSignInLimit } from '../../../utilities/worker/signInLimitWait';
+import { getWorkerSessionToken } from '../../../utilities/worker/workerAuth';
 import { tr } from '../../../utilities/i18n/translate';
 import { resolveSessionWizardModeRequirements } from '../sessionWizardModeRequirements';
 import {
@@ -402,7 +404,7 @@ const useSessionWizardWorkerSecretsController = ({
     [draft, signBootstrapAdminAction],
   );
 
-  const signTypedAdminAction = useCallback(
+  const signTypedAdminActionOnce = useCallback(
     async ({
       action = 'set-config',
       body = {},
@@ -437,6 +439,22 @@ const useSessionWizardWorkerSecretsController = ({
     ],
   );
 
+  // Each signed step of Create and Deploy asks the Worker for its own sign-in, and a Worker takes five a
+  // minute: two for the settings and one per group. A step that meets the limit waits it out and carries on.
+  const [signInLimitWaiting, setSignInLimitWaiting] = useState(false);
+  const withSignInLimitWait = useCallback(
+    <T>(step: () => Promise<T>) => waitOutSignInLimit(step, { onWaiting: setSignInLimitWaiting }),
+    [],
+  );
+  const signTypedAdminAction = useCallback<typeof signTypedAdminActionOnce>(
+    (input) => withSignInLimitWait(() => signTypedAdminActionOnce(input)),
+    [signTypedAdminActionOnce, withSignInLimitWait],
+  );
+  const getGroupImageToken = useCallback<typeof getWorkerSessionToken>(
+    (input) => withSignInLimitWait(() => getWorkerSessionToken(input)),
+    [withSignInLimitWait],
+  );
+
   return {
     buildSessionWizardPublishArweaveUploadOptions,
     buildSponsoredFlagFields,
@@ -453,6 +471,8 @@ const useSessionWizardWorkerSecretsController = ({
     resolvedWorkerBaseUrlForDelegation,
     signBootstrapAdminAction,
     signTypedAdminAction,
+    signInLimitWaiting,
+    getGroupImageToken,
   };
 };
 

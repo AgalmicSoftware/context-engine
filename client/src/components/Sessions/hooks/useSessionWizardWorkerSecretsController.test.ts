@@ -1,4 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
+import { createWorkerAuthRemoteError } from '../../../utilities/worker/workerAuthRemoteError';
+import { SIGN_IN_LIMIT_WINDOW_MS } from '../../../utilities/worker/signInLimitWait';
 import {
   arweavePublishAdapter,
   workerAuthPublishAdapter,
@@ -501,6 +503,37 @@ describe('useSessionWizardWorkerSecretsController', () => {
         openaiKey: 'cached-openai',
       },
     );
+  });
+
+  it('shows the wait and retries the signed step only once after a sign-in limit', async () => {
+    jest.useFakeTimers();
+    try {
+      const { result } = createControllerHarness();
+      const sign = mockedWorkerAuthAdapter.buildSignedAdminActionAuth;
+      sign.mockRejectedValueOnce(
+        createWorkerAuthRemoteError({
+          kind: 'admin_nonce',
+          payload: { error: 'Too many nonce requests.' },
+          status: 429,
+        }),
+      );
+      let pending: Promise<unknown> | undefined;
+      await act(async () => {
+        pending = result.current.signTypedAdminAction({ action: 'groups/create', workerUrl: 'https://example.test' });
+        await jest.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.signInLimitWaiting).toBe(true);
+      expect(sign).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(SIGN_IN_LIMIT_WINDOW_MS);
+        await pending;
+      });
+      expect(result.current.signInLimitWaiting).toBe(false);
+      expect(sign).toHaveBeenCalledTimes(2);
+      expect(sign.mock.calls[1]).toEqual(sign.mock.calls[0]);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('signs admin actions with normalized worker URL, slug, and account context', async () => {
