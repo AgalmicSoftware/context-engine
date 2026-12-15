@@ -296,7 +296,10 @@ test('code from anywhere but the project’s own releases is refused, and nothin
   await refused(releaseUrl('sessionCorsWorker.bundle.js', { repository: 'evil/fork' }));
   // Hosts that only look like GitHub.
   await refused(releaseUrl('sessionCorsWorker.bundle.js', { host: 'https://github.com.evil.example' }));
-  await refused(releaseUrl('sessionCorsWorker.bundle.js', { host: 'https://[redacted-email]' }));
+  // Build the user info separately so the public export keeps the same test URL.
+  const withUserInfo = new URL(releaseUrl('sessionCorsWorker.bundle.js', { host: 'https://evil.example' }));
+  withUserInfo.username = 'github.com';
+  await refused(withUserInfo.href);
   await refused(releaseUrl('sessionCorsWorker.bundle.js', { host: 'https://evil.example/github.com' }));
   // Paths that reach something other than a release asset.
   await refused(`https://github.com/${REPOSITORY}/releases/download/worker-bundles-${COMMIT}/../../../../evil/fork/raw/main/sessionCorsWorker.bundle.js`, { orMissing: true });
