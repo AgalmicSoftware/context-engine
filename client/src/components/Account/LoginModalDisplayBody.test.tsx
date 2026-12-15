@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import LoginModalDisplayBody, { SlowFallback, isLoginIssue, isPasskeyProblem } from './LoginModalDisplayBody';
 
 // The profile, as the dialog's lazy chunk: it puts the dialog's rows in its own list.
@@ -513,6 +513,14 @@ describe('Continue with Google', () => {
     ]);
     fireEvent.click(screen.getByRole('button', { name: 'Download login file' }));
     expect(handleGoogleFileDownload).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the Google account in the account window, and only for an account kept with Google', () => {
+    renderBody({ loginComplete: true, googleEmail: '[redacted-email]' });
+    expect(screen.getByTestId('ce-account-window-google-email')).toHaveTextContent('[redacted-email]');
+    cleanup();
+    renderBody({ loginComplete: true });
+    expect(screen.queryByTestId('ce-account-window-google-email')).not.toBeInTheDocument();
   });
 
   it('offers no copy to an account that was not signed in with Google', () => {

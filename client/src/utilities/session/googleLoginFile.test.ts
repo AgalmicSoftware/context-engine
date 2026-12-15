@@ -11,6 +11,7 @@ import {
   readGoogleLoginFile,
   requestGoogleAccess,
   signInWithGoogle,
+  readGoogleEmail,
 } from './googleLoginFile';
 
 const FOLDER_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
@@ -67,7 +68,10 @@ const makeDrive = (
     const method = init.method || 'GET';
     calls.push({ method, url: url.href, authorization: (init.headers as Record<string, string>).Authorization });
     const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body, text: async () => '' });
-    if (url.pathname === '/oauth2/v3/userinfo') return json({ email: '[redacted-email]' });
+    if (url.pathname === '/drive/v3/about') {
+      expect(url.searchParams.get('fields')).toBe('user(emailAddress)');
+      return json({ user: { emailAddress: '[redacted-email]' } });
+    }
     if (url.pathname === '/drive/v3/files' && method === 'GET') {
       expect(url.searchParams.get('spaces')).toBe('appDataFolder');
       const listed = behind > 0 ? files.slice(0, there) : files;
@@ -103,14 +107,15 @@ afterEach(() => {
 });
 
 describe("Google's sign-in address", () => {
-  it('asks for an access token for the one folder, on this site only, and for which account', () => {
+  it('asks for an access token for the one folder alone, on this site only, and for which account', () => {
     const url = new URL(buildGoogleAuthorizeUrl({ clientId: 'client-1', origin: ORIGIN, state: 'abc' }));
     expect(url.origin + url.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
     expect(Object.fromEntries(url.searchParams)).toEqual({
       client_id: 'client-1',
       redirect_uri: `${ORIGIN}${GOOGLE_CALLBACK_PATH}`,
       response_type: 'token',
-      scope: `openid email ${FOLDER_SCOPE}`,
+      // Alone: beside "openid email" Google shows the folder as a box that starts unticked.
+      scope: FOLDER_SCOPE,
       state: 'abc',
       prompt: 'select_account',
     });
@@ -134,7 +139,7 @@ describe("waiting for Google's answer", () => {
     );
     // Another tab's sign-in, or a page that opened the callback address with a token of its own choosing.
     answerFromGoogle({ state: 'someone-else', accessToken: 'planted', scope: FOLDER_SCOPE });
-    answerFromGoogle({ state: stateOf(googleWindow), accessToken: 'token-1', scope: `openid email ${FOLDER_SCOPE}` });
+    answerFromGoogle({ state: stateOf(googleWindow), accessToken: 'token-1', scope: FOLDER_SCOPE });
     await expect(access).resolves.toBe('token-1');
     expect(FakeChannel.ends.get(GOOGLE_CHANNEL)?.size).toBe(0);
   });
@@ -289,9 +294,7 @@ describe("the login file in the person's Google account", () => {
 
 describe('signing in with Google', () => {
   const answerSoon = (googleWindow: ReturnType<typeof makeWindow>) =>
-    setTimeout(() =>
-      answerFromGoogle({ state: stateOf(googleWindow), accessToken: 'token-1', scope: `openid email ${FOLDER_SCOPE}` }),
-    );
+    setTimeout(() => answerFromGoogle({ state: stateOf(googleWindow), accessToken: 'token-1', scope: FOLDER_SCOPE }));
 
   it('signs in with the file Google holds: a new account the first time, the same one from then on', async () => {
     const drive = makeDrive();
@@ -403,12 +406,12 @@ describe("the page Google's window comes back to", () => {
     const heard: unknown[] = [];
     listener.onmessage = ({ data }) => heard.push(data);
     const page = {
-      location: { hash: `#state=abc&access_token=token-1&scope=openid%20email%20${FOLDER_SCOPE}`, pathname: '/x' },
+      location: { hash: `#state=abc&access_token=token-1&scope=${FOLDER_SCOPE}`, pathname: '/x' },
       history: { replaceState: jest.fn() },
       close: jest.fn(),
     };
     new Function('window', 'BroadcastChannel', 'URLSearchParams', script)(page, FakeChannel, URLSearchParams);
-    expect(heard).toEqual([{ state: 'abc', accessToken: 'token-1', scope: `openid email ${FOLDER_SCOPE}`, error: '' }]);
+    expect(heard).toEqual([{ state: 'abc', accessToken: 'token-1', scope: FOLDER_SCOPE, error: '' }]);
     expect(page.history.replaceState).toHaveBeenCalledWith(null, '', '/x');
     expect(page.close).toHaveBeenCalled();
   });
@@ -419,5 +422,18 @@ describe("the page Google's window comes back to", () => {
     expect(html).not.toMatch(/\son[a-z]+=/i);
     expect(GOOGLE_CALLBACK_PATH).toBe('/oauth/google-callback.html');
     expect(script).toContain(`'${GOOGLE_CHANNEL}'`);
+  });
+});
+
+describe('the Google account’s email', () => {
+  const reply = (body: unknown) =>
+    jest.fn(async () => ({ ok: true, status: 200, json: async () => body })) as unknown as typeof fetch;
+
+  it('comes from Drive, and is empty where Drive names none', async () => {
+    await expect(readGoogleEmail('token-1', reply({ user: { emailAddress: '[redacted-email]' } }))).resolves.toBe(
+      '[redacted-email]',
+    );
+    await expect(readGoogleEmail('token-1', reply({}))).resolves.toBe('');
+    await expect(readGoogleEmail('token-1', reply({ user: {} }))).resolves.toBe('');
   });
 });

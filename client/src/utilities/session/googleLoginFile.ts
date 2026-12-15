@@ -23,12 +23,15 @@ export const GOOGLE_CALLBACK_PATH = '/oauth/google-callback.html';
 export const GOOGLE_CHANNEL = 'ce-google-signin';
 
 const AUTHORIZE_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
-const USERINFO_URL = 'https://www.googleapis.com/oauth2/v3/userinfo';
+const DRIVE_ABOUT_URL = 'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)';
 const DRIVE_FILES_URL = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_UPLOAD_URL = 'https://www.googleapis.com/upload/drive/v3/files';
 /** The folder Google keeps for this site alone: hidden in Drive, and closed to every other app. */
 const FOLDER_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
-const SCOPES = ['openid', 'email', FOLDER_SCOPE];
+// The folder is the one permission asked for. Asked together with "who you are" (openid, email), Google shows
+// it as a box that starts unticked, and a first sign-in that leaves it so has nowhere to keep the file. Asked
+// alone it is a plain yes or no, and Drive itself says whose folder it is.
+const SCOPES = [FOLDER_SCOPE];
 /** The one name the login file has in that folder. */
 export const GOOGLE_LOGIN_FILE_NAME = 'context-engine-login.json';
 // A login file is a few hundred bytes; something far larger is not one.
@@ -195,8 +198,11 @@ const askGoogle = async (fetchImpl: Fetch, url: string, token: string, init: Req
 /** The email of the Google account that signed in, to show to the person; '' where Google gives none. */
 export const readGoogleEmail = async (token: string, fetchImpl: Fetch = fetch): Promise<string> => {
   try {
-    const reply = (await (await askGoogle(fetchImpl, USERINFO_URL, token)).json()) as { email?: unknown };
-    return typeof reply?.email === 'string' ? reply.email : '';
+    const reply = (await (await askGoogle(fetchImpl, DRIVE_ABOUT_URL, token)).json()) as {
+      user?: { emailAddress?: unknown };
+    };
+    const email = reply?.user?.emailAddress;
+    return typeof email === 'string' ? email : '';
   } catch {
     // The email is only shown; signing in does not wait on it.
     return '';

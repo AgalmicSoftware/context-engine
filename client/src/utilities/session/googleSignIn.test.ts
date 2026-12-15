@@ -23,6 +23,7 @@ describe("a site's Google client", () => {
 
   it('is absent on a site with no setting that is not Context Engine’s own, so no button shows there', () => {
     delete process.env.REACT_APP_CE_GOOGLE_CLIENT_ID;
+    expect(googleClientIdFor('https://contextengine.sh')).toMatch(/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/);
     expect(googleClientIdFor('https://sessions.example.test')).toBe('');
     expect(googleClientIdFor('http://localhost:3000')).toBe('');
     // A look-alike of the site's address is not the site.

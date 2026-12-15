@@ -292,6 +292,8 @@ type LoginModalDisplayBodyProps = {
   onSignInMethod: (method: SignInMethod | '') => void;
   /** The way in whose view Back just left: its card takes the focus, which went with the Back button. */
   signInMethodLeft: SignInMethod | '';
+  /** Signed in with Google: that Google account's email, shown to the person in their own account window. */
+  googleEmail?: string;
 };
 
 const AccountUserPage = React.lazy(() => import('components/UserPage/UserPage')) as React.LazyExoticComponent<
@@ -346,6 +348,7 @@ const LoginModalDisplayBody = ({
   signInMethod,
   onSignInMethod,
   signInMethodLeft,
+  googleEmail = '',
 }: LoginModalDisplayBodyProps) => {
   const passkeysUnavailable = passkeyWalletStatusMessage === PASSKEYS_UNAVAILABLE_MESSAGE;
   // After a passkey sign-in that failed, the status is also the list of other ways in: it offers a login file.
@@ -624,6 +627,13 @@ const LoginModalDisplayBody = ({
       <CardBody id={styles.accountModalCard}>
         <div id={styles.accountModalPanel}>
           <div className={styles.accountModalBody}>
+            {googleEmail ? (
+              // Which Google account this is. Only this browser knows it; the profile below shows what others see.
+              <p className={styles.accountGoogleEmail} data-testid="ce-account-window-google-email">
+                <GoogleMark />
+                <span>{googleEmail}</span>
+              </p>
+            ) : null}
             {account ? (
               <div className={styles.accountModalProfileShell}>
                 <Suspense

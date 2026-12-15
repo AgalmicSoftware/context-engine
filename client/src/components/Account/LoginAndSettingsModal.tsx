@@ -2781,6 +2781,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       onSignInMethod: (signInMethod) =>
         this.setStateIfMounted({ signInMethod, signInMethodLeft: signInMethod ? '' : this.state.signInMethod }),
       signInMethodLeft: this.state.signInMethodLeft,
+      googleEmail: readGoogleKeptAccount(this.props.account)?.email || '',
     });
   };
 

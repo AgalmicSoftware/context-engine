@@ -2641,6 +2641,24 @@ button.passkeyButtonOutline:is(:hover, :focus, :active):not(:disabled) {
   color: var(--ce-status-danger-text);
 }
 
+// Signed in with Google: which Google account, above the profile.
+.accountGoogleEmail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: var(--ce-panel-text);
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+
+  svg {
+    flex: none;
+    width: 18px;
+    height: 18px;
+  }
+}
+
 // The log-in window's first view: its ways in, side by side. On the dialog itself, so in the dialog's text colour.
 .signInHeading {
   margin: 4px 0 16px;

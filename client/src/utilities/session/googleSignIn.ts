@@ -6,7 +6,7 @@ import { readPublicEnv } from '../../variables/publicEnv.js';
 
 // Context Engine's own Google client. Google ties a client to the site addresses its owner registered, so
 // this one works on Context Engine's site and nowhere else. It is public: there is no secret beside it.
-const CONTEXT_ENGINE_GOOGLE_CLIENT_ID = '';
+const CONTEXT_ENGINE_GOOGLE_CLIENT_ID = '646185274696-v2er3ectinbfmt5221929ssl7tkgo6im.apps.googleusercontent.com';
 
 /**
  * The Google client of the site at `origin`, or '' where it has none and so shows no Google button. A site of

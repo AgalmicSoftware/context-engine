@@ -160,10 +160,11 @@ consent screen**):
 2. **Audience:** choose **External**. It starts in **Testing**: only the Google
    accounts you list as test users (up to 100) can sign in, and they are asked
    for permission again every 7 days. That is enough to try it.
-3. **Data Access:** add these scopes. Google lists all three as non-sensitive.
-   - `openid`
-   - `.../auth/userinfo.email` (shown as `email`)
-   - `.../auth/drive.appdata`
+3. **Data Access:** add the scope `.../auth/drive.appdata`. Google lists it as
+   non-sensitive. It is the only one the site asks for: asked together with
+   `openid` and `email`, Google shows the folder as a tick box that starts
+   unticked, and a first sign-in then fails until the person ticks it. The
+   email shown in the account menu comes from Drive, under the same scope.
 
 ### 3. Make the client
 
@@ -201,7 +202,7 @@ the same both times.
 ### 5. Open it to everyone
 
 In **Audience**, choose **Publish app** (status: In production). Because the
-three scopes are non-sensitive, Google does not require its verification
+scope is non-sensitive, Google does not require its verification
 review, and any Google account can then sign in.
 
 Until Google has verified your **branding**, its window shows your site's
@@ -210,8 +211,8 @@ for a home page and a privacy policy on a domain you have proved you own (in
 Google Search Console), with the privacy policy on the same domain as the home
 page. Google says this usually takes two to three business days.
 
-The privacy policy should say what this page says: that the site asks for the
-person's email and for one hidden folder in their Google Drive, that the folder
+The privacy policy should say what this page says: that the site asks for one
+hidden folder in their Google Drive and reads the account's email from it, that the folder
 holds the login file for their account on your site, that the email is shown to
 them and stored only in their browser, and that neither is sent to you.
 
@@ -223,7 +224,7 @@ them and stored only in their browser, and that neither is sent to you.
   and an email, nothing else).
 - `client/src/utilities/session/googleLoginFile.ts`, loaded on the press:
   Google's sign-in address, waiting for its answer, and the folder's three calls
-  (list, create, read).
+  (list, create, read) and one for the account's email.
 - `client/public/oauth/google-callback.html` and `google-callback.js`: the page
   Google sends its window back to.
 
