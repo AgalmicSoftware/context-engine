@@ -218,13 +218,10 @@ export const SetupWithAi = ({ setupUrl, openaiKey = null, onTalk }: Props) => {
                     autoComplete="off"
                     value={openaiKey.value}
                     disabled={openaiKey.disabled}
-                    aria-describedby={`${setupHelpId('ce-setup-ai-openai-key')} ce-setup-ai-openai-key-same`}
+                    aria-describedby={setupHelpId('ce-setup-ai-openai-key')}
                     data-testid="ce-setup-ai-openai-key"
                     onChange={(event) => openaiKey.onChange(event.target.value)}
                   />
-                  <span id="ce-setup-ai-openai-key-same" className={styles.hint}>
-                    {tr('The same key as under AI.')}
-                  </span>
                 </SetupField>
                 <div className={styles.buttonRow}>
                   <button

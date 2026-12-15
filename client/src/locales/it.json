@@ -5129,7 +5129,6 @@
   "The risk matrix build didn't finish. Press Build to try again.": "La generazione della matrice dei rischi non è terminata. Premi Genera per riprovare.",
   "The risk matrix build failed.": "Generazione della matrice dei rischi non riuscita.",
   "The risk matrix build runs on, but this page can't read it. Sign in again or reload to see it once it's built.": "La generazione della matrice dei rischi continua, ma questa pagina non riesce a leggerla. Accedi di nuovo o ricarica la pagina per vederla quando è pronta.",
-  "The same key as under AI.": "La stessa chiave della sezione IA.",
   "The saved agent access state could not be verified.": "Impossibile verificare lo stato salvato dell’accesso degli agenti.",
   "The selected session context could not be verified.": "Impossibile verificare il contesto della sessione selezionata.",
   "The session Worker is missing its coordinator binding.": "Al Worker della sessione manca il binding del coordinatore.",

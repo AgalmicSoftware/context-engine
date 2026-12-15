@@ -5041,7 +5041,6 @@
   "The risk matrix build didn't finish. Press Build to try again.": "リスクマトリクスの作成が完了しませんでした。「リスクマトリクスを作成」を押してもう一度お試しください。",
   "The risk matrix build failed.": "リスクマトリクスの作成に失敗しました。",
   "The risk matrix build runs on, but this page can't read it. Sign in again or reload to see it once it's built.": "リスクマトリクスの作成は続いていますが、このページからは読み取れません。完成後に表示するには、もう一度サインインするか再読み込みしてください。",
-  "The same key as under AI.": "AI の項目と同じキーです。",
   "The saved agent access state could not be verified.": "保存されたエージェントのアクセス状態を検証できませんでした。",
   "The selected session context could not be verified.": "選択したセッションのコンテキストを検証できませんでした。",
   "The session Worker is missing its coordinator binding.": "セッションの Worker にコーディネーターのバインディングがありません。",

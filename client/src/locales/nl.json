@@ -5085,7 +5085,6 @@
   "The risk matrix build didn't finish. Press Build to try again.": "Het maken van de risicomatrix is niet afgerond. Druk op “Risicomatrix maken” om het opnieuw te proberen.",
   "The risk matrix build failed.": "Het maken van de risicomatrix is mislukt.",
   "The risk matrix build runs on, but this page can't read it. Sign in again or reload to see it once it's built.": "Het maken van de risicomatrix loopt door, maar deze pagina kan het niet lezen. Log opnieuw in of herlaad om de risicomatrix te zien zodra die klaar is.",
-  "The same key as under AI.": "Dezelfde sleutel als onder AI.",
   "The saved agent access state could not be verified.": "De opgeslagen status van de agenttoegang kon niet worden geverifieerd.",
   "The selected session context could not be verified.": "De gekozen sessiecontext kon niet worden geverifieerd.",
   "The session Worker is missing its coordinator binding.": "De Session Worker mist de coordinator-binding.",

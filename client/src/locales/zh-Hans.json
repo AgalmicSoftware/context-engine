@@ -5041,7 +5041,6 @@
   "The risk matrix build didn't finish. Press Build to try again.": "风险矩阵生成未完成。请点击“生成风险矩阵”重试。",
   "The risk matrix build failed.": "风险矩阵生成失败。",
   "The risk matrix build runs on, but this page can't read it. Sign in again or reload to see it once it's built.": "风险矩阵仍在生成，但此页面无法读取。请重新登录或刷新，生成完成后即可查看。",
-  "The same key as under AI.": "与 AI 部分中的密钥相同。",
   "The saved agent access state could not be verified.": "无法验证已保存的智能体访问状态。",
   "The selected session context could not be verified.": "无法验证所选会话的相关信息。",
   "The session Worker is missing its coordinator binding.": "会话 Worker 缺少其协调器绑定。",

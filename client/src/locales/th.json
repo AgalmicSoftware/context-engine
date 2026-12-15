@@ -5041,7 +5041,6 @@
   "The risk matrix build didn't finish. Press Build to try again.": "การสร้างเมทริกซ์ความเสี่ยงไม่เสร็จ กดสร้างเพื่อลองอีกครั้ง",
   "The risk matrix build failed.": "การสร้างเมทริกซ์ความเสี่ยงล้มเหลว",
   "The risk matrix build runs on, but this page can't read it. Sign in again or reload to see it once it's built.": "การสร้างเมทริกซ์ความเสี่ยงยังดำเนินอยู่ แต่หน้านี้อ่านไม่ได้ ลงชื่อเข้าใช้อีกครั้งหรือโหลดซ้ำเพื่อดูเมื่อสร้างเสร็จ",
-  "The same key as under AI.": "คีย์เดียวกับในส่วน AI",
   "The saved agent access state could not be verified.": "ยืนยันสถานะการเข้าถึงของเอเจนต์ที่บันทึกไว้ไม่ได้",
   "The selected session context could not be verified.": "ยืนยันบริบทของเซสชันที่เลือกไม่ได้",
   "The session Worker is missing its coordinator binding.": "Worker ของเซสชันไม่มีการผูก coordinator",

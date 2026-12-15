@@ -5041,7 +5041,6 @@
   "The risk matrix build didn't finish. Press Build to try again.": "Chưa tạo xong ma trận rủi ro. Nhấn “Tạo ma trận rủi ro” để thử lại.",
   "The risk matrix build failed.": "Tạo ma trận rủi ro thất bại.",
   "The risk matrix build runs on, but this page can't read it. Sign in again or reload to see it once it's built.": "Ma trận rủi ro vẫn đang được tạo, nhưng trang này không đọc được. Hãy đăng nhập lại hoặc tải lại trang để xem khi tạo xong.",
-  "The same key as under AI.": "Cùng khóa với mục AI.",
   "The saved agent access state could not be verified.": "Không thể xác minh trạng thái quyền truy cập của tác nhân đã lưu.",
   "The selected session context could not be verified.": "Không thể xác minh ngữ cảnh của phiên đã chọn.",
   "The session Worker is missing its coordinator binding.": "Worker của phiên thiếu binding điều phối.",

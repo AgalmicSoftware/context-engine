@@ -5041,7 +5041,6 @@
   "The risk matrix build didn't finish. Press Build to try again.": "리스크 매트릭스 생성이 완료되지 않았습니다. ‘리스크 매트릭스 만들기’를 눌러 다시 시도하세요.",
   "The risk matrix build failed.": "리스크 매트릭스 생성에 실패했습니다.",
   "The risk matrix build runs on, but this page can't read it. Sign in again or reload to see it once it's built.": "리스크 매트릭스 생성은 계속 진행 중이지만, 이 페이지에서 읽을 수 없습니다. 완성된 뒤에 보려면 다시 로그인하거나 새로 고침하세요.",
-  "The same key as under AI.": "AI 항목의 키와 같습니다.",
   "The saved agent access state could not be verified.": "저장된 에이전트 접근 상태를 검증할 수 없습니다.",
   "The selected session context could not be verified.": "선택한 세션 컨텍스트를 검증할 수 없습니다.",
   "The session Worker is missing its coordinator binding.": "세션 Worker에 코디네이터 바인딩이 없습니다.",

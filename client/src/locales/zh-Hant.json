@@ -5041,7 +5041,6 @@
   "The risk matrix build didn't finish. Press Build to try again.": "風險矩陣建立未完成。請按「建立風險矩陣」再試一次。",
   "The risk matrix build failed.": "風險矩陣建立失敗。",
   "The risk matrix build runs on, but this page can't read it. Sign in again or reload to see it once it's built.": "風險矩陣仍在建立中，但這個頁面無法讀取。請重新登入或重新整理，建立完成後即可查看。",
-  "The same key as under AI.": "與 AI 部分中的金鑰相同。",
   "The saved agent access state could not be verified.": "無法驗證已儲存的代理人存取狀態。",
   "The selected session context could not be verified.": "無法驗證所選場次的相關資訊。",
   "The session Worker is missing its coordinator binding.": "場次 Worker 缺少其協調器繫結。",

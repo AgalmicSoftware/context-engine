@@ -5085,7 +5085,6 @@
   "The risk matrix build didn't finish. Press Build to try again.": "जोखिम मैट्रिक्स का निर्माण पूरा नहीं हुआ। फिर से कोशिश करने के लिए “जोखिम मैट्रिक्स बनाएँ” दबाएँ।",
   "The risk matrix build failed.": "जोखिम मैट्रिक्स का निर्माण विफल रहा।",
   "The risk matrix build runs on, but this page can't read it. Sign in again or reload to see it once it's built.": "जोखिम मैट्रिक्स का निर्माण चल रहा है, पर यह पेज उसे पढ़ नहीं सकता। बनने के बाद देखने के लिए फिर से साइन इन करें या रीलोड करें।",
-  "The same key as under AI.": "वही कुंजी जो AI के अंतर्गत है।",
   "The saved agent access state could not be verified.": "एजेंट पहुँच की सहेजी गई स्थिति सत्यापित नहीं हो सकी।",
   "The selected session context could not be verified.": "चुने गए सत्र का संदर्भ सत्यापित नहीं हो सका।",
   "The session Worker is missing its coordinator binding.": "सत्र Worker में उसकी कोऑर्डिनेटर बाइंडिंग नहीं है।",

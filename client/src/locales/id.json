@@ -5041,7 +5041,6 @@
   "The risk matrix build didn't finish. Press Build to try again.": "Pembuatan matriks risiko tidak selesai. Tekan Buat matriks risiko untuk mencoba lagi.",
   "The risk matrix build failed.": "Pembuatan matriks risiko gagal.",
   "The risk matrix build runs on, but this page can't read it. Sign in again or reload to see it once it's built.": "Pembuatan matriks risiko tetap berjalan, tetapi halaman ini tidak dapat membacanya. Masuk lagi atau muat ulang untuk melihatnya setelah selesai dibuat.",
-  "The same key as under AI.": "Kunci yang sama seperti di bagian AI.",
   "The saved agent access state could not be verified.": "Status akses agen yang tersimpan tidak dapat diverifikasi.",
   "The selected session context could not be verified.": "Konteks sesi yang dipilih tidak dapat diverifikasi.",
   "The session Worker is missing its coordinator binding.": "Worker sesi tidak memiliki binding koordinatornya.",
