@@ -5011,6 +5011,7 @@
   "The Session Worker returned an invalid response.": "Session Worker returnerade ett ogiltigt svar.",
   "The Session Worker sent no file.": "Session Worker skickade ingen fil.",
   "The Session Worker sync failed.": "Synkroniseringen av Session Worker misslyckades.",
+  "The Session Worker takes five sign-ins a minute. Waiting a minute, then carrying on…": "Session Worker tar emot fem inloggningar per minut. Väntar en minut, sedan fortsätter det…",
   "The Session Worker's settings couldn't be read ({status}), so the settings weren't saved. Try again.": "Inställningarna i Session Worker kunde inte läsas ({status}), så inställningarna sparades inte. Försök igen.",
   "The URL contains only the opaque bundle ID. Share the decryption key separately; it stays in memory and is never added to the URL or browser storage.": "URL:en innehåller bara paketets ogenomskinliga ID. Dela dekrypteringsnyckeln separat; den stannar i minnet och läggs aldrig till i URL:en eller webbläsarens lagring.",
   "The URL(s) where your site will be accessible — e.g. a subdomain of contextengine.eth or a custom domain. Include localhost for development.": "URL:en eller URL:erna där din webbplats kommer att vara tillgänglig, t.ex. en underdomän till contextengine.eth eller en egen domän. Ta med localhost för utveckling.",

@@ -175,6 +175,8 @@ import {
   type PendingWorkerGroupDraft,
 } from './sessionWizardPendingWorkerGroups';
 import { publishPendingWorkerGroupDrafts } from './sessionWizardPendingWorkerGroupPublish';
+import { waitOutSignInLimit } from '../../utilities/worker/signInLimitWait';
+import { getWorkerSessionToken } from '../../utilities/worker/workerAuth';
 import { resolveSessionWizardWorkerPublishEvidence } from './sessionWizardWorkerPublishEvidence';
 import { resolveSessionWizardPublishRequestDescriptor } from './sessionWizardPublishReadiness';
 import { resolveSessionWizardWorkerVerificationUiState } from './sessionWizardWorkerState';
@@ -2209,7 +2211,7 @@ const SessionWizard = ({
     resolveWorkerRpcUrl,
     resolveWorkerRpcUrlMap,
     signBootstrapAdminAction,
-    signTypedAdminAction,
+    signTypedAdminAction: signTypedAdminActionOnce,
   } = useSessionWizardWorkerSecretsController({
     account,
     provider,
@@ -2229,6 +2231,17 @@ const SessionWizard = ({
     resolvedWalletAccountRef,
     resolveChipotleHookConfig: resolveSessionWizardChipotleHookConfig,
   });
+  // Each signed step of Create and Deploy asks the Worker for its own sign-in, and a Worker takes five a
+  // minute: two for the settings and one per group. A step that meets the limit waits it out and carries on.
+  const [signInLimitWaiting, setSignInLimitWaiting] = useState(false);
+  const withSignInLimitWait = useCallback(
+    <T,>(step: () => Promise<T>) => waitOutSignInLimit(step, { onWaiting: setSignInLimitWaiting }),
+    [],
+  );
+  const signTypedAdminAction = useCallback<typeof signTypedAdminActionOnce>(
+    (input) => withSignInLimitWait(() => signTypedAdminActionOnce(input)),
+    [signTypedAdminActionOnce, withSignInLimitWait],
+  );
 
   const buildMetadataPayload = buildSessionWizardMetadataPayloadBuilder({
     account,
@@ -2380,6 +2393,8 @@ const SessionWizard = ({
       publishPendingWorkerGroupDrafts({
         ...input,
         signTypedAdminAction,
+        // The first group picture kept on Cloudflare signs in for its upload.
+        getWorkerTokenImpl: (tokenInput) => withSignInLimitWait(() => getWorkerSessionToken(tokenInput)),
         workerAuthContext: {
           account: input.signerAccount,
           providerLike: provider,
@@ -3159,6 +3174,7 @@ const SessionWizard = ({
         busy: publishBusy || deployInFlight,
         // On-chain publishes settle without the Worker settlement; their URL marks them done.
         completed: sessionCreated,
+        waitingForSignInLimit: signInLimitWaiting,
         onCreate: handleCreate,
         onCancel: () => setCreateStage('idle'),
         progress: <SessionPublishProgressPanel progressDisplayState={publishUiPlan.publishProgressDisplayState} />,

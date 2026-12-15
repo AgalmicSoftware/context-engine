@@ -5101,6 +5101,7 @@
   "The Session Worker returned an invalid response.": "Session Worker vrátil neplatnou odpověď.",
   "The Session Worker sent no file.": "Session Worker neposlal žádný soubor.",
   "The Session Worker sync failed.": "Synchronizace Session Workeru selhala.",
+  "The Session Worker takes five sign-ins a minute. Waiting a minute, then carrying on…": "Session Worker přijímá pět přihlášení za minutu. Čeká se minutu, pak se pokračuje…",
   "The Session Worker's settings couldn't be read ({status}), so the settings weren't saved. Try again.": "Nastavení Session Workeru se nepodařilo načíst ({status}), proto nastavení nebylo uloženo. Zkuste to znovu.",
   "The URL contains only the opaque bundle ID. Share the decryption key separately; it stays in memory and is never added to the URL or browser storage.": "Adresa URL obsahuje jen neprůhledné ID balíčku. Dešifrovací klíč sdílejte zvlášť; zůstává v paměti a nikdy se nepřidává do adresy URL ani do úložiště prohlížeče.",
   "The URL(s) where your site will be accessible — e.g. a subdomain of contextengine.eth or a custom domain. Include localhost for development.": "URL, na kterých bude váš web dostupný — např. subdoména contextengine.eth nebo vlastní doména. Pro vývoj přidejte localhost.",

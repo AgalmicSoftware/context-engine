@@ -5101,6 +5101,7 @@
   "The Session Worker returned an invalid response.": "Session Worker повернув недійсну відповідь.",
   "The Session Worker sent no file.": "Session Worker не надіслав файлу.",
   "The Session Worker sync failed.": "Не вдалося синхронізувати Session Worker.",
+  "The Session Worker takes five sign-ins a minute. Waiting a minute, then carrying on…": "Session Worker приймає п’ять входів за хвилину. Очікування одну хвилину, потім продовження…",
   "The Session Worker's settings couldn't be read ({status}), so the settings weren't saved. Try again.": "Не вдалося прочитати налаштування Session Worker ({status}), тож налаштування не збережено. Спробуйте ще раз.",
   "The URL contains only the opaque bundle ID. Share the decryption key separately; it stays in memory and is never added to the URL or browser storage.": "Посилання містить лише непрозорий ID пакета. Передайте ключ розшифрування окремо: він зберігається в пам’яті й ніколи не додається до посилання чи сховища браузера.",
   "The URL(s) where your site will be accessible — e.g. a subdomain of contextengine.eth or a custom domain. Include localhost for development.": "URL, за якими буде доступний ваш сайт, — наприклад, піддомен contextengine.eth або власний домен. Для розробки додайте localhost.",

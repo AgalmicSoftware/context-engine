@@ -4966,6 +4966,7 @@
   "The Session Worker returned an invalid response.": "Session Worker trả về phản hồi không hợp lệ.",
   "The Session Worker sent no file.": "Session Worker không gửi tệp nào.",
   "The Session Worker sync failed.": "Đồng bộ Session Worker thất bại.",
+  "The Session Worker takes five sign-ins a minute. Waiting a minute, then carrying on…": "Session Worker nhận năm lần đăng nhập mỗi phút. Đang chờ một phút, rồi tiếp tục…",
   "The Session Worker's settings couldn't be read ({status}), so the settings weren't saved. Try again.": "Không đọc được cài đặt của Session Worker ({status}), nên cài đặt chưa được lưu. Hãy thử lại.",
   "The URL contains only the opaque bundle ID. Share the decryption key separately; it stays in memory and is never added to the URL or browser storage.": "URL chỉ chứa ID gói không thể đọc được. Hãy chia sẻ khóa giải mã riêng; khóa chỉ nằm trong bộ nhớ và không bao giờ được thêm vào URL hay bộ nhớ trình duyệt.",
   "The URL(s) where your site will be accessible — e.g. a subdomain of contextengine.eth or a custom domain. Include localhost for development.": "Các URL mà trang của bạn sẽ được truy cập — ví dụ một tên miền con của contextengine.eth hoặc tên miền tùy chỉnh. Hãy thêm localhost để phát triển.",

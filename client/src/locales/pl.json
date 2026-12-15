@@ -5101,6 +5101,7 @@
   "The Session Worker returned an invalid response.": "Session Worker zwrócił nieprawidłową odpowiedź.",
   "The Session Worker sent no file.": "Session Worker nie przesłał pliku.",
   "The Session Worker sync failed.": "Synchronizacja Session Workera nie powiodła się.",
+  "The Session Worker takes five sign-ins a minute. Waiting a minute, then carrying on…": "Session Worker przyjmuje pięć logowań na minutę. Czekanie minutę, potem ciąg dalszy…",
   "The Session Worker's settings couldn't be read ({status}), so the settings weren't saved. Try again.": "Nie udało się odczytać ustawień Session Workera ({status}), więc ustawień nie zapisano. Spróbuj ponownie.",
   "The URL contains only the opaque bundle ID. Share the decryption key separately; it stays in memory and is never added to the URL or browser storage.": "Adres URL zawiera tylko nieprzejrzysty identyfikator pakietu. Klucz deszyfrujący przekaż osobno; pozostaje w pamięci i nigdy nie jest dodawany do adresu URL ani do pamięci przeglądarki.",
   "The URL(s) where your site will be accessible — e.g. a subdomain of contextengine.eth or a custom domain. Include localhost for development.": "Adresy URL, pod którymi będzie dostępna Twoja strona — np. subdomena contextengine.eth lub własna domena. Na potrzeby programowania dodaj localhost.",

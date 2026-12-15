@@ -5011,6 +5011,7 @@
   "The Session Worker returned an invalid response.": "De Session Worker gaf een ongeldig antwoord terug.",
   "The Session Worker sent no file.": "De Session Worker heeft geen bestand gestuurd.",
   "The Session Worker sync failed.": "Het synchroniseren van de Session Worker is mislukt.",
+  "The Session Worker takes five sign-ins a minute. Waiting a minute, then carrying on…": "De Session Worker neemt vijf aanmeldingen per minuut aan. Een minuut wachten, daarna gaat het verder…",
   "The Session Worker's settings couldn't be read ({status}), so the settings weren't saved. Try again.": "De instellingen van de Session Worker konden niet worden gelezen ({status}), dus de instellingen zijn niet opgeslagen. Probeer het opnieuw.",
   "The URL contains only the opaque bundle ID. Share the decryption key separately; it stays in memory and is never added to the URL or browser storage.": "De URL bevat alleen de ondoorzichtige bundel-ID. Deel de ontsleutelingssleutel apart; die blijft in het geheugen en wordt nooit toegevoegd aan de URL of de browseropslag.",
   "The URL(s) where your site will be accessible — e.g. a subdomain of contextengine.eth or a custom domain. Include localhost for development.": "De URL('s) waarop je site bereikbaar wordt — bijvoorbeeld een subdomein van contextengine.eth of een eigen domein. Voeg localhost toe voor ontwikkeling.",

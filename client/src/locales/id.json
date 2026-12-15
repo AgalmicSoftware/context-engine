@@ -4966,6 +4966,7 @@
   "The Session Worker returned an invalid response.": "Session Worker mengembalikan respons yang tidak valid.",
   "The Session Worker sent no file.": "Session Worker tidak mengirim file.",
   "The Session Worker sync failed.": "Sinkronisasi Session Worker gagal.",
+  "The Session Worker takes five sign-ins a minute. Waiting a minute, then carrying on…": "Session Worker menerima lima kali masuk per menit. Menunggu satu menit, lalu melanjutkan…",
   "The Session Worker's settings couldn't be read ({status}), so the settings weren't saved. Try again.": "Pengaturan Session Worker tidak dapat dibaca ({status}), jadi pengaturan tidak disimpan. Coba lagi.",
   "The URL contains only the opaque bundle ID. Share the decryption key separately; it stays in memory and is never added to the URL or browser storage.": "URL hanya berisi ID paket yang tidak mengungkap isinya. Bagikan kunci dekripsi secara terpisah; kunci tetap berada di memori dan tidak pernah ditambahkan ke URL atau penyimpanan browser.",
   "The URL(s) where your site will be accessible — e.g. a subdomain of contextengine.eth or a custom domain. Include localhost for development.": "URL tempat situs Anda dapat diakses — misalnya subdomain contextengine.eth atau domain kustom. Sertakan localhost untuk pengembangan.",

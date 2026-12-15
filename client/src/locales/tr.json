@@ -5011,6 +5011,7 @@
   "The Session Worker returned an invalid response.": "Session Worker geçersiz bir yanıt döndürdü.",
   "The Session Worker sent no file.": "Session Worker dosya göndermedi.",
   "The Session Worker sync failed.": "Session Worker eşitlemesi başarısız oldu.",
+  "The Session Worker takes five sign-ins a minute. Waiting a minute, then carrying on…": "Session Worker dakikada beş oturum açma kabul eder. Bir dakika bekleniyor, sonra devam edilecek…",
   "The Session Worker's settings couldn't be read ({status}), so the settings weren't saved. Try again.": "Session Worker'ın ayarları okunamadı ({status}), bu yüzden ayarlar kaydedilmedi. Yeniden deneyin.",
   "The URL contains only the opaque bundle ID. Share the decryption key separately; it stays in memory and is never added to the URL or browser storage.": "URL yalnızca opak paket kimliğini içerir. Şifre çözme anahtarını ayrıca paylaşın; anahtar bellekte kalır ve URL'ye veya tarayıcı depolamasına asla eklenmez.",
   "The URL(s) where your site will be accessible — e.g. a subdomain of contextengine.eth or a custom domain. Include localhost for development.": "Sitenizin erişilebilir olacağı URL veya URL'ler; örneğin contextengine.eth'in bir alt alan adı veya özel bir alan adı. Geliştirme için localhost'u da ekleyin.",

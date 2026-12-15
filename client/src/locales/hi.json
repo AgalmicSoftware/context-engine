@@ -5011,6 +5011,7 @@
   "The Session Worker returned an invalid response.": "Session Worker ने अमान्य उत्तर लौटाया।",
   "The Session Worker sent no file.": "Session Worker ने कोई फ़ाइल नहीं भेजी।",
   "The Session Worker sync failed.": "Session Worker सिंक विफल रहा।",
+  "The Session Worker takes five sign-ins a minute. Waiting a minute, then carrying on…": "Session Worker एक मिनट में पाँच साइन-इन लेता है। एक मिनट प्रतीक्षा, फिर आगे बढ़ेगा…",
   "The Session Worker's settings couldn't be read ({status}), so the settings weren't saved. Try again.": "Session Worker की सेटिंग पढ़ी नहीं जा सकीं ({status}), इसलिए सेटिंग सहेजी नहीं गईं। फिर से कोशिश करें।",
   "The URL contains only the opaque bundle ID. Share the decryption key separately; it stays in memory and is never added to the URL or browser storage.": "URL में केवल अपारदर्शी बंडल ID होती है। डिक्रिप्शन कुंजी अलग से साझा करें; यह मेमोरी में रहती है और कभी URL या ब्राउज़र स्टोरेज में नहीं जोड़ी जाती।",
   "The URL(s) where your site will be accessible — e.g. a subdomain of contextengine.eth or a custom domain. Include localhost for development.": "वे URL जहाँ आपकी साइट खुलेगी — जैसे contextengine.eth का कोई सबडोमेन या कस्टम डोमेन। डेवलपमेंट के लिए localhost भी शामिल करें।",

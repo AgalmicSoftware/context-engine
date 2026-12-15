@@ -4966,6 +4966,7 @@
   "The Session Worker returned an invalid response.": "Session Worker ส่งคำตอบที่ไม่ถูกต้องกลับมา",
   "The Session Worker sent no file.": "Session Worker ไม่ได้ส่งไฟล์มา",
   "The Session Worker sync failed.": "ซิงก์ Session Worker ไม่สำเร็จ",
+  "The Session Worker takes five sign-ins a minute. Waiting a minute, then carrying on…": "Session Worker รับการลงชื่อเข้าใช้ห้าครั้งต่อนาที รอหนึ่งนาที แล้วดำเนินการต่อ…",
   "The Session Worker's settings couldn't be read ({status}), so the settings weren't saved. Try again.": "อ่านการตั้งค่าของ Session Worker ไม่ได้ ({status}) จึงไม่ได้บันทึกการตั้งค่า ลองอีกครั้ง",
   "The URL contains only the opaque bundle ID. Share the decryption key separately; it stays in memory and is never added to the URL or browser storage.": "URL มีเพียง ID บันเดิลแบบทึบเท่านั้น แชร์คีย์ถอดรหัสแยกต่างหาก คีย์จะอยู่ในหน่วยความจำและจะไม่ถูกเพิ่มลงใน URL หรือพื้นที่จัดเก็บของเบราว์เซอร์",
   "The URL(s) where your site will be accessible — e.g. a subdomain of contextengine.eth or a custom domain. Include localhost for development.": "URL ที่จะเข้าถึงเว็บไซต์ของคุณได้ — เช่น โดเมนย่อยของ contextengine.eth หรือโดเมนที่กำหนดเอง ใส่ localhost ไว้สำหรับการพัฒนา",

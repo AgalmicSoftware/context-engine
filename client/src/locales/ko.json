@@ -4966,6 +4966,7 @@
   "The Session Worker returned an invalid response.": "Session Worker가 잘못된 응답을 반환했습니다.",
   "The Session Worker sent no file.": "Session Worker가 파일을 보내지 않았습니다.",
   "The Session Worker sync failed.": "Session Worker 동기화에 실패했습니다.",
+  "The Session Worker takes five sign-ins a minute. Waiting a minute, then carrying on…": "Session Worker는 1분에 로그인 다섯 번을 받습니다. 1분 기다린 뒤 계속합니다…",
   "The Session Worker's settings couldn't be read ({status}), so the settings weren't saved. Try again.": "Session Worker의 설정을 읽을 수 없어({status}) 설정을 저장하지 않았습니다. 다시 시도하세요.",
   "The URL contains only the opaque bundle ID. Share the decryption key separately; it stays in memory and is never added to the URL or browser storage.": "URL에는 불투명한 번들 ID만 들어 있습니다. 복호화 키는 따로 공유하세요. 키는 메모리에만 머물며 URL이나 브라우저 저장소에 추가되지 않습니다.",
   "The URL(s) where your site will be accessible — e.g. a subdomain of contextengine.eth or a custom domain. Include localhost for development.": "사이트에 접속할 수 있는 URL입니다. 예: contextengine.eth의 하위 도메인 또는 사용자 지정 도메인. 개발용으로 localhost도 포함하세요.",

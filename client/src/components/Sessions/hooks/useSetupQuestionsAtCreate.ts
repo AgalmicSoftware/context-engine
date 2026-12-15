@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { SESSION_TEMPLATE_FORMAT, validateSessionTemplate } from '@ce-shared/sessionTemplate.mjs';
 import { fetchWorkerCanonicalSessionBootstrap } from '../../../utilities/session/sessionWorkerDiscovery';
-import { isWorkerAuthRateLimited } from '../../../utilities/worker/workerAuthRemoteError';
+import { waitOutSignInLimit } from '../../../utilities/worker/signInLimitWait';
 import { getWorkerSessionToken } from '../../../utilities/worker/workerAuth';
 import { heldSessionToken } from '../../../utilities/worker/workerAuthTokenCache';
 import { tr } from '../../../utilities/i18n/translate';
@@ -40,8 +40,6 @@ type Options = {
 };
 
 // The Worker counts sign-in requests over a minute.
-const SIGN_IN_LIMIT_WINDOW_MS = 61_000;
-const waitFor = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 type Signer = { account: string; providerLike?: unknown };
 
@@ -82,7 +80,7 @@ const useSetupQuestionsAtCreate = ({
   provider,
   publishQuestions = publishSetupQuestions,
   loadSessionConfig = loadPublicConfig,
-  wait = waitFor,
+  wait,
 }: Options): SetupQuestionsAtCreate => {
   const [state, setState] = useState<Pick<SetupQuestionsAtCreate, 'phase' | 'added' | 'error'>>({
     phase: 'idle',
@@ -144,12 +142,9 @@ const useSetupQuestionsAtCreate = ({
         };
         // Publishing signs in to the session once. Create's own steps can have used up the sign-ins the Worker
         // allows in a minute, so a refusal for that reason waits the minute out and tries once more.
-        const added = await send().catch(async (error) => {
-          if (!isWorkerAuthRateLimited(error)) throw error;
-          setState({ phase: 'waiting', added: 0, error: '' });
-          await wait(SIGN_IN_LIMIT_WINDOW_MS);
-          setState({ phase: 'adding', added: 0, error: '' });
-          return send();
+        const added = await waitOutSignInLimit(send, {
+          onWaiting: (waiting) => setState({ phase: waiting ? 'waiting' : 'adding', added: 0, error: '' }),
+          wait,
         });
         latest.current.setQuestions((current) => withoutPublishedQuestions(current, drafted));
         setState({ phase: 'added', added, error: '' });

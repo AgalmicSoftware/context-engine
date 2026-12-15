@@ -4966,6 +4966,7 @@
   "The Session Worker returned an invalid response.": "Session Worker 返回了无效的响应。",
   "The Session Worker sent no file.": "Session Worker 未发送文件。",
   "The Session Worker sync failed.": "Session Worker 同步失败。",
+  "The Session Worker takes five sign-ins a minute. Waiting a minute, then carrying on…": "Session Worker 每分钟接受五次登录。等待一分钟后继续…",
   "The Session Worker's settings couldn't be read ({status}), so the settings weren't saved. Try again.": "无法读取 Session Worker 的设置（{status}），因此设置未保存。请重试。",
   "The URL contains only the opaque bundle ID. Share the decryption key separately; it stays in memory and is never added to the URL or browser storage.": "URL 中只包含不透明的资源包 ID。请单独分享解密密钥；它只保存在内存中，绝不会添加到 URL 或浏览器存储中。",
   "The URL(s) where your site will be accessible — e.g. a subdomain of contextengine.eth or a custom domain. Include localhost for development.": "可访问你的网站的 URL，例如 contextengine.eth 的子域名或自定义域名。开发时请包含 localhost。",
