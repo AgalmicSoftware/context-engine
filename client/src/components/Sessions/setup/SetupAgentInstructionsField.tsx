@@ -3,6 +3,7 @@ import { Input } from 'reactstrap';
 
 import { MAX_AGENT_INSTRUCTIONS_CHARS } from '@ce-shared/sessionConfigEdits.mjs';
 import { SetupField, setupHelpId } from './SetupPrimitives';
+import SetupPromptField from './SetupPromptField';
 import styles from './SessionSetup.module.scss';
 import { displayLocale, tr } from '../../../utilities/i18n/translate';
 
@@ -65,18 +66,15 @@ const SetupAgentInstructionsField = ({ value, onChange }: Props): React.ReactEle
   };
   return (
     <>
-      <SetupField id="ce-setup-agent-instructions" label={tr('Instructions for AI agents')} help={HELP}>
-        <Input
-          id="ce-setup-agent-instructions"
-          type="textarea"
-          className={styles.textarea}
-          value={value}
-          maxLength={MAX_AGENT_INSTRUCTIONS_CHARS}
-          aria-describedby={setupHelpId('ce-setup-agent-instructions')}
-          data-testid="ce-setup-agent-instructions"
-          onChange={(event) => onChange(event.target.value)}
-        />
-      </SetupField>
+      <SetupPromptField
+        kind="agents"
+        id="ce-setup-agent-instructions"
+        label={tr('Instructions for AI agents')}
+        help={HELP}
+        value={value}
+        maxLength={MAX_AGENT_INSTRUCTIONS_CHARS}
+        onChange={onChange}
+      />
       <SetupField inline id="ce-setup-agent-instructions-file" label={tr('Instructions file')} help={FILE_HELP}>
         <Input
           id="ce-setup-agent-instructions-file"

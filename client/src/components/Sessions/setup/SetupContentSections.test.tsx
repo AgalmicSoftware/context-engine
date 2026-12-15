@@ -11,6 +11,7 @@ import {
   sessionLinksReadChars,
 } from './SetupContentSections';
 import SetupAiPrompts from './SetupAiPrompts';
+import { SetupReadOnly } from './SetupPrimitives';
 import type { SetupDraft, SetupSectionProps } from './setupSectionTypes';
 import { readContextHtmlPage } from '../../OnePageSession/SessionContextHtml';
 
@@ -134,6 +135,64 @@ describe('setup content sections', () => {
     expect(preview).not.toBeVisible();
     fireEvent.change(field, { target: { value: 'https://example.org/other.png' } });
     expect(screen.getByTestId('ce-setup-header-image-preview')).toBeVisible();
+  });
+
+  it('shows the actual question template around one editable field without including session content', () => {
+    render(<Harness Section={WorkerPrompts} initial={{ sessionInfo: 'Private working notes' }} />);
+    const toggle = screen.getByRole('button', { name: 'Preview Question-generation prompt' });
+    const input = screen.getByLabelText('Question-generation prompt');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const before = screen.getByText(/Write survey questions for a group discussion/);
+    const after = screen.getByText(/rules on privacy and grounding/);
+    expect(before).toHaveTextContent('Session instructions:');
+    expect(before.compareDocumentPosition(input)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(input.compareDocumentPosition(after)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after).toHaveTextContent('Return one JSON object');
+    expect(after).not.toHaveTextContent('Private working notes');
+    const custom = 'Focus on paths, <trees> & $&.';
+    fireEvent.change(input, { target: { value: custom } });
+    expect(latest.questionsGenPrompt).toBe(custom);
+    fireEvent.click(toggle);
+    expect(before).not.toBeInTheDocument();
+    expect(input).toHaveValue(custom);
+    expect(input).toBeInTheDocument();
+  });
+
+  it('keeps inactive preview buttons out of the read-only About section', () => {
+    render(
+      <SetupReadOnly.Provider value>
+        <Harness Section={WorkerPrompts} initial={{ questionsGenPrompt: 'Ask about access.' }} />
+      </SetupReadOnly.Provider>,
+    );
+    expect(screen.getByLabelText('Question-generation prompt')).toHaveValue('Ask about access.');
+    expect(screen.queryByRole('button', { name: /^Preview / })).toBeNull();
+  });
+
+  it('shows the interviewer’s rules and the separate public note for participating agents', () => {
+    render(<Harness Section={WorkerPrompts} initial={{}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Preview Interview steering prompt' }));
+    const input = screen.getByLabelText('Interview steering prompt');
+    expect(screen.getByText(/Ask one short question at a time/).compareDocumentPosition(input)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(input.compareDocumentPosition(screen.getByText(/Ask this opening question immediately/))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Preview Instructions for AI agents' }));
+    expect(screen.getByRole('link', { name: 'agent guide' })).toHaveAttribute('href', '/agent-guide.md');
+    expect(latest).toEqual({});
+  });
+
+  it('keeps spaces and newlines while typing interview instructions in the preview', () => {
+    render(<Harness Section={WorkerPrompts} initial={{}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Preview Interview steering prompt' }));
+    const input = screen.getByLabelText<HTMLTextAreaElement>('Interview steering prompt');
+    const guidance = 'Ask why.\nThen wait.';
+    for (const letter of guidance) fireEvent.change(input, { target: { value: input.value + letter } });
+    expect(input).toHaveValue(guidance);
+    expect(latest.interviewMode).toMatchObject({ steeringPrompt: guidance });
   });
 
   it('takes instructions for AI agents on Worker-hosted sessions, saying they add to the site’s guide and are public', () => {

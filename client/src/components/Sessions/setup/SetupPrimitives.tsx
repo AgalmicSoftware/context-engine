@@ -127,6 +127,7 @@ type SetupFieldProps = {
   label: React.ReactNode;
   /** Short explanation behind the "?" (and read by screen readers). */
   help?: string;
+  action?: React.ReactNode;
   /** A short control on the label's line, which wraps under it on a narrow screen. */
   inline?: boolean;
   children: React.ReactNode;
@@ -168,13 +169,21 @@ const helpLabel = (label: React.ReactNode) => (typeof label === 'string' ? label
 
 // Label first, then the input; explanations stay behind the "?" so labels
 // stay short. The input names setupHelpId(id) in aria-describedby.
-export const SetupField = ({ id, label, help = '', inline = false, children }: SetupFieldProps): React.ReactElement => (
+export const SetupField = ({
+  id,
+  label,
+  help = '',
+  action,
+  inline = false,
+  children,
+}: SetupFieldProps): React.ReactElement => (
   <div className={setupFieldClass(inline)}>
     <div className={styles.fieldLabelRow}>
       <label htmlFor={id} className={styles.fieldLabel}>
         {label}
       </label>
       {help ? <SetupHelp id={id} label={helpLabel(label)} help={help} /> : null}
+      {action}
     </div>
     {children}
   </div>

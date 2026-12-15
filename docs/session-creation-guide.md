@@ -269,6 +269,18 @@ creation, and Group join work. Existing public or authorized Groups, stored
 payloads, and results remain readable, and signed admin recovery/configuration
 routes remain available.
 
+In **AI** on the setup or settings page, choose **Preview** beside a prompt.
+You can edit the same box between the built-in instructions. The examples
+use placeholders for session content and make no AI requests.
+
+- **Question-generation prompt** adds guidance. The question format,
+  privacy rules and requirement to use the supplied material stay in place.
+- **Interview steering prompt** guides the participant interview. The
+  interviewer still gets the opening and follow-up instructions.
+- **General** and **Detailed** instructions replace the Session Agent's
+  default wording for that style. Clear the box to restore the default.
+  The rules on sources, privacy and chat storage stay in place.
+
 The optional **Instructions for AI agents**, under **AI** and also for
 Worker-canonical sessions, add to the site's guide for agents at `/skill.md`: what to know
 before taking part, such as which group to join or what to focus on. They are

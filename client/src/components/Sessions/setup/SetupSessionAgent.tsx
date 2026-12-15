@@ -9,6 +9,7 @@ import {
   validateSessionAgent,
 } from '@ce-shared/sessionAgent.mjs';
 import { SetupCheck, SetupField, setupHelpId } from './SetupPrimitives';
+import SetupPromptField from './SetupPromptField';
 import { asList, asRecord, text } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
 import { displayLocale, tr, trPlural } from '../../../utilities/i18n/translate';
@@ -403,23 +404,17 @@ const SetupSessionAgent = ({
             const fieldId = `ce-setup-session-agent-${style}`;
             const written = instructions[style];
             return (
-              <SetupField
+              <SetupPromptField
                 key={style}
+                kind={style}
                 id={fieldId}
                 label={tr('{style} instructions', { style: STYLE_LABELS[style] })}
                 help={instructionsHelp(style)}
-              >
-                <Input
-                  id={fieldId}
-                  type="textarea"
-                  className={styles.textarea}
-                  maxLength={L.instructionsChars}
-                  value={typeof written === 'string' ? written : SESSION_AGENT_DEFAULT_INSTRUCTIONS[style]}
-                  aria-describedby={setupHelpId(fieldId)}
-                  data-testid={fieldId}
-                  onChange={(event) => save(audiences, { ...instructions, [style]: event.target.value })}
-                />
-              </SetupField>
+                maxLength={L.instructionsChars}
+                value={typeof written === 'string' ? written : SESSION_AGENT_DEFAULT_INSTRUCTIONS[style]}
+                recordsChats={recordsChats}
+                onChange={(value) => save(audiences, { ...instructions, [style]: value })}
+              />
             );
           })}
           {problem ? (
