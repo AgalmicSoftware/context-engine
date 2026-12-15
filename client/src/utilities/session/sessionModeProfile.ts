@@ -318,6 +318,19 @@ export const validateSessionModeProfile = (
       }
       validateEnum(`${conditionPath}.anyOrAll`, condition.anyOrAll, SESSION_MODE_ACCESS_MATCHES);
     });
+    // The Worker's rule: naming groups makes the session private, and its admins must still get in.
+    const rules = document.conditions.filter(isRecord);
+    if (
+      rules.some((condition) => condition.kind === 'worker_group') &&
+      (document.match !== 'any' ||
+        !rules.some((condition) => condition.kind === 'worker_role' && condition.role === 'admin'))
+    ) {
+      addIssue(
+        path,
+        'worker_group_rule_requires_admins',
+        'A rule naming groups must match any rule and admit the admin role.',
+      );
+    }
   };
 
   const root = requireRecord('', profile, [

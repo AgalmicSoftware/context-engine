@@ -280,6 +280,7 @@
   "Access disabled": "ปิดการเข้าถึงแล้ว",
   "Access gates": "เงื่อนไขการเข้าถึง",
   "Access rules": "กฎการเข้าถึง",
+  "Access rules that name groups must also include the admin role, with “Any rule matches”.": "กฎการเข้าถึงที่ระบุกลุ่มต้องมีบทบาท admin ด้วย และเลือก “ตรงกับกฎใดก็ได้”",
   "Access, results and hosting": "การเข้าถึง ผลลัพธ์ และโฮสติ้ง",
   "Access: Detailed responses": "สิทธิ์: ตอบกลับแบบละเอียด",
   "Access: General responses": "สิทธิ์: ตอบกลับแบบทั่วไป",

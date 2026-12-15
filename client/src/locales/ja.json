@@ -280,6 +280,7 @@
   "Access disabled": "アクセス無効",
   "Access gates": "アクセスルール",
   "Access rules": "アクセスルール",
+  "Access rules that name groups must also include the admin role, with “Any rule matches”.": "グループを指定するアクセスルールには admin ロールも含め、「いずれかのルールに一致」を選ぶ必要があります。",
   "Access, results and hosting": "アクセス、結果、ホスティング",
   "Access: Detailed responses": "アクセス：「詳細」の応答",
   "Access: General responses": "アクセス：「一般」の応答",

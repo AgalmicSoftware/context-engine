@@ -280,6 +280,7 @@
   "Access disabled": "접근 비활성화됨",
   "Access gates": "접근 게이트",
   "Access rules": "접근 규칙",
+  "Access rules that name groups must also include the admin role, with “Any rule matches”.": "그룹을 지정하는 접근 규칙에는 admin 역할도 포함하고 “하나 이상의 규칙 충족”을 선택해야 합니다.",
   "Access, results and hosting": "접근, 결과, 호스팅",
   "Access: Detailed responses": "접근: ‘상세’ 답변",
   "Access: General responses": "접근: ‘일반’ 답변",

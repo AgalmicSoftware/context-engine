@@ -284,6 +284,7 @@
   "Access disabled": "Toegang uitgeschakeld",
   "Access gates": "Toegangsregels",
   "Access rules": "Toegangsregels",
+  "Access rules that name groups must also include the admin role, with “Any rule matches”.": "Toegangsregels die groepen noemen, moeten ook de rol admin bevatten, met ‘Voldoet aan één regel’.",
   "Access, results and hosting": "Toegang, resultaten en hosting",
   "Access: Detailed responses": "Toegang: Gedetailleerde reacties",
   "Access: General responses": "Toegang: Algemene reacties",

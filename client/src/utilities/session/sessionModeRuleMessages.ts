@@ -22,6 +22,9 @@ const RULE_MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   sbt_condition_requires_registry_chain: tr('SBT rules need an on-chain registry.'),
   unexpected_registry_chain: tr('A Worker-hosted session doesn’t use a chain.'),
   access_condition_chain_mismatch: tr('An access rule names a different chain from the session.'),
+  worker_group_rule_requires_admins: tr(
+    'Access rules that name groups must also include the admin role, with “Any rule matches”.',
+  ),
   worker_authority_requires_cloudflare: tr('Worker-hosted sessions store data on Cloudflare.'),
   worker_identity_mismatch: tr('Worker-hosted sessions sign in with passkeys.'),
   worker_authorization_mismatch: tr('Worker-hosted sessions use Worker roles for permissions.'),

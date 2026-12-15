@@ -6,7 +6,10 @@ export const WORKER_MODE_PATH_RULE_CODES = Object.freeze({
     'worker_secret_required',
     'key_provider_requires_worker_envelope',
   ]),
-  'sessionModeProfile.encryption.accessConditions': Object.freeze(['access_conditions_require_worker_envelope']),
+  'sessionModeProfile.encryption.accessConditions': Object.freeze([
+    'access_conditions_require_worker_envelope',
+    'worker_group_rule_requires_admins',
+  ]),
   'sessionModeProfile.storage.backend': Object.freeze([
     'worker_authority_requires_cloudflare',
     'registry_authority_requires_arweave',

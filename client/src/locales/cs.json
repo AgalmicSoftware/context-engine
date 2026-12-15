@@ -292,6 +292,7 @@
   "Access disabled": "Přístup vypnut",
   "Access gates": "Pravidla přístupu",
   "Access rules": "Pravidla přístupu",
+  "Access rules that name groups must also include the admin role, with “Any rule matches”.": "Pravidla přístupu, která jmenují skupiny, musí obsahovat také roli admin, s volbou „Platí kterékoli pravidlo“.",
   "Access, results and hosting": "Přístup, výsledky a hosting",
   "Access: Detailed responses": "Přístup: podrobné odpovědi",
   "Access: General responses": "Přístup: obecné odpovědi",

@@ -292,6 +292,7 @@
   "Access disabled": "Dostęp wyłączony",
   "Access gates": "Reguły dostępu",
   "Access rules": "Reguły dostępu",
+  "Access rules that name groups must also include the admin role, with “Any rule matches”.": "Reguły dostępu, które wymieniają grupy, muszą też zawierać rolę admin, z opcją „Pasuje dowolna reguła”.",
   "Access, results and hosting": "Dostęp, wyniki i hosting",
   "Access: Detailed responses": "Dostęp: szczegółowe odpowiedzi",
   "Access: General responses": "Dostęp: ogólne odpowiedzi",

@@ -9,6 +9,7 @@ import {
   profileFromLegacyConfig,
   normalizeSessionModeProfileForWrite,
   validateSessionModeProfile,
+  type SessionModeAccessConditionDocument,
   type SessionModeProfile,
 } from './sessionModeProfile';
 
@@ -105,6 +106,28 @@ describe('sessionModeProfile', () => {
       },
     });
     expect(mergeSessionModeProfileStorageAccess(profile, compiled.storageProfile)).toEqual(profile);
+
+    // The Worker refuses a rule that names groups unless any one rule is enough and admins are among them.
+    const withRule = (rule: SessionModeAccessConditionDocument) => {
+      const edited = privateProfile(['rxc']);
+      edited.storage.payloadAccessControl!.accessConditions = rule;
+      return validateSessionModeProfile(edited).issues.map((issue) => `${issue.path}:${issue.code}`);
+    };
+    const group = { kind: 'worker_group' as const, groupIds: ['rxc'] };
+    const admin = { kind: 'worker_role' as const, role: 'admin' };
+    for (const rule of [
+      { match: 'any' as const, conditions: [group] },
+      { match: 'any' as const, conditions: [group, { kind: 'worker_role' as const, role: 'reviewer' }] },
+      { match: 'any' as const, conditions: [group, { kind: 'agent_grant_scope' as const, scope: 'storage' }] },
+      { match: 'all' as const, conditions: [admin, group] },
+    ]) {
+      expect(withRule(rule)).toEqual([
+        'storage.payloadAccessControl.accessConditions:worker_group_rule_requires_admins',
+      ]);
+    }
+    expect(withRule({ match: 'all', conditions: [admin, { kind: 'agent_grant_scope', scope: 'storage' }] })).toEqual(
+      [],
+    );
 
     const tooMany = Array.from({ length: 21 }, (_, index) => `g${index}`);
     for (const groupIds of [[], ['rxc', 'rxc'], ['RxC'], ['rxc:1'], tooMany, 'rxc']) {

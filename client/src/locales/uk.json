@@ -292,6 +292,7 @@
   "Access disabled": "Доступ вимкнено",
   "Access gates": "Правила доступу",
   "Access rules": "Правила доступу",
+  "Access rules that name groups must also include the admin role, with “Any rule matches”.": "Правила доступу, у яких названо групи, мають містити й роль admin, з варіантом «Підходить будь-яке правило».",
   "Access, results and hosting": "Доступ, результати й розміщення",
   "Access: Detailed responses": "Доступ: детальні відповіді",
   "Access: General responses": "Доступ: загальні відповіді",

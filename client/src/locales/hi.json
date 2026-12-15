@@ -284,6 +284,7 @@
   "Access disabled": "पहुँच बंद",
   "Access gates": "एक्सेस गेट",
   "Access rules": "एक्सेस नियम",
+  "Access rules that name groups must also include the admin role, with “Any rule matches”.": "जिन एक्सेस नियमों में समूहों के नाम हैं, उनमें admin भूमिका भी होनी चाहिए, और “कोई भी नियम मेल खाए” चुना होना चाहिए।",
   "Access, results and hosting": "पहुँच, परिणाम और होस्टिंग",
   "Access: Detailed responses": "पहुँच: विस्तृत प्रतिक्रियाएँ",
   "Access: General responses": "पहुँच: सामान्य प्रतिक्रियाएँ",

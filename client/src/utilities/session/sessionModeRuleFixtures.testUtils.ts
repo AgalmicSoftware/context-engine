@@ -44,6 +44,10 @@ export const RULE_FIXTURES: Record<string, SessionModeProfile> = {
     unencrypted(profile);
     profile.encryption.accessConditions = { match: 'any', conditions: [{ kind: 'worker_role', role: 'admin' }] };
   }),
+  // The FAST_CHEAP preset encrypts with the Worker: a rule of its own that names a group but no admin.
+  worker_group_rule_requires_admins: worker((profile) => {
+    profile.encryption.accessConditions = { match: 'any', conditions: [{ kind: 'worker_group', groupIds: ['rxc'] }] };
+  }),
   sbt_conditions_require_worker_envelope: worker((profile) => {
     unencrypted(profile);
     profile.evm.registryChainId = 11155420;

@@ -284,6 +284,7 @@
   "Access disabled": "Åtkomst avstängd",
   "Access gates": "Åtkomstkrav",
   "Access rules": "Åtkomstregler",
+  "Access rules that name groups must also include the admin role, with “Any rule matches”.": "Åtkomstregler som nämner grupper måste också innehålla rollen admin, med ”Någon regel uppfylls”.",
   "Access, results and hosting": "Åtkomst, resultat och drift",
   "Access: Detailed responses": "Åtkomst: Detaljerade svar",
   "Access: General responses": "Åtkomst: Allmänna svar",

@@ -280,6 +280,7 @@
   "Access disabled": "存取已停用",
   "Access gates": "存取門檻",
   "Access rules": "存取規則",
+  "Access rules that name groups must also include the admin role, with “Any rule matches”.": "指定群組的存取規則還必須包含 admin 角色，並選擇「符合任一規則」。",
   "Access, results and hosting": "存取、結果與託管",
   "Access: Detailed responses": "權限：「詳細」回覆",
   "Access: General responses": "權限：「一般」回覆",

@@ -280,6 +280,7 @@
   "Access disabled": "Đã tắt quyền truy cập",
   "Access gates": "Điều kiện truy cập",
   "Access rules": "Quy tắc truy cập",
+  "Access rules that name groups must also include the admin role, with “Any rule matches”.": "Quy tắc truy cập có nêu nhóm cũng phải gồm vai trò admin, với “Khớp bất kỳ quy tắc nào”.",
   "Access, results and hosting": "Truy cập, kết quả và máy chủ",
   "Access: Detailed responses": "Truy cập: phản hồi “Chi tiết”",
   "Access: General responses": "Truy cập: phản hồi “Chung”",

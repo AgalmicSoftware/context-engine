@@ -284,6 +284,7 @@
   "Access disabled": "Erişim devre dışı",
   "Access gates": "Erişim kuralları",
   "Access rules": "Erişim kuralları",
+  "Access rules that name groups must also include the admin role, with “Any rule matches”.": "Grupları adlandıran erişim kuralları admin rolünü de içermeli ve “Herhangi bir kural eşleşirse” seçili olmalıdır.",
   "Access, results and hosting": "Erişim, sonuçlar ve barındırma",
   "Access: Detailed responses": "Erişim: Ayrıntılı yanıtlar",
   "Access: General responses": "Erişim: Genel yanıtlar",

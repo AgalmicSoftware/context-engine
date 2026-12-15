@@ -280,6 +280,7 @@
   "Access disabled": "访问已停用",
   "Access gates": "访问规则",
   "Access rules": "访问规则",
+  "Access rules that name groups must also include the admin role, with “Any rule matches”.": "指定群组的访问规则还必须包含 admin 角色，并选择“符合任一规则”。",
   "Access, results and hosting": "访问、结果和托管",
   "Access: Detailed responses": "权限：“详细”回复",
   "Access: General responses": "权限：“通用”回复",
