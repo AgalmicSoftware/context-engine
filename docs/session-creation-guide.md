@@ -179,17 +179,13 @@ Interview settings for the call:
   disability, religion, ethnicity, sexuality, gender identity, age, family life,
   or party or union membership.
 
-Interview settings for research:
-
-- **Measure how well AI represents participants**, at the top of Interview
-  settings, turns on three of the settings below together: research sharing by
-  default, hidden drafts for 1 in 5 AI-prefill drafts, and the participant
-  score. Turning it off sets them back to their defaults, and each stays
-  editable; see [Measure how well AI represents
-  participants](#measure-how-well-ai-represents-participants).
+Open **Participation** → **Interview settings** → **AI drafts and research**
+to choose what to share and what to measure. Opening this section leaves
+the choices unchanged.
 
 - **Share AI draft changes for research by default**
-  (`interviewMode.shareDraftChangesByDefault`, on when unset) sets the initial
+  (`interviewMode.shareDraftChangesByDefault`) starts off for new sessions.
+  Existing sessions keep their settings. This choice sets the initial
   **Share for research** checkbox beside **AI submission info**. Participants can
   change it before submitting, and their saved choices are retained.
 
@@ -1471,8 +1467,12 @@ time, or change settings such as results visibility and text models. Group
 drafts appear under **Groups to create**. The app creates them after it
 deploys and verifies the session’s Worker. You can also add groups later.
 Allowing participants to create groups is a separate choice.
-Use **Access and identity** for **Offer Google
-sign-in** where supported.
+In **Access and identity**, **Offer Google sign-in** shows your preference.
+If the site or Worker cannot offer it, the form explains why.
+
+Give the assistant a complete public HTTPS address to add under **Context**.
+It can save a link you supply. It cannot search the web or read the page
+during the call. You can also paste an address under **Context** → **Add URL**.
 
 Relative deadlines use the browser's calendar and time zone. Check the
 displayed local date and time in **Participation**. If you ask for public
@@ -1534,22 +1534,20 @@ For payload examples, see [arweave-payloads.md](arweave-payloads.md).
 A session can measure how well people's own AI assistants predict their
 answers ([agent-fidelity.md](agent-fidelity.md)):
 
-1. Turn on **Measure how well AI represents participants** at the top of the
-   setup page's Interview settings (Participation), or later on the session's
-   settings page. It turns on research sharing by default, hides 1 in 5 of each
-   person's AI-prefill drafts until they answer, and shows people their score.
-   AI prefill needs voice interviews, which are on by default; the switch also
-   turns them back on if they were off. These settings need a
-   Session Worker newer than 0.8.0.
+1. Enable **Voice interviews and AI prefill**. Open **Interview settings**
+   → **AI drafts and research**. Turn on **Show participants how well their
+   AI predicted them** to give each participant a private score. If you
+   want to compare unaided answers, choose a proportion under **Hidden AI
+   drafts**. Only participants who share for research get hidden drafts.
+   The score and hidden draft options leave the sharing choice unchanged.
 2. Before anyone answers, write down the primary measure
    ([Fix the plan before looking](agent-fidelity.md#fix-the-plan-before-looking)).
 3. Share the session link with `?mode=voice`. It opens the microphone's
    chooser with **Have AI draft your answers**: people copy its prompt
    into ChatGPT or Claude, open the link it returns, and review the drafts
    before submitting.
-4. After submitting, each person sees how well their AI predicted them,
-   whether or not they share their draft changes; by default this private
-   score is the session's only fidelity result. Results, the command-line
+4. If enabled, each person sees their private score after submitting,
+   whether or not they share their draft changes. Results, the command-line
    report and hidden drafts use only people who keep research sharing on. To
    show everyone's results together too, turn on **Show “How well AIs
    predicted people” in Results**: the section appears once responses include

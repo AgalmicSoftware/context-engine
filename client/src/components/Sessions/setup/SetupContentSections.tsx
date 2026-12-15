@@ -1035,7 +1035,6 @@ export const SetupParticipationSection = ({
       <InterviewSettingsFields
         value={draft.interviewMode}
         onChange={(value) => onChange(['interviewMode'], value)}
-        onTurnOnInterviews={() => onChange(['interviewModeEnabled'], true)}
         steeringElsewhere
         draftTextUnavailable={
           !workerHosted ? DRAFT_TEXT_NEEDS_WORKER : draftTextSupported === false ? DRAFT_TEXT_NEEDS_NEWER_WORKER : ''

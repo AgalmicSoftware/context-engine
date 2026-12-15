@@ -13,6 +13,7 @@ const toggle = () => screen.getByRole('button', { name: 'Interview settings' });
 const render = (ui: React.ReactElement) => {
   const rendered = renderClosed(ui);
   if (toggle().getAttribute('aria-expanded') === 'false') fireEvent.click(toggle());
+  fireEvent.click(screen.getByTestId(E2E_TESTIDS.WIZARD_INTERVIEW_FIDELITY));
   return rendered;
 };
 
@@ -109,7 +110,7 @@ it('edits the note on where the data goes, empty by default, with its explanatio
   const note = screen.getByLabelText('Where the data goes');
   expect(note).toHaveValue('');
   expect(note).toHaveAttribute('maxLength', '300');
-  expect(note).toHaveAccessibleDescription(/shown to participants beside research sharing and hidden AI drafts/);
+  expect(note).toHaveAccessibleDescription(/who will use the data and why/);
   fireEvent.change(note, { target: { value: 'Funded by Example. https://example.test/study' } });
   expect(onChange).toHaveBeenLastCalledWith(
     expect.objectContaining({
@@ -149,9 +150,7 @@ it('sets how many questions a group recording drafts and when, defaulting to at 
   expect(screen.getByLabelText(timing)).toHaveDisplayValue('once, at the end');
   // How many and when are one setting under one "?".
   expect(screen.getByRole('group', { name: count })).toContainElement(screen.getByLabelText(timing));
-  expect(screen.getByRole('combobox', { name: count })).toHaveAccessibleDescription(
-    /only questions the discussion clearly supports .* so fewer or none is normal/i,
-  );
+  expect(screen.getByRole('combobox', { name: count })).toHaveAccessibleDescription(/The AI may suggest fewer/i);
   fireEvent.change(screen.getByRole('combobox', { name: count }), { target: { value: '5' } });
   expect(onChange).toHaveBeenLastCalledWith(
     expect.objectContaining({ recordingQuestionCount: 5, steeringPrompt: 'Listen first.' }),
@@ -184,9 +183,7 @@ it('turns on suggesting groups to join, off by default, with its explanation beh
   const { rerender } = render(<InterviewSettingsFields value={{}} onChange={onChange} />);
   const box = screen.getByLabelText(label);
   expect(box).not.toBeChecked();
-  expect(box).toHaveAccessibleDescription(
-    /They tick any they want, and submitting joins them.*Off, no groups are matched/,
-  );
+  expect(box).toHaveAccessibleDescription(/Participants choose which ones to join/);
   const helpButton = screen.getByRole('button', { name: 'About suggesting groups to join' });
   fireEvent.click(helpButton);
   expect(onChange).not.toHaveBeenCalled();
@@ -250,100 +247,41 @@ it('turns on the private fidelity score, off by default', () => {
   expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ showFidelityScore: true }));
 });
 
-it('turns on every setting that measures how well AI represents people, and back to their defaults', () => {
+it('keeps research choices separate from interview settings and from one another', () => {
   const onChange = jest.fn();
-  const label = 'Measure how well AI represents participants';
+  const { rerender } = renderClosed(
+    <InterviewSettingsFields value={{ shareDraftChangesByDefault: false, enabled: false }} onChange={onChange} />,
+  );
+  fireEvent.click(toggle());
+  const research = screen.getByTestId(E2E_TESTIDS.WIZARD_INTERVIEW_FIDELITY);
+  const sharing = screen.getByLabelText('Share AI draft changes for research by default');
+  expect(screen.queryByLabelText('Measure how well AI represents participants')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Interview voice model')).toBeVisible();
+  expect(research).toHaveTextContent('Participants opt in');
+  expect(sharing).not.toBeVisible();
+  fireEvent.click(research);
+  expect(onChange).not.toHaveBeenCalled();
+  expect(sharing).toBeVisible();
+  expect(sharing).not.toBeChecked();
   const latest = () => onChange.mock.calls.at(-1)?.[0];
-  const { rerender } = render(
-    <InterviewSettingsFields
-      value={{ realtimeModel: 'gpt-live-1', researchDetail: 'full', suggestGroups: true, enabled: false }}
-      onChange={onChange}
-    />,
-  );
-  expect(screen.getByLabelText(label)).not.toBeChecked();
-  expect(screen.getByLabelText(label)).toHaveAccessibleDescription(
-    /hidden drafts for 1 in 5 of each person’s AI-prefill drafts/,
-  );
-
-  fireEvent.click(screen.getByLabelText(label));
-  expect(latest()).toEqual(
-    expect.objectContaining({
-      shareDraftChangesByDefault: true,
-      hiddenDraftShare: 0.2,
-      showFidelityScore: true,
-      enabled: true,
-      researchDetail: 'full',
-      suggestGroups: true,
-      realtimeModel: 'gpt-live-1',
-    }),
-  );
+  fireEvent.change(screen.getByLabelText('Hidden AI drafts'), { target: { value: '0.2' } });
   rerender(<InterviewSettingsFields value={latest()} onChange={onChange} />);
-  expect(screen.getByLabelText(label)).toBeChecked();
-
-  // Each setting can still change: another hidden share keeps it on, none turns it off.
-  fireEvent.change(screen.getByLabelText('Hidden AI drafts'), { target: { value: String(1 / 4) } });
-  rerender(<InterviewSettingsFields value={latest()} onChange={onChange} />);
-  expect(screen.getByLabelText(label)).toBeChecked();
-  fireEvent.change(screen.getByLabelText('Hidden AI drafts'), { target: { value: '0' } });
-  rerender(<InterviewSettingsFields value={latest()} onChange={onChange} />);
-  expect(screen.getByLabelText(label)).not.toBeChecked();
-
-  fireEvent.click(screen.getByLabelText(label));
-  rerender(<InterviewSettingsFields value={latest()} onChange={onChange} />);
-  fireEvent.click(screen.getByLabelText(label));
-  // Research sharing's own default is on, so turning measuring off leaves it on.
-  expect(latest()).toEqual(
-    expect.objectContaining({
-      shareDraftChangesByDefault: true,
-      hiddenDraftShare: 0,
-      showFidelityScore: false,
-      researchDetail: 'full',
-      suggestGroups: true,
-    }),
-  );
-});
-
-describe('the switch that measures how well AI represents people', () => {
-  const label = 'Measure how well AI represents participants';
-  const help = 'About measuring how well AI represents participants';
-
-  it('leaves interviews on when turned off, and turns them on through the page that can', () => {
-    const onChange = jest.fn();
-    const onTurnOnInterviews = jest.fn();
-    const latest = () => onChange.mock.calls.at(-1)?.[0];
-    const { rerender } = render(
-      <InterviewSettingsFields value={{}} onChange={onChange} onTurnOnInterviews={onTurnOnInterviews} />,
-    );
-    fireEvent.click(screen.getByLabelText(label));
-    expect(onTurnOnInterviews).toHaveBeenCalledTimes(1);
-    rerender(<InterviewSettingsFields value={latest()} onChange={onChange} onTurnOnInterviews={onTurnOnInterviews} />);
-    fireEvent.click(screen.getByLabelText(label));
-    expect(onTurnOnInterviews).toHaveBeenCalledTimes(1);
-    expect(latest()).toEqual(expect.objectContaining({ enabled: true, showFidelityScore: false }));
+  fireEvent.click(screen.getByLabelText('Show participants how well their AI predicted them'));
+  expect(latest()).toMatchObject({
+    shareDraftChangesByDefault: false,
+    enabled: false,
+    hiddenDraftShare: 0.2,
+    showFidelityScore: true,
+    showFidelityResults: false,
   });
-
-  it('opens its help without changing the switch', () => {
-    const onChange = jest.fn();
-    render(<InterviewSettingsFields value={{}} onChange={onChange} />);
-    const helpButton = screen.getByRole('button', { name: help });
-    fireEvent.click(helpButton);
-    fireEvent.keyDown(helpButton, { key: 'Enter' });
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByLabelText(label)).not.toBeChecked();
-  });
-
-  it('is disabled with the other settings, and hides its help when tooltips are off', () => {
-    const store = createStore(() => ({ sessionState: { tooltipsEnabled: false } }));
-    render(
-      <Provider store={store}>
-        <InterviewSettingsFields value={{}} onChange={jest.fn()} disabled />
-      </Provider>,
-    );
-    expect(screen.getByLabelText(label)).toBeDisabled();
-    expect(screen.queryByRole('button', { name: help })).not.toBeInTheDocument();
-    // Screen readers still get the explanation with the switch.
-    expect(screen.getByLabelText(label)).toHaveAccessibleDescription(/research sharing by default/);
-  });
+  rerender(<InterviewSettingsFields value={latest()} onChange={onChange} />);
+  fireEvent.click(sharing);
+  rerender(<InterviewSettingsFields value={latest()} onChange={onChange} />);
+  fireEvent.click(research);
+  expect(research).toHaveTextContent('Sharing on by default');
+  expect(sharing).not.toBeVisible();
+  expect(onChange).toHaveBeenCalledTimes(3);
+  expect(latest()).toMatchObject({ shareDraftChangesByDefault: true, hiddenDraftShare: 0.2, showFidelityScore: true });
 });
 
 describe('the Results section on how well AIs predicted people', () => {
@@ -421,10 +359,10 @@ describe('the Results section on how well AIs predicted people', () => {
     );
   });
 
-  it('is left alone by the switch that measures how well AI represents people', () => {
+  it('keeps the public reporting threshold independent of private scores', () => {
     const onChange = jest.fn();
     const latest = () => onChange.mock.calls.at(-1)?.[0];
-    const measure = 'Measure how well AI represents participants';
+    const measure = 'Show participants how well their AI predicted them';
     const { rerender } = render(<InterviewSettingsFields value={{}} onChange={onChange} />);
     // The switch shows people their own score; the Results section stays off.
     fireEvent.click(screen.getByLabelText(measure));
@@ -468,20 +406,20 @@ it('explains each setting behind its own "?", not in text under it', () => {
   expect(screen.getByLabelText('Owner opening question')).toHaveAccessibleDescription(/up to 1,200 characters/);
   rerender(<InterviewSettingsFields value={{ followNewQuestions: true }} onChange={jest.fn()} />);
   const explained = {
-    'Share AI draft changes for research by default': /choices already saved stay as they are/,
-    'AI draft research detail': /Minimal keeps none of the AI’s notes/,
-    'Keep AI draft text for admins': /stays until each person withdraws it\. Session backups leave it out/,
-    'Hidden AI drafts': /how much seeing a draft sways answers/,
-    'Interview voice model': /OpenAI model that holds voice interviews/,
-    'Opening question': /Owner-written: every interview opens with your question/,
+    'Share AI draft changes for research by default': /starting choice for new answers/,
+    'AI draft research detail': /Minimal saves predictions, confidence and edits/,
+    'Keep AI draft text for admins': /stays until the participant withdraws it.*Backups exclude it/,
+    'Hidden AI drafts': /how suggestions affect them/,
+    'Interview voice model': /voice model your OpenAI account can use/,
+    'Opening question': /let AI write one/,
     'Interview steering prompt': /public settings, so anyone can read them/,
-    'Regenerate opening when the question bank grows': /Off while the opening is owner-written/,
+    'Regenerate opening when the question bank grows': /when enough questions have been added/,
     'Check for new session questions during interviews': /every 30 seconds/,
-    'Suggest new question drafts from interview evidence': /up to three new questions/,
-    'Allow admins to regenerate the opening': /Regenerate interview opening/,
+    'Suggest new question drafts from interview evidence': /up to three questions/,
+    'Allow admins to regenerate the opening': /refresh the opening question/,
     'Show participants how well their AI predicted them': /see privately/,
-    'Show “How well AIs predicted people” in Results': /at least the smallest group/,
-    'Question growth threshold (%)': /at 20%, 42 questions need nine more/,
+    'Show “How well AIs predicted people” in Results': /groups large enough to report/,
+    'Question growth threshold (%)': /At 20%, a list of 10 needs two more/,
   };
   for (const [label, help] of Object.entries(explained)) {
     expect(screen.getByLabelText(label)).toHaveAccessibleDescription(help);

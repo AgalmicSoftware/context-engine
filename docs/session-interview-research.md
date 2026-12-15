@@ -18,10 +18,9 @@ For a visual overview, see the [interview research diagrams](assets/interview-re
 
 ## Consent Controls
 
-The **Measure how well AI represents participants** switch in Interview
-settings turns on the sharing default, hidden drafts and the score screen
-described below in one step; see
-[session-creation-guide.md](session-creation-guide.md#measure-how-well-ai-represents-participants).
+Under **Interview settings** → **AI drafts and research**, organisers
+choose the sharing default, hidden drafts, private scores and admin results
+separately. See [the session setup guide](session-creation-guide.md#measure-how-well-ai-represents-participants).
 
 Interview review exposes two independent choices under the initially collapsed
 **AI submission info** dropdown. It also contains the metadata disclosure and,
@@ -31,22 +30,21 @@ change consent.
 | Control | Initial default | Submitted effect |
 | --- | --- | --- |
 | Include platform/model provenance | On when AI prefill provenance is available | Adds `source`, `promptVersion`, `questionSetHash`, and available `source.researchCoverage` details to `interviewProvenance`. |
-| Share for research | Session default; on when unset | Adds the draft comparison, at the session's research detail (below): `originalPrediction`, `predictionRevisions`, `finalSubmitted`, `changedFields`, `userEditedFields`, `redactedFields`, `predictionComparison`, and, at full detail only, `unselectedPredictions`. |
+| Share for research | Off in new sessions. Existing sessions keep their default. | Adds the draft comparison, at the session's research detail (below): `originalPrediction`, `predictionRevisions`, `finalSubmitted`, `changedFields`, `userEditedFields`, `redactedFields`, `predictionComparison`, and, at full detail only, `unselectedPredictions`. |
 
 Owners set **Share AI draft changes for research by default** under **Interview
-settings** on the setup page or the session's settings page. The boolean
-`interviewMode.shareDraftChangesByDefault` defaults to `true` and sets the
+settings** on the setup page or the session's settings page. New sessions set
+`interviewMode.shareDraftChangesByDefault` to `false`. Existing sessions
+without the field still use `true`. The setting determines the
 initial **Share for research** checkbox for new responses, including imported
 and voice-generated drafts. The checkbox sits beside **AI submission info**, so
 the choice is visible before submitting without opening it. **What’s this?**
 beside it says, on a tap, hover or focus, what sharing keeps; its tooltip's link,
 and a **How it works** link on the hidden-drafts line, open [research data in interviews](research-data.md)
-on GitHub, a plain-language summary with a diagram. Participants can untick it before submitting. Saved per-question choices
+on GitHub, a plain-language summary with a diagram. Participants can change it before submitting. Saved per-question choices
 take precedence over this default; a session-config refresh does not overwrite
 an explicit choice made during review, including while logging in to submit.
-Settings save the key only while it is on: Session Workers before 0.7.0 reject
-interview keys they do not know, so they keep accepting interview settings with
-the default off, and turning it on needs a 0.7.0 or later Session Worker.
+Existing answers retain the choices their authors made.
 
 Owners also choose the **AI draft research detail**, `interviewMode.researchDetail`:
 

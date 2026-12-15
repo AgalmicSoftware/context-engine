@@ -128,7 +128,8 @@ try {
   }, DRAFT_CACHE_KEY);
   await context.addInitScript(installCallStandIns);
   page = await context.newPage();
-  await page.goto(`${baseUrl}/new?answerStore=coordinator-v1`, { waitUntil: 'domcontentloaded' });
+  const explicitStore = process.env.EXPLICIT_ANSWER_STORE === 'true';
+  await page.goto(`${baseUrl}/new${explicitStore ? '?answerStore=coordinator-v1' : ''}`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('ce-wizard-session-name').waitFor({ timeout: 30000 });
 
   // The dialog: the key, one check of it at OpenAI, then the call.
@@ -164,7 +165,7 @@ try {
   assert.match(opened.session.instructions, /Open by asking what the session is for/, 'It asks the purpose first');
   assert.deepEqual(
     opened.session.delegation.responses.tools.map((tool) => tool.name),
-    ['read_draft', 'set_fields', 'add_question', 'change_question', 'set_end_time', 'set_options', 'add_groups', 'change_group', 'remove_question'],
+    ['read_draft', 'set_fields', 'add_context_link', 'add_question', 'change_question', 'set_end_time', 'set_options', 'add_groups', 'change_group', 'remove_question'],
     'The backend holds the draft tools',
   );
   assert.equal(opened.transport.sdp, 'v=0\r\no=voice-smoke-offer\r\n', 'The browser sends its own offer');
@@ -194,6 +195,7 @@ try {
     deliver(call('c4','add_groups',{names:['Slide','Handlebars']}));
     deliver(call('c5','set_end_time',{daysFromNow:7}));
     deliver(call('c6','set_options',{resultsVisibility:'public'}));
+    deliver(call('c7','add_context_link',{label:'Hours', url:'https://example.org/library'}));
     deliver({ type: 'response.event', delegation_id: 'd1', event: { type: 'response.completed' } });
   });
   const toggle = panel.getByTestId('ce-setup-voice-transcript-toggle');
@@ -222,6 +224,7 @@ try {
   const changes = panel.getByTestId('ce-setup-voice-changes');
   await changes.getByText('Name', {exact:true}).waitFor();
   await changes.getByText('Slide, Handlebars').waitFor();
+  assert.equal(await page.getByLabel('URL 1', { exact: true }).inputValue(), 'https://example.org/library');
   await changes.getByText('Anyone can see all answers').waitFor();
   await changes.getByText('End time').waitFor();
   assert.equal(await page.getByTestId('ce-new-worker-group-draft').count(), 2);
@@ -255,8 +258,8 @@ try {
   const replies = await page.evaluate(() => window.__voiceSmoke.channel.sent.map((message) => message.type));
   assert.deepEqual(
     replies,
-    ['session.instructions.append', ...Array(6).fill('response.item.create'), 'response.create'],
-    'The page answers all six tool calls, then asks the call to go on',
+    ['session.instructions.append', ...Array(7).fill('response.item.create'), 'response.create'],
+    'The page answers all seven tool calls, then asks the call to go on',
   );
 
   // Hanging up keeps the filled form; nothing is created.
@@ -265,6 +268,47 @@ try {
   assert.equal(await waveform.count(), 0, 'The waveform stops with the call');
   assert.equal(await name.inputValue(), 'Library hours', 'The form keeps what the call filled in');
   assert.equal((await draftOf(page))?.sessionName, 'Library hours', 'The draft keeps it too');
+
+  const more = page.getByTestId('ce-setup-more-participation');
+  if (await more.getAttribute('aria-expanded') === 'false') await more.click();
+  await page.getByRole('button', { name: 'Interview settings', exact: true }).click();
+  const research = page.getByTestId('ce-wizard-interview-fidelity');
+  const sharing = page.getByLabel('Share AI draft changes for research by default', { exact: true });
+  assert.match(await research.innerText(), /Participants opt in/);
+  assert.equal(await sharing.isVisible(), false);
+  await research.press('Enter');
+  await sharing.waitFor();
+  assert.equal(await sharing.isChecked(), false, 'A new session leaves research sharing to each person');
+  const results = page.getByTestId('ce-wizard-interview-fidelity-results');
+  const minimum = page.getByTestId('ce-wizard-interview-fidelity-minimum');
+  assert.equal(await minimum.count(), 0);
+  await results.check();
+  await minimum.waitFor();
+  assert.equal(await sharing.isChecked(), false, 'Admin results cannot opt people into sharing');
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(() => document.fonts.ready);
+    const section = page.getByTestId('ce-setup-section-participation');
+    assert.ok(await section.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+      'The expanded interview choices must fit the screen');
+    const clipped = await section.locator('select:visible').evaluateAll((selects) => {
+      const ctx = document.createElement('canvas').getContext('2d');
+      return selects.filter((el) => {
+        const style = getComputedStyle(el);
+        ctx.font = style.font;
+        const arrow = style.appearance === 'none' ? 0 : 16;
+        const space = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - arrow;
+        return ctx.measureText(el.selectedOptions[0].text).width > space + 1;
+      }).map((el) => el.selectedOptions[0].text);
+    });
+    assert.deepEqual(clipped, [], `Interview choices must fit the control at ${width}px`);
+    if (process.env.OUTPUT_DIR) {
+      await section.screenshot({ path: `${process.env.OUTPUT_DIR}/interviews-${width}.png` });
+    }
+  }
+  await results.uncheck();
+  await research.press('Space');
+  await page.setViewportSize({ width: 1280, height: 900 });
 
   // Where the key went: only to OpenAI, never into storage, the address, a template or a link.
   const carriers = requests.filter((request) =>
@@ -307,7 +351,7 @@ try {
   await page.getByText('Share link copied. It carries no keys or tokens.', { exact: true }).waitFor({ timeout: 15000 });
   const link = await page.evaluate(() => navigator.clipboard.readText());
   assert.equal(exported.includes(KEY) || link.includes(KEY), false, 'Templates and links carry no key');
-  assert.equal(new URL(link).searchParams.get('answerStore'), 'coordinator-v1');
+  assert.equal(new URL(link).searchParams.get('answerStore'), explicitStore ? 'coordinator-v1' : null);
   const reopened = await context.newPage();
   await reopened.goto(link, {waitUntil:'domcontentloaded'});
   await reopened.getByTestId('ce-template-link-accept').click();
