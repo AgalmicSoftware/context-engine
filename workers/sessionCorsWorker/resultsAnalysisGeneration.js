@@ -559,9 +559,11 @@ export const storedResponseRow = async ({ metadata, readPayload, config, budget 
 };
 
 // A stored answer that names a hidden or blocked question. A build leaves it
-// out unread, so it never counts as locked and a lost payload cannot stop the build.
+// out unread, so it never counts as locked and a lost payload cannot stop the
+// build. An upload names a readable answer's question as `answerQuestionId`
+// (answerVersionStamp); an encrypted answer's record names none.
 export const answersHiddenQuestion = (metadata, hiddenQuestionIds) =>
-  !!trim(metadata?.questionId) && hiddenQuestionIds.has(lower(metadata.questionId));
+  [metadata?.answerQuestionId, metadata?.questionId].some((id) => !!trim(id) && hiddenQuestionIds.has(lower(id)));
 
 // The session's questions as a build reads them: each one's current version,
 // hidden and withheld ones left out. With the ids of hidden and blocked questions.

@@ -10,7 +10,7 @@ import { readMemberAnswers, TOO_MUCH_STORED } from './sessionAgentRoute.js';
 import { storageIndexPutOptions } from './storageRouteExecution.js';
 import { RESULTS_ANALYSIS_SCAN_LIMITS } from './storageScanBudget.js';
 import {
-  ANSWER_STORE, SESSION_ID, SLUG, createSessionEnv, fetchWorker, login, makeRequest, readJson, uploadJson, withoutNonceLimit,
+  ANSWER_STORE, SESSION_ID, SLUG, createSessionEnv, fetchWorker, login, makeRequest, readJson, signedAdminRequest, uploadJson, withoutNonceLimit,
 } from './sessionWorkerRuntimeFixture.mjs';
 import { sha256Hex } from '../shared/deployHelperCore.mjs';
 import { countChoices } from '../../shared/sessionAgent.mjs';
@@ -148,6 +148,40 @@ test('an answer whose record names a hidden question is left out unread, as in t
   assert.equal(tallied.ok, true, JSON.stringify(tallied));
   assert.deepEqual(comparable(tallied), whole);
   assert.deepEqual([whole.counts.responseCount, whole.counts.excludedCount, whole.counts.lockedCount], [3, 2, 0]);
+});
+
+test('answers uploaded to a question since blocked or hidden are left out unread by both reads', async () => {
+  const { Wallet } = await import('ethers');
+  for (const how of ['blocked', 'hidden']) {
+    const s = await setup({ config: { BLOCKED_QUESTION_IDS: [] } });
+    const person = async () => {
+      const token = await login({ env: s.env, wallet: Wallet.createRandom() });
+      return async (questionID, value) => {
+        const stored = await uploadJson({ env: s.env, token, resource: 'responses', data: { questionID, answer: { value, encrypted: false }, ...session } });
+        assert.equal(stored.status, 200, JSON.stringify(stored.body));
+        return stored.body.id;
+      };
+    };
+    for (const value of ['Agree', 'Agree', 'Disagree']) await (await person())('q-bin', value);
+    // One person answers the question twice and another once; the later two lose their stored bytes.
+    const twice = await person();
+    await twice('q-hidden', 'Agree');
+    for (const id of [await twice('q-hidden', 'Disagree'), await (await person())('q-hidden', 'Agree')]) {
+      assert.equal((await callAnswerStore(s.storage, 'remove', { id, payload: true })).found, true);
+    }
+    const config = how === 'blocked' ? { ...s.config, BLOCKED_QUESTION_IDS: ['q-hidden'] } : s.config;
+    if (how === 'hidden') {
+      const hidden = await signedAdminRequest({ env: s.env, wallet: s.admin, action: 'storage/set-hidden', body: { resource: 'questions', id: 'q-hidden', hidden: true } });
+      assert.equal(hidden.status, 200, JSON.stringify(hidden.body));
+    }
+
+    const whole = await s.whole({ config });
+    assert.equal(whole.ok, true, `${how}: ${JSON.stringify(whole)}`);
+    const tallied = await s.tallied({ config });
+    assert.equal(tallied.ok, true, `${how}: ${JSON.stringify(tallied)}`);
+    assert.deepEqual(comparable(tallied), whole, how);
+    assert.deepEqual([whole.counts.responseCount, whole.counts.excludedCount, whole.counts.lockedCount], [3, 3, 0], how);
+  }
 });
 
 test('the Session Agent reads the same counts, floors and opt-outs from the tally as from the whole read', async () => {
