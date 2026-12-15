@@ -115,6 +115,14 @@ test('deployment retains optional response encryption and exact linked group ref
   assert.deepEqual(selectDeployWorkerSessionConfigFields(fields), fields);
 });
 
+// A session is made with these as the page states them, so there is no moment before its first save
+// in which Google sign-in is offered against the admin's choice, or groups' agents are off against it.
+test('deployment keeps the Google sign-in choice and whether groups may have agents', () => {
+  const fields = { googleSignInEnabled: false, groupAgents: { answers: 'general' } };
+  assert.deepEqual(selectDeployWorkerSessionConfigFields(fields), fields);
+  assert.deepEqual(selectDeployWorkerSessionConfigFields({ sessionName: 'Session A' }), { sessionName: 'Session A' });
+});
+
 test('public config shows the AI models and effort, hides the rest of ai, and says set-config merges ai and atlases build', () => {
   const projected = projectPublicWorkerSessionConfig({
     slug: 'session-a',
