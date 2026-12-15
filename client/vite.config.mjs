@@ -107,27 +107,15 @@ const manualChunkGroups = [
   },
   {
     name: 'vendor-ethers',
-    patterns: [
-      '/node_modules/@ethersproject/',
-      '/node_modules/ethers/',
-    ],
+    patterns: ['/node_modules/@ethersproject/', '/node_modules/ethers/'],
   },
   {
     name: 'vendor-wallet-core',
-    patterns: [
-      '/node_modules/@noble/',
-      '/node_modules/@wagmi/',
-      '/node_modules/viem/',
-      '/node_modules/wagmi/',
-    ],
+    patterns: ['/node_modules/@noble/', '/node_modules/@wagmi/', '/node_modules/viem/', '/node_modules/wagmi/'],
   },
   {
     name: 'vendor-wallet-connectors',
-    patterns: [
-      '/node_modules/@metamask/',
-      '/node_modules/@rainbow-me/',
-      '/node_modules/@walletconnect/',
-    ],
+    patterns: ['/node_modules/@metamask/', '/node_modules/@rainbow-me/', '/node_modules/@walletconnect/'],
   },
   {
     name: 'vendor-arweave',
@@ -168,18 +156,12 @@ const manualChunkGroups = [
   },
   {
     name: 'vendor-crypto-zk-poseidon',
-    patterns: [
-      '/node_modules/poseidon-lite/',
-    ],
+    patterns: ['/node_modules/poseidon-lite/'],
   },
-
 
   {
     name: 'vendor-media-audio',
-    patterns: [
-      '/node_modules/hark/',
-      '/node_modules/recordrtc/',
-    ],
+    patterns: ['/node_modules/hark/', '/node_modules/recordrtc/'],
   },
   {
     name: 'vendor-ui',
@@ -207,11 +189,7 @@ const manualChunkGroups = [
   {
     // Only lazy routes render QR codes, so keep them out of vendor-ui, which loads with AppShell.
     name: 'vendor-qrcode',
-    patterns: [
-      '/node_modules/dijkstrajs/',
-      '/node_modules/qrcode/',
-      '/node_modules/qrcode.react/',
-    ],
+    patterns: ['/node_modules/dijkstrajs/', '/node_modules/qrcode/', '/node_modules/qrcode.react/'],
   },
   {
     // Only the lazy transcript-claim scanner reads QR codes; vendor-misc loads with every page.
@@ -220,15 +198,14 @@ const manualChunkGroups = [
   },
   {
     name: 'vendor-polyfills',
-    patterns: [
-      '/node_modules/buffer/',
-      '/node_modules/process/',
-    ],
+    patterns: ['/node_modules/buffer/', '/node_modules/process/'],
   },
 ];
 
 export const resolveManualChunk = (id) => {
-  const normalizedId = String(id || '').split(path.sep).join('/');
+  const normalizedId = String(id || '')
+    .split(path.sep)
+    .join('/');
   if (normalizedId === '\0commonjsHelpers.js' || normalizedId === '\0vite/preload-helper') return 'vendor-runtime';
   // Keep synchronous demo question seeds cacheable without folding them back
   // into AppShell; full demo result fixtures remain owned by lazy consumers.
@@ -248,15 +225,15 @@ export const resolveManualChunk = (id) => {
   // Preserve import() boundaries for document export and its dependencies.
   if (isDocumentExportModule(normalizedId)) return undefined;
 
-  const group = manualChunkGroups.find(({ patterns }) => (
-    patterns.some((pattern) => normalizedId.includes(pattern))
-  ));
+  const group = manualChunkGroups.find(({ patterns }) => patterns.some((pattern) => normalizedId.includes(pattern)));
 
   return group ? group.name : 'vendor-misc';
 };
 
 const resolvePublicAssetPath = (requestUrl) => {
-  const rawPathname = String(requestUrl || '').split('?')[0].split('#')[0];
+  const rawPathname = String(requestUrl || '')
+    .split('?')[0]
+    .split('#')[0];
   if (!rawPathname || rawPathname === '/') return null;
   let pathname;
   try {
@@ -272,7 +249,9 @@ const resolvePublicAssetPath = (requestUrl) => {
 };
 
 const resolvePostsAssetPath = (requestUrl) => {
-  const rawPathname = String(requestUrl || '').split('?')[0].split('#')[0];
+  const rawPathname = String(requestUrl || '')
+    .split('?')[0]
+    .split('#')[0];
   if (!rawPathname || rawPathname === '/' || rawPathname === '/posts') return null;
   let pathname;
   try {
@@ -298,6 +277,9 @@ const readClientEnv = (mode) => {
   return {
     ...loadedEnv,
     ...reactAppEnv,
+    // Netlify's build context (production, deploy-preview, branch-deploy): a preview's own commit has no
+    // published Worker bundle, so the Admin page must not offer one.
+    ...(process.env.NETLIFY && process.env.CONTEXT ? { REACT_APP_CE_NETLIFY_CONTEXT: process.env.CONTEXT } : {}),
     PUBLIC_URL: publicUrl,
     NODE_ENV: mode === 'production' ? 'production' : 'development',
   };
@@ -365,10 +347,11 @@ const resolveExistingTsSibling = (request, importer) => {
     candidates.push(path.resolve(srcDir, tsRequest));
   }
 
-  return candidates.find((candidate) => (
-    !candidate.includes(`${path.sep}node_modules${path.sep}`) &&
-    fs.existsSync(candidate)
-  )) || null;
+  return (
+    candidates.find(
+      (candidate) => !candidate.includes(`${path.sep}node_modules${path.sep}`) && fs.existsSync(candidate),
+    ) || null
+  );
 };
 
 const jsToTsCompatibilityPlugin = () => ({
@@ -508,7 +491,11 @@ export const immutableAssetHeadersPlugin = () => {
   };
 };
 
-export const bundledModuleIdsPlugin = ({ rootDir = path.resolve(__dirname, '..'), modules = new Set(), emit = true } = {}) => ({
+export const bundledModuleIdsPlugin = ({
+  rootDir = path.resolve(__dirname, '..'),
+  modules = new Set(),
+  emit = true,
+} = {}) => ({
   name: 'ce-bundled-module-ids',
   apply: 'build',
   generateBundle(_options, bundle) {
@@ -569,7 +556,10 @@ const knownSessionsFilePlugin = () => ({
     });
   },
   writeBundle(options) {
-    fs.copyFileSync(knownSessionsPath, path.join(options.dir || path.resolve(__dirname, 'build'), 'known-sessions.json'));
+    fs.copyFileSync(
+      knownSessionsPath,
+      path.join(options.dir || path.resolve(__dirname, 'build'), 'known-sessions.json'),
+    );
   },
 });
 
@@ -634,9 +624,7 @@ export default defineConfig(({ mode }) => {
       walletProfileBundleGuardPlugin(walletRuntimeProfile),
       lazyDocumentBuildPlugin(),
       bundledModuleIdsPlugin({ modules: bundledModules }),
-      ...(process.env.CE_BUNDLE_REPORT === '1'
-        ? [createBundleReportPlugin({ rootDir: __dirname })]
-        : []),
+      ...(process.env.CE_BUNDLE_REPORT === '1' ? [createBundleReportPlugin({ rootDir: __dirname })] : []),
       publicRewritesPlugin(),
       publicAssetsCompatibilityPlugin(),
       immutableAssetHeadersPlugin(),

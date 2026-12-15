@@ -61,6 +61,14 @@ test('a build without its own commit offers the pinned release, held to its mani
   expect(plan('1.1.0', { siteCommit: PIN.commit, notes: [note('1.3.0')] }).update).toBeNull();
 });
 
+test('a preview build, whose own commit has no published bundle, offers the pinned release', () => {
+  const found = plan('1.1.0', { sitePublished: false });
+  expect(found.update).toMatchObject({ release: '1.2.0', manifestSha256: PIN.manifestSha256 });
+  expect(found.update?.bundleUrl).toContain(`worker-bundles-${PIN.commit}/sessionCorsWorker.bundle.js`);
+  expect(found.update?.bundleManifestUrl).toContain(`worker-bundles-${PIN.commit}/worker-release-manifest.json`);
+  expect(plan('1.2.0', { sitePublished: false }).update).toBeNull();
+});
+
 test('going back is offered to the pinned release only when every release since allows it', () => {
   expect(plan('1.3.0').back).toMatchObject({ release: '1.2.0', manifestSha256: PIN.manifestSha256 });
   expect(plan('1.3.0').back?.bundleUrl).toContain(`worker-bundles-${PIN.commit}/sessionCorsWorker.bundle.js`);
@@ -77,7 +85,8 @@ test('the notes file covers this release, newest first, and agrees with the pin'
     expect(entry.changes.length).toBeGreaterThan(0);
     if (index) expect(compareReleases(releaseNotes[index - 1].release, entry.release)).toBeGreaterThan(0);
   });
+  // Without the pinned release's entry, a self-hosted site offers no update and no way back.
   const pinned = releaseNotes.filter((entry) => 'commit' in entry && entry.commit === releasePin.commit);
-  expect(pinned.length).toBeLessThanOrEqual(1);
-  if (pinned.length) expect(compareReleases(pinned[0].release, version)).toBeLessThan(0);
+  expect(pinned).toHaveLength(1);
+  expect(compareReleases(pinned[0].release, version)).toBeLessThan(0);
 });

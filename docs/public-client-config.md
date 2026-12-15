@@ -123,6 +123,9 @@ For a custom-domain self-host, the values to check first are:
   the reviewed `deploy/cloudflare/session-worker/` package. Branch names, tags,
   abbreviated hashes, and non-GitHub sources fail closed: the native card and
   default bundle downloads are disabled rather than falling back to `latest`.
+  On a Netlify preview or branch build that commit's bundle is never
+  published, so the Admin page's **Update Worker** offers the pinned release
+  there (the build reads Netlify's `CONTEXT`).
 - `REACT_APP_CE_DEPLOY_HELPER_URL` when `/new` should deploy through your own
   deploy-helper, the Worker that receives the Cloudflare API token, instead of
   the project's.
