@@ -708,6 +708,31 @@ describe('SessionSettingsPage', () => {
     });
   });
 
+  it('shows the Session Agent’s model row for a session with only group agents on', async () => {
+    const models = {
+      fast: { provider: 'openai', model: 'gpt-5.6-terra' },
+      thinking: { provider: 'openai', model: 'gpt-5.6-sol' },
+    };
+    const open = async (extra: Record<string, unknown>) => {
+      const config = workerConfig({ ai: { models }, setConfigMergesAi: true, sessionAgentReady: true, ...extra });
+      mockFetchBootstrap.mockResolvedValue(bootstrapOf(config));
+      renderPage({ sessionConfig: config });
+      await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('ce-setup-more-ai'));
+      });
+    };
+    // Neither is on: nothing answers with that model, so there is no row.
+    await open({});
+    expect(screen.queryByTestId('ce-ai-session-agent-provider')).not.toBeInTheDocument();
+    cleanup();
+    mockUpsertBootstrap.mockClear();
+    // Group agents answer with it even with the session's own agent off.
+    await open({ groupAgents: { answers: 'general' } });
+    expect(screen.getByTestId('ce-setup-session-agent')).not.toBeChecked();
+    expect(screen.getByTestId('ce-ai-session-agent-provider')).toHaveValue('openai');
+  });
+
   it('offers OpenRouter only on a Worker that keeps it to zero-data-retention providers', async () => {
     const onOpenRouter = { provider: 'openrouter', model: 'z-ai/glm-5.4' };
     const config = workerConfig({

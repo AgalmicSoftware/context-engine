@@ -54,6 +54,8 @@ type Props = Omit<SetupSectionProps, 'mode' | 'conflicts'> & {
   workerHosted?: boolean;
   /** True when the Session Worker can answer the Session Agent on Cloudflare's models. */
   workersAi?: boolean;
+  /** The session's groups may have agents of their own, which answer with the Session Agent's model. */
+  groupAgents?: boolean;
   /** False when the Session Worker is too old to keep OpenRouter to zero-data-retention providers; null while unknown. */
   openRouter?: boolean | null;
 };
@@ -74,7 +76,10 @@ export const SettingsAiSection = ({
   workerHosted = false,
   workersAi = false,
   openRouter = true,
+  groupAgents = false,
 }: Props) => {
+  // Group agents run on the Session Agent's model even with the session's own agent off, so its row shows for either.
+  const agentRow = (!!sessionAgent && !!draft.sessionAgent) || groupAgents;
   const ai = asRecord(draft.ai);
   const effort = text(ai.reasoningEffort);
   const taskEffort = asRecord(ai.taskReasoningEffort);
@@ -144,7 +149,7 @@ export const SettingsAiSection = ({
           <AiUseTable
             draft={draft}
             onChange={onChange}
-            sessionAgent={!!sessionAgent && !!draft.sessionAgent}
+            sessionAgent={agentRow}
             cloudflare={workersAi}
             openRouter={openRouter === true}
           />
@@ -155,7 +160,7 @@ export const SettingsAiSection = ({
               )}
             </p>
           ) : null}
-          {sessionAgent && draft.sessionAgent && onCloudflare && !workersAi ? (
+          {agentRow && onCloudflare && !workersAi ? (
             <p className={styles.hint} data-testid="ce-ai-session-agent-cloudflare-redeploy">
               {tr(
                 'This Session Worker can’t reach Cloudflare’s models, so the Session Agent can’t answer. Redeploy the Worker, or choose another provider for the Session Agent.',

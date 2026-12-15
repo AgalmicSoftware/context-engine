@@ -718,6 +718,7 @@ const SessionSettingsPage = ({
               lockedReason={onChain || workerMergesAi(saved) ? '' : AI_LOCKED_REASON}
               {...support.ai}
               workerHosted={!onChain}
+              groupAgents={!onChain && !!saved?.groupAgents}
               analysisCard={
                 support.analysisCard ? (
                   <AnalysisCardChoice id="ce-settings-analysis-card" draft={draft} onChange={updateDraft} />
