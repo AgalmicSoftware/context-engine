@@ -1418,14 +1418,24 @@ test('a group’s agent reads its own members’ answers and never anyone else�
   assert.doesNotMatch(other.prompt, /CIRCLEVIEW|CIRCLEKEEP/);
   // How few answers a question needs is the session's to lower, never a group's own setting alone.
   const lowered = await groupSeeded([groupAgent('circle', { audiences: [{ who: everyone, answers: 'detailed' }], minAnswers: 1 })]);
-  for (const sessionAgent of [undefined, twoAudiences, { ...twoAudiences, minAnswers: 4 }]) {
+  for (const sessionAgent of [undefined, twoAudiences, { ...twoAudiences, minAnswers: 3 }]) {
     lowered.state.config.sessionAgent = sessionAgent;
-    assert.doesNotMatch((await askGroup(lowered, 'circle', { address: MEMBER })).prompt, /CIRCLEKEEP/, JSON.stringify(sessionAgent?.minAnswers));
+    const kept = await askGroup(lowered, 'circle', { address: MEMBER });
+    assert.equal(kept.status, 200, JSON.stringify(sessionAgent?.minAnswers));
+    assert.match(kept.prompt, /CIRCLEVIEW 0/);
+    assert.doesNotMatch(kept.prompt, /CIRCLEKEEP/, JSON.stringify(sessionAgent?.minAnswers));
   }
-  // A group may ask for more than the session does.
-  const raised = await groupSeeded([groupAgent('circle', { audiences: [{ who: everyone, answers: 'detailed' }], minAnswers: 4 })]);
+  // A group may ask for more than the session does: three, the most a setting holds, where the session asks two.
+  const raised = await groupSeeded([groupAgent('circle', { audiences: [{ who: everyone, answers: 'detailed' }], minAnswers: 3 })]);
   raised.state.config.sessionAgent = { ...twoAudiences, minAnswers: 2 };
-  assert.doesNotMatch((await askGroup(raised, 'circle', { address: MEMBER })).prompt, /CIRCLEVIEW|CIRCLEKEEP/);
+  const three = await askGroup(raised, 'circle', { address: MEMBER });
+  assert.equal(three.status, 200);
+  assert.match(three.prompt, /CIRCLEVIEW 0/);
+  assert.doesNotMatch(three.prompt, /CIRCLEKEEP/);
+  // A number past that is no setting at all, so such a group has no agent.
+  raised.groupAgents = [groupAgent('circle', { audiences: [{ who: everyone, answers: 'detailed' }], minAnswers: 4 })];
+  const invalid = await askGroup(raised, 'circle', { address: MEMBER });
+  assert.deepEqual([invalid.status, invalid.body.reason, invalid.calls.ai], [403, 'session_agent_off', []]);
   // Where the session lowers it to two, a group that does the same hears the second question too.
   lowered.groupAgents = [groupAgent('circle', { audiences: [{ who: everyone, answers: 'detailed' }], minAnswers: 2 })];
   lowered.state.config.sessionAgent = { ...twoAudiences, minAnswers: 2 };
