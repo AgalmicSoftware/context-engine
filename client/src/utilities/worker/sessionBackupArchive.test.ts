@@ -93,9 +93,9 @@ test('a backup that is incomplete, mixed, damaged or miscounted fails its check'
 });
 
 test('agent chats stored in segments are counted against the totals the Worker gives', async () => {
-  const withChats = (groupChats: unknown[]) => {
+  const withChats = (groupChats: unknown[], groupHistories = 1) => {
     const pages = goodBackup();
-    pages.forEach((entry) => Object.assign(entry.manifest, { historyCount: 3 }));
+    pages.forEach((entry) => Object.assign(entry.manifest, { historyCount: 3, groupHistories }));
     (pages[0].entries as unknown[]).push({ kind: 'history', entries: [{ id: '2' }, { id: '3' }] });
     (pages[1].entries as unknown[]).push(
       { kind: 'history', entries: [{ id: '1' }] },
@@ -105,6 +105,10 @@ test('agent chats stored in segments are counted against the totals the Worker g
   };
   await expect(checkBackup(withChats([{ id: '1' }, { id: '2' }]), SLUG)).resolves.toMatchObject({ chats: 5 });
   await expect(checkBackup(withChats([{ id: '2' }]), SLUG)).rejects.toThrow(/counts/);
+  // The Worker says how many groups have chats: a backup with all of one group's chats gone, or with a group's
+  // chats it never announced, is refused.
+  await expect(checkBackup(withChats([{ id: '1' }, { id: '2' }], 2), SLUG)).rejects.toThrow(/counts/);
+  await expect(checkBackup(withChats([{ id: '1' }, { id: '2' }], 0), SLUG)).rejects.toThrow(/counts/);
   const noSegments = goodBackup();
   noSegments.forEach((entry) => Object.assign(entry.manifest, { historyCount: 3 }));
   await expect(checkBackup(noSegments, SLUG)).rejects.toThrow(/counts/);

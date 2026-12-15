@@ -12,6 +12,7 @@ import { ADMIN_ACTION_TYPES, buildAdminActionBodyHash, buildAdminActionTypedData
 import {
   APP_ORIGIN, SESSION_ID, SLUG, buildPublicSessionConfig, createDurableStorage, createMemoryKv, withoutNonceLimit,
 } from './sessionWorkerRuntimeFixture.mjs';
+import { callSessionConfigCoordinator } from './sessionConfigAuthority.js';
 
 // A rehearsal of a Worker updating itself, without Cloudflare. Two bundles of
 // this Worker are built as a release builds them, reporting different releases.
@@ -224,16 +225,16 @@ const deploy = ({ uploadStatus = 0 } = {}) => {
       // The pages pass the site's check, which rebuilds every stored item and the settings from them.
       const summary = await siteCheck.checkBackup(pages, SLUG);
       assert.deepEqual(summary.records, records);
-      return { records, counts: body.manifest.counts, digest: body.snapshotDigest, summary };
+      return { records, counts: body.manifest.counts, digest: body.snapshotDigest, summary, pages };
     }
   };
   return { admin, resultsAdmin, config, env, script, call, login, asAdmin, upload, backup, running: () => running };
 };
 
 const session = { sessionId: SESSION_ID, sessionSlug: SLUG };
-const fill = async (s) => {
+const fill = async (s, settings = {}) => {
   // The admin's first save creates the session, as on a fresh deployment.
-  const created = await s.asAdmin('set-config', { config: s.config });
+  const created = await s.asAdmin('set-config', { config: { ...s.config, ...settings } });
   assert.equal(created.status, 200, JSON.stringify(created.body));
   const adminToken = await s.login(s.admin);
   for (const id of ['q-0', 'q-1']) await s.upload(adminToken, 'questions', { id, type: 'binary', prompt: `Statement ${id}`, ...session });
@@ -317,6 +318,69 @@ test('a Worker updates itself and the session reads the same through the new cod
   // A second update to the same release is refused.
   const again = await update(s);
   assert.deepEqual([again.status, again.body.reason, s.script.uploads], [409, 'update_already_current', 1]);
+});
+
+// Stored chats, as the running Worker's coordinator keeps them when someone asks an agent to store one.
+const storeChats = async (s, count, groupId) => {
+  for (let n = 1; n <= count; n += 1) {
+    const stored = await callSessionConfigCoordinator({
+      env: s.env, slug: SLUG, path: 'session-agent-history/add', ...(groupId ? { groupId } : {}),
+      entry: { day: '2026-12-14', answers: 'general', question: `${groupId || 'Session'} question ${n}`, answer: `Answer ${n}` },
+    });
+    assert.equal(stored.ok, true, JSON.stringify(stored.body));
+  }
+};
+
+test('the site’s check counts the session’s and each group’s agent chats, before an update and after it', async () => {
+  const s = deploy();
+  const records = { audiences: [], history: true };
+  await fill(s, { sessionAgent: records, groupAgents: { answers: 'detailed' } });
+  for (const [action, group] of [
+    ['groups/update', { groupId: 'table-1', agent: records }],
+    ['groups/create', { groupId: 'table-2', label: 'Table 2', joinMode: 'open', agent: records }],
+    // An agent no one has asked adds nothing to a backup.
+    ['groups/create', { groupId: 'table-3', label: 'Table 3', joinMode: 'open', agent: records }],
+  ]) {
+    const saved = await s.asAdmin(action, { group });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  }
+  // More chats than one segment holds for the session and for one group, and a few for another.
+  await storeChats(s, 260);
+  await storeChats(s, 260, 'table-1');
+  await storeChats(s, 2, 'table-2');
+
+  const before = await s.backup();
+  const segments = (pages) => pages.flatMap((page) => page.entries.filter((entry) => entry.kind === 'history'))
+    .map(({ groupId = '', total, entries }) => [groupId, total, entries.length]);
+  assert.deepEqual(segments(before.pages), [['', undefined, 256], ['', undefined, 4], ['table-1', 260, 256], ['table-1', 260, 4], ['table-2', 2, 2]]);
+  assert.deepEqual([before.pages.at(-1).manifest.historyCount, before.pages.at(-1).manifest.groupHistories], [260, 2]);
+  assert.equal(before.summary.chats, 522);
+
+  // A backup that lost chats fails the check, whichever chats and however many of them.
+  const without = (drop) => before.pages.map((page) => ({ ...page, entries: page.entries.filter((entry) => entry.kind !== 'history' || !drop(entry)) }));
+  let seen = 0;
+  for (const [what, drop] of [
+    ['one of a group’s segments', (entry) => entry.groupId === 'table-1' && entry.entries.length === 4],
+    ['every chat of one group', (entry) => entry.groupId === 'table-2'],
+    ['every chat of every group', (entry) => entry.groupId],
+    ['one of the session’s segments', (entry) => !entry.groupId && (seen += 1) === 1],
+    ['every chat of the session', (entry) => !entry.groupId],
+  ]) await assert.rejects(siteCheck.checkBackup(without(drop), SLUG), /counts/, what);
+  // So does one whose chats were put with another group's, or with the session's.
+  const relabelled = (groupId) => before.pages.map((page) => ({ ...page,
+    entries: page.entries.map((entry) => (entry.groupId === 'table-2' ? { ...entry, groupId } : entry)) }));
+  for (const groupId of ['table-1', undefined]) await assert.rejects(siteCheck.checkBackup(relabelled(groupId), SLUG), /counts/, String(groupId));
+
+  const result = await update(s, { fromBundleSha256: oldBundle.sha256 });
+  assert.deepEqual([result.status, result.body.updated], [200, true], JSON.stringify(result.body));
+  const after = await s.backup();
+  assert.deepEqual(siteCheck.compareBackupSummaries(before.summary, after.summary), []);
+  assert.deepEqual(segments(after.pages), segments(before.pages));
+  // A chat a group's agent stores afterwards shows in the comparison.
+  await storeChats(s, 1, 'table-3');
+  const later = await s.backup();
+  assert.deepEqual(siteCheck.compareBackupSummaries(before.summary, later.summary), ['Agent chats: 522 before, 523 after']);
+  assert.equal(later.pages.at(-1).manifest.groupHistories, 3);
 });
 
 test('a failed upload, a wrong token and a visitor who is not the admin all leave the old Worker serving', async () => {

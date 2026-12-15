@@ -207,7 +207,14 @@ export const checkBackup = async (pages: BackupPage[], slug: string): Promise<Ba
   if (!settingsIntact) throw bad(tr('a stored item is damaged.'));
   const counts = record(record(last.manifest).counts);
   const miscounted = (Object.keys(counted) as (keyof typeof counted)[]).some((key) => counts[key] !== counted[key]);
-  if (miscounted || [...chats.values()].some(({ found, total }) => found !== total))
+  // The Worker also says how many groups have chats, so a group that lost every one of its chats shows too.
+  const groupsWithChats = [...chats.keys()].filter(Boolean).length;
+  const groupsExpected = Number(record(last.manifest).groupHistories) || 0;
+  if (
+    miscounted ||
+    groupsWithChats !== groupsExpected ||
+    [...chats.values()].some(({ found, total }) => found !== total)
+  )
     throw bad(tr('its counts do not match what the Worker reported.'));
   summary.items = counted.payloads;
   summary.owners = counted.owners;
