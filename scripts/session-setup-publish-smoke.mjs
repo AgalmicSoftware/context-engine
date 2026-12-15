@@ -729,7 +729,8 @@ try {
   const addQuestions = page.getByTestId('ce-setup-questions-publish');
   await importQuestions([5, 10].map((max) => ({ type: 'rating', prompt: 'How useful?', scale: { min: 1, max } })));
   await addQuestions.click();
-  await page.getByTestId('ce-setup-questions-status').filter({ hasText: 'Questions 1 and 2 have the same ID' }).waitFor();
+  // A session made here keeps random question IDs, where two questions that read the same are refused as the same.
+  await page.getByTestId('ce-setup-questions-status').filter({ hasText: 'Questions 1 and 2 are the same.' }).waitFor();
   assert.match(await addQuestions.innerText(), /Add 2 questions/);
   template.sessionName = 'Updated smoke session';
   await importQuestions([{ type: 'binary', prompt: templatePrompt }]);
