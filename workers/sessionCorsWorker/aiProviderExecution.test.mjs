@@ -594,6 +594,21 @@ test('proxyOpenRouter sends Claude no schemaless JSON format, and every other fo
   assert.deepEqual(await sentFormat('openai/gpt-6.1-sol', object), object);
 });
 
+test('proxyOpenRouter reports a reply that ran out of room before any answer', async () => {
+  const reply = async (message, finish_reason) => proxyOpenRouter({
+    payload: { apiKey: 'sk-request', model: 'z-ai/glm-5.4', prompt: 'hello' },
+    deps: { json: createJsonStub(), fetch: async () => Response.json({ choices: [{ message, finish_reason }] }) },
+  });
+  for (const content of [null, '', '  ']) {
+    const empty = await reply({ content }, 'length');
+    assert.equal(empty.status, 422);
+    assert.equal(empty.body.reason, 'ai_empty');
+    assert.match(empty.body.error, /ran out of room/);
+  }
+  // A cut-off answer is still an answer, and an empty one that finished is the model's own reply.
+  assert.deepEqual([(await reply({ content: 'half' }, 'length')).status, (await reply({ content: '' }, 'stop')).status], [200, 200]);
+});
+
 test('proxyOpenRouter preserves upstream error fallback to OpenRouter error', async () => {
   const result = await proxyOpenRouter({
     payload: {

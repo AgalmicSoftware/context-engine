@@ -397,6 +397,12 @@ export const proxyOpenRouter = async ({
   }
 
   const completion = data?.choices?.[0]?.message?.content || '';
+  // A model that spent its whole limit thinking returns no answer at all: an error the caller can show or retry,
+  // as on Cloudflare's models, where an empty text would pass for a reply.
+  if (!toStr(completion).trim() && data?.choices?.[0]?.finish_reason === 'length') {
+    return json({ error: 'The model ran out of room before it answered. Try again, or use a lower reasoning effort.', reason: 'ai_empty' },
+      422, baseHeaders);
+  }
   return json({ completion, raw: data }, 200, baseHeaders);
 };
 
