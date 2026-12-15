@@ -25,6 +25,7 @@ const worker = (over: Partial<SessionSettingsWorker> = {}): SessionSettingsWorke
   takesFeedback: false,
   hasAgentSwitch: false,
   takesManualInput: false,
+  hasGoogleSwitch: false,
   keepsCards: false,
   showsPublicNames: false,
   readsLinks: false,

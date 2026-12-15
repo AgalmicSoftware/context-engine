@@ -35,13 +35,14 @@ const release = (name: string) => ({
   bundleUrl: 'https://r.test/b.js',
   bundleManifestUrl: 'https://r.test/m.json',
 });
-const offer = (plan: { update?: string; back?: string }) =>
+const offer = (plan: { update?: string; back?: string }): void => {
   jest.mocked(planWorkerUpdate).mockReturnValue({
     update: plan.update ? release(plan.update) : null,
     back: plan.back ? release(plan.back) : null,
     changes: [],
     earlier: false,
   });
+};
 const worker = (features: string[]) =>
   jest
     .mocked(readWorkerCapabilities)
