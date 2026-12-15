@@ -130,6 +130,27 @@ test('a wrong token is found before any backup is taken', async () => {
   expect(uploads()).toHaveLength(0);
 });
 
+test('the account ID is asked for only when the Worker cannot tell the account, and is then sent', async () => {
+  const ACCOUNT = 'C'.repeat(32);
+  const { calls } = setup((body) => {
+    if (!body.accountId) throw refusal('update_account_unresolved', 'Give the Cloudflare account ID.');
+    return { ok: true, bundle: NEW_BUNDLE };
+  });
+  expect(screen.queryByLabelText(/Cloudflare account ID/)).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText(/Cloudflare API token/), { target: { value: 'narrow-token' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Back up and update' }));
+  const field = await screen.findByLabelText(/Cloudflare account ID/);
+  expect(screen.getByText(/Give the Cloudflare account ID/)).toBeInTheDocument();
+  expect(checkBackup).not.toHaveBeenCalled();
+  // Something that is not an account ID is not sent.
+  fireEvent.change(field, { target: { value: 'my account' } });
+  expect(screen.getByRole('button', { name: 'Back up and update' })).toBeDisabled();
+  fireEvent.change(field, { target: { value: ` ${ACCOUNT} ` } });
+  fireEvent.click(screen.getByRole('button', { name: 'Back up and update' }));
+  await screen.findByLabelText('Saved backup file');
+  expect(calls[1].body).toMatchObject({ dryRun: true, accountId: ACCOUNT.toLowerCase() });
+});
+
 test('a Worker that is already current is left alone', async () => {
   const { exports, uploads } = setup(() => {
     throw refusal('update_already_current', 'This Worker already runs that release.');

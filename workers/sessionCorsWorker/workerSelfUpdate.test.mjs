@@ -64,8 +64,12 @@ const cloudflare = (options = {}) => {
     if (url === MANIFEST_URL) return new Response(JSON.stringify(options.manifest || manifestFor(NEW_SHA)));
     if (url === BUNDLE_URL) return new Response(options.bundle ?? NEW_BUNDLE);
     const authorization = new Headers(init.headers).get('Authorization');
-    if (authorization !== 'Bearer good-token') return reply(null, 403);
-    if (url.startsWith(`${API}/accounts?`)) return reply([{ id: ACCOUNT, name: 'Organiser' }]);
+    // Cloudflare answers an unknown token with 401, and a real one that may not do this with 403.
+    if (authorization !== 'Bearer good-token') return reply(null, 401);
+    if (url.startsWith(`${API}/accounts?`)) {
+      if (options.accountsStatus) return reply(null, options.accountsStatus);
+      return reply(options.accounts || [{ id: ACCOUNT, name: 'Organiser' }]);
+    }
     if (url === `${SCRIPT}/settings`) {
       if (options.settingsStatus) return reply(null, options.settingsStatus);
       // After an upload, Cloudflare's settings may show the earlier script for some reads.
@@ -159,6 +163,22 @@ test('a missing or wrong token changes nothing', async () => {
   assert.equal(refused.status, 403);
   assert.equal(refused.body.reason, 'update_token_rejected');
   assert.equal(wrong.state.uploads.length, 0);
+});
+
+test('a token that cannot name its one account asks for the account ID, and updates once it is given', async () => {
+  const narrow = cloudflare({ accountsStatus: 403 });
+  const asked = await run(narrow);
+  assert.equal(asked.status, 409);
+  assert.equal(asked.body.reason, 'update_account_unresolved');
+  assert.match(asked.body.error, /account ID/);
+  assert.equal(narrow.state.uploads.length, 0);
+  assert.equal((await run(narrow, { body: { accountId: ACCOUNT.toUpperCase() } })).body.updated, true);
+  const several = cloudflare({ accounts: [{ id: ACCOUNT }, { id: 'b'.repeat(32) }] });
+  assert.equal((await run(several)).body.reason, 'update_account_unresolved');
+  assert.equal((await run(several, { body: { accountId: ACCOUNT } })).body.updated, true);
+  // The ID is no way round the token: a wrong token is still refused, and another account's ID finds no such Worker.
+  assert.equal((await run(cloudflare(), { apiToken: 'bad-token', body: { accountId: ACCOUNT } })).body.reason, 'update_token_rejected');
+  assert.equal((await run(cloudflare({ settingsStatus: 404 }), { body: { accountId: 'b'.repeat(32) } })).body.reason, 'update_wrong_account');
 });
 
 test('a token for another account is refused', async () => {

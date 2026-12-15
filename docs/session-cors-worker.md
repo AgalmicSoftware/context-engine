@@ -1839,7 +1839,7 @@ Admin-signed `POST /admin/update-worker` takes:
 | `manifestSha256` (optional) | The manifest's SHA-256, when the site pins the release; any other manifest is refused. |
 | `targetBundleSha256` (optional) | The bundle the caller expects the manifest to name. |
 | `fromBundleSha256` (optional) | The bundle the caller saw running; the update is refused if the Worker has moved since. |
-| `accountId` (optional) | The Cloudflare account; without it the token must reach exactly one account. |
+| `accountId` (optional) | The Cloudflare account; without it the token must be able to list its accounts and reach exactly one. Otherwise the refusal is `update_account_unresolved`, and the Admin dialog then asks for the ID. |
 | `workerName` (optional) | The script name, needed only when the Worker is not on a `workers.dev` address. |
 | `dryRun` (optional) | `true` makes every check below and stops before the upload. |
 

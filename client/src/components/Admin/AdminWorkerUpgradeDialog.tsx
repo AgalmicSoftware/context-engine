@@ -62,6 +62,9 @@ const AdminWorkerUpgradeDialog = ({
 }: Props) => {
   const [step, setStep] = useState<Step>('ready');
   const [token, setToken] = useState('');
+  // Asked for only when the Worker could not tell which Cloudflare account the token is for.
+  const [accountAsked, setAccountAsked] = useState(false);
+  const [accountId, setAccountId] = useState('');
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [updated, setUpdated] = useState('');
@@ -104,10 +107,13 @@ const AdminWorkerUpgradeDialog = ({
     bundleManifestUrl: target.bundleManifestUrl,
     ...(target.manifestSha256 ? { manifestSha256: target.manifestSha256 } : {}),
     ...(fromBundle ? { fromBundleSha256: fromBundle } : {}),
+    ...(accountId.trim() ? { accountId: accountId.trim().toLowerCase() } : {}),
   };
+  const accountIdWrong = !!accountId.trim() && !/^[a-f0-9]{32}$/i.test(accountId.trim());
   const fail = (failure: unknown, uploading = false) => {
     if (!open.current) return;
     const reason = String(record(failure).reason || '');
+    if (reason === 'update_account_unresolved') setAccountAsked(true);
     setError(
       // Sent, and no verdict from the Worker came back: it may have gone through.
       uploading && !reason
@@ -275,7 +281,34 @@ const AdminWorkerUpgradeDialog = ({
               value={token}
               onChange={(event) => setToken(event.target.value)}
             />
-            <button type="button" className={dialogStyles.primary} disabled={!token.trim()} onClick={start}>
+            {accountAsked && (
+              <>
+                <label htmlFor="ce-worker-upgrade-account">
+                  {tr('Cloudflare account ID')}{' '}
+                  <FontAwesomeIcon icon={faQuestionCircle} id="ce-worker-upgrade-account-tip" tabIndex={0} />
+                </label>
+                <CETooltip placement="right" trigger="hover focus click" target="ce-worker-upgrade-account-tip">
+                  {tr(
+                    'The 32-character Account ID that Cloudflare shows on the account’s overview page. It is needed when the token cannot list its accounts or reaches more than one.',
+                  )}
+                </CETooltip>
+                <input
+                  id="ce-worker-upgrade-account"
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-invalid={accountIdWrong}
+                  value={accountId}
+                  onChange={(event) => setAccountId(event.target.value)}
+                />
+              </>
+            )}
+            <button
+              type="button"
+              className={dialogStyles.primary}
+              disabled={!token.trim() || accountIdWrong}
+              onClick={start}
+            >
               {backedUp ? tr('Try again') : back ? tr('Back up and go back') : tr('Back up and update')}
             </button>
             <button type="button" onClick={() => onClose(null)}>

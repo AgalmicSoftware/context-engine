@@ -151,7 +151,7 @@ const deploy = ({ uploadStatus = 0 } = {}) => {
     if (url === BUNDLE_URL) return new Response(newBundle.text);
     if (!url.startsWith(API)) return new Response('offline', { status: 599 });
     script.apiCalls += 1;
-    if (new Headers(init.headers).get('Authorization') !== `Bearer ${TOKEN}`) return reply(null, 403);
+    if (new Headers(init.headers).get('Authorization') !== `Bearer ${TOKEN}`) return reply(null, 401);
     if (url.startsWith(`${API}/accounts?`)) return reply([{ id: ACCOUNT, name: 'Organiser' }]);
     if (url === `${SCRIPT}/settings`) return reply({ compatibility_date: '2024-09-02', compatibility_flags: ['nodejs_compat'], bindings: script.bindings });
     if (url === `${SCRIPT}/deployments` && method === 'GET') return reply({ deployments: [{ versions: script.versions }] });

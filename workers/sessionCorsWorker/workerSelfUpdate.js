@@ -156,9 +156,14 @@ export const executeWorkerSelfUpdate = async ({
   if (!/^[a-f0-9]{32}$/.test(accountId)) {
     const account = await lookupCloudflareAccount({ apiToken: token, fetchImpl, env });
     if (!account.ok) {
-      return tokenRefused(account)
-        ? refuse(403, 'update_token_rejected', 'Cloudflare did not accept this token.')
-        : refuse(Number(account.status) === 409 || Number(account.status) === 404 ? 409 : 502, 'update_account_unresolved', account.error);
+      const status = Number(account.status);
+      if (status === 401) return refuse(403, 'update_token_rejected', 'Cloudflare did not accept this token.');
+      // A token narrowed to one Worker often may not list accounts, and one for
+      // several accounts cannot say which: either way the account ID settles it.
+      return refuse([403, 404, 409].includes(status) ? 409 : 502, 'update_account_unresolved',
+        status === 403 ? 'Cloudflare did not let this token list its accounts. Check the token, or give the Cloudflare account ID.'
+          : status === 409 ? 'This token reaches more than one Cloudflare account. Give the Cloudflare account ID.'
+            : `${account.error} If it persists, give the Cloudflare account ID.`);
     }
     accountId = account.accountId;
   }
