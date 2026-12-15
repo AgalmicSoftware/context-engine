@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 import { SESSION_TEMPLATE_FORMAT, validateSessionTemplate } from '@ce-shared/sessionTemplate.mjs';
 import type { SetupVoiceModel } from '../../../utilities/audio/openAiVoiceKey';
@@ -27,6 +27,7 @@ const DRAFT = draftOf({ sessionName: 'Library hours' });
 const setup = ({ model = 'gpt-realtime-2.1', draft = DRAFT }: { model?: SetupVoiceModel; draft?: unknown } = {}) => {
   let options!: StartOptions;
   const session = {
+    mediaStream: { id: 'call-microphone' },
     stop: jest.fn(async () => ({ transcript: '', turns: [] })),
   } as unknown as RealtimeInterviewSession & {
     stop: jest.Mock;
@@ -75,18 +76,78 @@ describe('Talk it through on the page', () => {
     expect(screen.getByText('Nothing is created until you press Create.')).toBeInTheDocument();
   });
 
-  it('shows the conversation in place as it goes', async () => {
-    const h = setup();
+  it('keeps Live text collapsed and groups word, punctuation and subword fragments by speaker', async () => {
+    const h = setup({ model: 'gpt-live-1.1' });
     await h.connected();
-    act(() =>
-      h.options().onTranscript?.('', [
-        { itemId: 'a', role: 'interviewer', text: 'What is this session for?' },
-        { itemId: 'b', role: 'responder', text: 'Choosing library hours.' },
-      ]),
-    );
+    const parts = (role: 'interviewer' | 'responder', words: string[]) =>
+      words.map((text, index) => ({ itemId: role + index, text, fragment: true, role }));
+    const question = parts('interviewer', [
+      'Sure',
+      ',',
+      ' I’ll',
+      ' help you',
+      ' set',
+      ' it up',
+      '.',
+      ' What',
+      '’s',
+      ' the',
+      ' session',
+      ' for',
+      '?',
+    ]);
+    act(() => h.options().onTranscript?.('', question));
+    expect(screen.queryByRole('list', { name: 'Conversation' })).not.toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: 'Transcript' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
     const transcript = screen.getByRole('list', { name: 'Conversation' });
-    expect(transcript).toHaveTextContent('AssistantWhat is this session for?');
-    expect(transcript).toHaveTextContent('YouChoosing library hours.');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute('aria-controls', transcript.id);
+    expect(within(transcript).getByRole('listitem')).toHaveTextContent(
+      'AssistantSure, I’ll help you set it up. What’s the session for?',
+    );
+    const answer = parts('responder', ['Impro', 'ving', ' local', ' parks', '.']);
+    act(() => h.options().onTranscript?.('', [...question, ...answer]));
+    const rows = within(transcript).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toHaveTextContent('YouImproving local parks.');
+    fireEvent.click(toggle);
+    expect(screen.queryByRole('list', { name: 'Conversation' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hang up' }));
+    fireEvent.click(toggle);
+    expect(screen.getByRole('list', { name: 'Conversation' })).toHaveTextContent('Improving local parks.');
+    fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    expect(screen.queryByText('Improving local parks.')).not.toBeInTheDocument();
+    act(() => h.options().onTranscript?.('', [{ itemId: 'a', role: 'interviewer', text: 'New call.' }]));
+    expect(screen.getByRole('button', { name: 'Transcript' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('uses the active call’s microphone for the waveform and releases the analyser on hang up', async () => {
+    const previous = Object.getOwnPropertyDescriptor(window, 'AudioContext');
+    const analyser = {};
+    const source = { connect: jest.fn(), disconnect: jest.fn() };
+    const audio = {
+      createAnalyser: jest.fn(() => analyser),
+      createMediaStreamSource: jest.fn((_stream: MediaStream) => source),
+      close: jest.fn(async () => {}),
+    };
+    Object.defineProperty(window, 'AudioContext', { configurable: true, value: jest.fn(() => audio) });
+    try {
+      const h = setup();
+      expect(screen.queryByTestId('ce-setup-voice-waveform')).not.toBeInTheDocument();
+      await h.connected();
+      expect(screen.getByTestId('ce-setup-voice-waveform').querySelector('canvas')).toBeInTheDocument();
+      expect(audio.createMediaStreamSource).toHaveBeenCalledWith(h.session.mediaStream);
+      expect(source.connect).toHaveBeenCalledWith(analyser);
+      fireEvent.click(screen.getByRole('button', { name: 'Hang up' }));
+      expect(screen.queryByTestId('ce-setup-voice-waveform')).not.toBeInTheDocument();
+      expect(source.disconnect).toHaveBeenCalledWith(analyser);
+      expect(audio.close).toHaveBeenCalledTimes(1);
+    } finally {
+      if (previous) Object.defineProperty(window, 'AudioContext', previous);
+      else Reflect.deleteProperty(window, 'AudioContext');
+    }
   });
 
   it('applies a tool call that passes the template check, marks its section and answers the model', async () => {
@@ -118,9 +179,54 @@ describe('Talk it through on the page', () => {
         draft={draftOf({ sessionName: 'Library hours', sessionInfo: 'When should the library open?' })}
       />,
     );
-    expect(screen.getByTestId('ce-setup-voice-changes')).toHaveTextContent(
-      'sessionInfo: (empty) → When should the library open?',
+    expect(screen.getByTestId('ce-setup-voice-changes')).toHaveTextContent('Description When should the library open?');
+  });
+
+  it('shows named groups, public visibility and a closing time without losing two same-turn questions', async () => {
+    const h = setup();
+    const onGroups = jest.fn();
+    const onOptions = jest.fn();
+    const form = { groups: [], onGroups, onOptions };
+    h.view.rerender(<SetupVoice {...h.props} draft={DRAFT} form={form} />);
+    await h.connected();
+    const send = jest.fn((_message: unknown) => true);
+    let id = 0;
+    const call = (name: string, args: unknown) => ({
+      type: 'function_call',
+      call_id: String(++id),
+      name,
+      arguments: JSON.stringify(args),
+    });
+    act(() =>
+      h.options().onEvent?.(
+        {
+          type: 'response.done',
+          response: {
+            output: [
+              call('add_question', { prompt: 'Where?', type: 'freeform' }),
+              call('add_question', { prompt: 'Which?', type: 'multichoice', options: ['Slide', 'Handlebars'] }),
+              call('add_groups', { names: ['Slide', 'Handlebars'] }),
+              call('set_end_time', { daysFromNow: 7 }),
+              call('set_options', { resultsVisibility: 'public' }),
+              call('read_draft', {}),
+            ],
+          },
+        },
+        send,
+      ),
     );
+    expect(onGroups.mock.calls[0][0]).toMatchObject([{ label: 'Slide' }, { label: 'Handlebars' }]);
+    const updated = onOptions.mock.calls[0][0];
+    expect(updated.questions).toHaveLength(2);
+    expect(updated.sessionEndsAt).toBeTruthy();
+    expect(updated.sessionModeProfile.results.visibility).toBe('public_full_if_storage_public');
+    h.view.rerender(<SetupVoice {...h.props} draft={updated} form={{ ...form, groups: onGroups.mock.calls[0][0] }} />);
+    const summary = screen.getByTestId('ce-setup-voice-changes');
+    expect(summary).toHaveTextContent('Slide, Handlebars');
+    expect(summary).toHaveTextContent('Anyone can see all answers');
+    expect(summary).toHaveTextContent('End time');
+    expect(summary).toHaveTextContent('2 questions');
+    expect(summary).not.toHaveTextContent('sessionModeProfile');
   });
 
   it('applies nothing the template check refuses, and tells the model why', async () => {
@@ -227,12 +333,16 @@ describe('Talk it through on the page', () => {
     expect(h.props.onApply).not.toHaveBeenCalled();
   });
 
-  it('keeps the interview settings a change leaves out, for the next call before the page re-renders', async () => {
+  it.each([undefined, true])('keeps interview settings through a partial voice edit (sharing %s)', async (sharing) => {
     const h = setup({
       draft: draftOf({
         sessionName: 'Library hours',
         interviewModeEnabled: true,
-        interviewMode: { openingMode: 'auto', steeringPrompt: 'Ask about weekends.' },
+        interviewMode: {
+          openingMode: 'auto',
+          steeringPrompt: 'Ask about weekends.',
+          ...(sharing === undefined ? {} : { shareDraftChangesByDefault: sharing }),
+        },
       }),
     });
     await h.connected();
@@ -251,6 +361,8 @@ describe('Talk it through on the page', () => {
     });
     const read = JSON.parse((send.mock.calls[1] as unknown as [{ item: { output: string } }])[0].item.output);
     expect(read.interviewMode).toEqual({
+      ...DRAFT.interviewMode,
+      shareDraftChangesByDefault: sharing ?? false,
       openingMode: 'owner',
       openingPrompt: 'Which hours suit you?',
       steeringPrompt: 'Ask about weekends.',

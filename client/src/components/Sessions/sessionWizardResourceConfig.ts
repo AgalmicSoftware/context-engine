@@ -100,33 +100,33 @@ const RESOURCE_SECRET_FIELDS: Record<string, SessionWizardSecretField[]> = Objec
   ],
 });
 
+const aiKeyHelp = (provider: string) =>
+  tr(
+    'Your {provider} API key. Create gives it to the session’s Worker, which keeps it secret. When {provider} is your Thinking provider, Suggest questions sends it straight to {provider}. It is never saved in this browser or in templates.',
+    { provider },
+  );
+
 const AI_PROVIDER_SECRET_FIELDS: Readonly<Record<string, SessionWizardSecretField>> = Object.freeze({
   openai: {
     key: 'openaiKey',
     label: tr('OpenAI key'),
     type: 'password',
     required: true,
-    help: tr(
-      'Your OpenAI API key. Create gives it to the session’s Worker, which keeps it secret. Suggest questions sends it from this browser straight to OpenAI. It is never saved in this browser or in templates.',
-    ),
+    help: aiKeyHelp('OpenAI'),
   },
   anthropic: {
     key: 'anthropicKey',
     label: tr('Anthropic key'),
     type: 'password',
     required: true,
-    help: tr(
-      'Your Anthropic API key, for the Claude models chosen under AI. Create gives it to the session’s Worker, which keeps it secret. It is never saved in this browser or in templates.',
-    ),
+    help: aiKeyHelp('Anthropic'),
   },
   openrouter: {
     key: 'openrouterKey',
     label: tr('OpenRouter key'),
     type: 'password',
     required: true,
-    help: tr(
-      'Your OpenRouter API key, for the models chosen under AI. Create gives it to the session’s Worker, which keeps it secret. It is never saved in this browser or in templates.',
-    ),
+    help: aiKeyHelp('OpenRouter'),
   },
 });
 
@@ -145,7 +145,7 @@ export const resolveSessionWizardAiModelProviders = (
 
 // The OpenAI key where another provider runs the session's text tasks: Create works without it.
 const OPENAI_EXTRAS_HELP = tr(
-  'Optional: the session’s models are on another provider. Voice interviews, transcription of recorded answers, Suggest questions, Talk it through and analysis-card portraits need an OpenAI key, and don’t run without one. Create gives it to the session’s Worker, which keeps it secret. It is never saved in this browser or in templates.',
+  'An OpenAI key is optional for this session. Voice interviews, transcription of recorded answers, Talk it through and analysis-card portraits need one. Create gives it to the session’s Worker, which keeps it secret. It is never saved in this browser or in templates.',
 );
 
 export const resolveSessionWizardResourceSecretFields = (

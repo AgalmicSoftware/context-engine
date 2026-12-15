@@ -130,20 +130,24 @@ const orderConversationTurns = (turns: RealtimeInterviewTurn[], slots: Map<strin
   return [...turns].sort((a, b) => position(a) - position(b));
 };
 
-export const buildRealtimeInterviewTranscript = (turns: RealtimeInterviewTurn[]): string => {
+/** Live delivers fragments, including punctuation and parts of words. Realtime delivers complete turns. */
+export const groupRealtimeInterviewTurns = (turns: RealtimeInterviewTurn[]) => {
   const ordered = turns.some((turn) => turn.fragment)
     ? [...turns].sort((a, b) => (a.startMs ?? Infinity) - (b.startMs ?? Infinity))
     : turns;
-  const rows: Array<{ role: RealtimeInterviewTurn['role']; text: string; fragment?: boolean }> = [];
+  const rows: Array<Pick<RealtimeInterviewTurn, 'itemId' | 'role' | 'text' | 'fragment'>> = [];
   for (const turn of ordered) {
     const previous = rows[rows.length - 1];
     // Preserve exact deltas and speaker boundaries so a short reply retains its question context.
     if (turn.fragment && previous?.fragment && previous.role === turn.role) previous.text += turn.text;
-    else rows.push({ role: turn.role, text: turn.text, fragment: turn.fragment });
+    else rows.push({ itemId: turn.itemId, role: turn.role, text: turn.text, fragment: turn.fragment });
   }
-  return rows
-    .filter((row) => row.text.trim())
-    .map((row) => `${row.role === 'interviewer' ? 'Interviewer' : 'Responder'}: ${row.text.trim()}`)
+  return rows.map(({ itemId, role, text }) => ({ itemId, role, text: text.trim() })).filter((row) => row.text);
+};
+
+export const buildRealtimeInterviewTranscript = (turns: RealtimeInterviewTurn[]): string => {
+  return groupRealtimeInterviewTurns(turns)
+    .map((row) => `${row.role === 'interviewer' ? 'Interviewer' : 'Responder'}: ${row.text}`)
     .join('\n');
 };
 

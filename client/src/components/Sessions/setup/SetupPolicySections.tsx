@@ -449,10 +449,14 @@ const EnvelopeRules = ({
 type AccessProps = PolicyProps & {
   /** On-chain sessions: the SBT gates panel. */
   gates?: React.ReactNode;
+  /** True where this site offers Google sign-in and the session's Worker keeps the choice to leave it out. */
+  googleSignInSupported?: boolean;
+  googleSignInSiteConfigured?: boolean;
 };
 
 export const SetupAccessSection = ({
   draft,
+  onChange,
   mode,
   open,
   onToggle,
@@ -460,11 +464,15 @@ export const SetupAccessSection = ({
   editProfile,
   registryChainId,
   gates = null,
+  googleSignInSupported = false,
+  googleSignInSiteConfigured = true,
 }: AccessProps) => {
   const profile = profileOf(draft);
   const sectionConflicts = conflicts.filter((conflict) => conflict.section === 'access');
   if (!profile) return null;
   const workerHosted = profile.authority.mode === 'worker_canonical';
+  const googleReasonId =
+    mode === 'create' && workerHosted && !googleSignInSupported ? 'ce-setup-google-unavailable' : undefined;
   const hasRegistryChain = !!(profile.evm.registryChainId || registryChainId);
   // On a Worker-hosted session SBT holders are the one choice here, below.
   const permissions = profile.authorization.mechanisms
@@ -483,6 +491,28 @@ export const SetupAccessSection = ({
       <SetupFact id="ce-setup-sign-in" label={tr('Sign-in')} help={SIGN_IN_HELP} testId="ce-setup-sign-in">
         {signInMethods(profile)}
       </SetupFact>
+      {/* Keep an existing opt-out visible so it can be reversed even if support changes. */}
+      {workerHosted && (mode === 'create' || googleSignInSupported || draft.googleSignInEnabled === false) ? (
+        <SetupCheck
+          id="ce-setup-google-sign-in"
+          descriptionId={googleReasonId}
+          label={tr('Offer Google sign-in')}
+          help={tr(
+            'Shows “Continue with Google” in this session’s log-in window. Unticked, the button is left out there; accounts already made with Google keep working. Changing it signs nobody out.',
+          )}
+          disabled={!googleSignInSupported && draft.googleSignInEnabled !== false}
+          checked={draft.googleSignInEnabled !== false}
+          testId="ce-setup-google-sign-in"
+          onChange={(checked) => onChange(['googleSignInEnabled'], checked)}
+        />
+      ) : null}
+      {googleReasonId ? (
+        <p id={googleReasonId} className={styles.hint}>
+          {googleSignInSiteConfigured
+            ? tr('The Session Worker must support this setting before participants can use Google sign-in.')
+            : tr('This site has no Google sign-in configured.')}
+        </p>
+      ) : null}
       <SetupFact
         id="ce-setup-permissions"
         label={tr('Permissions')}

@@ -1379,9 +1379,11 @@ adds it answers `409` `answer_store_fixed`, "answerStore can only be set when
 the session is created.", whether or not the session has answers: an upload
 already under way would still be written to KV, where such a session never
 reads. Once set it cannot be changed or removed (`409` `answer_store_fixed`); a
-save that leaves the key out keeps it. The site sends it when a session is made
-from `/new?answerStore=coordinator-v1`, and stops the save if the Worker does
-not advertise the feature. `GET /session-config` shows `answerStore` for a
+save that leaves the key out keeps it. For a new compatible Cloudflare session,
+the site requests this store from plain `/new` on the first save. A previously
+configured session keeps its original store. An explicit
+`/new?answerStore=coordinator-v1` link still requires Worker support.
+`GET /session-config` shows `answerStore` for a
 session that has it. There is no deploy helper setting for it; the key belongs
 to the session's config, not to the Worker.
 
@@ -1903,8 +1905,10 @@ to that comparison. The card offers the update only to a Worker on its
 `workers.dev` address, where the Worker can name its own script. **Go back** is offered to the pinned release only when every
 release since has `canGoBack: true` in that file. **Create a Cloudflare key for
 someone else** opens Cloudflare's form for an account-owned token with Workers
-Scripts edit; the organiser limits it there to the one Worker (**Specified
-Workers**).
+Scripts edit. Choose **Specified Workers**, select only this session's
+Worker and choose **Editor**. Clear any broader permissions. Set **Token
+expiration** to **7 days** and share the temporary token privately. Keep
+the original setup token, AI keys and recovery key private.
 
 ### Encrypted Envelope Archive
 

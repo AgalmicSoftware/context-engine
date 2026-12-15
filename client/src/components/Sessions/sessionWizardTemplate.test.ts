@@ -66,6 +66,22 @@ const importProfiles = (): Array<[string, SessionModeProfile]> => [
 ];
 
 describe('session templates and the setup draft', () => {
+  it('starts research sharing off and preserves an explicit choice through partial imports and reloads', () => {
+    const partial = given({ format: SESSION_TEMPLATE_FORMAT, interviewMode: { steeringPrompt: 'Be brief' } });
+    expect(applySessionTemplateToDraft(partial).interviewMode.shareDraftChangesByDefault).toBe(false);
+    for (const shareDraftChangesByDefault of [true, false]) {
+      const imported = applySessionTemplateToDraft(
+        given({ format: SESSION_TEMPLATE_FORMAT, interviewMode: { shareDraftChangesByDefault } }),
+      );
+      const updated = applySessionTemplateToDraft(partial, reload(imported));
+      expect(exportDraft(updated).interviewMode).toMatchObject({
+        steeringPrompt: 'Be brief',
+        shareDraftChangesByDefault,
+      });
+    }
+    expect(buildSessionWizardInitialDraftFromCache().interviewMode.shareDraftChangesByDefault).toBe(false);
+  });
+
   it('exports a fresh setup draft as exactly the template defaults', () => {
     expect(exportDraft(buildSessionWizardDefaultTemplate())).toEqual(defaults());
   });

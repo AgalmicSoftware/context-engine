@@ -1,7 +1,17 @@
 [
   {
+    "release": "0.9.64",
+    "date": "2026-12-15",
+    "canGoBack": false,
+    "changes": [
+      "Agent results count eligible website submissions when participants can see the full room. Visibility and opt-out choices still apply.",
+      "On coordinator sessions, a participant’s agent sees their current readable answers, including edits and clears made on the site."
+    ]
+  },
+  {
     "release": "0.9.63",
     "date": "2026-12-15",
+    "commit": "46ff6b5b805dfc7aaca52fecac95557869bbe849",
     "canGoBack": false,
     "changes": [
       "Admins can check a backup and update this Worker from Hosting on supported Cloudflare addresses.",

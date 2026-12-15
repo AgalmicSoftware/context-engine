@@ -19,7 +19,9 @@ describe('SessionWorkerGroupDraftsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create group' }));
 
     expect(onAdd).toHaveBeenCalledWith('');
-    expect(screen.getByText(/made after this session/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create group' })).toHaveAccessibleDescription(
+      'Each group is made after this session’s Worker is deployed and verified. You can also add groups later.',
+    );
   });
 
   it('offers the normal Worker Group metadata and image controls for queued drafts', () => {

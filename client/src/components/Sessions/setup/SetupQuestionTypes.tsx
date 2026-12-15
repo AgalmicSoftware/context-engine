@@ -39,7 +39,7 @@ const PREVIEWS: Record<string, React.ReactNode> = {
     </span>
   ),
   quadratic: (
-    <span className={`${tiles.typePreviewRow} ${tiles.typePreviewInk}`}>
+    <span className={tiles.typePreviewRow}>
       <QuadraticTypePreview plain />
     </span>
   ),

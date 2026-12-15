@@ -89,5 +89,7 @@ describe('CreateQuestionsAndSurveys.module.scss interview suggestion review guar
 
     expect(start).toBeGreaterThan(-1);
     expect(list).toMatch(/^\s*max-height: 42vh;\s*overflow-y: auto;\s*$/);
+    expect(preview).toContain(":global([id*='multiChoice'][role='group']) label {");
+    expect(preview).toMatch(/label \{\s*color: var\(--ce-panel-text\);\s*overflow-wrap: anywhere;/);
   });
 });

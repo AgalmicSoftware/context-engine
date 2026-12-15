@@ -52,6 +52,7 @@ export type SessionWizardShellProps = {
   manualInputSupported?: boolean;
   /** True where this site offers Google sign-in and the Worker keeps the choice to leave it out. */
   googleSignInSupported?: boolean;
+  googleSignInSiteConfigured?: boolean;
   renderField: SessionWizardRenderField;
   slugPreview: React.ReactNode;
   questionsPublisher?: React.ReactNode;
@@ -107,6 +108,7 @@ const SessionWizardShell = ({
   isWorkerCanonical,
   manualInputSupported = false,
   googleSignInSupported = false,
+  googleSignInSiteConfigured,
   renderField,
   slugPreview,
   questionsPublisher = null,
@@ -127,6 +129,10 @@ const SessionWizardShell = ({
   modalsProps,
 }: SessionWizardShellProps) => {
   const [openSections, setOpenSections] = useState(CLOSED_SECTIONS);
+  React.useEffect(() => {
+    if (!justChanged.size) return;
+    setOpenSections((previous) => ({ ...previous, ...Object.fromEntries([...justChanged].map((key) => [key, true])) }));
+  }, [justChanged]);
   const section = (key: SetupSectionKey) => ({
     draft,
     onChange: updateDraftValue,
@@ -180,12 +186,13 @@ const SessionWizardShell = ({
               {...section('participation')}
               workerHosted={isWorkerCanonical}
               manualInputSupported={manualInputSupported}
-              googleSignInSupported={googleSignInSupported}
             />
             <SetupResultsSection {...section('results')} {...policy} />
             <SetupAccessSection
               {...section('access')}
               {...policy}
+              googleSignInSupported={googleSignInSupported}
+              googleSignInSiteConfigured={googleSignInSiteConfigured}
               gates={
                 <>
                   <EncryptionPanel {...encryptionPanelProps} />

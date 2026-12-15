@@ -1,6 +1,7 @@
 import { recoveryKeyFingerprint } from '../../../../../shared/crypto/recoveryKeyFingerprint.mjs';
 import { useRecoveryKeyCustody } from '../useRecoveryKeyCustody';
 import { useCallback, useRef, type MutableRefObject } from 'react';
+import { utils as ethersUtils } from 'ethers';
 import { normalizeSparseSponsoredBundlePayload } from '../../../utilities/arweave/sponsoredBundles.js';
 import { normalizeBlockLimitsForConfig } from '../../../utilities/session/blockLimits.js';
 import { buildSponsoredFlagFields as buildSponsoredSessionFlagFields } from '../../../utilities/session/sponsoredFlags.js';
@@ -562,6 +563,15 @@ const useSessionWizardWorkerDeploy = ({
           responseWorkerUrl: data?.workerUrl,
           configuredWorkerUrl: configuredWorkerUrlBeforeDeploy,
         });
+        const newWorkerConfig =
+          data?.workerUrl && resolvedDeployWorkerUrl
+            ? {
+                // Sponsored provisioning uses the grant to derive the staged revision.
+                seedRevision: usesSponsoredDeploy
+                  ? `sponsored-revision-${ethersUtils.sha256(ethersUtils.toUtf8Bytes(`sponsored-config:${sponsoredDeployGrantToken}`)).slice(2, 34)}`
+                  : deployAttemptIdentity.configRevision,
+              }
+            : undefined;
         if (data?.workerUrl && resolvedDeployWorkerUrl) {
           updateDraftValue(['corsWorkerUrl'], resolvedDeployWorkerUrl);
           updateDeploymentState({
@@ -591,6 +601,7 @@ const useSessionWizardWorkerDeploy = ({
           getWorkerConfig: () => workerConfigPayload,
           getAdminAddress: () => toStr(runtime.account).trim(),
           signTypedAdminAction: (input) => signTypedAdminAction({ ...input, accountOverride: resolvedAdmin }),
+          newWorkerConfig,
         });
         let configSyncStatus: WorkerSecretSyncResult = { warning: '', note: '', synced: false, skipped: true };
         if (resolvedDeployWorkerUrl) {
@@ -829,6 +840,7 @@ const useSessionWizardWorkerDeploy = ({
           adminAddress: resolvedAdmin,
           config: workerConfigPayload,
           isWorkerCanonical: modeRequirements.isWorkerCanonical,
+          newWorkerConfig,
           signAdminAction: (input) => signTypedAdminAction({ ...input, accountOverride: resolvedAdmin }),
           verify: verifyPublicWorkerDeployment,
         });

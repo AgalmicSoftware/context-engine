@@ -1,6 +1,7 @@
 import { SESSION_TEMPLATE_FORMAT, validateSessionTemplate, type SessionTemplate } from '@ce-shared/sessionTemplate.mjs';
 import { SESSION_SETUP_TOPICS } from './sessionSetupGuide';
 import { buildSessionSetupKickoff } from './sessionSetupKickoff';
+import { createPendingWorkerGroupDraft } from '../sessionWizardPendingWorkerGroups';
 import {
   VOICE_SETUP_TOOLS,
   buildVoiceSetupBrief,
@@ -45,6 +46,26 @@ describe('the voice set-up brief', () => {
     }
   });
 
+  it('uses the question writing rules, browser clock and actual draft tools in both calls', () => {
+    const kickoff = buildSessionSetupKickoff({ setupUrl: 'https://example.org/new' });
+    const instructions = [
+      brief,
+      buildVoiceSetupBrief({ live: true, template: DRAFT }),
+      buildVoiceSetupDelegateBrief(DRAFT),
+    ];
+    for (const text of [...instructions, kickoff]) expect(text).toContain('states one idea in plain, neutral words');
+    for (const text of instructions) {
+      expect(text).toContain('Current browser-local clock');
+      expect(text).toContain('googleSignInAvailability');
+      expect(text).toContain('site_not_configured');
+      expect(text).toContain('worker_support_unconfirmed');
+      expect(text).toContain('add_groups');
+      expect(text).toMatch(/when asking .*groups.*can add groups later/i);
+      expect(text).toContain('set_options');
+      expect(text).not.toContain('Who sees results, and keys');
+    }
+  });
+
   it('never asks for secrets, treats what is read out as data, and leaves Create to the person', () => {
     for (const text of [brief, buildVoiceSetupDelegateBrief(DRAFT)]) {
       expect(text).toMatch(
@@ -79,6 +100,56 @@ describe('the voice set-up brief', () => {
 });
 
 describe('a voice tool call on the draft', () => {
+  it('confirms the tags actually applied to each group without reading private fields', () => {
+    const group = createPendingWorkerGroupDraft('Parents');
+    const form = { draft: {}, groups: [group] };
+    const tags = ['demographic', 'parents'];
+    const change = runVoiceSetupTool(DRAFT, 'change_group', JSON.stringify({ number: 1, tags }), '', form);
+    expect(output(change).groups[0]).toMatchObject({ name: 'Parents', tags });
+    const read = runVoiceSetupTool(DRAFT, 'read_draft', '{}', '', {
+      ...form,
+      groups: [{ ...group, tags: [...tags, '0x' + 'b'.repeat(40)] }],
+    });
+    expect(output(read).groups[0].tags).toEqual(tags);
+    expect(read.output).not.toContain(group.groupId);
+  });
+
+  it('appends a supplied context URL once, preserving notes and previous links', () => {
+    const lib = { label: 'Library', url: 'https://example.org/library' };
+    const hours = { label: 'Hours', url: 'https://example.org/hours' };
+    const sessionContext = { ...DRAFT.sessionContext, links: [lib] };
+    const original = templateOf({ sessionContext });
+    const added = run('add_context_link', hours, original);
+    expect(added.given?.sessionContext).toEqual({ ...sessionContext, links: [lib, hours] });
+    const next = templateOf({ sessionContext: added.given?.sessionContext });
+    expect(output(run('add_context_link', hours, next))).toMatchObject({ ok: true, alreadyAdded: true });
+    expect(run('add_context_link', { url: 'look it up' }).given).toBeUndefined();
+    expect(run('add_context_link', hours, HTML_DRAFT).given).toBeUndefined();
+    expect(VOICE_SETUP_TOOLS.map((t) => t.name)).toContain('add_context_link');
+  });
+
+  it('sets a relative end time, confirms the local time and refuses ambiguous absolute text', () => {
+    const then = new Date();
+    then.setDate(then.getDate() + 7);
+    const outcome = run('set_end_time', { daysFromNow: 7 });
+    expect(output(outcome)).toMatchObject({ ok: true, changed: ['sessionEndsAt'], local: expect.any(String) });
+    expect(Math.abs(Date.parse(outcome.given!.sessionEndsAt!) - then.valueOf())).toBeLessThan(61000);
+    expect(output(run('set_fields', { sessionEndsAt: 'next week' })).ok).toBe(false);
+    expect(output(run('set_fields', { sessionEndsAt: '2020-01-01T15:00:00Z' })).ok).toBe(false);
+    expect(run('set_fields', { sessionEndsAt: '' }).given?.sessionEndsAt).toBe('');
+  });
+  it('supports the interview settings in the form and rejects a mixed unsupported patch', () => {
+    expect(
+      run('set_fields', { interviewMode: { recordingQuestionCount: 4, suggestGroups: true } }).given?.interviewMode,
+    ).toMatchObject({ recordingQuestionCount: 4, suggestGroups: true });
+    expect(run('set_fields', { sessionName: 'New', groups: ['Slide'] }).given).toBeUndefined();
+  });
+  it('resets the reporting minimum when voice turns off admin results, just like the form', () => {
+    const shown = templateOf({ interviewMode: { showFidelityResults: true, fidelityMinimumPeople: 1 } });
+    const patch = run('set_fields', { interviewMode: { showFidelityResults: false } }, shown).given;
+    expect(patch?.interviewMode).toMatchObject({ showFidelityResults: false, fidelityMinimumPeople: 5 });
+    expect(patch?.interviewMode).not.toHaveProperty('shareDraftChangesByDefault');
+  });
   it('reads the draft with numbered questions', () => {
     const draft = output(run('read_draft'));
     expect(draft.questions.map((question: { number: number }) => question.number)).toEqual([1, 2]);

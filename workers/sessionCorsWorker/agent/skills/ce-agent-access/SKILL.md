@@ -78,13 +78,13 @@ drafting. Do not infer the scale of a rating or reorder quadratic options.
 Locked questions remain unavailable even if an earlier read was allowed.
 `/tags` and `/questions/next` help select relevant unanswered questions.
 
-The same list says what has been submitted for the credential's person
-through this API, by any of their keys: `answeredByUser`, `answeredAt`,
-`answerStatus` and `myAnswer`, the answer as sent, with its comment. Answers
-they gave on the session page do not show here, so `answeredByUser: false`
-does not mean they have not answered: ask them when it matters. Drafts never
-show, and a new submission can take some seconds to appear: read again before
-you conclude it is missing.
+Use `answeredByUser`, `answeredAt`, `answerStatus` and `myAnswer` for the
+person's progress. On hosted sessions with coordinator storage, the list
+reflects that account's latest readable answer and comment, including
+changes or clears on the website. Older KV sessions show submissions from
+the person's agent keys only. If the source is unclear, ask before assuming
+an unanswered question is new. Drafts never appear. Allow time for a new
+submission to appear and read again before reporting it missing.
 
 ## Sending answers
 

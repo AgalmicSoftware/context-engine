@@ -35,6 +35,11 @@
     outline: 3px solid var(--ce-focus-ring);
     outline-offset: 3px;
   }
+  .confirm {
+    margin: 12px 0;
+    border-top: 1px solid var(--ce-border-raised);
+    padding-top: 4px;
+  }
   .primary {
     background: var(--ce-action-accent);
     color: var(--ce-action-accent-text);

@@ -18,10 +18,10 @@ const answer = (overrides = {}) => ({
   createdAt: '2026-10-28T00:00:00.000Z', requestId: 'first', label: 'Agree', ...overrides,
 });
 
-test('HTTP JSON and image include only groups that meet the minimum size', async () => {
+test('agent-only HTTP JSON and image include only groups that meet the minimum size', async () => {
   const f = fixture(); f.withCoordinator(); f.env.CE_STORAGE_INDEX_KV = f.env.GROUP_KV;
   f.config.storageProfile = { backend: 'cloudflare', payloadAccessControl: { gate: 'public', encryption: 'none' } };
-  f.config.sessionModeProfile.results = { visibility: 'public_full_if_storage_public',
+  f.config.sessionModeProfile.results = { visibility: 'participant_aggregate',
     exposure: { anonymizedGroupsEnabled: true, minGroupSize: 2 } };
   const agent = await f.credential({ scopes: ['read_questions', 'pose_questions'] });
   await jsonOk(await f.request('/api/agent/questions/create', { method: 'POST', token: agent.token,

@@ -1,5 +1,6 @@
 import {
   buildRealtimeInterviewTranscript,
+  groupRealtimeInterviewTurns,
   readRealtimeResponderTurn,
   REALTIME_INTERVIEW_OPENING_INSTRUCTION,
   startSessionRealtimeInterview,
@@ -7,6 +8,28 @@ import {
 import { holdSignIn, holdSignInAndProof, TEST_READ_PROOF } from '../worker/workerSessionReadHeaders.testUtils';
 
 describe('realtime interview transcript collection', () => {
+  it('groups timed Live fragments for display without changing raw events or merging completed turns', () => {
+    const turns = [
+      { itemId: 'answer', role: 'responder', text: ' Local parks.', fragment: true, startMs: 30 },
+      { itemId: 'end', role: 'interviewer', text: '’s the session for?', fragment: true, startMs: 20 },
+      { itemId: 'start', role: 'interviewer', text: 'What', fragment: true, startMs: 10 },
+      { itemId: 'again', role: 'interviewer', text: 'Who will take part?', fragment: true, startMs: 40 },
+    ] as const;
+    const rows = groupRealtimeInterviewTurns([...turns]);
+    expect(rows.map(({ itemId, text }) => [itemId, text])).toEqual([
+      ['start', 'What’s the session for?'],
+      ['answer', 'Local parks.'],
+      ['again', 'Who will take part?'],
+    ]);
+    expect(turns[2].text).toBe('What');
+    expect(
+      groupRealtimeInterviewTurns([
+        { itemId: 'a', role: 'responder', text: 'Hi.' },
+        { itemId: 'b', role: 'responder', text: 'One more thing.' },
+      ]),
+    ).toHaveLength(2);
+  });
+
   it('collects only completed responder transcription events', () => {
     expect(
       readRealtimeResponderTurn({

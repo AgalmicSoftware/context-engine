@@ -68,6 +68,7 @@ const installCallStandIns = () => {
     }
     close() {
       this.connectionState = 'closed';
+      void voice.audio?.close();
     }
   }
   window.RTCPeerConnection = Peer;
@@ -75,7 +76,18 @@ const installCallStandIns = () => {
     voice.channel.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(event) }));
   Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
     configurable: true,
-    value: async () => new AudioContext().createMediaStreamDestination().stream,
+    value: async () => {
+      // A signal for the analyser, connected only to the test stream. No microphone or speakers.
+      const audio = new AudioContext();
+      voice.audio = audio;
+      const destination = audio.createMediaStreamDestination();
+      const oscillator = audio.createOscillator();
+      oscillator.type = 'triangle';
+      oscillator.connect(destination);
+      oscillator.start();
+      await audio.resume();
+      return destination.stream;
+    },
   });
 };
 
@@ -100,7 +112,7 @@ const browser = await chromium.launch({ headless: true });
 const requests = [];
 let page;
 try {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/Edmonton', reducedMotion: 'no-preference' });
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseUrl });
   await context.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (route) => route.abort());
   const violations = await installClientSecurityHeaders(context, baseUrl);
@@ -116,7 +128,8 @@ try {
   }, DRAFT_CACHE_KEY);
   await context.addInitScript(installCallStandIns);
   page = await context.newPage();
-  await page.goto(`${baseUrl}/new`, { waitUntil: 'domcontentloaded' });
+  const explicitStore = process.env.EXPLICIT_ANSWER_STORE === 'true';
+  await page.goto(`${baseUrl}/new${explicitStore ? '?answerStore=coordinator-v1' : ''}`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('ce-wizard-session-name').waitFor({ timeout: 30000 });
 
   // The dialog: the key, one check of it at OpenAI, then the call.
@@ -137,6 +150,14 @@ try {
   await page.waitForFunction(() => window.__voiceSmoke.channel?.readyState === 'open', null, { timeout: 15000 });
   await page.evaluate(() => window.__voiceSmoke.deliver({ type: 'session.started' }));
   await panel.getByText('Listening').waitFor({ timeout: 15000 });
+  const waveform = panel.getByTestId('ce-setup-voice-waveform');
+  await waveform.waitFor();
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('[data-testid="ce-setup-voice-waveform"] canvas');
+    if (!canvas) return false;
+    const pixels = new Uint32Array(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.buffer);
+    return pixels.some((pixel) => pixel !== pixels[0]);
+  }, null, { timeout: 15000 });
   const live = requests.find((request) => request.url === `${OPENAI}/v1/live/sessions` && request.method === 'POST');
   assert(live, 'The call is opened at OpenAI');
   const opened = JSON.parse(live.body);
@@ -144,16 +165,20 @@ try {
   assert.match(opened.session.instructions, /Open by asking what the session is for/, 'It asks the purpose first');
   assert.deepEqual(
     opened.session.delegation.responses.tools.map((tool) => tool.name),
-    ['read_draft', 'set_fields', 'add_question', 'change_question', 'remove_question'],
+    ['read_draft', 'set_fields', 'add_context_link', 'add_question', 'change_question', 'set_end_time', 'set_options', 'add_groups', 'change_group', 'remove_question'],
     'The backend holds the draft tools',
   );
   assert.equal(opened.transport.sdp, 'v=0\r\no=voice-smoke-offer\r\n', 'The browser sends its own offer');
 
-  // The conversation shows in place, and the backend's tool calls fill in the page.
+  // Live streams punctuation and parts of words as separate events. The backend's tool calls fill in the page.
   await page.evaluate(() => {
     const { deliver } = window.__voiceSmoke;
-    deliver({ type: 'session.output_transcript.delta', event_id: 'a1', delta: 'What is the session for?' });
-    deliver({ type: 'session.input_transcript.delta', event_id: 'u1', delta: 'Choosing the library’s hours.' });
+    ['What', '’s', ' the', ' session', ' for', '?'].forEach((delta, index) =>
+      deliver({ type: 'session.output_transcript.delta', event_id: 'a' + index, delta }),
+    );
+    ['Choos', 'ing', ' the library', '’s', ' hours', '.'].forEach((delta, index) =>
+      deliver({ type: 'session.input_transcript.delta', event_id: 'u' + index, delta }),
+    );
     const call = (id, name, args) => ({
       type: 'response.event',
       delegation_id: 'd1',
@@ -166,11 +191,24 @@ try {
     deliver({ type: 'session.delegation.created', delegation: { id: 'd1', type: 'delegation', target: 'responses' } });
     deliver(call('c1', 'set_fields', { sessionName: 'Library hours', sessionInfo: 'When should the library open?' }));
     deliver(call('c2', 'add_question', { prompt: 'The library should open on Sundays.', type: 'binary' }));
+    deliver(call('c3','add_question',{prompt:'Which addition would you prefer?',type:'multichoice',options:['Slide','Handlebars'],singleSelect:true}));
+    deliver(call('c4','add_groups',{names:['Slide','Handlebars']}));
+    deliver(call('c5','set_end_time',{daysFromNow:7}));
+    deliver(call('c6','set_options',{resultsVisibility:'public'}));
+    deliver(call('c7','add_context_link',{label:'Hours', url:'https://example.org/library'}));
     deliver({ type: 'response.event', delegation_id: 'd1', event: { type: 'response.completed' } });
   });
+  const toggle = panel.getByTestId('ce-setup-voice-transcript-toggle');
   const transcript = panel.getByRole('list', { name: 'Conversation' });
-  await transcript.getByText('What is the session for?').waitFor({ timeout: 15000 });
+  await toggle.waitFor();
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(await transcript.isVisible(), false, 'Live words stay collapsed until requested');
+  await toggle.press('Enter');
+  await transcript.getByText('What’s the session for?').waitFor({ timeout: 15000 });
   await transcript.getByText('Choosing the library’s hours.').waitFor();
+  assert.equal(await transcript.getByRole('listitem').count(), 2, 'One row per speaker turn');
+  await toggle.press('Space');
+  await transcript.waitFor({ state: 'hidden' });
   const name = page.getByTestId('ce-wizard-session-name');
   await page.waitForFunction(() => document.querySelector('[data-testid="ce-wizard-session-name"]')?.value === 'Library hours');
   assert.equal(await page.getByTestId('ce-wizard-session-info').inputValue(), 'When should the library open?');
@@ -183,19 +221,94 @@ try {
     DRAFT_CACHE_KEY,
     { timeout: 15000 },
   );
-  await panel.getByTestId('ce-setup-voice-changes').getByText('sessionName').waitFor();
+  const changes = panel.getByTestId('ce-setup-voice-changes');
+  await changes.getByText('Name', {exact:true}).waitFor();
+  await changes.getByText('Slide, Handlebars').waitFor();
+  assert.equal(await page.getByLabel('URL 1', { exact: true }).inputValue(), 'https://example.org/library');
+  await changes.getByText('Anyone can see all answers').waitFor();
+  await changes.getByText('End time').waitFor();
+  assert.equal(await page.getByTestId('ce-new-worker-group-draft').count(), 2);
+  assert.equal(await page.getByTestId('ce-setup-results-visibility').inputValue(), 'public_full_if_storage_public');
+  assert.equal(await page.getByTestId('ce-setup-question').count(), 2);
+  await page.getByTestId('ce-setup-question').nth(1).getByRole('heading', {name:'Which addition would you prefer?'}).waitFor();
+  const end = await page.getByLabel('End time', {exact:true}).inputValue();
+  const days = await page.evaluate((value) => {
+    const local = new Date();
+    local.setDate(local.getDate()+7);
+    return Math.abs(new Date(value).getTime() - local.getTime());
+  }, end);
+  assert.ok(days < 61000, 'The end time on the page is one week from now in the browser zone');
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(() => document.fonts.ready);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+      'Changed headings and controls must fit the viewport');
+    const clipped = await page.getByTestId('ce-new-worker-group-draft').first().locator('select').evaluateAll((nodes) => {
+      const context = document.createElement('canvas').getContext('2d');
+      return nodes.filter((el) => {
+        const css = getComputedStyle(el);
+        context.font = css.font;
+        const space = el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - 16;
+        return context.measureText(el.selectedOptions[0].text).width > space;
+      }).map((el) => el.selectedOptions[0].text);
+    });
+    assert.deepEqual(clipped, [], `Group choices must fit the control at ${width}px`);
+  }
+  await page.setViewportSize({width:1280,height:900});
   const replies = await page.evaluate(() => window.__voiceSmoke.channel.sent.map((message) => message.type));
   assert.deepEqual(
     replies,
-    ['session.instructions.append', 'response.item.create', 'response.item.create', 'response.create'],
-    'The page answers both tool calls, then asks the call to go on',
+    ['session.instructions.append', ...Array(7).fill('response.item.create'), 'response.create'],
+    'The page answers all seven tool calls, then asks the call to go on',
   );
 
   // Hanging up keeps the filled form; nothing is created.
   await panel.getByRole('button', { name: 'Hang up' }).click();
   await panel.getByText('Call ended.', { exact: false }).waitFor();
+  assert.equal(await waveform.count(), 0, 'The waveform stops with the call');
   assert.equal(await name.inputValue(), 'Library hours', 'The form keeps what the call filled in');
   assert.equal((await draftOf(page))?.sessionName, 'Library hours', 'The draft keeps it too');
+
+  const more = page.getByTestId('ce-setup-more-participation');
+  if (await more.getAttribute('aria-expanded') === 'false') await more.click();
+  await page.getByRole('button', { name: 'Interview settings', exact: true }).click();
+  const research = page.getByTestId('ce-wizard-interview-fidelity');
+  const sharing = page.getByLabel('Share AI draft changes for research by default', { exact: true });
+  assert.match(await research.innerText(), /Participants opt in/);
+  assert.equal(await sharing.isVisible(), false);
+  await research.press('Enter');
+  await sharing.waitFor();
+  assert.equal(await sharing.isChecked(), false, 'A new session leaves research sharing to each person');
+  const results = page.getByTestId('ce-wizard-interview-fidelity-results');
+  const minimum = page.getByTestId('ce-wizard-interview-fidelity-minimum');
+  assert.equal(await minimum.count(), 0);
+  await results.check();
+  await minimum.waitFor();
+  assert.equal(await sharing.isChecked(), false, 'Admin results cannot opt people into sharing');
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(() => document.fonts.ready);
+    const section = page.getByTestId('ce-setup-section-participation');
+    assert.ok(await section.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+      'The expanded interview choices must fit the screen');
+    const clipped = await section.locator('select:visible').evaluateAll((selects) => {
+      const ctx = document.createElement('canvas').getContext('2d');
+      return selects.filter((el) => {
+        const style = getComputedStyle(el);
+        ctx.font = style.font;
+        const arrow = style.appearance === 'none' ? 0 : 16;
+        const space = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - arrow;
+        return ctx.measureText(el.selectedOptions[0].text).width > space + 1;
+      }).map((el) => el.selectedOptions[0].text);
+    });
+    assert.deepEqual(clipped, [], `Interview choices must fit the control at ${width}px`);
+    if (process.env.OUTPUT_DIR) {
+      await section.screenshot({ path: `${process.env.OUTPUT_DIR}/interviews-${width}.png` });
+    }
+  }
+  await results.uncheck();
+  await research.press('Space');
+  await page.setViewportSize({ width: 1280, height: 900 });
 
   // Where the key went: only to OpenAI, never into storage, the address, a template or a link.
   const carriers = requests.filter((request) =>
@@ -238,6 +351,32 @@ try {
   await page.getByText('Share link copied. It carries no keys or tokens.', { exact: true }).waitFor({ timeout: 15000 });
   const link = await page.evaluate(() => navigator.clipboard.readText());
   assert.equal(exported.includes(KEY) || link.includes(KEY), false, 'Templates and links carry no key');
+  assert.equal(new URL(link).searchParams.get('answerStore'), explicitStore ? 'coordinator-v1' : null);
+  const reopened = await context.newPage();
+  await reopened.goto(link, {waitUntil:'domcontentloaded'});
+  await reopened.getByTestId('ce-template-link-accept').click();
+  const importToggle = reopened.getByTestId('ce-setup-question-json-toggle');
+  await importToggle.press('Enter');
+  assert.equal(await reopened.getByTestId('ce-setup-more-questions').getAttribute('aria-expanded'), 'false');
+  await reopened.getByTestId('ce-setup-question-json-copy').click();
+  await reopened.getByTestId('ce-setup-question-json-status').filter({ hasText: 'Copied to clipboard' }).waitFor();
+  const formatting = await reopened.evaluate(() => navigator.clipboard.readText());
+  assert.ok(formatting.includes('JSON array') && formatting.includes('freeform'));
+  await reopened.getByTestId('ce-setup-question-json-input').fill('[{"prompt":"What else would help?","type":"freeform"}]');
+  await reopened.getByTestId('ce-setup-question-json-add').click();
+  const review = reopened.getByTestId('ce-setup-suggested-toggle');
+  await review.waitFor();
+  assert.equal(await reopened.getByTestId('ce-setup-question').count(), 3);
+  await review.press('Space');
+  assert.equal(await reopened.getByTestId('ce-setup-question').first().isVisible(), false);
+  await review.press('Enter');
+  await reopened.getByRole('button', {name:'Remove question 3'}).click();
+  await reopened.getByTestId('ce-setup-question').nth(1).getByRole('heading',{name:'Which addition would you prefer?'}).waitFor();
+  await reopened.getByTestId('ce-setup-more-participation').click();
+  assert.equal(await reopened.getByLabel('End time',{exact:true}).inputValue(), end);
+  await reopened.getByTestId('ce-setup-more-results').click();
+  assert.equal(await reopened.getByTestId('ce-setup-results-visibility').inputValue(), 'public_full_if_storage_public');
+  await reopened.close();
   assert.deepEqual(violations, [], 'The call breaks no content security rule');
   console.log(`Voice set-up smoke passed: ${requests.filter((r) => r.url.startsWith(OPENAI)).length} OpenAI requests, all stand-ins.`);
 } catch (error) {

@@ -123,7 +123,7 @@ and yours on yours. There is no client secret anywhere in this flow.
 
 ### One session can leave it out
 
-A session's admin can untick **Offer Google sign-in**, under Participation on
+A session's admin can untick **Offer Google sign-in**, under **Access and identity** on
 `/new` and in Session Settings. It is ticked unless they untick it. Unticked,
 that session's log-in window shows no "Continue with Google". The box appears
 only on a site that has a Google client ID, for a session whose Session Worker

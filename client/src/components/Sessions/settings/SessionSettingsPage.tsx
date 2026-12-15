@@ -9,7 +9,7 @@ import { useContextGroups } from '../../../utilities/docLibrary/useContextGroups
 import { useSessionContextSources } from '../../../utilities/docLibrary/useSessionContextSources';
 import { templateContextFiles } from '../../../utilities/docLibrary/contextSources';
 import { SessionTemplateActions, SetupQuestionsPublisher } from '../setup/SessionTemplateTools';
-import { sessionTemplateFromDraft } from '@ce-shared/sessionTemplate.mjs';
+import { sessionTemplateFromDraft, type SessionTemplateGiven } from '@ce-shared/sessionTemplate.mjs';
 import {
   SetupBasicsSection,
   SetupContextSection,
@@ -23,7 +23,7 @@ import { SetupAccessSection, SetupHostingSection, SetupResultsSection } from '..
 import { SetupBoard, SetupField, type SetupSectionKey } from '../setup/SetupPrimitives';
 import board from './SettingsBoard.module.scss';
 import { editSessionSetupProfile } from '../setup/sessionSetupProfile';
-import type { SetupDraft } from '../setup/setupSectionTypes';
+import { asRecord, type SetupDraft } from '../setup/setupSectionTypes';
 import { buildSessionWizardAdminUrl, buildSessionWizardSessionUrl } from '../sessionWizardUrlSupport';
 import { canonicalizeSessionWizardJson } from '../sessionWizardCanonicalJson';
 import { setValueAtPath } from '../sessionWizardGateUtils';
@@ -419,12 +419,23 @@ const SessionSettingsPage = ({
     }
   };
 
-  const buildImportedSettingsDraft = (template: Record<string, unknown>, named: string[] = []) => {
+  const buildImportedSettingsDraft = (
+    template: Record<string, unknown>,
+    named: string[],
+    given: SessionTemplateGiven,
+  ) => {
     const applied = applyTemplateToSessionSettingsDraft(draft, template);
     const { keptHosting } = applied;
     const next = keepSettingsWorkerRefuses(applied.draft, draft, { ...support.participation, ...support.results });
     // An on-chain session's questions are published from its session page.
     if (onChain) next.questions = draft.questions;
+    // The new-session opt-in default applies only to new sessions. A partial template keeps this session's choice.
+    if (given.interviewMode?.shareDraftChangesByDefault === undefined) {
+      next.interviewMode = {
+        ...asRecord(next.interviewMode),
+        shareDraftChangesByDefault: asRecord(draft.interviewMode).shareDraftChangesByDefault,
+      };
+    }
     // Context cards and the analysis card follow a template only where this page offers the setting, and only
     // when the template names it: one made before the switch existed says nothing, so what is saved stays.
     if (worker.keepsCards && !onChain && named.includes('contextCardsEnabled')) {
@@ -436,8 +447,8 @@ const SessionSettingsPage = ({
     return { next, keptHosting };
   };
 
-  const importTemplate = (template: Record<string, unknown>, named: string[] = []) => {
-    const { next, keptHosting } = buildImportedSettingsDraft(template, named);
+  const importTemplate = (template: Record<string, unknown>, named: string[], given: SessionTemplateGiven) => {
+    const { next, keptHosting } = buildImportedSettingsDraft(template, named, given);
     setDraft(next);
     setStatus(
       keptHosting
@@ -464,7 +475,7 @@ const SessionSettingsPage = ({
           }
           exportNote={contextSources.signInNeeded ? contextSources.error : ''}
           previewDraft={draft}
-          previewNextDraft={(template, named) => buildImportedSettingsDraft(template, named).next}
+          previewNextDraft={(template, named, given) => buildImportedSettingsDraft(template, named, given).next}
           buildTemplate={() =>
             sessionTemplateFromDraft({
               ...draft,
@@ -675,6 +686,7 @@ const SessionSettingsPage = ({
             <SetupAccessSection
               {...section('access')}
               {...support.policy}
+              {...support.access}
               editProfile={editProfile}
               gates={
                 onChain || usesSbtDefaults(draft) ? (

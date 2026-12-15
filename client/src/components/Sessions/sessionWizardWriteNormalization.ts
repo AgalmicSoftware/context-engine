@@ -1,4 +1,7 @@
-import { getSessionWizardInterviewValidationError } from './sessionWizardInterviewValidation';
+import {
+  getSessionWizardInterviewValidationError,
+  withNewSessionInterviewDefaults,
+} from './sessionWizardInterviewValidation';
 import { normalizeHostedFaucetSelection } from './sessionWizardHostedFaucet';
 import { DEFAULT_TRANSCRIPTION_MODEL } from '../../../../shared/aiDefaults.mjs';
 import { normalizeInterviewSettings } from '../../../../shared/interviewSettings.mjs';
@@ -449,7 +452,7 @@ export const buildSessionWizardWorkerConfigPayload = ({
     ...(publishedContext ? { sessionContext: publishedContext } : {}),
     interviewModeEnabled: resolvedDraft.interviewModeEnabled !== false,
     interviewMode: withoutNewInterviewDefaults({
-      ...normalizeInterviewSettings(resolvedDraft.interviewMode),
+      ...normalizeInterviewSettings(withNewSessionInterviewDefaults(resolvedDraft.interviewMode)),
       enabled: resolvedDraft.interviewModeEnabled !== false,
       provider: REALTIME_INTERVIEW_PROVIDER,
       realtimeModel: normalizeRealtimeInterviewModel(

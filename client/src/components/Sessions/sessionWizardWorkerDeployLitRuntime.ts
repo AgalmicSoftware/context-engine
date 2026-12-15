@@ -4,7 +4,7 @@ import { tr } from '../../utilities/i18n/translate';
 import type { AnyRecord, WorkerSecretSyncResult, WorkerSecretsLike } from '../shellTypes';
 import { CHIPOTLE_LIT_CONFIG_FIELDS, LIT_RUNTIME_RECOVERY_MARKER_FIELD } from './sessionWizardWorkerSecretSupport';
 import { normalizeSessionWizardSlug, normalizeSessionWizardWorkerUrl } from './sessionWizardUrlSupport';
-import { withStoredConfigKept } from './sessionWizardWorkerConfigPersistence';
+import { withStoredConfigKept, type SessionWizardNewWorkerConfig } from './sessionWizardWorkerConfigPersistence';
 
 export type SessionWizardLitBootstrapRecovery = {
   workerUrl: string;
@@ -18,11 +18,13 @@ export const createSessionWizardEnsureWorkerSessionConfig =
     getAdminAddress,
     signTypedAdminAction,
     fetchImpl = fetch,
+    newWorkerConfig,
   }: {
     getWorkerConfig: () => AnyRecord;
     getAdminAddress: () => string;
     signTypedAdminAction: (input: AnyRecord) => Promise<AnyRecord>;
     fetchImpl?: typeof fetch;
+    newWorkerConfig?: SessionWizardNewWorkerConfig;
   }) =>
   async ({ workerUrl, slug: targetSlug }: AnyRecord): Promise<void> => {
     const workerConfig = await withStoredConfigKept({
@@ -30,6 +32,7 @@ export const createSessionWizardEnsureWorkerSessionConfig =
       workerOrigin: workerUrl,
       slug: targetSlug,
       fetchImpl,
+      newWorkerConfig,
     });
     const requestBody = {
       sessionSlug: targetSlug,

@@ -143,6 +143,25 @@ describe('SessionWizardShell', () => {
     expect(screen.queryByTestId('shell-worker')).not.toBeInTheDocument();
   });
 
+  it('offers Google sign-in under Access and identity on /new', () => {
+    const props = baseProps({ googleSignInSupported: true });
+    render(<SessionWizardShell {...props} />);
+    fireEvent.click(screen.getByTestId('ce-setup-more-participation'));
+    fireEvent.click(screen.getByTestId('ce-setup-more-access'));
+
+    const access = screen.getByRole('region', { name: 'Access and identity' });
+    const checkbox = within(access).getByRole('checkbox', { name: 'Offer Google sign-in' });
+    expect(checkbox).toBeChecked();
+    expect(checkbox).toHaveAttribute('data-testid', 'ce-setup-google-sign-in');
+    expect(
+      within(screen.getByRole('region', { name: 'Participation' })).queryByRole('checkbox', {
+        name: 'Offer Google sign-in',
+      }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(checkbox);
+    expect(props.updateDraftValue).toHaveBeenCalledWith(['googleSignInEnabled'], false);
+  });
+
   it('gives every element a unique id and every label a field, with all sections open', () => {
     render(<SessionWizardShell {...baseProps()} />);
     SECTION_KEYS.slice(2).forEach((key) => fireEvent.click(screen.getByTestId(`ce-setup-more-${key}`)));

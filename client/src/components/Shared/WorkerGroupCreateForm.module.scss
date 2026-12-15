@@ -291,6 +291,10 @@
   gap: 4px;
 }
 
+.embeddedDraftForm .accessRow {
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 0.75fr);
+}
+
 .accessLabel {
   color: var(--ce-control-text);
   font-size: 0.98rem;
@@ -358,6 +362,19 @@
 }
 
 @media (max-width: 760px) {
+  .embeddedDraftForm .accessRow {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 0;
+    border-inline: 0;
+    gap: 8px;
+  }
+
+  .embeddedDraftForm .accessSelect,
+  .embeddedDraftForm .accessInput {
+    min-width: 0;
+    padding-inline: 8px;
+  }
+
   .sessionContext {
     align-items: flex-start;
     flex-direction: column;

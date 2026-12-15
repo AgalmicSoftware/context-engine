@@ -7,11 +7,25 @@ import { defaultSessionSetupProfile, editSessionSetupProfile, setHosting } from 
 import { SetupAccessSection, SetupHostingSection, SetupResultsSection } from './SetupPolicySections';
 
 // Access and Hosting on /new, or Results visibility, editing one profile as the page does.
-const Harness = ({ initial, results = false }: { initial: SessionModeProfile; results?: boolean }) => {
+const Harness = ({
+  initial,
+  results = false,
+  googleSignInSupported = false,
+  googleSignInSiteConfigured = true,
+  googleSignInEnabled,
+  onChange = jest.fn(),
+}: {
+  initial: SessionModeProfile;
+  results?: boolean;
+  googleSignInSupported?: boolean;
+  googleSignInSiteConfigured?: boolean;
+  googleSignInEnabled?: boolean;
+  onChange?: (path: string[], value: unknown) => void;
+}) => {
   const [profile, setProfile] = useState(initial);
   const props = {
-    draft: { sessionModeProfile: profile },
-    onChange: jest.fn(),
+    draft: { sessionModeProfile: profile, googleSignInEnabled },
+    onChange,
     mode: 'create' as const,
     open: true,
     onToggle: jest.fn(),
@@ -24,7 +38,11 @@ const Harness = ({ initial, results = false }: { initial: SessionModeProfile; re
     <SetupResultsSection {...props} />
   ) : (
     <>
-      <SetupAccessSection {...props} />
+      <SetupAccessSection
+        {...props}
+        googleSignInSupported={googleSignInSupported}
+        googleSignInSiteConfigured={googleSignInSiteConfigured}
+      />
       <SetupHostingSection {...props} />
     </>
   );
@@ -78,6 +96,52 @@ describe('settings Runs on decides', () => {
     expect(screen.queryByTestId('ce-setup-conflict-worker_identity_mismatch')).not.toBeInTheDocument();
     expect(screen.queryByTestId('ce-setup-conflict-worker_authority_requires_cloudflare')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Match Runs on' })).not.toBeInTheDocument();
+  });
+
+  it('explains Google sign-in and only records an explicit toggle', () => {
+    const onChange = jest.fn();
+    render(<Harness initial={defaultSessionSetupProfile()} googleSignInSupported onChange={onChange} />);
+    const checkbox = screen.getByRole('checkbox', { name: 'Offer Google sign-in' });
+    expect(checkbox).toBeChecked();
+    expect(checkbox).toHaveAccessibleDescription(
+      'Shows “Continue with Google” in this session’s log-in window. Unticked, the button is left out there; accounts already made with Google keep working. Changing it signs nobody out.',
+    );
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(checkbox);
+    expect(onChange).toHaveBeenCalledWith(['googleSignInEnabled'], false);
+  });
+
+  it('shows the draft default and explains a site without Google sign-in', () => {
+    render(<Harness initial={defaultSessionSetupProfile()} googleSignInSiteConfigured={false} />);
+    const checkbox = screen.getByRole('checkbox', { name: 'Offer Google sign-in' });
+    expect(checkbox).toBeChecked();
+    expect(checkbox).toBeDisabled();
+    expect(screen.getByText('This site has no Google sign-in configured.')).toBeVisible();
+    expect(checkbox).toHaveAccessibleDescription(/This site has no Google sign-in configured/);
+  });
+
+  it('keeps an earlier opt-out reversible on a Session Worker when support is unavailable', () => {
+    const onChange = jest.fn();
+    const initial = defaultSessionSetupProfile();
+    const { rerender } = render(<Harness initial={initial} onChange={onChange} />);
+    const initialChoice = screen.getByRole('checkbox', { name: 'Offer Google sign-in' });
+    expect(initialChoice).toBeChecked();
+    expect(initialChoice).toBeDisabled();
+    expect(
+      screen.getByText('The Session Worker must support this setting before participants can use Google sign-in.'),
+    ).toBeVisible();
+
+    rerender(<Harness initial={initial} googleSignInEnabled={false} onChange={onChange} />);
+    const checkbox = screen.getByRole('checkbox', { name: 'Offer Google sign-in' });
+    expect(checkbox).not.toBeChecked();
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(checkbox);
+    expect(onChange).toHaveBeenCalledWith(['googleSignInEnabled'], true);
+  });
+
+  it('omits the Google sign-in setting for an on-chain session', () => {
+    render(<Harness initial={decentralized()} googleSignInSupported googleSignInEnabled={false} />);
+    expect(screen.queryByRole('checkbox', { name: 'Offer Google sign-in' })).not.toBeInTheDocument();
   });
 
   it('leave an SBT permission without a rule to its own box', () => {

@@ -101,7 +101,11 @@ const DEFAULTS = Object.freeze({
   defaultGroupTags: 'group, event, idea, demographic, location',
   groupCreationPolicy: 'participants',
   interviewModeEnabled: true,
-  interviewMode: { ...DEFAULT_INTERVIEW_SETTINGS, realtimeModel: DEFAULT_REALTIME_INTERVIEW_MODEL },
+  interviewMode: {
+    ...DEFAULT_INTERVIEW_SETTINGS,
+    shareDraftChangesByDefault: false,
+    realtimeModel: DEFAULT_REALTIME_INTERVIEW_MODEL,
+  },
   resultsAnalysis: DEFAULT_RESULTS_ANALYSIS_SETTINGS,
   ai: {
     reasoningEffort: 'low',

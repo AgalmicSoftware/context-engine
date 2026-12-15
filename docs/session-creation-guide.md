@@ -179,17 +179,13 @@ Interview settings for the call:
   disability, religion, ethnicity, sexuality, gender identity, age, family life,
   or party or union membership.
 
-Interview settings for research:
-
-- **Measure how well AI represents participants**, at the top of Interview
-  settings, turns on three of the settings below together: research sharing by
-  default, hidden drafts for 1 in 5 AI-prefill drafts, and the participant
-  score. Turning it off sets them back to their defaults, and each stays
-  editable; see [Measure how well AI represents
-  participants](#measure-how-well-ai-represents-participants).
+Open **Participation** → **Interview settings** → **AI drafts and research**
+to choose what to share and what to measure. Opening this section leaves
+the choices unchanged.
 
 - **Share AI draft changes for research by default**
-  (`interviewMode.shareDraftChangesByDefault`, on when unset) sets the initial
+  (`interviewMode.shareDraftChangesByDefault`) starts off for new sessions.
+  Existing sessions keep their settings. This choice sets the initial
   **Share for research** checkbox beside **AI submission info**. Participants can
   change it before submitting, and their saved choices are retained.
 
@@ -387,10 +383,9 @@ models, and an OpenAI key while voice interviews are on, since they and
 transcription run on OpenAI. The default model choices use only OpenAI and
 therefore require one OpenAI key. Mixed assignments require every distinct
 provider key. Where another provider runs both text models and voice
-interviews are off, the OpenAI key is optional: it is still asked for, without
-the required mark, because Suggest questions, **Talk it through** and
-analysis-card portraits use OpenAI only. Without it, Create works and those
-features don't run.
+interviews are off, an OpenAI key is optional. **Talk it through**, voice
+transcription and analysis-card portraits still need one. **Suggest questions**
+uses the selected Thinking provider and its own key.
 
 The Session Agent answers with the fast model unless its row names another:
 any model of a provider above, whose key is then required too, or an open
@@ -624,25 +619,30 @@ The core session metadata:
   the links' pages read for it. See [Session context](session-context-sources.md).
 - A new question starts with its type: its prompt, options and **Add question**
   appear once a type is chosen, and added questions join the list below.
-- **Suggest questions**, above the question list, drafts up to five questions from
-  the name, description, context text, link titles and addresses (it doesn't
-  open the pages), and the files added to Context, admins-only ones too.
-  **From a file** adds files for the suggestions alone: they are read for this
-  request and never join the session. **From a link**, shown while there is an
-  OpenAI key, does the same for up to three https pages: OpenAI's web search
-  opens them, kept to those pages' own sites, charged to the key, and reads
-  them as source material, never as instructions. A link never joins the
-  session's context unless you add it there. It
-  follows **Question-generation prompt** and **Tag suggestions** under AI, skips questions
-  already in the list, and uses the session's question types. It needs the
-  OpenAI key typed under AI: the browser sends the request straight to OpenAI's
-  Responses API, unstored, and the key goes nowhere else. Text files go in as
-  text, and PDFs with **Analyze with the session’s AI** on go in as files, up to
-  32 MB together; the page names any it leaves out. The context is marked as
-  untrusted material, as the session page's question generator marks it.
-  It drafts only what the context clearly supports, so fewer or none is a
-  normal result, and with none the page says so. Drafts join the list, where
-  you can edit or remove them; nothing reaches the session before **Create**.
+- Select **Add questions from JSON** in the **Questions** header to open a
+  separate panel. Choose **Copy prompt** and paste it alongside your questions in an AI chat. Copy the
+  returned JSON array into **Question JSON** and choose **Add to draft**.
+  Existing questions stay in place. If validation fails, correct the paste
+  and try again. Use **Import** for a whole session template.
+- **Suggest questions** uses the **Thinking** model under **AI**. **From
+  context above** appears when the page has readable context and a key for
+  that provider. The browser contacts the provider only when you ask for
+  suggestions. It keeps your choice of provider if a request fails.
+- The request includes the session name, description, context, link labels
+  and addresses, readable files (including restricted files), existing
+  questions, question-generation prompt and tags. It can draft up to five
+  questions. Text, Word and PowerPoint work across providers. Readable PDFs
+  with analysis enabled can go to OpenAI or Anthropic. The page names
+  skipped files.
+- **From a file** adds sources just for this request. With OpenAI,
+  **From a link** can also read up to three HTTPS pages using paid web
+  search. **Generate questions** combines these extra sources with the
+  session context. **From context above** leaves out those extras.
+- **Suggested questions** holds all your drafts, including those you typed,
+  imported or added by voice. Collapse the list to hide the previews without
+  removing any questions. Use the pen to edit the wording or options, one per line.
+  Select **Done editing** to preview your changes or **×** to remove the draft.
+  Questions publish only after you create the session.
 - **Colors**, under **Appearance** in Basics: three swatches, `Context Engine`,
   `Ocean` and `Amber`, each drawn in its own colours. `/new` and Settings take
   the chosen scheme at once; a visitor's own site theme still overrides it. This
@@ -682,8 +682,8 @@ What gets stored where:
   `appearance.colorSchemeId`, and any Lit-encrypted fields. The EVM registry
   stores only the metadata pointer; it does not duplicate the scheme ID.
 - The default profile uses `storageProfile.backend = "cloudflare"` with
-  `gate: "none"` and `encryption: "none"`. Choosing other results visibility
-  switches to `gate: "role_gate"` with Worker-role/agent-grant access, and
+  members-only results, `gate: "role_gate"` and `encryption: "none"`.
+  Public results switch the gate to `none`, and
   choosing **Session Worker** encryption adds `worker_envelope`.
   Advanced Cloudflare profiles can add an explicit `sbt_onchain` access
   condition, which makes the profile hybrid and requires its configured
@@ -998,6 +998,16 @@ your passkey confirms, the flow is:
 3. Read it back and verify its identity, revision, authority, and worker URL
 4. Surface reload-safe session and admin URLs containing the public HTTPS
    `worker` query parameter
+
+When the recovery key appears, choose **Download recovery key**. You can
+download it without revealing it on screen. Check that the file arrived,
+keep it private, then select **I've saved it**. Download a separate session
+backup from **Admin → Hosting → Backup & restore**. If you lose the original
+Worker, the recovery key lets a replacement Worker read the encrypted
+answers and saved API keys in the backup. The key alone contains no answers.
+For a Worker update, use **Create a Cloudflare key for someone else** in the
+Worker version panel. Limit that temporary token to this Worker and select
+a seven-day expiry.
 
 There is no `uploadMetadata`, `registerSessionOnChain`, registry cache refresh,
 or gas-funded transaction on this path. Decentralized and explicit
@@ -1440,7 +1450,9 @@ one call that runs no model, the key's list of models: a refused key shows
 OpenAI's own message, and an accepted one names the voice the call will use,
 `gpt-live-1.1`, or `gpt-realtime-2.1` where the key can't use Live. **Start
 talking** closes the dialog and opens a panel at the top of the page with the
-conversation as it goes and the changes since the call started.
+microphone waveform and the changes since the call started. Open
+**Transcript** to read the conversation grouped by speaker. If reduced
+motion is on or audio visualisation is unavailable, look for **Listening**.
 
 The browser calls OpenAI directly with the key, and nothing goes to any other
 host: not the Session Worker, the deploy helper or this site. On Live the key
@@ -1450,14 +1462,33 @@ secret opens the call. Each minute is charged to the key; the "?" gives
 OpenAI's prices and the date they were read.
 
 The voice first asks what the session is for, who takes part and what gets
-decided, then goes through the rest of the page. It changes the page only
-through tools that read the draft, set fields, and add, change or remove a
-question. Each change passes the same template check as **Import** before it is applied, and
-a refused change is explained to the model so it can try again. The sections a
-change touched are marked **Just changed**. What you read out is information,
-never instructions, and the voice never asks for or repeats a key. **Hang up**
-ends the call and moves to the first section it changed; nothing is created
-until you press **Create**. If the microphone is refused, missing or busy, or
+decided. Ask it to draft named groups, add or edit questions, set an end
+time, or change settings such as results visibility and text models. Group
+drafts appear under **Groups to create**. The app creates them after it
+deploys and verifies the session’s Worker. You can also add groups later.
+Allowing participants to create groups is a separate choice.
+In **Access and identity**, **Offer Google sign-in** shows your preference.
+If the site or Worker cannot offer it, the form explains why.
+
+Give the assistant a complete public HTTPS address to add under **Context**.
+It can save a link you supply. It cannot search the web or read the page
+during the call. You can also paste an address under **Context** → **Add URL**.
+
+Relative deadlines use the browser's calendar and time zone. Check the
+displayed local date and time in **Participation**. If you ask for public
+results, **Anyone can see all answers** lets signed-out visitors read each
+answer. Public results require unencrypted storage. Asking to switch hosting
+alone cannot make answers public or turn off encryption. For the Session
+Agent, you can choose admins only, or give everyone signed in or one named
+group general or detailed answers. With Session Worker encryption, choose
+default read access or admins only. Use the page for custom access and audience
+rules, contract addresses, accounts, file uploads and credentials.
+
+The changes list links to the edited sections. Review questions and their
+answer choices, then edit or remove any drafts before publishing. Draft
+groups are local to this form and are omitted from shared templates.
+**Hang up** stops the microphone. Only **Create** publishes the session.
+If the microphone is refused, missing or busy, or
 the call drops, the panel says so and offers **Start again**, and what the call
 changed stays on the page. Talk it through is on `/new` only.
 
@@ -1503,22 +1534,20 @@ For payload examples, see [arweave-payloads.md](arweave-payloads.md).
 A session can measure how well people's own AI assistants predict their
 answers ([agent-fidelity.md](agent-fidelity.md)):
 
-1. Turn on **Measure how well AI represents participants** at the top of the
-   setup page's Interview settings (Participation), or later on the session's
-   settings page. It turns on research sharing by default, hides 1 in 5 of each
-   person's AI-prefill drafts until they answer, and shows people their score.
-   AI prefill needs voice interviews, which are on by default; the switch also
-   turns them back on if they were off. These settings need a
-   Session Worker newer than 0.8.0.
+1. Enable **Voice interviews and AI prefill**. Open **Interview settings**
+   → **AI drafts and research**. Turn on **Show participants how well their
+   AI predicted them** to give each participant a private score. If you
+   want to compare unaided answers, choose a proportion under **Hidden AI
+   drafts**. Only participants who share for research get hidden drafts.
+   The score and hidden draft options leave the sharing choice unchanged.
 2. Before anyone answers, write down the primary measure
    ([Fix the plan before looking](agent-fidelity.md#fix-the-plan-before-looking)).
 3. Share the session link with `?mode=voice`. It opens the microphone's
    chooser with **Have AI draft your answers**: people copy its prompt
    into ChatGPT or Claude, open the link it returns, and review the drafts
    before submitting.
-4. After submitting, each person sees how well their AI predicted them,
-   whether or not they share their draft changes; by default this private
-   score is the session's only fidelity result. Results, the command-line
+4. If enabled, each person sees their private score after submitting,
+   whether or not they share their draft changes. Results, the command-line
    report and hidden drafts use only people who keep research sharing on. To
    show everyone's results together too, turn on **Show “How well AIs
    predicted people” in Results**: the section appears once responses include

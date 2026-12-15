@@ -125,14 +125,10 @@ const AdminWorkerCapabilities = ({
             target="ce-admin-worker-key-warning"
             className={styles.tooltipBubble}
           >
-            {workerName
-              ? tr(
-                  'This gives someone else access to your Cloudflare account. On Cloudflare’s form, limit the key to this session’s Worker: under Resources choose Specified Workers and pick {worker}. Send the key privately, and delete it in Cloudflare when it is no longer needed.',
-                  { worker: workerName },
-                )
-              : tr(
-                  'This gives someone else access to your Cloudflare account. On Cloudflare’s form, limit the key to this session’s Worker: under Resources choose Specified Workers and pick it. Send the key privately, and delete it in Cloudflare when it is no longer needed.',
-                )}
+            {tr(
+              'Choose Specified Workers, select {worker} and choose Editor. Remove any broader permissions. Set Token expiration to 7 days and share the token privately.',
+              { worker: workerName || tr('this session’s Worker') },
+            )}
           </CETooltip>
         </p>
       )}

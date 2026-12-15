@@ -188,7 +188,7 @@ test('recovery export asks for confirmation and signs it, then hides the key aft
   fireEvent.click(await screen.findByRole('button', { name: 'Show recovery key' }));
   expect(post).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Show recovery key' }));
-  expect(await screen.findByLabelText('Recovery key')).toHaveAttribute('type', 'password');
+  expect(await screen.findByLabelText('Recovery key', { selector: 'input' })).toHaveAttribute('type', 'password');
   expect(screen.queryByText('The Worker uses a generated recovery key.')).not.toBeInTheDocument();
   expect(post).toHaveBeenCalledWith({
     action: 'export-recovery-key',
@@ -196,7 +196,7 @@ test('recovery export asks for confirmation and signs it, then hides the key aft
     body: { sessionSlug: 'sample', confirm: 'export-recovery-key' },
   });
   fireEvent.click(screen.getByRole('button', { name: "I've saved it" }));
-  await waitFor(() => expect(screen.queryByLabelText('Recovery key')).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByLabelText('Recovery key', { selector: 'input' })).not.toBeInTheDocument());
   expect(confirm).toHaveBeenCalledTimes(2);
 });
 

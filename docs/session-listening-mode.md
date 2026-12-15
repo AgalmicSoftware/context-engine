@@ -158,7 +158,7 @@ Session `interviewMode` settings are available under **Participation** on `/new`
 | `recordingQuestionCount` | `3` | The most draft questions a Group Conversation recording asks for, from 1 to 10 (**Group recording questions**). Changing it needs a Session Worker from 0.9.6 on. |
 | `recordingQuestionTiming` | `end` | When those drafts are written: `end` once the recording stops, `chunk` after each transcribed three-minute part. Changing it needs a Session Worker from 0.9.6 on. |
 | `allowManualRefresh` | `true` | Enable **Regenerate interview opening** for session admins. |
-| `shareDraftChangesByDefault` | `true` | Initially check **Share for research**, beside **AI submission info**, for new responses. Participants can change the checkbox before submission; saved per-question choices take precedence. |
+| `shareDraftChangesByDefault` | `false` in new setups | Sets the initial **Share for research** choice. Existing sessions without a value keep the earlier `true` default. Saved per-question choices take precedence. |
 | `researchDetail` | `minimal` | What a shared draft comparison keeps: `minimal` has no AI notes or drafted text; `full` adds them and drafts for skipped questions. `full` needs a Session Worker newer than 0.8.0. |
 | `keepDraftTextForAdmins` | `false` | At minimal detail, keep the AI's drafted answer and comment for config admins to download, for people who allow it. Needs a Session Worker from 0.9.6 on; see [AI draft text for admins](session-interview-research.md#ai-draft-text-for-admins). |
 | `hiddenDraftShare` | `0` | Share of each participant's AI-prefill drafts, up to 0.5, hidden until they answer, while they share draft changes. Above 0 it needs a Session Worker newer than 0.8.0. |
@@ -172,7 +172,7 @@ Session `interviewMode` settings are available under **Participation** on `/new`
 | `voiceSessionContext` | `false` | **Interviewer reads the session context**: give the voice interviewer the session's notes, links and readable sources. Drafting answers after the interview is unaffected. Settings offers it only where the session's Worker lists `interview_voice_context_v1` in `/capabilities`, and shows it while it is on. |
 | `questionOrder` | `newest` | **Question order**: which question the voice interviewer and the AI prefill turn to when nothing the person said points to one. `newest` takes newer questions first; `arranged` keeps the question pile's order (highlighted questions first, then the most answered), so it changes as answers come in and can differ from person to person. Voice records then carry `+arranged` in `voiceBriefRevision`, and AI-prefill drafts in `promptRevision`. Settings offers it only where the session's Worker lists `interview_question_order_v1` in `/capabilities`, and shows it while it isn't `newest`. |
 
-**Measure how well AI represents participants**, at the top of Interview settings, sets `shareDraftChangesByDefault`, `hiddenDraftShare` (1 in 5) and `showFidelityScore` together, with `interviewMode.enabled`, and leaves `showFidelityResults` and `fidelityMinimumPeople` alone. It also sets the top-level `interviewModeEnabled`, so it turns voice interviews on. It shows as on while all three research settings are, whatever hidden share is chosen, and turning it off restores their defaults.
+**AI drafts and research** groups the sharing preference, hidden drafts, private scores and admin results. Each is set separately. The smallest reporting group appears only while admin results are enabled. Turning off admin results restores the five-person minimum.
 
 Auto mode generates on the first Interview opening with available public questions and permitted session AI access. No separate admin setup step is needed for an open AI-enabled session. An empty bank waits until questions exist. The Worker uses the session's AI provider and key and caches the result at `session:<slug>:interview-opening`, with the generation time and baseline question count, separately from owner configuration. The default reuses this opening even as the bank grows; enabling regeneration checks the threshold on the next Interview opening. For example, 42 questions require nine additions at 20%. A failed refresh retains the previous opening. Initial failure visibly falls back to an existing session question.
 
@@ -285,8 +285,8 @@ imported. When it is retained, submitted response metadata keeps the
 prompt/question-set revision and self-reported source platform/model. A separate
 **Share for research** checkbox, beside **AI submission info**, appears when
 imported or voice-generated AI drafts or prediction revisions are being
-reviewed, and it is on unless the session's `shareDraftChangesByDefault` turns
-it off. The platform checkbox is labeled **Include platform/model
+reviewed. It starts unchecked in new sessions unless the organiser changes
+the sharing default. The platform checkbox is labeled **Include platform/model
 provenance**. Inside **AI submission info**, the **AI prefill metadata** shown
 with them explains the included
 platform, revision, question-set hash, coverage

@@ -3,6 +3,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import SessionVoiceModeModal from './SessionVoiceModeModal';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { useSessionNames } from '../../utilities/session/useSessionNames';
+import { buildSessionWizardInitialDraftFromCache } from '../Sessions/sessionWizardDraftState';
+import { buildSessionWizardWorkerConfigPayload } from '../Sessions/sessionWizardWriteNormalization';
+import { defaultSessionSetupProfile } from '../Sessions/setup/sessionSetupProfile';
+import { applySessionModeProfileSelectionToDraft } from '../Sessions/sessionWizardModeProfileDraftController';
+import { compileSessionModeProfile } from '../../utilities/session/sessionModeProfile';
 
 // These sessions have no place for names, so an answer may carry one.
 beforeEach(() => window.localStorage.clear());
@@ -231,7 +236,26 @@ const researchReviewProps = () => ({
   onSubmitResponses: jest.fn(async () => ({ status: 'submitted' as const })),
 });
 
-// Sharing starts on unless the session turns it off; a value that isn't true or false leaves it on.
+it('leaves research unchecked and out of a first submission in an untouched new session', async () => {
+  const props = researchReviewProps();
+  const profile = defaultSessionSetupProfile();
+  const config = buildSessionWizardWorkerConfigPayload({
+    slug: props.sessionSlug,
+    draft: applySessionModeProfileSelectionToDraft(
+      buildSessionWizardInitialDraftFromCache(),
+      profile,
+      compileSessionModeProfile(profile),
+    ),
+  });
+  render(<SessionVoiceModeModal {...props} sessionConfig={config} />);
+  await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
+  expect(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_INCLUDE_PREDICTION_COMPARISON)).not.toBeChecked();
+  fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_APPLY));
+  await waitFor(() => expect(props.onRecordProvenance).toHaveBeenCalledTimes(1));
+  expect(props.onRecordProvenance.mock.calls[0][4]).toBe(false);
+});
+
+// Existing sessions without a stored boolean keep their historical starting choice.
 it.each([
   [undefined, true],
   [false, false],

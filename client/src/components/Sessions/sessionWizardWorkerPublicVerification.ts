@@ -6,6 +6,7 @@ import { toStr } from '../../utilities/shared/primitives.js';
 import { sanitizeSessionSlug as normalizeSlug } from '../../utilities/session/sessionSlug';
 import {
   persistAndVerifySessionWizardWorkerConfig,
+  type SessionWizardNewWorkerConfig,
   type SessionWizardWorkerConfigSignPort,
 } from './sessionWizardWorkerConfigPersistence';
 import { resolveSessionWizardModeRequirements } from './sessionWizardModeRequirements';
@@ -24,6 +25,7 @@ export type VerifySessionWizardWorkerPublicDeploymentInput = {
   signAdminAction: SessionWizardWorkerConfigSignPort;
   fetchImpl?: typeof fetch;
   browserOrigin?: unknown;
+  newWorkerConfig?: SessionWizardNewWorkerConfig;
 };
 
 const readJsonRecord = async (response: Response): Promise<UnknownRecord> => {
@@ -51,6 +53,7 @@ export const verifySessionWizardWorkerPublicDeployment = async ({
   signAdminAction,
   fetchImpl = fetch,
   browserOrigin = typeof window !== 'undefined' ? window.location.origin : '',
+  newWorkerConfig,
 }: VerifySessionWizardWorkerPublicDeploymentInput) => {
   const workerOrigin = parseSessionWorkerDiscoveryOrigin(workerUrl);
   const normalizedSlug = normalizeSlug(slug);
@@ -82,6 +85,7 @@ export const verifySessionWizardWorkerPublicDeployment = async ({
       finalizePublication: false,
       signAdminAction,
       fetchImpl,
+      newWorkerConfig,
     });
   }
 

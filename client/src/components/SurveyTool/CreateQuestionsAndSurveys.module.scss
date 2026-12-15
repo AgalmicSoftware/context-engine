@@ -1452,6 +1452,11 @@ $user-page-background: var(--ce-surface-sunken);
     overflow-y: auto;
   }
 
+  :global([id*='multiChoice'][role='group']) label {
+    color: var(--ce-panel-text);
+    overflow-wrap: anywhere;
+  }
+
   button[data-step]:disabled {
     opacity: 1;
   }

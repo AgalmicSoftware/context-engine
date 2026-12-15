@@ -13,12 +13,16 @@ import {
 import { answerToolCalls, connectToOpenAi } from '../../../utilities/audio/openAiDirectVoice';
 import type { SetupVoiceModel } from '../../../utilities/audio/openAiVoiceKey';
 import {
+  groupRealtimeInterviewTurns,
   startSessionRealtimeInterview,
   type RealtimeInterviewSession,
   type RealtimeInterviewTurn,
 } from '../../../utilities/audio/realtimeInterviewClient';
-import { tr } from '../../../utilities/i18n/translate';
-import { TemplateChanges } from './SessionTemplateTools';
+import { displayLocale, tr, trPlural } from '../../../utilities/i18n/translate';
+import { SessionListeningWaveform } from '../../SurveyTool/SessionListeningWaveform';
+import { applySessionTemplateToDraft } from '../sessionWizardDraftState';
+import { summarizeResults } from './SetupPolicySections';
+import { readVoiceOptions, type VoiceForm } from './voiceSetupOptions';
 import { setupSectionDomId, type SetupSectionKey } from './SetupPrimitives';
 import {
   VOICE_SETUP_TOOLS,
@@ -32,7 +36,12 @@ import styles from './SetupVoice.module.scss';
 
 // The section of the page that shows each field a call may change.
 const SECTION_OF: Record<string, SetupSectionKey> = {
+  appearance: 'basics',
+  sessionHeader: 'basics',
   sessionName: 'basics',
+  sessionModeProfile: 'results',
+  ai: 'ai',
+  defaultTags: 'ai',
   sessionInfo: 'basics',
   sessionContext: 'context',
   contextCardsEnabled: 'context',
@@ -84,6 +93,11 @@ type Props = {
   model: SetupVoiceModel;
   /** The page's draft as it stands. */
   draft: unknown;
+  /** Only available on /new. Credentials and publication are outside these controls. */
+  form?: Omit<VoiceForm, 'draft'> & {
+    onOptions: (next: VoiceForm['draft']) => void;
+    onGroups: (next: NonNullable<VoiceForm['groups']>) => void;
+  };
   /** Applies a change as Import applies a template's given fields. */
   onApply: (given: SessionTemplateGiven) => void;
   /** The sections the latest change touched, to mark on the page. */
@@ -91,16 +105,20 @@ type Props = {
   onClose: () => void;
 };
 
-export default function SetupVoice({ apiKey, model, draft, onApply, onChanged, onClose }: Props) {
+export default function SetupVoice({ apiKey, model, draft, form, onApply, onChanged, onClose }: Props) {
   const [phase, setPhase] = useState<Phase>('connecting');
   const [error, setError] = useState('');
   // A change OpenAI could not make during the call; the voice may not say so itself.
   const [missed, setMissed] = useState('');
   const [turns, setTurns] = useState<RealtimeInterviewTurn[]>([]);
+  const [showTranscript, setShowTranscript] = useState(false);
   const [startedFrom, setStartedFrom] = useState<SessionTemplate | null>(null);
+  const [changedSections, setChangedSections] = useState<Set<SetupSectionKey>>(new Set());
   const [attempt, setAttempt] = useState(0);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const transcriptRef = useRef<HTMLOListElement>(null);
+  const followTranscript = useRef(true);
   const sessionRef = useRef<RealtimeInterviewSession | null>(null);
   // This attempt's: Hang up aborts it, so a call still connecting never goes live and a late tool call changes nothing.
   const controllerRef = useRef<AbortController | null>(null);
@@ -115,10 +133,12 @@ export default function SetupVoice({ apiKey, model, draft, onApply, onChanged, o
         .map((error) => error.message)
         .join(' ');
   // The draft each tool call changes: the page's, and any change it has not rendered yet.
+  const formRef = useRef<VoiceForm>({ draft: asRecord(draft) });
+  formRef.current = { ...form, draft: asRecord(draft) };
   const latestRef = useRef(template);
   latestRef.current = template;
-  const props = useRef({ apiKey, model, draft, onApply, onChanged });
-  props.current = { apiKey, model, draft, onApply, onChanged };
+  const props = useRef({ apiKey, model, draft, form, onApply, onChanged });
+  props.current = { apiKey, model, draft, form, onApply, onChanged };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -128,15 +148,41 @@ export default function SetupVoice({ apiKey, model, draft, onApply, onChanged, o
     const live = isLiveInterviewModel(voice);
     const from = latestRef.current;
     setStartedFrom(from);
+    setChangedSections(new Set());
     setPhase('connecting');
     setTurns([]);
+    setShowTranscript(false);
     setError('');
     setMissed('');
+    const mark = (sections: SetupSectionKey[]) => {
+      setChangedSections((previous) => new Set([...previous, ...sections]));
+      props.current.onChanged(sections);
+    };
     const runTool = (name: string, args: string) => {
       // A call ended or replaced while its answer waited: nothing more from it reaches the page.
       // i18n-ignore: told to the AI, not shown
       if (controller.signal.aborted) return JSON.stringify({ ok: false, error: 'The call has ended.' });
-      const outcome = runVoiceSetupTool(latestRef.current, name, args, problemRef.current);
+      const controls = props.current.form;
+      const outcome = runVoiceSetupTool(
+        latestRef.current,
+        name,
+        args,
+        problemRef.current,
+        controls ? formRef.current : undefined,
+      );
+      if (controls && outcome.groups) {
+        formRef.current.groups = outcome.groups;
+        controls.onGroups(outcome.groups);
+        mark(['groups']);
+      }
+      if (controls && outcome.options) {
+        const next = outcome.options.draft;
+        const updated = sessionTemplateFromDraft(next);
+        if (updated.ok) latestRef.current = updated.template;
+        formRef.current.draft = next;
+        controls.onOptions(next);
+        mark(outcome.options.sections);
+      }
       if (outcome.given) {
         const { format: _format, ...given } = outcome.given;
         const current = latestRef.current;
@@ -146,8 +192,9 @@ export default function SetupVoice({ apiKey, model, draft, onApply, onChanged, o
           ...(given as Partial<SessionTemplate>),
           ...(given.interviewMode ? { interviewMode: { ...current.interviewMode, ...given.interviewMode } } : {}),
         };
+        if (controls) formRef.current.draft = applySessionTemplateToDraft(outcome.given, formRef.current.draft);
         props.current.onApply(outcome.given);
-        props.current.onChanged([
+        mark([
           ...new Set(
             Object.keys(given)
               .map((field) => SECTION_OF[field])
@@ -162,22 +209,30 @@ export default function SetupVoice({ apiKey, model, draft, onApply, onChanged, o
         micError = reason instanceof DOMException ? reason.name : '';
         throw reason;
       });
+    const currentOptions = props.current.form ? '\n' + JSON.stringify(readVoiceOptions(formRef.current)) : '';
     void startSessionRealtimeInterview({
-      instructions: buildVoiceSetupBrief({ live, template: from }),
+      instructions: buildVoiceSetupBrief({ live, template: from }) + currentOptions,
       openingInstruction: VOICE_SETUP_OPENING,
       connect: connectToOpenAi({
         apiKey: key,
         model: voice,
         tools: VOICE_SETUP_TOOLS,
-        delegate: { ...delegateOf(start), instructions: buildVoiceSetupDelegateBrief(from) },
+        delegate: { ...delegateOf(start), instructions: buildVoiceSetupDelegateBrief(from) + currentOptions },
       }),
       onEvent: answerToolCalls(live, runTool, (reason) => {
         if (!controller.signal.aborted) setMissed(reason || tr('OpenAI gave no reason.'));
       }),
       audioElement: audioRef.current!,
       signal: controller.signal,
-      onError: () => setPhase('dropped'),
-      onTranscript: (_transcript, next) => setTurns(next),
+      onError: () => {
+        if (controller.signal.aborted) return;
+        controller.abort();
+        streamRef.current = null;
+        setPhase('dropped');
+      },
+      onTranscript: (_transcript, next) => {
+        if (!controller.signal.aborted) setTurns(next);
+      },
       mediaDevices: navigator.mediaDevices ? { getUserMedia } : undefined,
     }).then(
       (session) => {
@@ -187,6 +242,7 @@ export default function SetupVoice({ apiKey, model, draft, onApply, onChanged, o
           return;
         }
         sessionRef.current = session;
+        streamRef.current = session.mediaStream;
         setPhase((current) => (current === 'connecting' ? 'live' : current));
       },
       (reason: unknown) => {
@@ -199,27 +255,66 @@ export default function SetupVoice({ apiKey, model, draft, onApply, onChanged, o
       controller.abort();
       void sessionRef.current?.stop();
       sessionRef.current = null;
+      streamRef.current = null;
     };
   }, [attempt]);
 
-  // The transcript stays in place and shows its latest line.
+  // Follow the latest words unless the reader has scrolled up to an earlier turn.
   useEffect(() => {
     const list = transcriptRef.current;
-    if (list) list.scrollTop = list.scrollHeight;
-  }, [turns]);
+    if (list && showTranscript && followTranscript.current) list.scrollTop = list.scrollHeight;
+  }, [turns, showTranscript]);
 
   const changes = startedFrom && template ? diffSessionTemplates(startedFrom, template) : [];
+  const changed = new Set(changes.map(({ path }) => path.split('.')[0]));
+  const sections = new Set([...changedSections, ...[...changed].map((field) => SECTION_OF[field]).filter(Boolean)]);
+  const count = template?.questions.length || 0;
+  const date = template?.sessionEndsAt ? new Date(template.sessionEndsAt) : null;
+  const details: Array<[SetupSectionKey, string, string?]> = [];
+  if (changed.has('sessionName')) details.push(['basics', tr('Name'), template?.sessionName]);
+  if (changed.has('sessionInfo')) details.push(['basics', tr('Description'), template?.sessionInfo]);
+  if (sections.has('basics') && !details.length) details.push(['basics', tr('Basics')]);
+  if (sections.has('context')) details.push(['context', tr('Context')]);
+  if (sections.has('questions'))
+    details.push(['questions', trPlural(count, '{count} question', '{count} questions', { count })]);
+  if (sections.has('groups')) details.push(['groups', tr('Groups'), form?.groups?.map((g) => g.label).join(', ')]);
+  if (changed.has('sessionEndsAt'))
+    details.push([
+      'participation',
+      tr('End time'),
+      date && Number.isFinite(date.valueOf())
+        ? date.toLocaleString(displayLocale(), {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+            timeZoneName: 'short',
+          })
+        : tr('(empty)'),
+    ]);
+  else if (sections.has('participation')) details.push(['participation', tr('Participation')]);
+  if (sections.has('results')) details.push(['results', tr('Results visibility'), summarizeResults(asRecord(draft))]);
+  if (sections.has('access')) details.push(['access', tr('Access and identity')]);
+  if (sections.has('hosting')) details.push(['hosting', tr('Hosting and storage')]);
+  if (sections.has('ai')) details.push(['ai', tr('AI')]);
+  const goTo = (key: SetupSectionKey) => {
+    props.current.onChanged([key]);
+    document.getElementById(setupSectionDomId(key))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const hangUp = () => {
     controllerRef.current?.abort();
     void sessionRef.current?.stop();
     sessionRef.current = null;
+    streamRef.current = null;
     setPhase('ended');
-    // Down to the first part of the form the call changed: one page, read top to bottom.
-    const first = changes.map((change) => SECTION_OF[change.path.split('.')[0]]).find(Boolean);
-    if (first)
-      document.getElementById(setupSectionDomId(first))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (sections.has('questions')) goTo('questions');
   };
   const ended = phase !== 'connecting' && phase !== 'live';
+  const showWaveform =
+    phase === 'live' &&
+    ('AudioContext' in window || 'webkitAudioContext' in window) &&
+    !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   const message =
     PHASE_TEXT[phase] ||
     (phase === 'failed' ? error : '') ||
@@ -242,7 +337,27 @@ export default function SetupVoice({ apiKey, model, draft, onApply, onChanged, o
             {phase === 'live' ? tr('Listening') : tr('Connecting…')}
           </span>
         ) : null}
+        {showWaveform ? (
+          <div className={styles.waveform} aria-hidden="true" data-testid="ce-setup-voice-waveform">
+            <SessionListeningWaveform streamRef={streamRef} isActive isPaused={false} />
+          </div>
+        ) : null}
         <div className={setupStyles.buttonRow}>
+          {turns.length ? (
+            <button
+              type="button"
+              className={`${setupStyles.button} ${styles.transcriptToggle}`}
+              aria-expanded={showTranscript}
+              aria-controls="ce-setup-voice-transcript"
+              data-testid="ce-setup-voice-transcript-toggle"
+              onClick={() => {
+                followTranscript.current = true;
+                setShowTranscript((open) => !open);
+              }}
+            >
+              {tr('Transcript')}
+            </button>
+          ) : null}
           {ended ? (
             <>
               <button
@@ -275,23 +390,45 @@ export default function SetupVoice({ apiKey, model, draft, onApply, onChanged, o
       ) : null}
       {turns.length ? (
         <ol
+          id="ce-setup-voice-transcript"
+          hidden={!showTranscript}
+          tabIndex={0}
           className={styles.transcript}
           ref={transcriptRef}
+          onScroll={({ currentTarget }) => {
+            followTranscript.current =
+              currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 8;
+          }}
           aria-label={tr('Conversation')}
           data-testid="ce-setup-voice-transcript"
         >
-          {turns.map((turn) => (
-            <li key={turn.itemId} className={styles.turn}>
-              <span className={styles.speaker}>{turn.role === 'interviewer' ? tr('Assistant') : tr('You')}</span>
-              <span>{turn.text}</span>
-            </li>
-          ))}
+          {showTranscript &&
+            groupRealtimeInterviewTurns(turns).map((turn) => (
+              <li key={turn.itemId} className={styles.turn}>
+                <span className={styles.speaker}>{turn.role === 'interviewer' ? tr('Assistant') : tr('You')}</span>
+                <span>{turn.text}</span>
+              </li>
+            ))}
         </ol>
       ) : null}
-      {changes.length ? (
+      {details.length ? (
         <div data-testid="ce-setup-voice-changes">
           <h3 className={styles.changesTitle}>{tr('Changes since the call started')}</h3>
-          <TemplateChanges changes={changes} />
+          <ul className={styles.changes}>
+            {details.map(([key, label, value]) => (
+              <li key={key + label}>
+                <button type="button" onClick={() => goTo(key)}>
+                  {label}
+                </button>
+                {value ? (
+                  <>
+                    {' '}
+                    <span>{value}</span>
+                  </>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
       <p className={setupStyles.hint}>{tr('Nothing is created until you press Create.')}</p>

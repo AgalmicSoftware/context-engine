@@ -269,6 +269,56 @@ try {
   assert.equal(await page.getByTestId('ce-setup-ai-openai-key').inputValue(), 'synthetic-ai-key-not-a-credential');
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  // Preview suggestions, then remove them before publishing this fixture.
+  const suggestions = [
+    { questionType: 'quadratic', prompt: 'Where should we invest?', options: ['Accessibility', 'Study rooms'],
+      voiceCredits: 25, tags: [] },
+    { questionType: 'multichoice', prompt: 'Which days work?', options: ['Saturday', 'Sunday'],
+      voiceCredits: null, tags: [] },
+  ];
+  await page.route('https://api.openai.com/v1/responses', (route) => route.fulfill({
+    headers: { 'Access-Control-Allow-Origin': baseUrl },
+    json: { output_text: JSON.stringify({ questions: suggestions }) },
+  }), { times: 1 });
+  await page.getByTestId('ce-setup-more-questions').click();
+  const suggest = page.getByTestId('ce-setup-suggest-box');
+  assert.equal(await suggest.getByRole('button', {name:'From context above'}).count(), 0);
+  await page.getByTestId('ce-setup-context-add-paragraph').click();
+  await page.getByLabel('Text 1', { exact: true }).fill('Library spending on accessibility and study rooms.');
+  await suggest.getByRole('button', {name:'From context above'}).click();
+  const drafts = page.getByTestId('ce-setup-question');
+  const draft = drafts.first();
+  await draft.getByRole('heading', { name: suggestions[0].prompt }).waitFor();
+  const setupTheme = await page.evaluate(() => document.documentElement.getAttribute('data-ce-theme'));
+  for (const theme of ['context-engine', 'classic-95', 'civic']) {
+    await page.evaluate((value) => document.documentElement.setAttribute('data-ce-theme', value), theme);
+    await assertReadable(page.getByTestId('ce-setup-question-types').getByTestId('ce-quadratic-type-preview'));
+    await assertReadable(drafts.nth(1).getByText('Saturday', { exact: true }));
+  }
+  await page.evaluate((value) => value ? document.documentElement.setAttribute('data-ce-theme', value) : document.documentElement.removeAttribute('data-ce-theme'), setupTheme);
+  const vote = draft.getByTestId('ce-quadratic-vote-0');
+  assert.ok(await vote.isDisabled());
+  assert.equal(await vote.evaluate((input) => getComputedStyle(input).opacity), '0',
+    'The hidden range input must not cover the voting buttons');
+  await draft.getByRole('button', { name: 'Edit suggested question' }).click();
+  await draft.getByLabel('Question 1 options, one per line').fill('Accessibility\nReading areas');
+  await draft.getByRole('button', { name: 'Done editing' }).click();
+  await draft.getByText('Reading areas', { exact: true }).waitFor();
+  await drafts.nth(1).getByRole('button', { name: 'Remove question 2' }).click();
+  await draft.getByRole('button', { name: 'Remove question 1' }).click();
+  assert.equal(await drafts.count(), 0);
+  await page.getByTestId('ce-setup-question-json-toggle').click();
+  const input = page.getByTestId('ce-setup-question-json-input');
+  const add = page.getByTestId('ce-setup-question-json-add');
+  await input.fill('[{"prompt":"Pick one","type":"multichoice"}]');
+  await add.click();
+  assert.equal(await drafts.count(),0, 'An invalid batch leaves the draft alone');
+  await input.fill('[{"prompt":"What would you change?","type":"freeform"}]');
+  await add.click();
+  await draft.getByRole('heading',{name:'What would you change?'}).waitFor();
+  await draft.getByRole('button',{name:'Remove question 1'}).click();
+  assert.equal(await drafts.count(), 0);
+  await page.getByRole('button', { name: 'Remove text 1' }).click();
   // New sessions start public and unencrypted; this run proves the encrypted path.
   await page.getByTestId('ce-setup-more-access').click();
   const encryption = page.getByTestId('ce-setup-encryption');
@@ -756,8 +806,12 @@ try {
   console.log('Admin downloaded a complete JSONL backup, refused a live target, and restored a fresh target through signed requests.');
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByTestId('ce-admin-recovery-key-show').click();
-  await page.getByRole('heading', { name: 'Save your recovery key' }).waitFor();
-  assert.equal(await page.getByLabel('Recovery key', { exact: true }).getAttribute('type'), 'password');
+  const keyDialog = page.getByRole('dialog', { name: 'Recovery key', exact: true });
+  await keyDialog.waitFor();
+  assert.equal(await keyDialog.getByRole('button').first().getAttribute('data-testid'), 'ce-recovery-key-download');
+  const keyInput = keyDialog.getByLabel('Recovery key', { exact: true });
+  assert.ok(await keyInput.isHidden());
+  assert.equal(await keyInput.getAttribute('type'), 'password');
   await page.waitForFunction(() => { const dialog = document.querySelector('[role=dialog]'); return dialog && getComputedStyle(dialog).opacity === '1'; });
   await page.getByRole('dialog').locator('.modal-content').screenshot({ path: `${outputDir}/recovery-key-masked.png` });
   for (const theme of ['context-engine', 'classic-95', 'civic']) {
@@ -770,6 +824,7 @@ try {
   const keyPath = `${outputDir}/synthetic-recovery-key.txt`;
   await (await keyDownload).saveAs(keyPath);
   const keyFile = await readFile(keyPath, 'utf8');
+  assert.ok(await keyDialog.isVisible(), 'The download still needs a separate confirmation');
   assert.ok(keyFile.includes(env.CE_STORAGE_ENVELOPE_KEK));
   assert.ok(keyFile.includes(slug) && keyFile.includes(workerOrigin) && keyFile.includes('Fingerprint:'));
   const persisted = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));

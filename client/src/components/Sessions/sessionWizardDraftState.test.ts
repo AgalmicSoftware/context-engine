@@ -9,6 +9,8 @@ import {
 } from './sessionWizardDraftState';
 import { SESSION_MODE_PRESET_IDS, cloneSessionModePreset } from '../../utilities/session/sessionModeProfile';
 
+const NEW_DRAFT_SETTINGS = { ...DEFAULT_INTERVIEW_SETTINGS, shareDraftChangesByDefault: false };
+
 describe('sessionWizardDraftState', () => {
   it.each([false, true])('restores drafts with retired surfaces off and HTTP access %s unchanged', (agentHttp) => {
     const profile = cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE);
@@ -40,7 +42,7 @@ describe('sessionWizardDraftState', () => {
         autoFeatureSBTsBySessionSlug: true,
         interviewModeEnabled: true,
         interviewMode: {
-          ...DEFAULT_INTERVIEW_SETTINGS,
+          ...NEW_DRAFT_SETTINGS,
           enabled: true,
           provider: 'openai',
           realtimeModel: 'gpt-live-1.1',
@@ -70,7 +72,7 @@ describe('sessionWizardDraftState', () => {
         appearance: { colorSchemeId: 'context-engine' },
         interviewModeEnabled: true,
         interviewMode: {
-          ...DEFAULT_INTERVIEW_SETTINGS,
+          ...NEW_DRAFT_SETTINGS,
           enabled: true,
           provider: 'openai',
           realtimeModel: 'gpt-live-1.1',
@@ -90,12 +92,19 @@ describe('sessionWizardDraftState', () => {
     expect(template.sessionModeProfile).toBeUndefined();
   });
 
+  it.each([null, 'false', 'true', true, false])('only boolean true enables sharing in a cached draft (%p)', (value) => {
+    const restored = buildSessionWizardInitialDraftFromCache({
+      cachedWizard: { draft: { interviewMode: { shareDraftChangesByDefault: value } } },
+    });
+    expect(restored.interviewMode.shareDraftChangesByDefault).toBe(value === true);
+  });
+
   it('preserves an explicit per-session interview-mode opt-out', () => {
     expect(normalizeSessionWizardDraftShape({ interviewModeEnabled: false })).toEqual(
       expect.objectContaining({
         interviewModeEnabled: false,
         interviewMode: {
-          ...DEFAULT_INTERVIEW_SETTINGS,
+          ...NEW_DRAFT_SETTINGS,
           enabled: false,
           provider: 'openai',
           realtimeModel: 'gpt-live-1.1',
@@ -129,9 +138,9 @@ describe('sessionWizardDraftState', () => {
   it('preserves a valid realtime model and normalizes unsupported values to the OpenAI default', () => {
     expect(
       normalizeSessionWizardDraftShape({ interviewMode: { realtimeModel: ' gpt-realtime-2 ' } }).interviewMode,
-    ).toEqual({ ...DEFAULT_INTERVIEW_SETTINGS, enabled: true, provider: 'openai', realtimeModel: 'gpt-realtime-2' });
+    ).toEqual({ ...NEW_DRAFT_SETTINGS, enabled: true, provider: 'openai', realtimeModel: 'gpt-realtime-2' });
     expect(normalizeSessionWizardDraftShape({ interviewMode: { realtimeModel: 'gpt-5' } }).interviewMode).toEqual({
-      ...DEFAULT_INTERVIEW_SETTINGS,
+      ...NEW_DRAFT_SETTINGS,
       enabled: true,
       provider: 'openai',
       realtimeModel: 'gpt-live-1.1',

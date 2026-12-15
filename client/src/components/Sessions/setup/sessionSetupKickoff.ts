@@ -6,6 +6,7 @@ import {
   SESSION_SETUP_FIELD_NOTES as NOTE,
   SESSION_SETUP_NO_SECRETS,
   SESSION_SETUP_QUESTION_TYPES,
+  SETUP_QUESTION_RULES,
   SESSION_SETUP_TOPICS,
 } from './sessionSetupGuide';
 
@@ -46,6 +47,8 @@ export const buildSessionSetupKickoff = ({ setupUrl }: { setupUrl: string }): st
     'Interview me briefly, one or two questions at a time, about:',
     ...SESSION_SETUP_TOPICS.map((topic) => `- ${topic}`),
     'Then draft a short name, a description, context and questions. Revise the questions with me, and confirm before you return the template.',
+    '',
+    SETUP_QUESTION_RULES,
     '',
     `Return a session template: one JSON object in exactly this shape, using only these fields. format and sessionName are required; leave out any other field you don't need, and the page keeps what it has.`,
     '{',

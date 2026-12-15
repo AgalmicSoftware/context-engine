@@ -13,6 +13,10 @@ import { resolveSessionWizardPublishReadiness } from '../sessionWizardPublishRea
 import { resolveSessionWizardWorkerRequirementReadiness } from '../sessionWizardWorkerRequirementProof';
 import { resolveSessionWizardWorkerPublishEvidence } from '../sessionWizardWorkerPublishEvidence';
 import { buildSessionWizardWorkerVerificationConfig } from '../sessionWizardWorkerVerificationConfig';
+import {
+  verifySessionWizardWorkerPublicDeployment,
+  type VerifySessionWizardWorkerPublicDeploymentInput,
+} from '../sessionWizardWorkerPublicVerification';
 import useSessionWizardWorkerDeploy, { type SessionWizardWorkerDeployRuntime } from './useSessionWizardWorkerDeploy';
 import type { WorkerSecretsLike } from '../../shellTypes';
 
@@ -43,19 +47,17 @@ const buildHookOptions = () => ({
   resolveWorkerRpcUrl: jest.fn(() => ''),
   resolveWorkerRpcUrlMap: jest.fn(() => ({})),
   resolveWorkerFaucetConfig: jest.fn(() => ({})),
-  parseAllowOriginsInput: jest.fn(() => []),
+  parseAllowOriginsInput: jest.fn((): string[] => []),
   signTypedAdminAction: jest.fn(async () => ({})),
   setDeployForm: jest.fn(),
   updateDraftValue: jest.fn(),
   updateDeploymentState: jest.fn(),
   clearSelectedBundleFile: jest.fn(),
-  verifyPublicWorkerDeployment: jest.fn(
-    async ({ workerUrl }: { workerUrl: unknown; config?: Record<string, unknown> }) => ({
-      workerOrigin: String(workerUrl),
-      configRevision: 'test-verification',
-      publicConfig: {},
-    }),
-  ),
+  verifyPublicWorkerDeployment: jest.fn(async ({ workerUrl }: VerifySessionWizardWorkerPublicDeploymentInput) => ({
+    workerOrigin: String(workerUrl),
+    configRevision: 'test-verification',
+    publicConfig: {},
+  })),
 });
 
 const buildDeployHookOptions = () => {
@@ -1119,6 +1121,82 @@ describe('useSessionWizardWorkerDeploy', () => {
     expect(JSON.parse(String(secretsSyncCalls[0][1]?.body || '{}')).secrets).toEqual({
       openaiKey: 'sk-current-mutable-recovery',
     });
+  });
+
+  it.each([
+    ['direct', false],
+    ['direct', true],
+    ['sponsored', true],
+  ])('selects coordinator answers with a legacy %s helper receipt (partial %s)', async (deployKind, partial) => {
+    const sponsored = deployKind === 'sponsored';
+    const deployRequests: Record<string, unknown>[] = [];
+    const writes: Record<string, unknown>[] = [];
+    let stored: Record<string, unknown> = {};
+    global.fetch = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(url)).pathname;
+      const body = JSON.parse(String(init?.body || '{}'));
+      const reply = (value: unknown) => ({ ok: true, status: 200, json: async () => value }) as Response;
+      if (path === '/deploy' || path === '/sponsored/redeem-deploy') {
+        const payload = path === '/deploy' ? body : body.deployPayload;
+        if (!deployRequests.length) {
+          stored = {
+            configRevision:
+              path === '/deploy' ? payload.configRevision : 'sponsored-revision-0848e298164e039ad6a7dc6b82cf7380',
+          };
+        }
+        deployRequests.push(payload);
+        return reply({ ok: true, workerUrl: 'https://deployed.example.test', partial, writesSessionSecrets: true });
+      }
+      if (path === '/capabilities') return reply({ features: ['answer_store_coordinator_v1'] });
+      if (path === '/session-config') return reply({ config: stored });
+      if (path === '/admin/set-config') {
+        writes.push(body.config);
+        stored = { ...stored, ...body.config };
+        return reply({ ok: true });
+      }
+      throw new Error(`Unexpected test route: ${path}`);
+    });
+    const options = buildDeployHookOptions();
+    options.verifyPublicWorkerDeployment.mockImplementation(verifySessionWizardWorkerPublicDeployment);
+    options.parseAllowOriginsInput.mockReturnValue([window.location.origin]);
+    options.refs.runtimeRef.current.workerSecretsEnabled = true;
+    options.refs.runtimeRef.current.draft = {
+      ...options.refs.runtimeRef.current.draft,
+      sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+    };
+    options.getCurrentWorkerSecrets.mockReturnValue({ openaiKey: 'fixture-only' });
+    if (sponsored) {
+      (options.refs.sponsoredBundleAppliedBundleRef as { current: Record<string, unknown> | null }).current = {
+        deployGrantToken: 'sponsored-deploy-grant',
+        bootstrapWorkerUrl: 'https://sponsor-worker.example.test',
+      };
+    }
+    const { result } = renderHook(() => useSessionWizardWorkerDeploy(options));
+
+    window.history.pushState({}, '', '/new');
+    try {
+      await act(async () => {
+        expect(await result.current.handleDeployWorker({ forceSponsoredAutoDeploy: sponsored })).toMatchObject({
+          ok: true,
+          deployComplete: true,
+        });
+      });
+      await act(async () => {
+        expect(await result.current.handleDeployWorker({ forceSponsoredAutoDeploy: sponsored })).toMatchObject({
+          ok: true,
+          deployComplete: true,
+        });
+      });
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+
+    expect(deployRequests).toHaveLength(2);
+    expect(deployRequests[1].deploymentRequestId).toBe(deployRequests[0].deploymentRequestId);
+    expect(deployRequests[0]).not.toHaveProperty('answerStore');
+    expect(writes.map(({ answerStore }) => answerStore)).toEqual(
+      Array.from({ length: partial ? 4 : 2 }, () => 'coordinator-v1'),
+    );
   });
 
   it('keeps manual deploy incomplete so publish retries required secrets on the same deployment identity', async () => {

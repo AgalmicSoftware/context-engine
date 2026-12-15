@@ -49,6 +49,64 @@ describe('setup content sections', () => {
     jest.restoreAllMocks();
   });
 
+  it('offers JSON in the Questions header independently of More and keeps a half-written paste', () => {
+    render(<Harness Section={(props) => <SetupQuestionsSection {...props} open={false} />} initial={{}} />);
+    const header = screen.getByRole('heading', { name: 'Questions' }).parentElement!;
+    const toggle = within(header).getByRole('button', { name: 'Add questions from JSON' });
+    expect(screen.queryByRole('button', { name: 'Copy prompt' })).toBeNull();
+    fireEvent.click(toggle);
+    const panel = screen.getByRole('region', { name: 'Add questions from JSON' });
+    expect(panel).toContainElement(screen.getByRole('button', { name: 'Copy prompt' }));
+    expect(screen.getByTestId('ce-setup-more-questions')).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.change(screen.getByLabelText('Question JSON'), { target: { value: '[{' } });
+    fireEvent.click(toggle);
+    expect(panel).not.toBeVisible();
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText('Question JSON')).toHaveValue('[{');
+  });
+
+  it('shows a voice edit to an existing draft and stays collapsed for unrelated changes', () => {
+    const view = (prompt: string, sessionName = '') => (
+      <SetupQuestionsSection
+        draft={{ questions: [{ prompt, type: 'freeform' }], sessionName }}
+        mode="create"
+        conflicts={[]}
+        open
+        onToggle={jest.fn()}
+        onChange={jest.fn()}
+      />
+    );
+    const { rerender } = render(view('What next?'));
+    fireEvent.click(screen.getByRole('button', { name: /Suggested questions/ }));
+    rerender(view('What next?', 'Park ideas'));
+    expect(screen.getByTestId('ce-setup-question')).not.toBeVisible();
+    rerender(view('What would improve the park?', 'Park ideas'));
+    expect(screen.getByTestId('ce-setup-question')).toBeVisible();
+  });
+
+  it('appends imported questions to the ordinary editable draft and preserves earlier questions', () => {
+    const first = { type: 'binary', prompt: 'Earlier question.' };
+    const added = { type: 'freeform', prompt: 'Where next?' };
+    render(<Harness Section={SetupQuestionsSection} initial={{ questions: [first], sessionName: 'Unchanged' }} />);
+    const review = screen.getByRole('button', { name: /Suggested questions/ });
+    expect(review).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(review);
+    expect(screen.getByTestId('ce-setup-question')).not.toBeVisible();
+    fireEvent.click(screen.getByTestId('ce-setup-question-json-toggle'));
+    fireEvent.change(screen.getByLabelText('Question JSON'), { target: { value: JSON.stringify([added]) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to draft' }));
+    expect(latest).toEqual({ questions: [first, added], sessionName: 'Unchanged' });
+    expect(review).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('region', { name: /Suggested questions/ }).querySelectorAll('article')).toHaveLength(2);
+    const imported = within(screen.getAllByTestId('ce-setup-question')[1]);
+    fireEvent.click(imported.getByRole('button', { name: 'Edit suggested question' }));
+    fireEvent.change(imported.getByRole('textbox'), { target: { value: 'Where should we start?' } });
+    fireEvent.click(imported.getByRole('button', { name: 'Done editing' }));
+    expect(latest.questions).toEqual([first, { ...added, prompt: 'Where should we start?' }]);
+    fireEvent.click(imported.getByRole('button', { name: 'Remove question 2' }));
+    expect(latest.questions).toEqual([first]);
+  });
+
   it('shows a picture kept with the session as a picture with Remove, not as a link to edit', () => {
     const Basics = ({ draft, onChange }: SetupSectionProps) => <SetupBasicsSection draft={draft} onChange={onChange} />;
     const kept = 'data:image/webp;base64,a2VwdA==';
@@ -119,42 +177,6 @@ describe('setup content sections', () => {
     render(<Harness Section={ChainParticipation} initial={{ interviewModeEnabled: true }} />);
     expect(screen.getByLabelText(label)).toBeDisabled();
     expect(screen.getByText('Needs a session hosted on a Session Worker.')).toBeInTheDocument();
-  });
-
-  it('offers the Google sign-in choice where the site and the Worker have it, ticked until unticked', () => {
-    const Has = (props: SetupSectionProps) => (
-      <SetupParticipationSection {...props} workerHosted googleSignInSupported />
-    );
-    const { unmount } = render(<Harness Section={Has} initial={{ interviewModeEnabled: false }} />);
-    const box = screen.getByLabelText('Offer Google sign-in');
-    expect(box).toBeChecked();
-    expect(box).toHaveAccessibleDescription(
-      'Shows “Continue with Google” in this session’s log-in window. Unticked, the button is left out there; accounts already made with Google keep working. Changing it signs nobody out.',
-    );
-    expect(latest).not.toHaveProperty('googleSignInEnabled');
-    fireEvent.click(box);
-    expect(latest.googleSignInEnabled).toBe(false);
-    unmount();
-
-    // Not offered where the site has no Google sign-in or the Worker can't keep the choice. A box unticked
-    // earlier still shows, so it can be ticked again.
-    const without = render(<Harness Section={WorkerParticipation} initial={{ interviewModeEnabled: false }} />);
-    expect(screen.queryByLabelText('Offer Google sign-in')).not.toBeInTheDocument();
-    without.unmount();
-    const unticked = render(
-      <Harness Section={WorkerParticipation} initial={{ interviewModeEnabled: false, googleSignInEnabled: false }} />,
-    );
-    fireEvent.click(screen.getByLabelText('Offer Google sign-in'));
-    expect(latest.googleSignInEnabled).toBe(true);
-    unticked.unmount();
-
-    // An on-chain session has no Session Worker setting to keep it in.
-    const OnChain = (props: SetupSectionProps) => (
-      <SetupParticipationSection {...props} workerHosted={false} googleSignInSupported />
-    );
-    const chain = render(<Harness Section={OnChain} initial={{ interviewModeEnabled: false }} />);
-    expect(screen.queryByLabelText('Offer Google sign-in')).not.toBeInTheDocument();
-    chain.unmount();
   });
 
   it('offers Manual input on /new only where the Worker takes it, off until ticked, and never twice in Settings', () => {
@@ -570,6 +592,39 @@ describe('setup content sections', () => {
     expect(screen.getByText('Scale 1 () to 5 ()')).toBeInTheDocument();
   });
 
+  it('keeps a single choice, a credit budget and the remaining preview when removing a draft in edit mode', () => {
+    render(
+      <Harness
+        Section={SetupQuestionsSection}
+        initial={{
+          questions: [
+            { prompt: 'Where first?', type: 'multichoice', options: ['North', 'South'], singleSelect: true },
+            { prompt: 'Allocate support', type: 'quadratic', options: ['Parks', 'Paths'], voiceCredits: 9 },
+          ],
+        }}
+      />,
+    );
+    const first = within(screen.getAllByTestId('ce-setup-question')[0]);
+    expect(first.getByRole('group', { name: 'Pick one' })).toBeInTheDocument();
+    expect(first.getByRole('checkbox', { name: 'North' })).toBeDisabled();
+    fireEvent.click(first.getByRole('button', { name: 'Edit suggested question' }));
+    fireEvent.click(first.getByRole('button', { name: 'Remove question 1' }));
+    expect(screen.getByRole('heading', { name: 'Allocate support' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('9 credits left');
+  });
+
+  it('keeps the same options editor when a different draft is removed', () => {
+    const prompt = { prompt: 'Where first?', type: 'multichoice', options: ['North', 'South'] };
+    render(<Harness Section={SetupQuestionsSection} initial={{ questions: [prompt, { ...prompt }] }} />);
+    const second = within(screen.getAllByTestId('ce-setup-question')[1]);
+    fireEvent.click(second.getByRole('button', { name: 'Edit suggested question' }));
+    const options = second.getByLabelText('Question 2 options, one per line');
+    fireEvent.change(options, { target: { value: 'North\nEast' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove question 1' }));
+    expect(screen.getByLabelText('Question 1 options, one per line')).toBe(options);
+    expect(options).toHaveValue('North\nEast');
+  });
+
   it('adds, edits and removes questions, asking choice questions for two options', () => {
     const scale = { min: 1, max: 5, minLabel: 'Low', maxLabel: 'High' };
     render(
@@ -579,6 +634,7 @@ describe('setup content sections', () => {
       />,
     );
     expect(screen.getByText('Scale 1 (Low) to 5 (High)')).toBeInTheDocument();
+    expect(screen.getByRole('slider')).toHaveAttribute('max', '5');
     // No type is chosen at first, so the new question's fields wait for one.
     const types = screen.getByRole('group', { name: 'New question type' });
     within(types)
@@ -616,7 +672,11 @@ describe('setup content sections', () => {
     });
 
     const rows = screen.getAllByTestId('ce-setup-question');
-    fireEvent.change(within(rows[1]).getByLabelText('Question 2'), { target: { value: 'Parks need more shade.' } });
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Edit suggested question' }));
+    fireEvent.change(within(rows[1]).getByRole('textbox'), { target: { value: 'Parks need more shade.' } });
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Done editing' }));
+    expect(within(rows[1]).getByRole('heading')).toHaveTextContent('Parks need more shade.');
+    fireEvent.click(within(rows[2]).getByRole('button', { name: 'Edit suggested question' }));
     const choices = within(rows[2]).getByLabelText('Question 3 options, one per line');
     fireEvent.change(choices, { target: { value: 'North\nEast \n' } });
     fireEvent.blur(choices);

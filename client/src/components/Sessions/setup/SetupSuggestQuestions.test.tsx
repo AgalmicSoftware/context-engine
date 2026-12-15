@@ -1,19 +1,23 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+import { deferred } from '../../../utilities/web3/web3.testUtils';
 import type { PendingContextFiles } from './SetupContextSources';
 import { SetupSuggestQuestions } from './SetupSuggestQuestions';
 import type { SetupDraft } from './setupSectionTypes';
 
-const NO_FILES = { files: {}, set: jest.fn() } as unknown as PendingContextFiles;
+const NO_FILES: PendingContextFiles = { files: {}, set: jest.fn() };
 const DRAFT: SetupDraft = {
   sessionName: 'Town hall',
   sessionContext: { title: '', paragraphs: ['The library has a new budget.'], links: [] },
   questions: [],
 };
 
+const response = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body }) as Response;
 const answer = (status: number, body: unknown) =>
-  jest.fn(async () => ({ ok: status < 400, status, json: async () => body }));
+  jest.fn(async (_url: unknown, _init?: RequestInit) => response(status, body));
+
+const ROUTER = { ...DRAFT, ai: { models: { thinking: { provider: 'openrouter', model: 'z-ai/glm-5.4' } } } };
 
 const draftsReply = {
   output_text: JSON.stringify({
@@ -28,53 +32,122 @@ describe('Suggest questions on /new', () => {
     globalThis.fetch = realFetch;
   });
 
-  it('says what it needs before it can draft', () => {
+  it('shows the context action only for a matching key and usable context, without probing the key', () => {
+    globalThis.fetch = jest.fn();
     const { rerender } = render(
       <SetupSuggestQuestions draft={DRAFT} pending={NO_FILES} apiKey=" " onAdd={jest.fn()} />,
     );
-    const button = screen.getByRole('button', { name: 'Suggest questions' });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAccessibleDescription(
-      /^Drafts up to 5 questions from this page’s context with your OpenAI key/,
-    );
+    expect(screen.getByRole('group', { name: 'Suggest questions' })).toHaveTextContent('Thinking · OpenAI');
+    expect(screen.queryByTestId('ce-setup-suggest-questions')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'About Suggest questions' })).toBeInTheDocument();
-    expect(screen.getByTestId('ce-setup-suggest-status')).toHaveTextContent(
-      'Add an OpenAI key under AI to get suggestions.',
-    );
+    expect(screen.getByTestId('ce-setup-suggest-status')).toHaveTextContent('Add a key for OpenAI under AI.');
 
     const empty = { ...DRAFT, sessionContext: { title: '', paragraphs: [], links: [] } };
     rerender(<SetupSuggestQuestions draft={empty} pending={NO_FILES} apiKey="sk-test" onAdd={jest.fn()} />);
-    expect(button).toBeDisabled();
-    expect(screen.getByTestId('ce-setup-suggest-status')).toHaveTextContent(
-      'Add some context first: text, links or a file.',
-    );
+    expect(screen.queryByTestId('ce-setup-suggest-questions')).not.toBeInTheDocument();
 
     rerender(<SetupSuggestQuestions draft={DRAFT} pending={NO_FILES} apiKey="sk-test" onAdd={jest.fn()} />);
+    const button = screen.getByRole('button', { name: 'From context above' });
     expect(button).toBeEnabled();
+    expect(button).toHaveAccessibleDescription(/Drafts up to 5 questions with your Thinking provider and key/);
+    expect(screen.queryByTestId('ce-setup-suggest-status')).not.toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it('shows a visible notice before sending restricted context, and hides it when the file is excluded', () => {
+    const file = new File(['%PDF'], 'private.pdf', { type: 'application/pdf' });
+    const draft = { ...DRAFT, sessionContext: {}, contextFiles: [{ name: file.name, adminsOnly: true }] };
+    const view = (analyze: boolean) => (
+      <SetupSuggestQuestions
+        draft={draft}
+        pending={{ ...NO_FILES, files: { [file.name]: { file, analyze } } }}
+        apiKey="test"
+        onAdd={jest.fn()}
+      />
+    );
+    const { rerender } = render(view(true));
+    expect(screen.getByText('OpenAI will also receive restricted context files.')).toBeVisible();
+    expect(screen.getByTestId('ce-setup-suggest-questions')).toBeEnabled();
+    rerender(view(false));
+    expect(screen.queryByText(/restricted context files/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ce-setup-suggest-questions')).not.toBeInTheDocument();
+  });
+
+  it('does not offer web search or PDF inputs with OpenRouter', () => {
+    globalThis.fetch = jest.fn();
+    render(<SetupSuggestQuestions draft={ROUTER} pending={NO_FILES} apiKey="test-router" onAdd={jest.fn()} />);
+    expect(screen.queryByTestId('ce-setup-suggest-from-link')).not.toBeInTheDocument();
+    const input = screen.getByTestId('ce-setup-suggest-file-input');
+    expect(input).not.toHaveAttribute('accept', expect.stringContaining('pdf'));
+    const file = new File(['%PDF'], 'private.pdf', { type: 'application/pdf' });
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(screen.getByText(/PDFs need OpenAI or Anthropic/)).toBeVisible();
+    expect(screen.getByTestId('ce-setup-suggest-generate')).toBeDisabled();
+    expect(screen.getByTestId('ce-setup-suggest-questions')).toBeEnabled();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(['context', 'key', 'provider', 'files'])('ignores a late result after the %s changes', async (change) => {
+    const delayed = deferred<Response>();
+    globalThis.fetch = jest.fn(() => delayed.promise);
+    const props = { draft: DRAFT, pending: NO_FILES, apiKey: 'test-key', onAdd: jest.fn() };
+    const { rerender } = render(<SetupSuggestQuestions {...props} />);
+    fireEvent.click(screen.getByTestId('ce-setup-suggest-questions'));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+    const next = {
+      context: { draft: { ...DRAFT, sessionContext: { paragraphs: ['Different topic'] } } },
+      provider: { draft: ROUTER },
+      key: { apiKey: 'different' },
+      files: {
+        pending: { ...NO_FILES, files: { 'notes.txt': { file: new File(['changed'], 'notes.txt'), analyze: true } } },
+      },
+    }[change];
+    rerender(<SetupSuggestQuestions {...props} {...next} />);
+    expect(screen.getByTestId('ce-setup-suggest-questions')).toBeEnabled();
+    await act(async () => delayed.resolve(response(200, draftsReply)));
+    expect(props.onAdd).not.toHaveBeenCalled();
     expect(screen.queryByTestId('ce-setup-suggest-status')).not.toBeInTheDocument();
   });
 
+  it('checks the latest question IDs when the organiser edits while waiting for suggestions', async () => {
+    const delayed = deferred<Response>();
+    globalThis.fetch = jest.fn(() => delayed.promise);
+    const props = { pending: NO_FILES, apiKey: 'test-key', onAdd: jest.fn() };
+    const { rerender } = render(<SetupSuggestQuestions {...props} draft={DRAFT} />);
+    fireEvent.click(screen.getByTestId('ce-setup-suggest-questions'));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+    const edited = { ...DRAFT, questions: [{ type: 'binary', prompt: 'OPEN ON SUNDAYS.' }] };
+    rerender(<SetupSuggestQuestions {...props} draft={edited} />);
+    await act(async () => delayed.resolve(response(200, draftsReply)));
+    expect(screen.getByTestId('ce-setup-suggest-status')).toHaveTextContent(
+      'The AI sent no usable questions. Try again.',
+    );
+    expect(screen.getByRole('alert')).toBeVisible();
+    expect(props.onAdd).not.toHaveBeenCalled();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('adds the drafts and says they can still be edited', async () => {
-    globalThis.fetch = answer(200, draftsReply) as unknown as typeof fetch;
+    globalThis.fetch = answer(200, draftsReply);
     const onAdd = jest.fn();
     render(<SetupSuggestQuestions draft={DRAFT} pending={NO_FILES} apiKey="sk-test" onAdd={onAdd} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Suggest questions' }));
-    expect(screen.getByRole('button', { name: 'Suggesting…' })).toBeDisabled();
+    fireEvent.click(screen.getByTestId('ce-setup-suggest-questions'));
+    expect(screen.getByTestId('ce-setup-suggest-questions')).toBeDisabled();
     expect(screen.getByRole('status')).toHaveTextContent('Drafting questions…');
     expect(await screen.findByText('Added 1 draft. Edit or remove them before Create.')).toHaveAttribute(
       'role',
       'status',
     );
     expect(onAdd).toHaveBeenCalledWith([{ prompt: 'Open on Sundays.', type: 'binary', tags: [] }]);
-    expect(screen.getByRole('button', { name: 'Suggest questions' })).toBeEnabled();
+    expect(screen.getByTestId('ce-setup-suggest-questions')).toBeEnabled();
   });
 
   it('says plainly when the context supports no new questions', async () => {
     globalThis.fetch = answer(200, {
       output_text: JSON.stringify({ surveyTitle: 'Library budget', questions: [] }),
-    }) as unknown as typeof fetch;
+    });
     render(<SetupSuggestQuestions draft={DRAFT} pending={NO_FILES} apiKey="sk-test" onAdd={jest.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Suggest questions' }));
+    fireEvent.click(screen.getByTestId('ce-setup-suggest-questions'));
     expect(await screen.findByText('No new questions: nothing in the context clearly supports one.')).toHaveAttribute(
       'role',
       'status',
@@ -85,33 +158,37 @@ describe('Suggest questions on /new', () => {
   it('shows OpenAI’s refusal as an alert and adds nothing', async () => {
     globalThis.fetch = answer(401, {
       error: { message: 'Incorrect API key provided: sk-test.' },
-    }) as unknown as typeof fetch;
+    });
     const onAdd = jest.fn();
     render(<SetupSuggestQuestions draft={DRAFT} pending={NO_FILES} apiKey="sk-test" onAdd={onAdd} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Suggest questions' }));
+    fireEvent.click(screen.getByTestId('ce-setup-suggest-questions'));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'OpenAI didn’t accept the key. Check the OpenAI key under AI.',
     );
     expect(onAdd).not.toHaveBeenCalled();
   });
 
-  it('reads a picked file beside a context file of the same name, hiding neither', async () => {
+  it('uses only context for the primary action and includes staged files only on Generate questions', async () => {
     const fetchMock = answer(200, draftsReply);
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    globalThis.fetch = fetchMock;
     const contextNotes = new File(['Context notes on opening hours.'], 'notes.txt', { type: 'text/plain' });
     const pending = {
       files: { 'notes.txt': { file: contextNotes, analyze: true } },
       set: jest.fn(),
-    } as unknown as PendingContextFiles;
+    } satisfies PendingContextFiles;
     const onAdd = jest.fn();
     render(<SetupSuggestQuestions draft={DRAFT} pending={pending} apiKey="sk-test" onAdd={onAdd} />);
     const picked = new File(['Picked notes on the budget.'], 'notes.txt', { type: 'text/plain' });
     fireEvent.change(screen.getByTestId('ce-setup-suggest-file-input'), { target: { files: [picked] } });
-    fireEvent.click(screen.getByRole('button', { name: 'Suggest questions' }));
-    await waitFor(() => expect(onAdd).toHaveBeenCalled());
-    const [[, init]] = fetchMock.mock.calls as unknown as Array<[string, { body: string }]>;
-    expect(init.body).toContain('Context notes on opening hours.');
-    expect(init.body).toContain('Picked notes on the budget.');
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('ce-setup-suggest-questions'));
+    await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0][1]?.body).toContain('Context notes on opening hours.');
+    expect(fetchMock.mock.calls[0][1]?.body).not.toContain('Picked notes on the budget.');
+    fireEvent.click(screen.getByRole('button', { name: 'Generate questions' }));
+    await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(2));
+    expect(fetchMock.mock.calls[1][1]?.body).toContain('Context notes on opening hours.');
+    expect(fetchMock.mock.calls[1][1]?.body).toContain('Picked notes on the budget.');
   });
 
   describe('From a link', () => {
@@ -139,12 +216,12 @@ describe('Suggest questions on /new', () => {
 
     it('takes a link as context, says what is wrong with one it can’t send, and drafts from it', async () => {
       const fetchMock = answer(200, draftsReply);
-      globalThis.fetch = fetchMock as unknown as typeof fetch;
+      globalThis.fetch = fetchMock;
       const onAdd = jest.fn();
       render(<SetupSuggestQuestions draft={EMPTY} pending={NO_FILES} apiKey="sk-test" onAdd={onAdd} />);
-      const suggest = screen.getByRole('button', { name: 'Suggest questions' });
-      expect(suggest).toBeDisabled();
+      expect(screen.queryByTestId('ce-setup-suggest-questions')).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'From a link' }));
+      const suggest = screen.getByTestId('ce-setup-suggest-generate');
       const field = screen.getByLabelText('Links to read');
       fireEvent.change(field, { target: { value: 'http://library.example.org' } });
       expect(field).toHaveAttribute('aria-invalid', 'true');
@@ -152,28 +229,32 @@ describe('Suggest questions on /new', () => {
       expect(suggest).toBeDisabled();
       fireEvent.change(field, { target: { value: PAGE } });
       expect(suggest).toBeEnabled();
+      expect(screen.queryByTestId('ce-setup-suggest-questions')).not.toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalled();
       fireEvent.click(suggest);
       expect(await screen.findByText('Added 1 draft. Edit or remove them before Create.')).toBeInTheDocument();
-      const calls = fetchMock.mock.calls as unknown as Array<[string, RequestInit]>;
+      const calls = fetchMock.mock.calls;
       expect(calls.map(([url]) => url)).toEqual(['https://api.openai.com/v1/responses']);
-      expect(JSON.parse(String(calls[0][1].body)).tools).toEqual([
+      expect(JSON.parse(String(calls[0][1]?.body)).tools).toEqual([
         { type: 'web_search', filters: { allowed_domains: ['library.example.org'] } },
       ]);
       expect(onAdd).toHaveBeenCalledWith([{ prompt: 'Open on Sundays.', type: 'binary', tags: [] }]);
     });
 
-    it('leaves closed links out of the request', async () => {
+    it('leaves even open links out of the context request and removes the extra action when closed', async () => {
       const fetchMock = answer(200, draftsReply);
-      globalThis.fetch = fetchMock as unknown as typeof fetch;
+      globalThis.fetch = fetchMock;
       render(<SetupSuggestQuestions draft={DRAFT} pending={NO_FILES} apiKey="sk-test" onAdd={jest.fn()} />);
       const toggle = screen.getByRole('button', { name: 'From a link' });
       fireEvent.click(toggle);
       fireEvent.change(screen.getByLabelText('Links to read'), { target: { value: PAGE } });
+      fireEvent.click(screen.getByTestId('ce-setup-suggest-questions'));
+      expect(await screen.findByText(/Added 1 draft/)).toBeInTheDocument();
+      const body = String(fetchMock.mock.calls[0][1]?.body);
+      expect(JSON.parse(body)).not.toHaveProperty('tools');
+      expect(body).not.toContain(PAGE);
       fireEvent.click(toggle);
-      fireEvent.click(screen.getByRole('button', { name: 'Suggest questions' }));
-      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-      const calls = fetchMock.mock.calls as unknown as Array<[string, RequestInit]>;
-      expect(JSON.parse(String(calls[0][1].body))).not.toHaveProperty('tools');
+      expect(screen.queryByTestId('ce-setup-suggest-generate')).not.toBeInTheDocument();
     });
   });
 });

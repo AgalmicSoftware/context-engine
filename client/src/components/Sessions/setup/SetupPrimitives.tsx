@@ -207,6 +207,7 @@ type SetupCheckProps = {
   checked: boolean;
   onChange: (checked: boolean) => void;
   help?: string;
+  descriptionId?: string;
   disabled?: boolean;
   testId?: string;
 };
@@ -218,6 +219,7 @@ export const SetupCheck = ({
   checked,
   onChange,
   help = '',
+  descriptionId,
   disabled = false,
   testId,
 }: SetupCheckProps): React.ReactElement => (
@@ -228,7 +230,7 @@ export const SetupCheck = ({
         type="checkbox"
         checked={checked}
         disabled={disabled}
-        aria-describedby={help ? setupHelpId(id) : undefined}
+        aria-describedby={[help && setupHelpId(id), descriptionId].filter(Boolean).join(' ') || undefined}
         data-testid={testId}
         onChange={(event) => onChange(event.target.checked)}
       />

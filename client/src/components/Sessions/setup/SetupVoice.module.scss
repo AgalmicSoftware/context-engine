@@ -20,6 +20,10 @@
 
   > :last-child {
     margin-left: auto;
+
+    button {
+      min-height: 44px;
+    }
   }
 }
 
@@ -38,37 +42,54 @@
   font-size: 0.9rem;
 }
 
-// A steady dot that pulses while the microphone is open; still for anyone who prefers less motion.
+// A steady indicator remains when Web Audio is unavailable or motion is reduced.
 .listening {
   width: 10px;
   height: 10px;
   border-radius: 50%;
   background: var(--ce-action-accent);
-  animation: ce-setup-voice-pulse 1.4s ease-in-out infinite;
-
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
 }
 
-@keyframes ce-setup-voice-pulse {
-  50% {
-    opacity: 0.35;
-    transform: scale(0.75);
+.waveform {
+  flex: 1 1 9rem;
+  min-width: 0;
+  height: 36px;
+  overflow: hidden;
+  border-radius: var(--ce-radius-8, 8px);
+}
+
+.transcriptToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+
+  &::after {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg) translate(-1px, -1px);
+  }
+
+  &[aria-expanded='true']::after {
+    transform: rotate(225deg) translate(-1px, -1px);
   }
 }
 
 // The conversation in place, newest line last; long calls scroll inside it, so the form stays just below.
 .transcript {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: min(40vh, 320px);
+  max-height: min(32vh, 240px);
   overflow: auto;
   overflow-wrap: anywhere;
+
+  &:focus-visible {
+    outline: 2px solid var(--ce-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 .turn {
@@ -109,4 +130,30 @@
   color: var(--ce-action-accent-text);
   font-size: 0.75rem;
   font-weight: 600;
+}
+
+.changes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  button {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    font-family: inherit;
+    font-weight: 600;
+    padding: 6px 0;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }

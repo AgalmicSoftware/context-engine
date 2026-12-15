@@ -122,6 +122,8 @@ test('an admin gets a link to make a Cloudflare key for one Worker, with a warni
   expect(new URL(href).searchParams.get('permissionGroupKeys')).toBe('[{"key":"workers_scripts","type":"edit"}]');
   expect(new URL(href).searchParams.get('name')).toMatch(/^contextEngine-updateWorker-ce-town-hall-/);
   expect(screen.getByLabelText('Warning')).toBeInTheDocument();
+  fireEvent.focus(screen.getByLabelText('Warning'));
+  expect(await screen.findByText(/Specified Workers.*ce-town-hall.*Editor.*7 days/)).toBeInTheDocument();
 });
 
 test('a Worker on its own domain is not offered an update it could not make', async () => {

@@ -101,7 +101,9 @@ test('a template with only its format takes every default', () => {
   // Context cards are off unless a template turns them on.
   assert.equal(template.contextCardsEnabled, false);
   assert.equal(valid({ format, contextCardsEnabled: true }).contextCardsEnabled, true);
-  assert.deepEqual(template.interviewMode, { ...DEFAULT_INTERVIEW_SETTINGS, realtimeModel: 'gpt-live-1.1' });
+  assert.deepEqual(template.interviewMode, {
+    ...DEFAULT_INTERVIEW_SETTINGS, shareDraftChangesByDefault: false, realtimeModel: 'gpt-live-1.1',
+  });
   assert.deepEqual(template.resultsAnalysis, DEFAULT_RESULTS_ANALYSIS_SETTINGS);
   // New sessions default to the current models: Terra and Sol, and gpt-transcribe.
   assert.deepEqual(template.ai.models, {
@@ -127,6 +129,7 @@ test('missing nested fields take defaults; a mode profile is taken whole', () =>
   assert.deepEqual(template.ai.models.fast, { provider: 'openai', model: 'claude-sonnet-5-5' });
   assert.equal(template.ai.models.thinking.model, 'gpt-6.1-sol');
   assert.equal(template.interviewMode.openingPrompt, 'Welcome');
+  assert.equal(template.interviewMode.shareDraftChangesByDefault, false);
   assert.equal(template.interviewMode.questionGrowthPercent, 20);
   assert.deepEqual(template.interviewMode.groupSuggestionData, ['town']);
   assert.equal(template.resultsAnalysis.generationMode, 'automatic');

@@ -7,6 +7,7 @@ import { resolveSessionWizardAutoFeatureBySessionSlug } from './sessionWizardAiC
 import { deepClone } from './sessionWizardCoreUtils';
 import { isSecretFieldPath } from './sessionWizardGateUtils';
 import { normalizeSessionWizardSlug } from './sessionWizardUrlSupport';
+import { withNewSessionInterviewDefaults } from './sessionWizardInterviewValidation';
 
 type UnknownRecord = Record<string, unknown>;
 const hasFields = (value: unknown): value is Readonly<UnknownRecord> => value !== null && value !== undefined;
@@ -59,6 +60,7 @@ export const resolveSessionWizardMetadataPayloadBase = ({
   if (!metadata.sessionName) delete metadata.sessionName;
   if (!metadata.sessionInfo) delete metadata.sessionInfo;
   metadata.slug = normalizeSessionWizardSlug(metadata.slug);
+  metadata.interviewMode = withNewSessionInterviewDefaults(metadata.interviewMode);
 
   const resolvedAutoFeature = resolveSessionWizardAutoFeatureBySessionSlug(metadata);
   delete metadata.autoFeatureSBTsWithFeaturedSbtTags;

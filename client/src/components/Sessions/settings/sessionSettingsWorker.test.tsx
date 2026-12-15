@@ -97,14 +97,14 @@ describe('settingsSectionSupport', () => {
     const support = settingsSectionSupport({ saved: {}, worker: WORKER, onChain: false, workerOrigin: TOWN_HALL });
     expect(support.participation).toEqual({
       workerHosted: true,
-      // The test page is no site with Google sign-in, so the choice is not offered.
-      googleSignInSupported: false,
       draftTextSupported: false,
       dataNoteSupported: false,
       voiceContextSupported: false,
       questionOrderSupported: null,
       gptLive11Supported: true,
     });
+    // The test site has no Google sign-in configured.
+    expect(support.access).toEqual({ googleSignInSupported: false });
     expect(support.ai).toEqual({ dailyLimit: true, workersAi: true, openRouter: true });
     expect(support.agents).toEqual({ agentSwitch: true, manualInput: true });
     expect(support).toMatchObject({ namesPublic: true, analysisCard: true, policy: { registryChainId: null } });
@@ -114,12 +114,12 @@ describe('settingsSectionSupport', () => {
     const support = settingsSectionSupport({ saved: {}, worker: WORKER, onChain: true, workerOrigin: '' });
     expect(support.participation).toMatchObject({
       workerHosted: false,
-      googleSignInSupported: false,
       dataNoteSupported: true,
       voiceContextSupported: true,
       questionOrderSupported: true,
       gptLive11Supported: null,
     });
+    expect(support.access).toEqual({ googleSignInSupported: false });
     expect(support.ai).toEqual({ dailyLimit: false, workersAi: false, openRouter: true });
     expect(support.agents).toEqual({ agentSwitch: false, manualInput: false });
     expect(support).toMatchObject({ namesPublic: false, analysisCard: false, sessionAgent: false });

@@ -2,7 +2,10 @@ import { DEFAULT_INTERVIEW_SETTINGS } from '../../../../shared/interviewSettings
 import { withoutNewInterviewDefaults } from '../../utilities/session/interviewModeWrite';
 
 // Interview defaults as saved: newer keys are left out at their defaults.
-const SAVED_INTERVIEW_DEFAULTS = withoutNewInterviewDefaults({ ...DEFAULT_INTERVIEW_SETTINGS });
+const SAVED_INTERVIEW_DEFAULTS = withoutNewInterviewDefaults({
+  ...DEFAULT_INTERVIEW_SETTINGS,
+  shareDraftChangesByDefault: false,
+});
 import { DEFAULT_RESULTS_ANALYSIS_SETTINGS } from '../../../../shared/resultsAnalysisSettings.mjs';
 import { ethers } from 'ethers';
 import { DEFAULT_CHAIN_ID } from '../../variables/appConfig.js';
@@ -1014,6 +1017,7 @@ describe('sessionWizardWriteNormalization', () => {
       workerUrl: 'https://worker.example',
     });
     expect(payload.interviewMode.realtimeModel).toBe(saved);
+    expect(payload.interviewMode.shareDraftChangesByDefault).toBe(false);
     expect(Object.hasOwn(payload.interviewMode, 'realtimeModel')).toBe(saved !== undefined);
   });
 
