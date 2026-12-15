@@ -134,6 +134,22 @@ test('the tally keeps and leaves out exactly what the whole read does, case by c
   assert.ok(whole.counts.lockedCount >= 2 && whole.counts.excludedCount > whole.counts.lockedCount, JSON.stringify(whole.counts));
 });
 
+test('an answer whose record names a hidden question is left out unread, as in the whole read', async () => {
+  const s = await setup();
+  for (const n of [1, 2, 3]) await s.seed({ responder: address(n), questionId: 'q-bin', value: 'Agree' });
+  // One encrypted, one whose stored bytes are gone: read, the first is locked and the second stops the build.
+  await s.seed({ responder: address(4), questionId: 'q-hidden', value: 'x', metadata: { questionId: 'q-hidden', encrypted: true, answerQuestionId: undefined } });
+  const lost = await s.seed({ responder: address(5), questionId: 'q-hidden', value: 'Agree', metadata: { questionId: 'q-hidden' } });
+  assert.equal((await callAnswerStore(s.storage, 'remove', { id: lost, payload: true })).found, true);
+
+  const whole = await s.whole();
+  assert.equal(whole.ok, true, JSON.stringify(whole));
+  const tallied = await s.tallied();
+  assert.equal(tallied.ok, true, JSON.stringify(tallied));
+  assert.deepEqual(comparable(tallied), whole);
+  assert.deepEqual([whole.counts.responseCount, whole.counts.excludedCount, whole.counts.lockedCount], [3, 2, 0]);
+});
+
 test('the Session Agent reads the same counts, floors and opt-outs from the tally as from the whole read', async () => {
   const s = await setup();
   await seedPrivacyCases(s);

@@ -558,11 +558,14 @@ export const storedResponseRow = async ({ metadata, readPayload, config, budget 
   return { row: toResponseRow(metadata, keptAnswer(payload, budget), config) };
 };
 
+// A stored answer that names a hidden or blocked question. A build leaves it
+// out unread, so it never counts as locked and a lost payload cannot stop the build.
+export const answersHiddenQuestion = (metadata, hiddenQuestionIds) =>
+  !!trim(metadata?.questionId) && hiddenQuestionIds.has(lower(metadata.questionId));
+
 // The session's questions as a build reads them: each one's current version,
-// hidden and withheld ones left out.
-export const readResultsQuestions = async (args) => (await readQuestionsAndHiddenIds(args)).questions;
-// With the ids of hidden and blocked questions, whose answers the whole read leaves unread.
-const readQuestionsAndHiddenIds = async ({ env, index, slug, config, budget }) => {
+// hidden and withheld ones left out. With the ids of hidden and blocked questions.
+export const readQuestionsAndHiddenIds = async ({ env, index, slug, config, budget }) => {
   const readPayloads = storedPayloadReader({ env, index, slug, budget });
   const questionRows = await listCloudflareMetadataRows({ index, slug, resource: 'questions', budget, strict: true });
   const hiddenQuestionIds = await listHiddenStorageResourceIds({ index, slug, resource: 'questions', budget });
@@ -638,7 +641,7 @@ const readWorkerCanonicalResultsAnalysisSource = async ({ env, slug, config, com
   let lockedCount = 0;
   // A slice's stored bytes are dropped once its answers are kept.
   for (const slice of answerSlices(rows)) {
-    const isBlockedResponseMetadata = (metadata) => trim(metadata?.questionId) && hiddenQuestionIds.has(lower(metadata.questionId));
+    const isBlockedResponseMetadata = (metadata) => answersHiddenQuestion(metadata, hiddenQuestionIds);
     const readResponsePayload = await readPayloads(slice.map((row) => row?.metadata)
       .filter((metadata) => isObj(metadata) && trim(metadata.responder) && !isEncrypted(metadata) && !isBlockedResponseMetadata(metadata)));
     for (const row of slice) {

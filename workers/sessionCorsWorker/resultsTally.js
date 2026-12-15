@@ -13,8 +13,8 @@
 
 import { sha256Hex, stableCanonicalSerialize } from '../shared/deployHelperCore.mjs';
 import {
-  analysisContext, analysisSnapshot, answerSlices, includedResponse, readResultsQuestions, readsAnswerPayload,
-  responseCandidate, storedPayloadReader, storedResponseRow,
+  analysisContext, analysisSnapshot, answerSlices, answersHiddenQuestion, includedResponse, readQuestionsAndHiddenIds,
+  readsAnswerPayload, responseCandidate, storedPayloadReader, storedResponseRow,
 } from './resultsAnalysisGeneration.js';
 import { TALLY_STEP_ROWS, answerQuestionKey } from './answerTally.js';
 import { buildSessionIdOf } from './answerVersionStamp.js';
@@ -64,11 +64,12 @@ export const memberAnswer = (response, counted) => {
 
 // Names everything the choice to keep or leave out an answer depends on. A
 // tally made under another signature is folded again from the start.
-const tallySignature = async ({ slug, config, questions }) => `sha256:${await sha256Hex(stableCanonicalSerialize({
+const tallySignature = async ({ slug, config, questions, hiddenQuestionIds }) => `sha256:${await sha256Hex(stableCanonicalSerialize({
   version: 1,
   slug: normalizeWorkerSessionSlug(slug || config?.slug),
   sessionId: buildSessionIdOf(config),
   blocked: blockedQuestionIds(config),
+  hidden: [...hiddenQuestionIds].sort(),
   audience: resolveConfiguredPayloadAccessValue(config) ?? null,
   questions: questions.map(({ prompt: _prompt, tags: _tags, ...kept }) => kept),
 }))}`;
@@ -80,6 +81,7 @@ const parseMetadata = (value) => {
 // What the tally keeps of one stored answer, decided by the whole read's steps.
 const tallyEntry = async ({ row, metadata, readPayload, context, budget }) => {
   const base = { seq: row.seq, id: row.id, r: row.r, lq: answerQuestionKey(row.lm?.questionId) };
+  if (answersHiddenQuestion(metadata, context.hiddenQuestionIds)) return { ...base, k: 0 };
   const stored = await storedResponseRow({ metadata, readPayload, config: context.config, budget });
   if (!stored.row) return { ...base, k: stored.locked };
   const candidate = await responseCandidate(stored.row, context, { requireKnownQuestion: true });
@@ -97,6 +99,10 @@ const tallyEntry = async ({ row, metadata, readPayload, context, budget }) => {
   };
 };
 
+// The answers of a slice whose stored bytes a build reads.
+const payloadsToRead = (slice, context) => slice.map(({ metadata }) => metadata)
+  .filter((metadata) => readsAnswerPayload(metadata) && !answersHiddenQuestion(metadata, context.hiddenQuestionIds));
+
 const sliceBudget = () => createResultsAnalysisScanBudget({ payloadBytes: RESULTS_BUILD_PAYLOAD_BYTES });
 // Log rows as tally entries, read a slice at a time as a build reads answers.
 const tallyEntries = async ({ env, index, slug, context, rows }) => {
@@ -104,7 +110,7 @@ const tallyEntries = async ({ env, index, slug, context, rows }) => {
   const parsed = rows.map((row) => ({ row, metadata: row.x ? null : parseMetadata(row.m) }));
   for (const slice of answerSlices(parsed)) {
     const budget = sliceBudget();
-    const readPayload = await storedPayloadReader({ env, index, slug, budget })(slice.map(({ metadata }) => metadata).filter(readsAnswerPayload));
+    const readPayload = await storedPayloadReader({ env, index, slug, budget })(payloadsToRead(slice, context));
     for (const { row, metadata } of slice) {
       entries.push(row.x ? { seq: row.seq, id: row.id, x: 1 } : await tallyEntry({ row, metadata, readPayload, context, budget }));
     }
@@ -147,8 +153,11 @@ const advanceTally = async ({ env, index, slug, context, sig, steps }) => {
 };
 
 const tallyContext = async ({ env, index, slug, config }) => {
-  const questions = await readResultsQuestions({ env, index, slug, config, budget: sliceBudget() });
-  return { context: analysisContext({ questions, slug, config }), sig: await tallySignature({ slug, config, questions }) };
+  const { questions, hiddenQuestionIds } = await readQuestionsAndHiddenIds({ env, index, slug, config, budget: sliceBudget() });
+  return {
+    context: { ...analysisContext({ questions, slug, config }), hiddenQuestionIds },
+    sig: await tallySignature({ slug, config, questions, hiddenQuestionIds }),
+  };
 };
 
 /**
@@ -213,8 +222,9 @@ export const loadTallyResultsSource = async ({ env, slug, config, sample, perQue
     const sources = new Map(read.people.map((person) => [person.d, person.r]));
     for (const slice of answerSlices(wanted.filter((row) => stored.get(row.id)).map((row) => ({ ...row, metadata: stored.get(row.id) })))) {
       budget.rows(slice.length);
-      const readPayload = await storedPayloadReader({ env, index, slug, budget })(slice.map(({ metadata }) => metadata).filter(readsAnswerPayload));
+      const readPayload = await storedPayloadReader({ env, index, slug, budget })(payloadsToRead(slice, context));
       for (const { metadata, questionId } of slice) {
+        if (answersHiddenQuestion(metadata, context.hiddenQuestionIds)) continue;
         const answer = await storedResponseRow({ metadata, readPayload, config, budget });
         const candidate = answer.row ? await responseCandidate(answer.row, context, { requireKnownQuestion: true }) : null;
         const kept = candidate?.questionId === questionId && sources.has(candidate.participantKey) ? includedResponse(candidate, context, true) : null;
