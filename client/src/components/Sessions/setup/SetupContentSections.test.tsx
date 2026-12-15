@@ -570,6 +570,39 @@ describe('setup content sections', () => {
     expect(screen.getByText('Scale 1 () to 5 ()')).toBeInTheDocument();
   });
 
+  it('keeps a single choice, a credit budget and the remaining preview when removing a draft in edit mode', () => {
+    render(
+      <Harness
+        Section={SetupQuestionsSection}
+        initial={{
+          questions: [
+            { prompt: 'Where first?', type: 'multichoice', options: ['North', 'South'], singleSelect: true },
+            { prompt: 'Allocate support', type: 'quadratic', options: ['Parks', 'Paths'], voiceCredits: 9 },
+          ],
+        }}
+      />,
+    );
+    const first = within(screen.getAllByTestId('ce-setup-question')[0]);
+    expect(first.getByRole('group', { name: 'Pick one' })).toBeInTheDocument();
+    expect(first.getByRole('checkbox', { name: 'North' })).toBeDisabled();
+    fireEvent.click(first.getByRole('button', { name: 'Edit suggested question' }));
+    fireEvent.click(first.getByRole('button', { name: 'Remove question 1' }));
+    expect(screen.getByRole('heading', { name: 'Allocate support' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('9 credits left');
+  });
+
+  it('keeps the same options editor when a different draft is removed', () => {
+    const prompt = { prompt: 'Where first?', type: 'multichoice', options: ['North', 'South'] };
+    render(<Harness Section={SetupQuestionsSection} initial={{ questions: [prompt, { ...prompt }] }} />);
+    const second = within(screen.getAllByTestId('ce-setup-question')[1]);
+    fireEvent.click(second.getByRole('button', { name: 'Edit suggested question' }));
+    const options = second.getByLabelText('Question 2 options, one per line');
+    fireEvent.change(options, { target: { value: 'North\nEast' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove question 1' }));
+    expect(screen.getByLabelText('Question 1 options, one per line')).toBe(options);
+    expect(options).toHaveValue('North\nEast');
+  });
+
   it('adds, edits and removes questions, asking choice questions for two options', () => {
     const scale = { min: 1, max: 5, minLabel: 'Low', maxLabel: 'High' };
     render(
@@ -579,6 +612,7 @@ describe('setup content sections', () => {
       />,
     );
     expect(screen.getByText('Scale 1 (Low) to 5 (High)')).toBeInTheDocument();
+    expect(screen.getByRole('slider')).toHaveAttribute('max', '5');
     // No type is chosen at first, so the new question's fields wait for one.
     const types = screen.getByRole('group', { name: 'New question type' });
     within(types)
@@ -616,7 +650,11 @@ describe('setup content sections', () => {
     });
 
     const rows = screen.getAllByTestId('ce-setup-question');
-    fireEvent.change(within(rows[1]).getByLabelText('Question 2'), { target: { value: 'Parks need more shade.' } });
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Edit suggested question' }));
+    fireEvent.change(within(rows[1]).getByRole('textbox'), { target: { value: 'Parks need more shade.' } });
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Done editing' }));
+    expect(within(rows[1]).getByRole('heading')).toHaveTextContent('Parks need more shade.');
+    fireEvent.click(within(rows[2]).getByRole('button', { name: 'Edit suggested question' }));
     const choices = within(rows[2]).getByLabelText('Question 3 options, one per line');
     fireEvent.change(choices, { target: { value: 'North\nEast \n' } });
     fireEvent.blur(choices);

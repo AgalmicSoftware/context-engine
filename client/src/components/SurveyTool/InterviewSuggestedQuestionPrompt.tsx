@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { Input } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPenNib } from '@fortawesome/free-solid-svg-icons';
+import type { RatingScale } from '../../utilities/survey/ratingValue';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import SurveyQuestionsFullQuestionResponseInput from './SurveyQuestionsFullQuestionResponseInput';
 import { PromptWithChoiceKind } from './MultichoiceQuestionInput';
@@ -43,6 +44,7 @@ export default function InterviewSuggestedQuestionPrompt({
   type = 'freeform',
   options = [],
   singleSelect = false,
+  scale,
   voiceCredits,
   onChange,
   actions = null,
@@ -53,6 +55,7 @@ export default function InterviewSuggestedQuestionPrompt({
   options?: string[];
   // With the options, they shape the answer preview.
   singleSelect?: boolean;
+  scale?: RatingScale;
   voiceCredits?: number;
   onChange: (value: string) => void;
   actions?: ReactNode;
@@ -104,6 +107,7 @@ export default function InterviewSuggestedQuestionPrompt({
                   type: questionType,
                   options: normalizeOptions(options),
                   singleSelect,
+                  scale,
                   voiceCredits,
                 }}
                 answer={{}}

@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Modal, ModalBody } from 'reactstrap';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faDownload } from '@fortawesome/free-solid-svg-icons';
 import styles from './RecoveryKeyDialog.module.scss';
 import { tr } from '../../utilities/i18n/translate';
 
@@ -38,6 +40,7 @@ const RecoveryKeyDialog = ({ value, onContinue }: { value: RecoveryKeyDisplay; o
       link.href = url;
       link.download = `${(value.slug || 'general').replace(/[^a-z0-9_-]/gi, '-')}-recovery-key.txt`;
       link.click();
+      setError('');
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
       setError(tr('Could not download the key. Reveal it and save a private copy before continuing.'));
@@ -52,7 +55,7 @@ const RecoveryKeyDialog = ({ value, onContinue }: { value: RecoveryKeyDisplay; o
       contentClassName={styles.dialog}
     >
       <ModalBody>
-        <h2 id="ce-recovery-key-title">{tr('Save your recovery key')}</h2>
+        <h2 id="ce-recovery-key-title">{value.recoveryKey ? tr('Recovery key') : tr('Save your recovery key')}</h2>
         <p>
           {tr(
             'This key unlocks encrypted session data and saved service credentials. Keep it private with your session backup.',
@@ -77,21 +80,30 @@ const RecoveryKeyDialog = ({ value, onContinue }: { value: RecoveryKeyDisplay; o
         )}
         {value.recoveryKey ? (
           <>
-            <label htmlFor="ce-recovery-key-value">{tr('Recovery key')}</label>
-            <input
-              id="ce-recovery-key-value"
-              type={revealed ? 'text' : 'password'}
-              value={value.recoveryKey}
-              readOnly
-              autoComplete="off"
-            />
-            <button type="button" onClick={() => setRevealed(!revealed)}>
+            <button type="button" className={styles.primary} onClick={download} data-testid="ce-recovery-key-download">
+              <FontAwesomeIcon icon={faDownload} /> {tr('Download recovery key')}
+            </button>
+            <button
+              type="button"
+              aria-expanded={revealed}
+              aria-controls="ce-recovery-key-value"
+              onClick={() => setRevealed(!revealed)}
+            >
               {revealed ? tr('Hide key') : tr('Reveal key')}
             </button>
-            <button type="button" onClick={download} data-testid="ce-recovery-key-download">
-              {tr('Download recovery key')}
-            </button>
-            <p>{tr('This display is kept only in this tab. A replayed deployment reply cannot show the key again.')}</p>
+            <div hidden={!revealed}>
+              <label htmlFor="ce-recovery-key-value">{tr('Recovery key')}</label>
+              <input
+                id="ce-recovery-key-value"
+                type={revealed ? 'text' : 'password'}
+                value={value.recoveryKey}
+                readOnly
+                autoComplete="off"
+              />
+              <p>
+                {tr('This display is kept only in this tab. A replayed deployment reply cannot show the key again.')}
+              </p>
+            </div>
           </>
         ) : (
           <p role={value.keyPreserved ? undefined : 'status'}>
@@ -102,13 +114,20 @@ const RecoveryKeyDialog = ({ value, onContinue }: { value: RecoveryKeyDisplay; o
                 )}
           </p>
         )}
-        {value.fingerprint && (
+        {value.fingerprint && (revealed || !value.recoveryKey || value.keyPreserved) && (
           <p className={styles.fingerprint}>{tr('Fingerprint: {fingerprint}', { fingerprint: value.fingerprint })}</p>
         )}
         {error && <p role="alert">{error}</p>}
-        <button type="button" className={styles.primary} onClick={onContinue} data-testid="ce-recovery-key-saved">
-          {tr("I've saved it")}
-        </button>
+        <div className={styles.confirm}>
+          <button
+            type="button"
+            className={value.recoveryKey ? undefined : styles.primary}
+            onClick={onContinue}
+            data-testid="ce-recovery-key-saved"
+          >
+            {tr("I've saved it")}
+          </button>
+        </div>
         <p>{tr('Skipping without a private copy risks losing encrypted data if the deployment is lost.')}</p>
         <button type="button" onClick={onContinue} data-testid="ce-recovery-key-skip">
           {tr('Skip, I understand the risk')}

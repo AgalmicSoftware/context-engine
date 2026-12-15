@@ -15,9 +15,11 @@ test.each(["I've saved it", 'Skip, I understand the risk'])(
     const storage = jest.spyOn(Storage.prototype, 'setItem');
     const onContinue = jest.fn();
     render(<RecoveryKeyDialog value={value} onContinue={onContinue} />);
-    expect(screen.getByLabelText('Recovery key')).toHaveAttribute('type', 'password');
+    expect(screen.getByLabelText('Recovery key', { selector: 'input' })).toHaveAttribute('type', 'password');
+    expect(screen.getByLabelText('Recovery key', { selector: 'input' })).not.toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Reveal key' }));
-    expect(screen.getByLabelText('Recovery key')).toHaveAttribute('type', 'text');
+    expect(screen.getByLabelText('Recovery key', { selector: 'input' })).toBeVisible();
+    expect(screen.getByLabelText('Recovery key', { selector: 'input' })).toHaveAttribute('type', 'text');
     fireEvent.click(screen.getByRole('button', { name: choice }));
     expect(onContinue).toHaveBeenCalledTimes(1);
     expect(storage).not.toHaveBeenCalled();
@@ -36,8 +38,16 @@ test('downloads the key, identity, fingerprint and restore instructions', async 
   });
   Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: jest.fn() });
   const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-  render(<RecoveryKeyDialog value={value} onContinue={() => {}} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Download recovery key' }));
+  const onContinue = jest.fn();
+  render(<RecoveryKeyDialog value={value} onContinue={onContinue} />);
+  expect(screen.getByRole('dialog')).toHaveAccessibleName('Recovery key');
+  const [first] = screen.getAllByRole('button');
+  expect(first).toHaveAccessibleName('Download recovery key');
+  fireEvent.click(first);
+  expect(onContinue).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('Recovery key', { selector: 'input' })).toHaveAttribute('type', 'password');
+  fireEvent.click(screen.getByRole('button', { name: "I've saved it" }));
+  expect(onContinue).toHaveBeenCalledTimes(1);
   expect(click.mock.instances[0]).toHaveAttribute('download', 'fixture-recovery-key.txt');
   const text = await new Promise<string>((resolve) => {
     const reader = new FileReader();
@@ -46,6 +56,31 @@ test('downloads the key, identity, fingerprint and restore instructions', async 
   });
   for (const field of Object.values(value)) expect(text).toContain(field);
   expect(text).toContain('3. Use the same session slug');
+  click.mockRestore();
+});
+
+test('a failed download offers a private fallback and clears the error on retry', () => {
+  const revoke = jest.fn();
+  Object.defineProperty(URL, 'createObjectURL', {
+    configurable: true,
+    value: jest
+      .fn()
+      .mockImplementationOnce(() => {
+        throw new Error('Download unavailable');
+      })
+      .mockReturnValue('blob:retry'),
+  });
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revoke });
+  const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  const onContinue = jest.fn();
+  render(<RecoveryKeyDialog value={value} onContinue={onContinue} />);
+  const download = screen.getByRole('button', { name: 'Download recovery key' });
+  fireEvent.click(download);
+  expect(screen.getByRole('alert')).toHaveTextContent('Reveal it and save a private copy');
+  fireEvent.click(download);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Recovery key', { selector: 'input' })).not.toBeVisible();
+  expect(onContinue).not.toHaveBeenCalled();
   click.mockRestore();
 });
 
@@ -84,6 +119,6 @@ test.each([value.fingerprint, ''])('identifies a preserved key and gives honest 
   expect(screen.getByRole('status')).toHaveTextContent(
     fingerprint ? 'matching the fingerprint below' : 'fingerprint was not recorded',
   );
-  expect(screen.queryByLabelText('Recovery key')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Recovery key', { selector: 'input' })).not.toBeInTheDocument();
   expect(screen.queryByText(/supplied recovery key is installed/)).not.toBeInTheDocument();
 });

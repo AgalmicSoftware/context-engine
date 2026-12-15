@@ -641,8 +641,11 @@ The core session metadata:
   32 MB together; the page names any it leaves out. The context is marked as
   untrusted material, as the session page's question generator marks it.
   It drafts only what the context clearly supports, so fewer or none is a
-  normal result, and with none the page says so. Drafts join the list, where
-  you can edit or remove them; nothing reaches the session before **Create**.
+  normal result, and with none the page says so.
+- Each draft shows its question and a preview of the answer choices, where
+  applicable. Use the pen to change the wording or edit options, one per line.
+  Select **Done editing** to preview your changes or **×** to remove the draft.
+  Questions publish only after you create the session.
 - **Colors**, under **Appearance** in Basics: three swatches, `Context Engine`,
   `Ocean` and `Amber`, each drawn in its own colours. `/new` and Settings take
   the chosen scheme at once; a visitor's own site theme still overrides it. This
@@ -998,6 +1001,10 @@ your passkey confirms, the flow is:
 3. Read it back and verify its identity, revision, authority, and worker URL
 4. Surface reload-safe session and admin URLs containing the public HTTPS
    `worker` query parameter
+
+When the recovery key appears, choose **Download recovery key**. You can
+download it without revealing it on screen. Check that the file arrived,
+keep it private with your session backup, then select **I've saved it**.
 
 There is no `uploadMetadata`, `registerSessionOnChain`, registry cache refresh,
 or gas-funded transaction on this path. Decentralized and explicit

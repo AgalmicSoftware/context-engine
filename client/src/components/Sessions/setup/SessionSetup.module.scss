@@ -712,6 +712,14 @@ a.button {
   font-size: 0.88rem;
 }
 
+.draftQuestion {
+  min-width: 0;
+  padding: 12px;
+  background: var(--ce-color-surface);
+  border: 1px solid var(--ce-card-border);
+  border-radius: var(--ce-radius-20);
+}
+
 .listRow {
   display: flex;
   align-items: flex-start;

@@ -1450,6 +1450,11 @@ $user-page-background: var(--ce-surface-sunken);
   :global([id*='multiChoice'][role='group']) {
     max-height: 42vh;
     overflow-y: auto;
+
+    label {
+      color: var(--ce-panel-text);
+      overflow-wrap: anywhere;
+    }
   }
 
   button[data-step]:disabled {

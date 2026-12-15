@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Input } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCaretDown, faCaretUp, faPlus } from '@fortawesome/free-solid-svg-icons';
+import { faCaretDown, faCaretUp, faPlus, faTimes } from '@fortawesome/free-solid-svg-icons';
 
 import InterviewSettingsFields, {
   DRAFT_TEXT_NEEDS_NEWER_WORKER,
@@ -21,11 +21,12 @@ import {
 } from '../../../utilities/session/groupCreationPolicy';
 import { SetupCheck, SetupField, SetupHelp, SetupSection, setupFieldClass, setupHelpId } from './SetupPrimitives';
 import SetupContextHtmlField from './SetupContextHtmlField';
+import InterviewSuggestedQuestionPrompt from '../../SurveyTool/InterviewSuggestedQuestionPrompt';
+import reviewStyles from '../../SurveyTool/CreateQuestionsAndSurveys.module.scss';
 import SetupQuestionTypes from './SetupQuestionTypes';
 import {
   asList,
   asRecord,
-  setupQuestionTypeLabel,
   setupQuestionUsesOptions,
   text,
   type SetupQuestion,
@@ -640,13 +641,30 @@ export const SetupQuestionsSection = ({
   suggest = null,
 }: QuestionsProps) => {
   const questions = readSetupQuestions(draft);
+  // Drafts have no IDs. Keep keys off the saved data and carry them across
+  // normalization and edits. Appending or publishing siblings keeps focus.
+  const [rowKey] = useState(() => {
+    const keys = new WeakMap<object, number>();
+    let next = 0;
+    return (source: object, copy: SetupQuestion) => {
+      const key = keys.get(source) ?? ++next;
+      keys.set(source, key);
+      keys.set(copy, key);
+      return key;
+    };
+  });
+  const source = asList(draft.questions);
+  const keys = questions.map((question, index) => rowKey(asRecord(source[index]), question));
   // No type is chosen at first: the new question's fields appear once one is.
   const [newType, setNewType] = useState('');
   const [newPrompt, setNewPrompt] = useState('');
   const [newOptions, setNewOptions] = useState('');
   const save = (next: SetupQuestion[]) => onChange(['questions'], next);
-  const update = (index: number, patch: Partial<SetupQuestion>) =>
-    save(questions.map((question, at) => (at === index ? { ...question, ...patch } : question)));
+  const update = (index: number, patch: Partial<SetupQuestion>) => {
+    const edited = { ...questions[index], ...patch };
+    rowKey(questions[index], edited);
+    save(questions.map((question, at) => (at === index ? edited : question)));
+  };
   const canAdd = !!newPrompt.trim() && (!setupQuestionUsesOptions(newType) || splitOptions(newOptions).length >= 2);
   const add = () => {
     if (!canAdd) return;
@@ -715,44 +733,54 @@ export const SetupQuestionsSection = ({
       ) : null}
       {suggest}
       {questions.map((question, index) => (
-        <div key={`question-${index}`} className={styles.listRow} data-testid="ce-setup-question">
-          <div className={styles.listRowBody}>
-            <span className={styles.questionType}>{setupQuestionTypeLabel(question.type)}</span>
-            <Input
-              type="textarea"
-              aria-label={tr('Question {number}', { number: index + 1 })}
-              value={question.prompt}
-              onChange={(event) => update(index, { prompt: event.target.value })}
-            />
-            {setupQuestionUsesOptions(question.type) ? (
-              <Input
-                type="textarea"
-                aria-label={tr('Question {number} options, one per line', { number: index + 1 })}
-                value={(question.options || []).join('\n')}
-                onChange={(event) => update(index, { options: event.target.value.split('\n') })}
-                onBlur={(event) => update(index, { options: splitOptions(event.target.value) })}
-              />
-            ) : null}
-            {question.scale ? (
-              <p className={styles.hint}>
-                {tr('Scale {min} ({minLabel}) to {max} ({maxLabel})', {
-                  min: question.scale.min,
-                  minLabel: question.scale.minLabel ?? '',
-                  max: question.scale.max,
-                  maxLabel: question.scale.maxLabel ?? '',
-                })}
-              </p>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            className={styles.button}
-            aria-label={tr('Remove question {number}', { number: index + 1 })}
-            onClick={() => save(questions.filter((_entry, at) => at !== index))}
-          >
-            {tr('Remove')}
-          </button>
-        </div>
+        <article
+          key={keys[index]}
+          aria-label={tr('Question {number}', { number: index + 1 })}
+          className={styles.draftQuestion}
+          data-testid="ce-setup-question"
+        >
+          <InterviewSuggestedQuestionPrompt
+            prompt={question.prompt}
+            type={question.type}
+            options={question.options}
+            singleSelect={question.singleSelect}
+            scale={question.scale}
+            voiceCredits={question.voiceCredits}
+            onChange={(prompt) => update(index, { prompt })}
+            actions={
+              <button
+                type="button"
+                className={reviewStyles.removeQuestionButton}
+                aria-label={tr('Remove question {number}', { number: index + 1 })}
+                onClick={() => save(questions.filter((_entry, at) => at !== index))}
+              >
+                <FontAwesomeIcon icon={faTimes} />
+              </button>
+            }
+            editor={
+              setupQuestionUsesOptions(question.type) ? (
+                <Input
+                  type="textarea"
+                  rows={Math.max(2, Math.min(8, question.options?.length || 0))}
+                  aria-label={tr('Question {number} options, one per line', { number: index + 1 })}
+                  value={(question.options || []).join('\n')}
+                  onChange={(event) => update(index, { options: event.target.value.split('\n') })}
+                  onBlur={(event) => update(index, { options: splitOptions(event.target.value) })}
+                />
+              ) : null
+            }
+          />
+          {question.scale ? (
+            <p className={styles.hint}>
+              {tr('Scale {min} ({minLabel}) to {max} ({maxLabel})', {
+                min: question.scale.min,
+                minLabel: question.scale.minLabel ?? '',
+                max: question.scale.max,
+                maxLabel: question.scale.maxLabel ?? '',
+              })}
+            </p>
+          ) : null}
+        </article>
       ))}
     </SetupSection>
   );

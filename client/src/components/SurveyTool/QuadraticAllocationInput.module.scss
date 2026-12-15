@@ -253,7 +253,9 @@
 
 // The native range input stays the focusable, labelled control (arrow keys,
 // screen readers); the − and + buttons are pointer shortcuts for it.
-.voteInput {
+// A disabled preview must keep the native slider hidden, even inside forms
+// that make disabled inputs fully opaque for readability.
+.stepper input.voteInput[type='range'] {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -326,6 +328,20 @@
   }
   .stepper {
     grid-column: 3;
+  }
+}
+
+// At phone widths a read-only draft can give the unused credit squares'
+// space to the option labels. An actual ballot keeps its credit display.
+@container (max-width: 320px) {
+  fieldset[disabled] .option:has(.squares:empty) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    .squares {
+      display: none;
+    }
+    .stepper {
+      grid-column: 2;
+    }
   }
 }
 

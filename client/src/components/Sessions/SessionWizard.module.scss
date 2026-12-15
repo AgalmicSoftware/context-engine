@@ -1962,7 +1962,8 @@ $muted-text: var(--ce-panel-text-muted);
       -webkit-text-fill-color: var(--ce-control-disabled-text);
     }
 
-    button:disabled {
+    // Answer previews keep the survey's plus and minus controls.
+    button:disabled:not(:where([data-step])) {
       background: var(--ce-control-disabled-bg) !important;
       color: var(--ce-control-disabled-text) !important;
       border-color: var(--ce-document-border) !important;

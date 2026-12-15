@@ -44,7 +44,4 @@ export const SETUP_QUESTION_TYPES = Object.freeze([
   { value: 'quadratic', label: tr('Quadratic vote') },
 ]);
 
-export const setupQuestionTypeLabel = (type: string): string =>
-  SETUP_QUESTION_TYPES.find((entry) => entry.value === type)?.label || type;
-
 export const setupQuestionUsesOptions = (type: string): boolean => type === 'multichoice' || type === 'quadratic';

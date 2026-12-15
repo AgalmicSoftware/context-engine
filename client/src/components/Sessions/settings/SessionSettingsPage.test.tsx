@@ -480,14 +480,17 @@ describe('SessionSettingsPage', () => {
     );
     fireEvent.click(screen.getByTestId('ce-setup-questions-publish'));
     await screen.findByText('Adding…');
-    fireEvent.change(screen.getByLabelText('Question 2'), { target: { value: 'Cities should plant shade trees.' } });
+    const second = within(screen.getAllByTestId('ce-setup-question')[1]);
+    fireEvent.click(second.getByRole('button', { name: 'Edit suggested question' }));
+    fireEvent.change(second.getByRole('textbox'), { target: { value: 'Cities should plant shade trees.' } });
     await act(async () => {
       finishUpload({ uploadedQuestions: [{}, {}] });
     });
 
     expect(await screen.findByText('Added 2 questions.')).toBeInTheDocument();
-    expect(screen.getByLabelText('Question 1')).toHaveValue('Cities should plant shade trees.');
-    expect(screen.queryByLabelText('Question 2')).not.toBeInTheDocument();
+    const kept = within(screen.getByTestId('ce-setup-question')).getByRole('textbox');
+    expect(kept).toHaveFocus();
+    expect(kept).toHaveValue('Cities should plant shade trees.');
     expect(screen.getByTestId('ce-setup-questions-publish')).toHaveTextContent('Add 1 question to the session');
   });
 

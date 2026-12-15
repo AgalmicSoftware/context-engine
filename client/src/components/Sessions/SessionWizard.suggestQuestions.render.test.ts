@@ -14,6 +14,7 @@ import {
   resetSessionWizardWorkerPanelTestState,
   screen,
   waitFor,
+  within,
 } from './SessionWizard.workerPanel.testUtils';
 
 const OPENAI_RESPONSES = 'https://api.openai.com/v1/responses';
@@ -66,11 +67,27 @@ describe('SessionWizard Suggest questions', () => {
     expect(suggest).toBeEnabled();
 
     fireEvent.click(suggest);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit suggested question' }));
+    const active = screen.getByRole('textbox', { name: 'Edit suggested question' });
+    fireEvent.change(active, { target: { value: 'Open on Sunday mornings.' } });
     await waitFor(() => expect(screen.getAllByTestId('ce-setup-question')).toHaveLength(3));
-    expect(screen.getByLabelText('Question 1')).toHaveValue('Open on Sundays.');
-    expect(screen.getByLabelText('Question 2')).toHaveValue('Branches should share one catalogue.');
-    expect(screen.getByLabelText('Question 3')).toHaveValue('Which should come first?');
-    expect(screen.getByLabelText('Question 3 options, one per line')).toHaveValue('Longer hours\nMore books');
+    const [manual, binary, choice] = screen.getAllByTestId('ce-setup-question');
+    expect(active).toHaveFocus();
+    fireEvent.click(within(manual).getByRole('button', { name: 'Done editing' }));
+    expect(within(manual).getByRole('heading')).toHaveTextContent('Open on Sunday mornings.');
+    expect(within(binary).getByRole('heading')).toHaveTextContent('Branches should share one catalogue.');
+    expect(within(binary).getByRole('radio', { name: 'Agree' })).toBeDisabled();
+    expect(within(choice).getByRole('heading')).toHaveTextContent('Which should come first?');
+    expect(within(choice).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(within(choice).getByRole('checkbox', { name: 'More books' })).toBeDisabled();
+    fireEvent.click(within(choice).getByRole('button', { name: 'Edit suggested question' }));
+    expect(within(choice).queryByRole('group', { name: 'Answer preview' })).not.toBeInTheDocument();
+    const options = within(choice).getByLabelText('Question 3 options, one per line');
+    expect(options).toHaveValue('Longer hours\nMore books');
+    fireEvent.change(options, { target: { value: 'Longer hours\nStudy rooms' } });
+    fireEvent.blur(options);
+    fireEvent.click(within(choice).getByRole('button', { name: 'Done editing' }));
+    expect(within(choice).getByRole('checkbox', { name: 'Study rooms' })).toBeDisabled();
     expect(screen.getByTestId('ce-setup-suggest-status')).toHaveTextContent('Added 2 drafts.');
 
     const calls = fetchMock.mock.calls.filter(([url]) => String(url) === OPENAI_RESPONSES);
