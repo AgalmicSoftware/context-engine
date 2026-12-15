@@ -9,8 +9,10 @@ import { AI_PROVIDER_OPTIONS } from '../sessionWizardAiConfig';
 import { readContextFiles, type PendingContextFiles } from './SetupContextSources';
 import { SetupField, SetupHelp, setupHelpId } from './SetupPrimitives';
 import {
+  DEFAULT_SUGGESTION_COUNT,
   MAX_SUGGESTION_LINKS,
-  SUGGESTED_QUESTION_COUNT,
+  SUGGESTION_COUNT_ERROR,
+  validSuggestionCount,
   hasSuggestionContext,
   readSuggestionLinks,
   suggestSetupQuestions,
@@ -20,8 +22,7 @@ import { asList, asRecord, type SetupDraft, type SetupQuestion } from './setupSe
 import styles from './SessionSetup.module.scss';
 
 const ABOUT = tr(
-  'Drafts up to {count} questions with your Thinking provider and key. The request includes the name, description, context, link titles and addresses, supported files, existing questions, prompt and tags. Review drafts before Create.',
-  { count: SUGGESTED_QUESTION_COUNT },
+  'The model uses your session details, context, supported files, existing questions and instructions. Review the suggestions before Create.',
 );
 const LINKS_ABOUT = tr(
   'Up to {count} https links, separated by spaces. OpenAI opens these pages with its web search and drafts from them too, charged to your key: $10 per 1,000 searches, plus the pages’ text as tokens (OpenAI’s prices, read 11 December 2026). A page is read only for these drafts and joins the session’s context only if you add it there. A page can say anything, so check each draft.',
@@ -43,6 +44,9 @@ type Props = {
 };
 
 export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) => {
+  const [quantity, setQuantity] = useState(String(DEFAULT_SUGGESTION_COUNT));
+  const count = Number(quantity);
+  const validCount = validSuggestionCount(count);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ alert: boolean; message: string } | null>(null);
   const [picked, setPicked] = useState<Record<string, File>>({});
@@ -103,7 +107,7 @@ export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) 
   }, [inputs, pending.files, apiKey, picked, linksOpen, linkText]);
 
   const suggest = async (includeExtras: boolean) => {
-    if (request.current || !(includeExtras ? canGenerate : canUseContext)) return;
+    if (request.current || !validCount || !(includeExtras ? canGenerate : canUseContext)) return;
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
@@ -111,6 +115,7 @@ export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) 
     try {
       const { questions, skipped } = await suggestSetupQuestions({
         draft,
+        count,
         getCurrentQuestions: () => asList(currentQuestions.current),
         pending: includeExtras ? { ...pending, files: { ...pending.files, ...extras.files } } : pending,
         apiKey,
@@ -181,12 +186,28 @@ export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) 
             label={tr('Suggest questions')}
             help={selected ? `${label} · ${selected.model}\n\n${ABOUT}` : ABOUT}
           />
+          <Input
+            className={styles.suggestionCount}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            step={1}
+            aria-label={tr('Number of questions')}
+            invalid={!validCount}
+            aria-describedby={validCount ? aboutId : 'ce-suggest-count-error'}
+            value={quantity}
+            disabled={busy}
+            onChange={(event) => {
+              setQuantity(event.target.value);
+              setStatus(null);
+            }}
+          />
         </span>
         <div className={styles.buttonRow}>
           <button
             type="button"
             className={`${styles.button} ${styles.primaryButton}`}
-            disabled={busy || !canUseContext}
+            disabled={busy || !validCount || !canUseContext}
             aria-describedby={contextAbout}
             data-testid="ce-setup-suggest-questions"
             onClick={() => void suggest(false)}
@@ -218,6 +239,11 @@ export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) 
           ) : null}
         </div>
       </div>
+      {!validCount ? (
+        <p id="ce-suggest-count-error" className={styles.errorText} role="alert">
+          {SUGGESTION_COUNT_ERROR}
+        </p>
+      ) : null}
       {restricted ? (
         <p id="ce-setup-suggest-restricted" className={styles.hint}>
           {tr('{provider} will also receive restricted context files.', { provider: label })}
@@ -286,7 +312,7 @@ export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) 
           <button
             type="button"
             className={`${styles.button} ${styles.primaryButton}`}
-            disabled={busy || !canGenerate}
+            disabled={busy || !validCount || !canGenerate}
             data-testid="ce-setup-suggest-generate"
             aria-describedby={`${about} ce-setup-suggest-extras`}
             onClick={() => void suggest(true)}

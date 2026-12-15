@@ -1,5 +1,5 @@
 import { SESSION_TEMPLATE_FORMAT, SESSION_TEMPLATE_MAX_BYTES } from '@ce-shared/sessionTemplate.mjs';
-import { readQuestionJson } from './setupQuestionJson';
+import { canFitSuggestion, describeQuestionProblem, readQuestionJson } from './setupQuestionJson';
 
 const free = { prompt: 'What would help?', type: 'freeform' };
 const rating = { prompt: 'How useful?', type: 'rating', scale: { min: 1, max: 5, minLabel: 'Low', maxLabel: 'High' } };
@@ -50,9 +50,26 @@ describe('readQuestionJson', () => {
   ])('rejects a bad batch without returning part of it', (input) => {
     expect(readQuestionJson(input, [])).toEqual({ ok: false, error: expect.any(String) });
   });
-  it('checks existing draft collisions and combined template limits', () => {
-    expect(readQuestionJson(JSON.stringify([free]), [free]).ok).toBe(false);
+  it('permits paste, manual edits and suggestions past 200 while keeping duplicate checks', () => {
     const existing = Array.from({ length: 200 }, (_, i) => ({ ...free, prompt: 'Question ' + i }));
-    expect(readQuestionJson(JSON.stringify([free]), existing).ok).toBe(false);
+    expect(readQuestionJson(JSON.stringify([free]), existing)).toEqual({ ok: true, questions: [free] });
+    expect(describeQuestionProblem([...existing, free])).toBe('');
+    expect(canFitSuggestion(existing, free)).toBe(true);
+    expect(readQuestionJson(JSON.stringify([free]), [...existing, free]).ok).toBe(false);
+  });
+
+  it('rejects an addition when only the combined draft exceeds its UTF-8 size budget', () => {
+    const rows = Array.from({ length: 201 }, (_, i) => ({ ...free, prompt: i + '界'.repeat(500) }));
+    const first = rows.slice(0, 150);
+    const rest = JSON.stringify(rows.slice(150));
+    expect(describeQuestionProblem(first)).toBe('');
+    expect(readQuestionJson(rest, []).ok).toBe(true);
+    expect(readQuestionJson(rest, first)).toEqual({ ok: false, error: 'Question JSON must fit within 256 KB.' });
+    expect(canFitSuggestion(rows)).toBe(false);
+  });
+
+  it('counts bytes even when template checks discard a malformed cached row', () => {
+    expect(canFitSuggestion([null, { ...free, prompt: '' }])).toBe(true);
+    expect(canFitSuggestion([{ ...free, extra: '界'.repeat(90000) }])).toBe(false);
   });
 });

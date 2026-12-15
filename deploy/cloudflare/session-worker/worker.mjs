@@ -75016,6 +75016,7 @@ var init_answerTally = __esm({
         meta.responses += sign;
         const counts = await question(questionId4);
         counts.n += sign;
+        if (row.commentOnly) counts.commentOnly = (counts.commentOnly || 0) + sign;
         counts.w += sign * (row.w ? 1 : 0);
         for (const choice of row.c || []) {
           counts.v[choice] = (counts.v[choice] || 0) + sign;
@@ -75121,7 +75122,13 @@ var init_answerTally = __esm({
       const rows = {};
       for (const responder of responders) {
         const prefix = `${LATEST}${part(responder)}	`;
-        rows[responder] = [...await storage.list({ prefix })].filter(([, row]) => row.in).map(([key, row]) => ({ q: decodeURIComponent(key.slice(prefix.length)), c: row.c || [], w: row.w ? 1 : 0, id: row.id }));
+        rows[responder] = [...await storage.list({ prefix })].filter(([, row]) => row.in).map(([key, row]) => ({
+          q: decodeURIComponent(key.slice(prefix.length)),
+          c: row.c || [],
+          w: row.w ? 1 : 0,
+          id: row.id,
+          ...row.commentOnly ? { commentOnly: true } : {}
+        }));
       }
       return { rows };
     };
@@ -76491,6 +76498,7 @@ var init_storageRouteExecution = __esm({
       config,
       slug,
       resource = "generatedArtifacts",
+      aggregateOnly = false,
       requesterAddress = "",
       authScopes,
       baseHeaders,
@@ -76502,6 +76510,9 @@ var init_storageRouteExecution = __esm({
       resource,
       requesterAddress,
       authScopes,
+      // Group summaries use the same session and response gates as listing. Individual
+      // payload reads still require ownership and never take this path.
+      operation: aggregateOnly && resource === "responses" && config?.sessionModeProfile?.results?.visibility === "session_member_aggregate" ? "list" : "read",
       metadata: { resource },
       baseHeaders,
       deps: createStorageRouteGateDeps({ config, env, slug, deps })
@@ -82378,6 +82389,7 @@ __export(resultsTally_exports, {
   TALLY_LEFT_OUT_PEOPLE: () => TALLY_LEFT_OUT_PEOPLE,
   TALLY_PREPARING: () => TALLY_PREPARING,
   TALLY_SAMPLE_PER_QUESTION: () => TALLY_SAMPLE_PER_QUESTION,
+  eligibleTallyCounts: () => eligibleTallyCounts,
   foldSessionTally: () => foldSessionTally,
   loadTallyResultsSource: () => loadTallyResultsSource,
   memberAnswer: () => memberAnswer,
@@ -82385,7 +82397,7 @@ __export(resultsTally_exports, {
   tallySourceAfterRefusal: () => tallySourceAfterRefusal,
   tallySourceBeforeWholeRead: () => tallySourceBeforeWholeRead
 });
-var TALLY_SAMPLE_PER_QUESTION, TALLY_SAMPLE_ROWS, TALLY_WRITTEN_PER_QUESTION, TALLY_WRITTEN_ROWS, SAMPLE_FLOOR, INLINE_STEPS, READ_IDS, TALLY_LEFT_OUT_PEOPLE, ADDRESS6, trim18, TALLY_PREPARING, UNAVAILABLE3, TallyUnsupported, COUNTED_TYPES, memberAnswer, tallySignature, parseMetadata, tallyEntry, payloadsToRead, sliceBudget, tallyEntries, advanceTally, tallyContext, foldSessionTally, sampleSize, loadTallyResultsSource, large, knownLarge, noteLarge, tallySourceBeforeWholeRead, tallySourceAfterRefusal, memberAnswersFromTally;
+var TALLY_SAMPLE_PER_QUESTION, TALLY_SAMPLE_ROWS, TALLY_WRITTEN_PER_QUESTION, TALLY_WRITTEN_ROWS, SAMPLE_FLOOR, INLINE_STEPS, READ_IDS, TALLY_LEFT_OUT_PEOPLE, ADDRESS6, trim18, TALLY_PREPARING, UNAVAILABLE3, TallyUnsupported, COUNTED_TYPES, memberAnswer, tallySignature, parseMetadata, tallyEntry, payloadsToRead, sliceBudget, tallyEntries, advanceTally, tallyContext, foldSessionTally, sampleSize, loadTallyResultsSource, large, knownLarge, noteLarge, tallySourceBeforeWholeRead, tallySourceAfterRefusal, eligibleTallyCounts, memberAnswersFromTally;
 var init_resultsTally = __esm({
   "workers/sessionCorsWorker/resultsTally.js"() {
     init_deployHelperCore();
@@ -82428,7 +82440,8 @@ var init_resultsTally = __esm({
       return counted ? { choices: given, text: comment } : { choices: [], text: [given.join("; "), comment].filter(Boolean).join(" \u2014 ") };
     };
     tallySignature = async ({ slug, config, questions, hiddenQuestionIds }) => `sha256:${await sha256Hex(stableCanonicalSerialize({
-      version: 1,
+      version: 2,
+      // Distinguish comment-only submissions from answers in exact counts.
       slug: normalizeWorkerSessionSlug(slug || config?.slug),
       sessionId: buildSessionIdOf(config),
       blocked: blockedQuestionIds(config),
@@ -82459,6 +82472,7 @@ var init_resultsTally = __esm({
       return {
         ...latest,
         in: 1,
+        ...!kept.included.answer.length ? { commentOnly: true } : {},
         w: answer.text ? 1 : 0,
         ...counted ? { c: answer.choices } : {},
         h: (await sha256Hex(`${candidate.questionId}
@@ -82550,8 +82564,8 @@ ${candidate.participantKey}`)).slice(0, 16)
         if (read.tooMany) return null;
         if (!read.meta || read.meta.clearing || read.meta.sig !== sig) return TALLY_PREPARING;
         const written = sample === "written";
-        const each = perQuestion || sampleSize(Object.keys(read.questions).length, { written });
-        const { sample: sampled } = await ask2("tally-sample", { perQuestion: each, written });
+        const each = sample === "counts" ? 0 : perQuestion || sampleSize(Object.keys(read.questions).length, { written });
+        const sampled = each ? (await ask2("tally-sample", { perQuestion: each, written })).sample : {};
         const wanted = Object.entries(sampled).flatMap(([questionId4, rows]) => rows.map((row) => ({ ...row, questionId: questionId4 })));
         const stored = /* @__PURE__ */ new Map();
         for (let start = 0; start < wanted.length; start += READ_IDS) {
@@ -82614,25 +82628,34 @@ ${candidate.participantKey}`)).slice(0, 16)
       if (source) noteLarge(args.env, args.slug);
       return source;
     };
-    memberAnswersFromTally = async ({ env, slug, source, questions, optedOut, minAnswers, ids }) => {
+    eligibleTallyCounts = async ({ env, slug, source, optedOut, answersOnly = false }) => {
       const { people } = source.tally;
       const addressless = [...people].filter((person2) => !ADDRESS6.test(person2));
       const out = [...optedOut].filter((person2) => people.has(person2));
       if (addressless.length + out.length > TALLY_LEFT_OUT_PEOPLE) return null;
       const leftOut = { optedOut: 0, withoutAddress: 0, belowMinAnswers: 0 };
-      const counts = new Map(Object.entries(source.tally.questions).map(([id2, kept2]) => [id2, { n: kept2.n, v: { ...kept2.v } }]));
+      const counts = new Map(Object.entries(source.tally.questions).map(([id2, kept]) => [
+        id2,
+        { n: kept.n - (answersOnly ? kept.commentOnly || 0 : 0), v: { ...kept.v } }
+      ]));
       if (addressless.length + out.length) {
         const { rows } = await getStorageIndexBinding(env).askAnswerStore(slug, "tally-people", { responders: [...out, ...addressless] });
         for (const [person2, answers] of Object.entries(rows)) {
           for (const answer of answers) {
-            const kept2 = counts.get(answer.q);
-            if (!kept2) continue;
-            kept2.n -= 1;
-            for (const choice of answer.c) kept2.v[choice] = (kept2.v[choice] || 0) - 1;
+            const kept = counts.get(answer.q);
+            if (!kept || answersOnly && answer.commentOnly) continue;
+            kept.n -= 1;
+            for (const choice of answer.c) kept.v[choice] = (kept.v[choice] || 0) - 1;
             leftOut[ADDRESS6.test(person2) ? "optedOut" : "withoutAddress"] += 1;
           }
         }
       }
+      return { counts, leftOut };
+    };
+    memberAnswersFromTally = async ({ env, slug, source, questions, optedOut, minAnswers, ids }) => {
+      const filtered = await eligibleTallyCounts({ env, slug, source, optedOut });
+      if (!filtered) return null;
+      const { counts, leftOut } = filtered;
       const sampled = /* @__PURE__ */ new Map();
       source.snapshot.responses.forEach((response3) => {
         const from = source.participantAddresses?.get(response3.participantId);
@@ -100359,6 +100382,7 @@ var evaluateAuthenticatedRoutePreflight = async ({
 
 // workers/sessionCorsWorker/agent/services.mjs
 init_aiRateLimitPolicy();
+init_resultsTally();
 init_resultsAnalysisGeneration();
 init_storageRouteExecution();
 init_storage();
@@ -100425,18 +100449,29 @@ var createAgentServices = ({ env, agentEnv, deps }) => {
         config,
         slug: ctx.slug,
         resource: "responses",
+        aggregateOnly: true,
         requesterAddress: ctx.address,
         authScopes: ctx.scopes,
         deps: { ...deps, [STORAGE_AGENT_KEY]: agentKey() }
       });
       if (!access2.ok) throw authorityError("agent_results_unavailable", access2.response?.status || 403);
-      return async () => {
-        const source = await loadWorkerCanonicalResultsAnalysisSource({ env, slug: ctx.slug, config, sample: false });
+      return async ({ countsOnly = false } = {}) => {
+        const source = await loadWorkerCanonicalResultsAnalysisSource({
+          env,
+          slug: ctx.slug,
+          config,
+          sample: countsOnly ? "counts" : false
+        });
         if (!source.ok) {
-          const reason = source.reason === "results_analysis_snapshot_limit" ? source.reason : "agent_results_unavailable";
+          const reason = ["results_analysis_snapshot_limit", "results_tally_preparing"].includes(source.reason) ? source.reason : "agent_results_unavailable";
           throw authorityError(reason, source.status || 503);
         }
         const optedOut = new Set(await resultsOptOuts());
+        if (source.tally) {
+          const eligible = await eligibleTallyCounts({ env, slug: ctx.slug, source, optedOut, answersOnly: true });
+          if (!eligible) throw authorityError("results_analysis_snapshot_limit", 503);
+          return { questions: source.snapshot.questions, counts: eligible.counts };
+        }
         return {
           questions: source.snapshot.questions,
           responses: source.snapshot.responses.filter(({ participantId }) => {
@@ -108986,7 +109021,7 @@ function normalizeResultViewAnalysisValue(value = {}, viewType = "polis_clusters
   return { clusters };
 }
 var resultsStorageBackend = (config) => config?.storageProfile?.backend || config?.sessionModeProfile?.storage?.backend;
-var usesCanonicalResults = (config) => config?.sessionModeProfile?.authority?.mode === "worker_canonical" && resultsStorageBackend(config) === "cloudflare" && ["public_full_if_storage_public", "session_member_full"].includes(config.sessionModeProfile.results?.visibility);
+var usesCanonicalResults = (config) => config?.sessionModeProfile?.authority?.mode === "worker_canonical" && resultsStorageBackend(config) === "cloudflare" && ["public_full_if_storage_public", "session_member_full", "session_member_aggregate"].includes(config.sessionModeProfile.results?.visibility);
 async function currentResultSourceFingerprint(env, sessionSlug) {
   const policy = await loadSessionPolicy(env);
   const loaded = await loadPublicQuestionsForHandoff({ env, context: { session: policy.linkedSessions.find((session) => session.sessionSlug === sessionSlug) } });
@@ -109249,17 +109284,30 @@ async function loadVisibleSubmittedAnswers(env, sessionSlug, questions) {
   const rows = await loadSubmittedResultRecords(env, sessionSlug, { questionLookup: visible });
   return selectCurrentSubmittedAnswers(rows.filter((row) => visible.has(row.questionId))).filter((row) => !row.needsReview && !isClearedQuadraticAnswer(visible.get(row.questionId), row.answer?.value));
 }
-async function loadAgentResultsDataset({ env = {}, context = {}, input = {} } = {}) {
+async function loadAgentResultsDataset({ env = {}, context = {}, input = {}, countsOnly = false } = {}) {
   const sessionSlug = sanitizeSessionSlug(context.session?.sessionSlug || input.sessionSlug);
   const demo = agentBoolean(input.demo);
   if (!demo && usesCanonicalResults(env.AGENT_CONTEXT?.config)) {
     const readCanonicalResults = await env.AGENT_SERVICES.canonicalResultsReader();
     const { questions: handoffQuestions } = await loadPublicQuestionsForHandoff({ env, context });
     const visible = new Set(handoffQuestions.filter((q) => q.answerable !== false && !q.locked && !q.encrypted).map((q) => q.questionId));
-    const { questions: questions2, responses } = await readCanonicalResults();
+    const { questions: questions2, responses, counts } = await readCanonicalResults({ countsOnly });
     const sourceQuestions2 = questions2.filter((q) => visible.has(q.id)).map((q) => ({ ...q, questionId: q.id }));
+    const minimum = requiresSessionMemberAggregateResults(context) ? agentResultsMinGroupSize(context.session) : 0;
+    if (counts) {
+      const totals = new Map([...counts].filter(([id2, row]) => visible.has(id2) && row.n >= minimum));
+      return { sessionSlug, sourceQuestions: sourceQuestions2, totals, demo };
+    }
     const byId = new Map(sourceQuestions2.map((question) => [question.id, question]));
-    const sourceRecords2 = responses.filter((row) => byId.has(row.questionId) && row.answer.length).map(({ questionId: questionId4, participantId, answer, submittedAt }) => {
+    const eligible = responses.filter((row) => byId.has(row.questionId) && row.answer.length);
+    const contributors = /* @__PURE__ */ new Map();
+    if (minimum) {
+      for (const { questionId: questionId4, participantId } of eligible) {
+        if (!contributors.has(questionId4)) contributors.set(questionId4, /* @__PURE__ */ new Set());
+        contributors.get(questionId4).add(participantId);
+      }
+    }
+    const sourceRecords2 = eligible.filter((row) => !minimum || contributors.get(row.questionId).size >= minimum).map(({ questionId: questionId4, participantId, answer, submittedAt }) => {
       const { type } = byId.get(questionId4);
       return {
         questionId: questionId4,
@@ -109325,13 +109373,19 @@ function buildAgentPolisDataset({ sessionSlug = "", sourceRecords = [], sourceQu
     responses
   };
 }
-function aggregateQuestionRows(records = [], questions = [], view = "consensus") {
+function aggregateQuestionRows(records = [], questions = [], view = "consensus", totals) {
   const consensusQuestions = consensusQuestionsForResults(questions);
   const consensusQuestionIds = new Set(
     consensusQuestions.map((question) => safeString(question.questionId || question.id)).filter(Boolean)
   );
   const consensusRecords = records.filter((record7) => consensusQuestionIds.has(safeString(record7.questionId)));
-  const rows = summarizeQuestionResults(consensusRecords, consensusQuestions).map((summary) => {
+  const summaries = totals ? consensusQuestions.flatMap(({ questionId: questionId4, prompt }) => {
+    const row = totals.get(questionId4);
+    if (!row?.n) return [];
+    const counts = Object.entries(row.v).filter(([, n2]) => n2 > 0).sort(([a], [b2]) => a.localeCompare(b2));
+    return [{ questionId: questionId4, prompt, participants: row.n, total: row.n, counts }];
+  }) : summarizeQuestionResults(consensusRecords, consensusQuestions);
+  const rows = summaries.map((summary) => {
     const counts = summary.counts.map(([label, count2]) => ({ label, count: count2 }));
     const maxCount = counts.reduce((max, item) => Math.max(max, Number(item.count || 0)), 0);
     const agreementScore = summary.total > 0 ? maxCount / summary.total : 0;
@@ -109342,13 +109396,19 @@ function aggregateQuestionRows(records = [], questions = [], view = "consensus")
       participants: Number(summary.participants || 0),
       counts,
       agreementScore: Number(agreementScore.toFixed(3)),
-      differenceScore: Number(Number(summary.differenceScore || 0).toFixed(3)),
-      hasDifference: summary.hasDifference === true
+      differenceScore: Number((1 - agreementScore).toFixed(3)),
+      hasDifference: counts.length > 1
     };
   }).filter((row) => row.total > 0);
   return rows.sort(
     (left, right) => view === "difference" ? right.differenceScore - left.differenceScore || right.total - left.total || left.prompt.localeCompare(right.prompt) : right.agreementScore - left.agreementScore || right.total - left.total || left.prompt.localeCompare(right.prompt)
   );
+}
+async function loadQuestionTotals({ env, context, input, view }) {
+  const loaded = await loadAgentResultsDataset({ env, context, input, countsOnly: true });
+  const rows = aggregateQuestionRows(loaded.sourceRecords, loaded.sourceQuestions, view, loaded.totals);
+  const responseCount = loaded.totals ? [...loaded.totals.values()].reduce((sum, row) => sum + row.n, 0) : loaded.sourceRecords.length;
+  return { sessionSlug: loaded.sessionSlug, rows, responseCount };
 }
 function beeswarmRowsFromAgentQuestionRows(rows = []) {
   return rows.slice(0, 3).map((row, index) => ({
@@ -109473,15 +109533,14 @@ async function handleResultsRequest({
       fetchImpl
     });
     if (!memberAccess2.ok) return sessionMemberAggregateDenial(memberAccess2);
-    const loaded2 = await loadAgentResultsDataset({ env, context, input });
-    const rows = aggregateQuestionRows(loaded2.sourceRecords, loaded2.sourceQuestions, view);
+    const { rows, responseCount, sessionSlug } = await loadQuestionTotals({ env, context, input, view });
     const body2 = {
       ok: true,
-      sessionSlug: loaded2.sessionSlug,
+      sessionSlug,
       view,
-      demo: loaded2.demo,
+      demo,
       questionCount: rows.length,
-      responseCount: loaded2.sourceRecords.length,
+      responseCount,
       questions: rows
     };
     assertNoSecretShape(body2, "Agent aggregate results response must not serialize secrets.");
@@ -109624,13 +109683,12 @@ async function handleResultsImageRequest({
       fetchImpl
     });
     if (!memberAccess2.ok) return sessionMemberAggregateDenial(memberAccess2);
-    const loaded2 = await loadAgentResultsDataset({ env, context, input });
-    const rows = aggregateQuestionRows(loaded2.sourceRecords, loaded2.sourceQuestions, "consensus");
-    if (!loaded2.demo && (!loaded2.sourceRecords.length || !rows.length)) {
+    const { rows, responseCount, sessionSlug } = await loadQuestionTotals({ env, context, input, view });
+    if (!demo && !rows.length) {
       const body = {
         ok: false,
         reason: "not_enough_data_for_view",
-        sessionSlug: loaded2.sessionSlug,
+        sessionSlug,
         view: "consensus"
       };
       assertNoSecretShape(body, "Agent consensus image unavailable response must not serialize secrets.");
@@ -109639,8 +109697,8 @@ async function handleResultsImageRequest({
     const image2 = buildResultsImage({
       mode: "consensus",
       sessionTitle: context.session.sessionName || context.session.sessionSlug,
-      responseCount: loaded2.sourceRecords.length,
-      demo: loaded2.demo,
+      responseCount,
+      demo,
       beeswarmRows: beeswarmRowsFromAgentQuestionRows(rows)
     });
     return new Response(image2.bytes, {
@@ -111340,7 +111398,8 @@ var dispatchAgentHttpRequest = async ({ request, env, deps, baseHeaders = {} }) 
       await agentEnv.AGENT_SERVICES.current();
       const visibility = config.sessionModeProfile?.results?.visibility;
       if (!aggregateResultsEnabledForAgent(context.session) || ["private_admin", "public_redacted_snapshot"].includes(visibility)) throw authorityError("agent_results_hidden");
-      if (visibility === "session_member_full" && ctx.scopes?.storage !== true && ctx.scopes?.arweave !== true) throw authorityError("agent_membership_denied");
+      if (visibility === "participant_aggregate" && route.access === "agent") throw authorityError("agent_results_hidden");
+      if (["session_member_full", "session_member_aggregate"].includes(visibility) && ctx.scopes?.storage !== true && ctx.scopes?.arweave !== true) throw authorityError("agent_membership_denied");
       const membership = await authorizeSessionMemberAggregateResults({ env: agentEnv, context, input: {} });
       if (!membership.ok) throw authorityError(membership.reason, membership.status);
     }
@@ -112287,7 +112346,7 @@ var FEATURES = Object.freeze([
   "worker_self_update_v1"
 ]);
 var WORKERS_AI_FEATURE = "workers_ai_v1";
-var workerRelease = () => "0.9.65" ? "0.9.65" : null;
+var workerRelease = () => "0.9.66" ? "0.9.66" : null;
 var dispatchWorkerCapabilities = async ({ request, env = {}, headers: headers2 = {} }) => {
   const deployed = FEATURES.filter((feature) => feature !== WORKER_GROUP_READ_CODE_FEATURE || workerGroupCodeReadsOn(env));
   const body = {

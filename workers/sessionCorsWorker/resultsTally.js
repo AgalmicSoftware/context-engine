@@ -65,7 +65,7 @@ export const memberAnswer = (response, counted) => {
 // Names everything the choice to keep or leave out an answer depends on. A
 // tally made under another signature is folded again from the start.
 const tallySignature = async ({ slug, config, questions, hiddenQuestionIds }) => `sha256:${await sha256Hex(stableCanonicalSerialize({
-  version: 1,
+  version: 2, // Distinguish comment-only submissions from answers in exact counts.
   slug: normalizeWorkerSessionSlug(slug || config?.slug),
   sessionId: buildSessionIdOf(config),
   blocked: blockedQuestionIds(config),
@@ -94,7 +94,8 @@ const tallyEntry = async ({ row, metadata, readPayload, context, budget }) => {
   const counted = COUNTED_TYPES.has(context.questionMap.get(candidate.questionId)?.type);
   const answer = memberAnswer({ answer: kept.included.answer, additional: kept.included.additionalComments }, counted);
   return {
-    ...latest, in: 1, w: answer.text ? 1 : 0, ...(counted ? { c: answer.choices } : {}),
+    ...latest, in: 1, ...(!kept.included.answer.length ? { commentOnly: true } : {}),
+    w: answer.text ? 1 : 0, ...(counted ? { c: answer.choices } : {}),
     h: (await sha256Hex(`${candidate.questionId}\n${candidate.participantKey}`)).slice(0, 16),
   };
 };
@@ -186,7 +187,8 @@ const sampleSize = (questionCount, { written }) => {
  * A results source from the tally, shaped as the whole read's: every count
  * covers every answer, and `snapshot.responses` and the AI's input hold a
  * sample (`counts.sampledResponseCount` of `counts.responseCount`). `sample`
- * is 'written' for a sample of answers with written text only. Null where the
+ * is 'written' for a sample of answers with written text only or 'counts'
+ * for readers that need only exact totals, with no sample. Null where the
  * tally cannot serve the session, and the whole read's refusal stands.
  */
 export const loadTallyResultsSource = async ({ env, slug, config, sample, perQuestion, steps = INLINE_STEPS, onlyOverRows = false } = {}) => {
@@ -206,8 +208,8 @@ export const loadTallyResultsSource = async ({ env, slug, config, sample, perQue
     if (read.tooMany) return null;
     if (!read.meta || read.meta.clearing || read.meta.sig !== sig) return TALLY_PREPARING;
     const written = sample === 'written';
-    const each = perQuestion || sampleSize(Object.keys(read.questions).length, { written });
-    const { sample: sampled } = await ask('tally-sample', { perQuestion: each, written });
+    const each = sample === 'counts' ? 0 : perQuestion || sampleSize(Object.keys(read.questions).length, { written });
+    const sampled = each ? (await ask('tally-sample', { perQuestion: each, written })).sample : {};
 
     // Each sampled answer is read and checked again as a build reads it, so
     // one replaced or withdrawn since it was folded drops out.
@@ -284,6 +286,34 @@ export const tallySourceAfterRefusal = async (args = {}) => {
   return source;
 };
 
+// Count only current answers with an address whose owner has not opted out.
+// Both the Session Agent and Agent HTTP use these exact counts on large sessions.
+export const eligibleTallyCounts = async ({ env, slug, source, optedOut, answersOnly = false }) => {
+  const { people } = source.tally;
+  const addressless = [...people].filter((person) => !ADDRESS.test(person));
+  const out = [...optedOut].filter((person) => people.has(person));
+  if (addressless.length + out.length > TALLY_LEFT_OUT_PEOPLE) return null;
+  const leftOut = { optedOut: 0, withoutAddress: 0, belowMinAnswers: 0 };
+  // The Session Agent also reads comments. Agent HTTP counts nonblank answers only,
+  // just like the full read, including when applying the minimum group size.
+  const counts = new Map(Object.entries(source.tally.questions).map(([id, kept]) => [
+    id, { n: kept.n - (answersOnly ? kept.commentOnly || 0 : 0), v: { ...kept.v } },
+  ]));
+  if (addressless.length + out.length) {
+    const { rows } = await getStorageIndexBinding(env).askAnswerStore(slug, 'tally-people', { responders: [...out, ...addressless] });
+    for (const [person, answers] of Object.entries(rows)) {
+      for (const answer of answers) {
+        const kept = counts.get(answer.q);
+        if (!kept || (answersOnly && answer.commentOnly)) continue;
+        kept.n -= 1;
+        for (const choice of answer.c) kept.v[choice] = (kept.v[choice] || 0) - 1;
+        leftOut[ADDRESS.test(person) ? 'optedOut' : 'withoutAddress'] += 1;
+      }
+    }
+  }
+  return { counts, leftOut };
+};
+
 /**
  * Members' answers by question for the Session Agent, from a tally source:
  * exact counts with opted-out and address-less people taken out one by one,
@@ -295,24 +325,9 @@ export const tallySourceAfterRefusal = async (args = {}) => {
  * as shared rows, so the prompt counts them as it counts a whole read's.
  */
 export const memberAnswersFromTally = async ({ env, slug, source, questions, optedOut, minAnswers, ids }) => {
-  const { people } = source.tally;
-  const addressless = [...people].filter((person) => !ADDRESS.test(person));
-  const out = [...optedOut].filter((person) => people.has(person));
-  if (addressless.length + out.length > TALLY_LEFT_OUT_PEOPLE) return null;
-  const leftOut = { optedOut: 0, withoutAddress: 0, belowMinAnswers: 0 };
-  const counts = new Map(Object.entries(source.tally.questions).map(([id, kept]) => [id, { n: kept.n, v: { ...kept.v } }]));
-  if (addressless.length + out.length) {
-    const { rows } = await getStorageIndexBinding(env).askAnswerStore(slug, 'tally-people', { responders: [...out, ...addressless] });
-    for (const [person, answers] of Object.entries(rows)) {
-      for (const answer of answers) {
-        const kept = counts.get(answer.q);
-        if (!kept) continue;
-        kept.n -= 1;
-        for (const choice of answer.c) kept.v[choice] = (kept.v[choice] || 0) - 1;
-        leftOut[ADDRESS.test(person) ? 'optedOut' : 'withoutAddress'] += 1;
-      }
-    }
-  }
+  const filtered = await eligibleTallyCounts({ env, slug, source, optedOut });
+  if (!filtered) return null;
+  const { counts, leftOut } = filtered;
   const sampled = new Map();
   source.snapshot.responses.forEach((response) => {
     const from = source.participantAddresses?.get(response.participantId);

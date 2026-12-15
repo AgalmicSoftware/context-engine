@@ -14,9 +14,20 @@ describe('voice editing the new session draft', () => {
     const input = { names: ['Slide', 'Handlebars'] };
     const groups = updateVoiceGroups(state, 'add_groups', input);
     expect(groups.map(({ label }) => label)).toEqual(input.names);
+    expect(groups.map(({ joinMode }) => joinMode)).toEqual(['open', 'open']);
     expect(groups[0].groupId).not.toEqual(groups[1].groupId);
     expect(updateVoiceGroups({ ...state, groups }, 'add_groups', { names: [' slide ', 'Handlebars'] })).toEqual(groups);
     expect(state.groups).toEqual([]);
+  });
+  it('keeps invite links, claim codes and group password tokens out of names, tags and voice readback', () => {
+    const tokens = ['https://example.org/#groupInvite=sample', 'a'.repeat(32), 'gp:test-only'];
+    const groups = [createPendingWorkerGroupDraft('Readers', { tags: ['weekly', ...tokens] })];
+    const state = { ...form(), groups };
+    for (const value of tokens) {
+      expect(() => updateVoiceGroups(state, 'add_groups', { names: [value] })).toThrow();
+      expect(() => updateVoiceGroups(state, 'change_group', { number: 1, tags: [value] })).toThrow();
+    }
+    expect(readVoiceOptions(state).groups?.[0].tags).toEqual(['weekly']);
   });
   it('preserves existing metadata and never passes private group fields to voice', () => {
     const group = createPendingWorkerGroupDraft('Slides', {

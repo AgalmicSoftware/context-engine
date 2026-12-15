@@ -61,6 +61,8 @@ describe('the "Set up with your AI" prompt', () => {
     // The voice call walks the same list.
     for (const topic of SESSION_SETUP_TOPICS) expect(prompt).toContain(`- ${topic}`);
     expect(prompt).toContain('"format": "ce.session-template/v1"');
+    expect(prompt).toContain('256 KB');
+    expect(prompt).not.toContain('up to 200 questions');
     expect(prompt).toContain(`at most ${SESSION_SETUP_LINK_JSON_LIMIT.toLocaleString('en-US')} characters`);
     expect(prompt).toContain(`${SETUP_URL}#setup=ENCODED`);
     expect(prompt).toContain('Import → Or paste it');

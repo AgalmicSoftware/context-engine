@@ -24,6 +24,27 @@ describe('SessionWorkerGroupDraftsPanel', () => {
     );
   });
 
+  it.each(['one_use', 'group_password'] as const)('offers %s and leaves invite setup for Admin', (joinMode) => {
+    const draft = createPendingWorkerGroupDraft('Orchard', { joinMode });
+    render(
+      <SessionWorkerGroupDraftsPanel
+        memberCeiling={1000}
+        drafts={[draft]}
+        onAdd={jest.fn()}
+        onRemove={jest.fn()}
+        onUpdate={jest.fn()}
+      />,
+    );
+    expect(screen.getByLabelText('Who can join')).toHaveValue(joinMode);
+    expect(screen.getByText('You are the group admin.')).toBeVisible();
+    expect(
+      screen.getByText(
+        joinMode === 'one_use' ? 'Create invite links in Admin after setup.' : 'Set the password in Admin after setup.',
+      ),
+    ).toBeVisible();
+    expect(screen.queryByLabelText('Group password')).not.toBeInTheDocument();
+  });
+
   it('offers the normal Worker Group metadata and image controls for queued drafts', () => {
     const draft = createPendingWorkerGroupDraft('Research team', { groupId: 'research-team' });
     const onUpdate = jest.fn();

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { directoryAvailable, directoryMode, type DirectoryMode } from '../../../utilities/session/sessionDirectory';
+import { directoryAvailable, directoryMode } from '../../../utilities/session/sessionDirectory';
 import { tr } from '../../../utilities/i18n/translate';
 import { sessionRegistryReadsPort } from '../../../domains/sessions/registry/sessionRegistryReadPorts';
 import SetupSlugPreview from './SetupSlugPreview';
@@ -65,13 +65,12 @@ type Props = {
   choice: unknown;
   error?: string;
   check: ReturnType<typeof useDirectoryCheck>;
-  setChoice: (mode: DirectoryMode) => void;
+  setChoice: (mode: 'link' | 'off') => void;
   setSlug: (slug: string) => void;
 };
 
 export default function SetupDirectoryLink({ slug, choice, setChoice, setSlug, error = '', check }: Props) {
-  const mode = directoryMode(choice);
-  const enabled = mode !== 'off';
+  const enabled = directoryMode(choice) !== 'off';
   const { status } = check;
   const [last, setLast] = useState({ base: '', count: 1, slug: '' });
   const base = last.slug === slug ? last.base : slug;
@@ -111,12 +110,6 @@ export default function SetupDirectoryLink({ slug, choice, setChoice, setSlug, e
               </button>
             </p>
           ) : null}
-          <SetupCheck
-            id="ce-directory-list"
-            label={tr('List publicly')}
-            checked={mode === 'listed'}
-            onChange={(on) => setChoice(on ? 'listed' : 'link')}
-          />
         </>
       ) : error ? (
         <p className={styles.errorText}>{error}</p>

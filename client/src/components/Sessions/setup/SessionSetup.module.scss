@@ -343,6 +343,12 @@ fieldset.sectionQuick,
   color: var(--ce-panel-text-muted);
 }
 
+.linkAvailable {
+  margin-inline-start: 0.375rem;
+  font-size: 0.75rem;
+  color: var(--ce-status-success-text);
+}
+
 .hint {
   font-size: 0.82rem;
   color: var(--ce-panel-text-muted);
@@ -470,9 +476,7 @@ fieldset.sectionQuick,
   background: linear-gradient(90deg, var(--ce-session-chrome) 50%, var(--ce-session-accent) 50%);
 }
 
-// Where /new or Settings sits in an active session colour scope (SessionColorSchemeScope), it takes
-// the session's colours: a strip of its accent, and its chrome on /new's step numbers. Session
-// pages reuse .page for their context panels, which keep their own look.
+// Settings uses the session's accent strip. /new uses its chrome on the step numbers only.
 :global([data-ce-session-color-scope='active']) {
   .sessionColored {
     border-top: 4px solid var(--ce-session-accent);
@@ -629,6 +633,17 @@ fieldset.sectionQuick,
       min-height: 44px;
     }
   }
+}
+
+.suggestionBox .fieldLabelRow {
+  gap: 2px;
+}
+
+.suggestionBox input.suggestionCount {
+  width: 4rem;
+  min-width: 4rem;
+  min-height: 40px;
+  padding-inline: 0.4rem;
 }
 
 .suggestionRow {

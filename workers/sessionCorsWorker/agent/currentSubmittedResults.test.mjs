@@ -21,7 +21,8 @@ const answer = (overrides = {}) => ({
 test('agent-only HTTP JSON and image include only groups that meet the minimum size', async () => {
   const f = fixture(); f.withCoordinator(); f.env.CE_STORAGE_INDEX_KV = f.env.GROUP_KV;
   f.config.storageProfile = { backend: 'cloudflare', payloadAccessControl: { gate: 'public', encryption: 'none' } };
-  f.config.sessionModeProfile.results = { visibility: 'participant_aggregate',
+  // Exercise the agent-only records of a legacy session without a shared Worker results policy.
+  f.config.sessionModeProfile.results = {
     exposure: { anonymizedGroupsEnabled: true, minGroupSize: 2 } };
   const agent = await f.credential({ scopes: ['read_questions', 'pose_questions'] });
   await jsonOk(await f.request('/api/agent/questions/create', { method: 'POST', token: agent.token,
@@ -43,6 +44,14 @@ test('agent-only HTTP JSON and image include only groups that meet the minimum s
   const expected = buildResultsImage({ mode: 'group', sessionTitle: 'fixture', responseCount: 3,
     participants: graph.participants.slice(0, 2), groups: graph.groups.slice(0, 1) });
   assert.equal(Buffer.compare(Buffer.from(await response.arrayBuffer()), expected.bytes), 0);
+
+  // The same records may never be shown once a session limits each person to their own answers.
+  f.config.sessionModeProfile.results.visibility = 'participant_aggregate';
+  for (const route of ['results', 'results-image']) {
+    const hidden = await f.request('/api/agent/' + route + '?view=groups', { token: agent.token });
+    assert.equal(hidden.status, 403);
+    assert.equal((await hidden.json()).reason, 'agent_results_hidden');
+  }
 });
 
 test('current answer selection orders revisions, timestamps, request ids and exact ties independently of input order', () => {

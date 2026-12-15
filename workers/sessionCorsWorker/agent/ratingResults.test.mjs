@@ -18,7 +18,8 @@ for (const { scale, values, score } of [
 ]) test(`Agent-only HTTP results retain ${scale.min}–${scale.max} step ${scale.step} ratings in JSON and image counts`, async () => {
   const f = fixture(); f.withCoordinator(); f.env.CE_STORAGE_INDEX_KV = f.env.GROUP_KV;
   f.config.storageProfile = { backend: 'cloudflare', payloadAccessControl: { gate: 'public', encryption: 'none' } };
-  f.config.sessionModeProfile.results = { visibility: 'participant_aggregate',
+  // Exercise the agent-only records of a legacy session without a shared Worker results policy.
+  f.config.sessionModeProfile.results = {
     exposure: { anonymizedGroupsEnabled: true, minGroupSize: 2 } };
   const agent = await f.credential({ scopes: ['read_questions', 'pose_questions'] });
   await jsonOk(await f.request('/api/agent/questions/create', { method: 'POST', token: agent.token,
@@ -47,6 +48,14 @@ for (const { scale, values, score } of [
   const response = await f.request('/api/agent/results-image?view=groups', { token: agent.token });
   assert.equal(response.status, 200, await response.clone().text());
   assert.equal(Buffer.compare(Buffer.from(await response.arrayBuffer()), expected.bytes), 0);
+
+  // The same records may never be shown once a session limits each person to their own answers.
+  f.config.sessionModeProfile.results.visibility = 'participant_aggregate';
+  for (const route of ['results', 'results-image']) {
+    const hidden = await f.request('/api/agent/' + route + '?view=groups', { token: agent.token });
+    assert.equal(hidden.status, 403);
+    assert.equal((await hidden.json()).reason, 'agent_results_hidden');
+  }
 });
 
 test('public rating questions carry normalized bounds and steps without leaking locked metadata', () => {

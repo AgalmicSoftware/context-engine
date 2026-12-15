@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCaretDown, faCaretUp, faPlus, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { ALL_WORKER_GROUP_JOIN_MODES } from '../Shared/WorkerGroupJoinChoiceHelp';
 import WorkerGroupCreateForm from '../Shared/WorkerGroupCreateForm';
 import styles from './SessionWizard.module.scss';
 import { SetupHelp, setupHelpId } from './setup/SetupPrimitives';
@@ -159,6 +160,7 @@ const SessionWorkerGroupDraftsPanel = ({
                     memberLimitMax={memberCeiling}
                     joinEndsAt={draft.joinEndsAt}
                     adminAddresses={draft.adminAddress ? [draft.adminAddress] : []}
+                    joinModes={ALL_WORKER_GROUP_JOIN_MODES}
                     joinMode={draft.joinMode}
                     joinModeTestId="ce-new-worker-group-draft-join-mode"
                     label={draft.label}

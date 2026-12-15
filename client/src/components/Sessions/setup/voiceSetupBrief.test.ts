@@ -1,7 +1,7 @@
 import { SESSION_TEMPLATE_FORMAT, validateSessionTemplate, type SessionTemplate } from '@ce-shared/sessionTemplate.mjs';
 import { SESSION_SETUP_TOPICS } from './sessionSetupGuide';
 import { buildSessionSetupKickoff } from './sessionSetupKickoff';
-import { createPendingWorkerGroupDraft } from '../sessionWizardPendingWorkerGroups';
+import { createPendingWorkerGroupDraft, normalizePendingWorkerGroupDrafts } from '../sessionWizardPendingWorkerGroups';
 import {
   VOICE_SETUP_TOOLS,
   buildVoiceSetupBrief,
@@ -61,8 +61,25 @@ describe('the voice set-up brief', () => {
       expect(text).toContain('worker_support_unconfirmed');
       expect(text).toContain('add_groups');
       expect(text).toMatch(/when asking .*groups.*can add groups later/i);
+      expect(text).toMatch(/unless .*specified.*ask .*join/i);
+      expect(text).toMatch(/ask once.*same/i);
+      expect(text).toMatch(/open.*one_use.*group_password.*admin_add/);
+      expect(text).toMatch(/separate.*add_groups/i);
+      expect(text).toMatch(/session organiser.*default admin/i);
+      expect(text).toMatch(/after Create.*Admin.*invite.*password/i);
+      expect(text).toMatch(/never .*send.*password.*invite/i);
       expect(text).toContain('set_options');
       expect(text).not.toContain('Who sees results, and keys');
+    }
+  });
+
+  it('offers all join choices for adding and editing groups, with an explicit choice on new calls', () => {
+    for (const name of ['add_groups', 'change_group']) {
+      const { parameters } = VOICE_SETUP_TOOLS.find((tool) => tool.name === name)!;
+      expect(parameters.properties).toMatchObject({
+        joinMode: { enum: ['open', 'one_use', 'group_password', 'admin_add'] },
+      });
+      expect(parameters.required).toEqual(name === 'add_groups' ? ['names', 'joinMode'] : ['number']);
     }
   });
 
@@ -100,6 +117,44 @@ describe('the voice set-up brief', () => {
 });
 
 describe('a voice tool call on the draft', () => {
+  it('reports the saved join choices across batches, duplicate names and changes', () => {
+    const form = { draft: {}, groups: normalizePendingWorkerGroupDrafts([]) };
+    const call = (tool: string, input: unknown) => {
+      const result = runVoiceSetupTool(DRAFT, tool, JSON.stringify(input), '', form);
+      if (result.groups) form.groups = normalizePendingWorkerGroupDrafts(result.groups);
+      return output(result);
+    };
+    const add = call('add_groups', { names: ['Readers', 'Writers'], joinMode: 'one_use' });
+    expect(add.groups).toMatchObject([
+      { name: 'Readers', joinMode: 'one_use' },
+      { name: 'Writers', joinMode: 'one_use' },
+    ]);
+    const next = call('add_groups', { names: ['readers', 'Volunteers'], joinMode: 'group_password' });
+    expect(next.groups).toMatchObject([...add.groups, { name: 'Volunteers', joinMode: 'group_password' }]);
+    expect(call('change_group', { number: 1, joinMode: 'group_password' }).groups[0].joinMode).toBe('group_password');
+    expect(call('change_group', { number: 2, joinMode: 'open' }).groups[1].joinMode).toBe('open');
+    const edit = call('change_group', { number: 3, joinMode: 'one_use' });
+    expect(edit.groups[2].joinMode).toBe('one_use');
+    expect(call('read_draft', {}).groups).toEqual(edit.groups);
+    expect(form.groups.map(({ joinMode }) => joinMode)).toEqual(['group_password', 'open', 'one_use']);
+  });
+
+  it('refuses credentials and invalid join modes without echoing them or changing a group', () => {
+    const group = createPendingWorkerGroupDraft('Readers');
+    const form = { draft: {}, groups: [group] };
+    for (const fields of [{ password: 'test-only' }, { invite: 'test-only' }, { joinMode: 'test-only' }]) {
+      for (const [tool, input] of [
+        ['add_groups', { names: ['Writers'], joinMode: 'group_password', ...fields }],
+        ['change_group', { number: 1, joinMode: 'one_use', ...fields }],
+      ] as const) {
+        const result = runVoiceSetupTool(DRAFT, tool, JSON.stringify(input), '', form);
+        expect(output(result).ok).toBe(false);
+        expect(result.output).not.toContain('test-only');
+        expect(result.groups).toBeUndefined();
+      }
+    }
+  });
+
   it('confirms the tags actually applied to each group without reading private fields', () => {
     const group = createPendingWorkerGroupDraft('Parents');
     const form = { draft: {}, groups: [group] };
@@ -194,6 +249,15 @@ describe('a voice tool call on the draft', () => {
     const removed = run('remove_question', { number: 2 });
     expect(removed.removedQuestionIndex).toBe(1);
     expect(removed.given?.questions?.map((question) => question.prompt)).toEqual(['Which evening suits you?']);
+  });
+
+  it('adds and edits a question past 200 by voice', () => {
+    const questions = Array.from({ length: 200 }, (_, i) => ({ prompt: 'Statement ' + i, type: 'binary' }));
+    const next = { prompt: 'What else?', type: 'freeform' };
+    const added = run('add_question', next, templateOf({ questions }));
+    expect(added.given?.questions?.[200]).toEqual(next);
+    const changed = run('change_question', { number: 201, prompt: 'What next?' }, templateOf({ ...added.given }));
+    expect(changed.given?.questions?.[200]?.prompt).toBe('What next?');
   });
 
   it('refuses duplicate additions and edits by content while allowing a question to keep its own ID', () => {

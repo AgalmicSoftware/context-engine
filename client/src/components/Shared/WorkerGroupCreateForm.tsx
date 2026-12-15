@@ -695,8 +695,11 @@ const WorkerGroupCreateForm = ({
                 <div className={styles.accessCopy}>
                   <span className={styles.accessLabel}>
                     {tr('Admins')}
-                    <WorkerGroupAdminsHelp runGroup={offersGroupAdmins} />
+                    <WorkerGroupAdminsHelp runGroup={offersGroupAdmins || embedded} />
                   </span>
+                  {embedded && !adminAddresses.length && !pendingAdmin ? (
+                    <span className={styles.accessHelp}>{tr('You are the group admin.')}</span>
+                  ) : null}
                   {pendingAdmin ? (
                     <span className={styles.accessHelp}>
                       {pendingAdminValid ? tr('Add it with +, or clear it.') : tr('Enter a whole 0x address.')}
@@ -761,6 +764,12 @@ const WorkerGroupCreateForm = ({
                   {tr('Who can join')}
                   {participantDefaults ? null : <WorkerGroupJoinModeHelp modes={joinModes} />}
                 </span>
+                {embedded && joinMode === 'one_use' ? (
+                  <span className={styles.accessHelp}>{tr('Create invite links in Admin after setup.')}</span>
+                ) : null}
+                {embedded && joinMode === 'group_password' ? (
+                  <span className={styles.accessHelp}>{tr('Set the password in Admin after setup.')}</span>
+                ) : null}
                 {participantDefaults ? (
                   <span className={styles.accessHelp}>
                     {tr('Participant-created groups use this session’s configured open-join behavior.')}

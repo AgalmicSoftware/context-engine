@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { createAgentEnvironment } from './agent/authority.mjs';
+import { issueAgentCredential } from './agent/agentCredentials.mjs';
+import { callSessionConfigCoordinator } from './sessionConfigAuthority.js';
 import { persistAgentProposedQuestion } from './agent/agentQuestionProposals.mjs';
 import { createAgentStorage } from './agent/storage.mjs';
 import { callAnswerStore } from './answerStore.js';
@@ -12,7 +15,7 @@ import { readMemberAnswers, TOO_MUCH_STORED } from './sessionAgentRoute.js';
 import { storageIndexPutOptions } from './storageRouteExecution.js';
 import { RESULTS_ANALYSIS_SCAN_LIMITS } from './storageScanBudget.js';
 import {
-  ANSWER_STORE, SESSION_ID, SLUG, createSessionEnv, fetchWorker, login, makeRequest, readJson, signedAdminRequest, uploadJson, withoutNonceLimit,
+  ANSWER_STORE, SESSION_ID, SLUG, WORKER_ORIGIN, buildPublicSessionConfig, createSessionEnv, fetchWorker, login, makeRequest, readJson, signedAdminRequest, uploadJson, withoutNonceLimit,
 } from './sessionWorkerRuntimeFixture.mjs';
 import { sha256Hex } from '../shared/deployHelperCore.mjs';
 import { countChoices } from '../../shared/sessionAgent.mjs';
@@ -395,6 +398,50 @@ test('a change to what a question accepts, or to which are hidden, folds the tal
   assert.equal(after.counts.responseCount, 3);
   assert.deepEqual(Object.keys(after.tally.questions), ['q-multi']);
   assert.deepEqual(comparable(after), await loadWorkerCanonicalResultsAnalysisSource({ env: s.env, slug: SLUG, config: hidden }));
+});
+
+test('Agent HTTP counts every eligible vote beyond the whole-read limit without using sampled answers', async () => {
+  const { sessionModeProfile } = buildPublicSessionConfig({ admin: '' });
+  const questions = Array.from({ length: 21 }, (_, i) => ({ id: 'statement-' + i, type: 'binary', prompt: 'Statement ' + i }));
+  const s = await setup({ questions, config: {
+    authzEpoch: 1, corsWorkerUrl: WORKER_ORIGIN,
+    sessionModeProfile: { ...sessionModeProfile, preset: 'custom', surfaces: { ...sessionModeProfile.surfaces, agentHttp: true } },
+  } });
+  for (let n = 1; n <= 500; n++) {
+    for (const { id } of questions) await s.seed({ responder: address(n), questionId: id, value: n % 2 ? 'Agree' : 'Disagree' });
+  }
+  // Written notes count for qualitative analysis, but are not votes or participants in an aggregate.
+  await s.seed({ responder: address(501), questionId: 'statement-0', value: '', additional: 'No preference.' });
+  await s.seed({ responder: address(1), questionId: 'statement-1', value: '', additional: 'No preference.' });
+  const agent = await issueAgentCredential({
+    env: createAgentEnvironment({ env: s.env, config: s.config, revision: 1, slug: SLUG, origin: WORKER_ORIGIN }),
+    principal: { principalId: 'results-fixture', kind: 'user', adapter: 'http' },
+    sessionSlug: SLUG, accountAddress: address(1), scopes: ['read_questions'], credentialKind: 'user',
+  });
+  assert.equal(agent.ok, true);
+  const request = (view, path = 'results') => fetchWorker(makeRequest(
+    '/api/agent/' + path + '?sessionSlug=' + SLUG + '&view=' + view, { token: agent.token },
+  ), s.env);
+  const pending = await request('consensus');
+  assert.equal(pending.status, 503);
+  assert.equal((await pending.json()).reason, 'results_tally_preparing');
+  assert.equal((await foldSessionTally({ env: s.env, slug: SLUG, config: s.config, steps: 30 })).more, false);
+  const optedOut = await callSessionConfigCoordinator({ env: s.env, slug: SLUG, path: 'session-agent/set', address: address(1), optedOut: true });
+  assert.equal(optedOut.ok, true);
+  s.calls.length = 0;
+  for (const view of ['consensus', 'difference']) {
+    const response = await request(view);
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.responseCount, 499 * 21);
+    assert.equal(body.questions.length, 21);
+    for (const row of body.questions) {
+      assert.equal(row.participants, 499);
+      assert.deepEqual(row.counts, [{ label: 'Agree', count: 249 }, { label: 'Disagree', count: 250 }]);
+    }
+  }
+  assert.equal((await request('consensus', 'results-image')).status, 200);
+  assert.equal(s.calls.some(path => path.endsWith('/tally-sample')), false);
 });
 
 // An event's size: 3,000 people answer 40 questions.

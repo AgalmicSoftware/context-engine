@@ -1,7 +1,18 @@
 [
   {
+    "release": "0.9.66",
+    "date": "2026-12-15",
+    "canGoBack": false,
+    "changes": [
+      "When people can see only their own answers, agents cannot show shared results or images.",
+      "Group results count current answers from all clients and respect opt-outs and the minimum number of contributors.",
+      "Large sessions use exact vote totals for consensus and difference. Comments without a vote do not count as votes."
+    ]
+  },
+  {
     "release": "0.9.65",
     "date": "2026-12-15",
+    "commit": "11fc905810c83b620791f810aee020087dedc48c",
     "canGoBack": false,
     "changes": [
       "New sessions can register a short link with a directory. Public listing is optional. Access rules still apply."

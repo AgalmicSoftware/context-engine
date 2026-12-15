@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## [0.9.66] - 2026-12-15
+
+- Choose how many questions to suggest. Setup accepts more than 200 questions within the template size limit.
+- Voice setup asks who can join each group. The organiser manages groups by default. Generate one-use links or set passwords in Admin after creation.
+- A check mark shows when a session name is available. Public links no longer have a separate listing option in setup.
+- Setup can finish an interrupted deployment without switching an existing answer store.
+- New Workers apply the session’s results visibility, current answers, opt-outs and group minimums to agent results. Consensus and difference use exact counts for large coordinator sessions. Existing sessions keep their installed Workers.
+
 ## [0.9.65] - 2026-12-15
 
 - A new hosted session can have a short link based on its name. Public listing is a separate choice and starts off. Self-hosters can build their own directory with `npm run directory:template`.

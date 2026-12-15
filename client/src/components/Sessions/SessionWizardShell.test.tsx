@@ -247,13 +247,13 @@ describe('SessionWizardShell', () => {
     expect(rowOf(screen.getByLabelText('Group tags'))).toHaveClass('fieldInline');
   });
 
-  it('takes the chosen colours on the page itself at once', () => {
+  it('takes the chosen colours at once without the Settings accent strip', () => {
     const props = baseProps();
     const { container, rerender } = render(<SessionWizardShell {...props} />);
     const scope = () => container.querySelector('[data-ce-session-color-scope]');
     expect(scope()).toHaveAttribute('data-ce-session-color-scheme', 'context-engine');
     expect(scope()).toContainElement(screen.getByTestId('ce-setup-section-basics'));
-    expect(screen.getByTestId('ce-setup-section-basics').closest('.page')).toHaveClass('sessionColored');
+    expect(screen.getByTestId('ce-setup-section-basics').closest('.page')).not.toHaveClass('sessionColored');
     rerender(<SessionWizardShell {...props} draft={{ ...props.draft, appearance: { colorSchemeId: 'amber' } }} />);
     expect(scope()).toHaveAttribute('data-ce-session-color-scheme', 'amber');
   });

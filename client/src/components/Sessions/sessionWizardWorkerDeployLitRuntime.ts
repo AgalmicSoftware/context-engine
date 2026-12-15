@@ -4,7 +4,11 @@ import { tr } from '../../utilities/i18n/translate';
 import type { AnyRecord, WorkerSecretSyncResult, WorkerSecretsLike } from '../shellTypes';
 import { CHIPOTLE_LIT_CONFIG_FIELDS, LIT_RUNTIME_RECOVERY_MARKER_FIELD } from './sessionWizardWorkerSecretSupport';
 import { normalizeSessionWizardSlug, normalizeSessionWizardWorkerUrl } from './sessionWizardUrlSupport';
-import { withStoredConfigKept, type SessionWizardNewWorkerConfig } from './sessionWizardWorkerConfigPersistence';
+import {
+  withStoredConfigKept,
+  writeSessionWizardWorkerConfig,
+  type SessionWizardNewWorkerConfig,
+} from './sessionWizardWorkerConfigPersistence';
 
 export type SessionWizardLitBootstrapRecovery = {
   workerUrl: string;
@@ -27,35 +31,25 @@ export const createSessionWizardEnsureWorkerSessionConfig =
     newWorkerConfig?: SessionWizardNewWorkerConfig;
   }) =>
   async ({ workerUrl, slug: targetSlug }: AnyRecord): Promise<void> => {
+    const suppliedConfig = getWorkerConfig();
     const workerConfig = await withStoredConfigKept({
-      config: getWorkerConfig(),
+      config: suppliedConfig,
       workerOrigin: workerUrl,
       slug: targetSlug,
       fetchImpl,
       newWorkerConfig,
     });
-    const requestBody = {
-      sessionSlug: targetSlug,
+    const { response, failure } = await writeSessionWizardWorkerConfig({
+      workerOrigin: workerUrl,
+      slug: targetSlug,
       adminAddress: workerConfig.adminAddress || getAdminAddress(),
       config: workerConfig,
-    };
-    const auth = await signTypedAdminAction({
-      action: 'set-config',
-      body: requestBody,
-      targetSlug,
-      workerUrl,
+      suppliedConfig,
+      newWorkerConfig,
+      signAdminAction: signTypedAdminAction,
+      fetchImpl,
     });
-    const configRes = await fetchImpl(`${workerUrl}/admin/set-config`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...requestBody,
-        adminAddress: requestBody.adminAddress || auth.address,
-        ...auth,
-      }),
-    });
-    const configData = await configRes.json().catch(() => ({}));
-    if (!configRes.ok) throw new Error(configData?.error || tr('Failed to sync worker config after deploy.'));
+    if (!response.ok) throw new Error(toStr(failure.error) || tr('Failed to sync worker config after deploy.'));
   };
 
 export const resolveCompleteSessionWizardLitRuntime = (value: unknown): Record<string, string> | null => {

@@ -147,6 +147,7 @@ const tallyApply = (storage, { sig, rev, from, to, entries = [], recounts = [], 
     meta.responses += sign;
     const counts = await question(questionId);
     counts.n += sign;
+    if (row.commentOnly) counts.commentOnly = (counts.commentOnly || 0) + sign;
     counts.w += sign * (row.w ? 1 : 0);
     for (const choice of row.c || []) {
       counts.v[choice] = (counts.v[choice] || 0) + sign;
@@ -267,7 +268,8 @@ const tallyPeople = async (storage, { responders = [] }) => {
     const prefix = `${LATEST}${part(responder)}\t`;
     rows[responder] = [...(await storage.list({ prefix }))]
       .filter(([, row]) => row.in)
-      .map(([key, row]) => ({ q: decodeURIComponent(key.slice(prefix.length)), c: row.c || [], w: row.w ? 1 : 0, id: row.id }));
+      .map(([key, row]) => ({ q: decodeURIComponent(key.slice(prefix.length)), c: row.c || [], w: row.w ? 1 : 0, id: row.id,
+        ...(row.commentOnly ? { commentOnly: true } : {}) }));
   }
   return { rows };
 };

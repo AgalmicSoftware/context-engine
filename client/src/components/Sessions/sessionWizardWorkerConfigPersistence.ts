@@ -14,7 +14,7 @@ import {
 import { classifySessionModeProfileSupport, type SessionModeProfile } from '../../utilities/session/sessionModeProfile';
 import { CHIPOTLE_LIT_CONFIG_FIELDS } from './sessionWizardWorkerSecretSupport';
 import { fingerprintSessionWizardJson } from './sessionWizardCanonicalJson';
-import { readSetupAddressChoices } from './setup/setupAddressChoices';
+import { ANSWER_STORE_COORDINATOR, readSetupAddressChoices } from './setup/setupAddressChoices';
 import { sanitizeSessionSlug as normalizeSlug } from '../../utilities/session/sessionSlug';
 import { tr } from '../../utilities/i18n/translate';
 import { QUESTION_IDS_FEATURE, QUESTION_IDS_FIELD, QUESTION_IDS_RANDOM } from '@ce-shared/questions/questionId.mjs';
@@ -524,7 +524,7 @@ const withAnswerStoreAsked = async <T extends UnknownRecord>(
   // /session-config can also hide non-Worker-canonical data with a 404.
   // Only the coordinator's seeding state proves it holds no config.
   if (!answerStore && newWorkerState === 'unconfigured' && capabilities.configAuthority !== 'seeding') return config;
-  return { ...config, answerStore: 'coordinator-v1' };
+  return { ...config, answerStore: ANSWER_STORE_COORDINATOR };
 };
 
 // Whether people's own software may read the session's answers as data
@@ -798,10 +798,7 @@ const verifyCriticalWorkerConfigFields = ({
 
 const PUBLICATION_FINALIZED_ERROR_PATTERN = /publication is already finalized/i;
 
-// A publication commits before its readback. When that readback failed and
-// the draft changed since, the next attempt meets the committed publication;
-// it is this session's if the Worker still serves the same identity.
-const isPublishedForIdentity = async ({
+const readConfigForIdentity = async ({
   fetchImpl,
   workerOrigin,
   slug,
@@ -815,7 +812,7 @@ const isPublishedForIdentity = async ({
   sessionId: string;
   adminAddress: string;
   environment?: DiscoveryEnvironment;
-}): Promise<boolean> => {
+}): Promise<UnknownRecord | null> => {
   try {
     const response = await fetchImpl(`${workerOrigin}/session-config`, {
       method: 'GET',
@@ -823,13 +820,85 @@ const isPublishedForIdentity = async ({
       redirect: 'error',
       headers: { Accept: 'application/json', 'X-Session-Slug': slug },
     });
-    if (!response.ok) return false;
+    if (!response.ok) return null;
     const config = getPublicConfigFromResponse(await readResponseJson(response));
     verifyCriticalWorkerConfigFields({ config, slug, sessionId, workerOrigin, environment });
-    return normalizeAdminAddress(config.adminAddress) === adminAddress;
+    return normalizeAdminAddress(config.adminAddress) === adminAddress ? config : null;
   } catch {
-    return false;
+    return null;
   }
+};
+
+// Both a partial deploy and public verification can make the first signed save.
+// A prior save may have fixed KV without changing the helper's seed revision.
+// The public config doesn't expose that distinction until the Worker refuses
+// the automatic choice. Only that refusal can retry, with a fresh signature.
+export const writeSessionWizardWorkerConfig = async ({
+  workerOrigin,
+  slug,
+  adminAddress,
+  config,
+  suppliedConfig,
+  newWorkerConfig,
+  signAdminAction,
+  fetchImpl,
+  environment,
+}: StoredConfigKeptInput<UnknownRecord> & {
+  adminAddress: string;
+  suppliedConfig: UnknownRecord;
+  signAdminAction: SessionWizardWorkerConfigSignPort;
+  environment?: DiscoveryEnvironment;
+}) => {
+  const write = async (settings: UnknownRecord) => {
+    const body = { sessionSlug: slug, adminAddress, config: settings };
+    const auth = await signAdminAction({ action: 'set-config', body, targetSlug: slug, workerUrl: workerOrigin });
+    if (!auth || typeof auth !== 'object' || Array.isArray(auth)) {
+      throw new Error(tr('Worker config signing returned an invalid authorization payload.'));
+    }
+    const response = await fetchImpl(`${workerOrigin}/admin/set-config`, {
+      method: 'POST',
+      credentials: 'omit',
+      redirect: 'error',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...auth, ...body, adminAddress: adminAddress || auth.address }),
+    });
+    const failure = response.ok ? {} : await readResponseJson(response);
+    return { response, failure, config: settings };
+  };
+  const seedRevision = newWorkerConfig?.seedRevision;
+  const automatic = !Object.hasOwn(suppliedConfig, 'answerStore') && !readSetupAddressChoices().answerStore;
+  const result = await write(config);
+  if (
+    !seedRevision ||
+    !automatic ||
+    config.answerStore !== ANSWER_STORE_COORDINATOR ||
+    Object.hasOwn(config, 'configRevision') ||
+    result.response.status !== 409 ||
+    result.failure.error !== 'answerStore can only be set when the session is created.'
+  )
+    return result;
+
+  const sessionId = normalizeSessionId(config.sessionIdHex || config.sessionId);
+  const admin = normalizeAdminAddress(adminAddress);
+  if (!sessionId || !admin) return result;
+  const held = await readConfigForIdentity({
+    fetchImpl,
+    workerOrigin,
+    slug,
+    sessionId,
+    adminAddress: admin,
+    environment,
+  });
+  if (
+    !held ||
+    held.configRevision !== seedRevision ||
+    held[WORKER_CANONICAL_PUBLICATION_REVISION_KEY] ||
+    Object.hasOwn(held, 'answerStore') ||
+    readSetupAddressChoices().answerStore
+  )
+    return result;
+  const { answerStore: _automatic, ...withoutStore } = config;
+  return write(withoutStore);
 };
 
 export const persistAndVerifySessionWizardWorkerConfig = async ({
@@ -903,41 +972,28 @@ export const persistAndVerifySessionWizardWorkerConfig = async ({
     corsWorkerUrl: workerOrigin,
     ...(finalizePublication ? { configRevision: revision } : {}),
   };
-  const ignoredPublicConfigFields = resolveIgnoredPublicConfigFields(finalizePublication, configToPersist);
-  const expectedPublicConfig = buildExpectedPublicConfig(configToPersist, ignoredPublicConfigFields);
-  const requestBody: SessionWizardWorkerConfigWriteBody = {
-    sessionSlug: normalizedSlug,
+  const {
+    response: writeResponse,
+    failure,
+    config: writtenConfig,
+  } = await writeSessionWizardWorkerConfig({
+    workerOrigin,
+    slug: normalizedSlug,
     adminAddress: normalizedAdminAddress,
     config: configToPersist,
-  };
-  const auth = await signAdminAction({
-    action: 'set-config',
-    body: requestBody,
-    targetSlug: normalizedSlug,
-    workerUrl: workerOrigin,
-  });
-  if (!auth || typeof auth !== 'object' || Array.isArray(auth)) {
-    throw new Error(tr('Worker config signing returned an invalid authorization payload.'));
-  }
-
-  const writeResponse = await fetchImpl(`${workerOrigin}/admin/set-config`, {
-    method: 'POST',
-    credentials: 'omit',
-    redirect: 'error',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ ...auth, ...requestBody }),
+    suppliedConfig: preparedConfig,
+    newWorkerConfig,
+    signAdminAction,
+    fetchImpl,
+    environment,
   });
   if (!writeResponse.ok) {
-    const writeBody = await readResponseJson(writeResponse);
-    const detail = readResponseError(writeBody);
+    const detail = readResponseError(failure);
     if (
       finalizePublication &&
       writeResponse.status === 409 &&
       PUBLICATION_FINALIZED_ERROR_PATTERN.test(detail) &&
-      (await isPublishedForIdentity({
+      (await readConfigForIdentity({
         fetchImpl,
         workerOrigin,
         slug: normalizedSlug,
@@ -961,6 +1017,8 @@ export const persistAndVerifySessionWizardWorkerConfig = async ({
     );
   }
 
+  const ignoredPublicConfigFields = resolveIgnoredPublicConfigFields(finalizePublication, writtenConfig);
+  const expectedPublicConfig = buildExpectedPublicConfig(writtenConfig, ignoredPublicConfigFields);
   const delays = Array.isArray(retryDelaysMs)
     ? retryDelaysMs.map((delay) => Math.max(0, Number(delay) || 0))
     : [...SESSION_WIZARD_WORKER_CONFIG_VISIBILITY_RETRY_DELAYS_MS];

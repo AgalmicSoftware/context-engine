@@ -150,8 +150,10 @@ export const dispatchAgentHttpRequest = async ({ request, env, deps, baseHeaders
       await agentEnv.AGENT_SERVICES.current();
       const visibility = config.sessionModeProfile?.results?.visibility;
       if (!aggregateResultsEnabledForAgent(context.session) || ['private_admin', 'public_redacted_snapshot'].includes(visibility)) throw authorityError('agent_results_hidden');
+      // A person's questions still show their own progress. No room-wide JSON or image is available.
+      if (visibility === 'participant_aggregate' && route.access === 'agent') throw authorityError('agent_results_hidden');
       // Members-only results: the credential's account must pass the session's sign-in rules.
-      if (visibility === 'session_member_full' && ctx.scopes?.storage !== true && ctx.scopes?.arweave !== true) throw authorityError('agent_membership_denied');
+      if (['session_member_full', 'session_member_aggregate'].includes(visibility) && ctx.scopes?.storage !== true && ctx.scopes?.arweave !== true) throw authorityError('agent_membership_denied');
       const membership = await authorizeSessionMemberAggregateResults({ env: agentEnv, context, input: {} });
       if (!membership.ok) throw authorityError(membership.reason, membership.status);
     }
