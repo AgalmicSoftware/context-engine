@@ -38,7 +38,7 @@ import { LoginSettingsInlineNetworkSummary, LoginSettingsPanelNetworkSummary } f
 import { LoginSettingsConfigToggleControl, LoginSettingsControlRow } from './LoginSettingsControlRow';
 import { getLoginSettingsSponsoredConfigKey } from './loginSettingsConfigIdentity';
 import LoginSettingsSectionCard from './LoginSettingsSectionCard';
-import LoginModalDisplayBody, { type SignInMethod } from './LoginModalDisplayBody';
+import LoginModalDisplayBody, { isGoogleStatus, type SignInMethod } from './LoginModalDisplayBody';
 import LoginTooltipsToggleControl from './LoginTooltipsToggleControl';
 import LoginPreLoginConfigPanel from './LoginPreLoginConfigPanel';
 import LoginPreLoginSettingsDisplay from './LoginPreLoginSettingsDisplay';
@@ -2814,7 +2814,14 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       signInMethod: this.state.signInMethod,
       // Back to the cards remembers the view it left, whose card then takes the focus.
       onSignInMethod: (signInMethod) =>
-        this.setStateIfMounted({ signInMethod, signInMethodLeft: signInMethod ? '' : this.state.signInMethod }),
+        this.setStateIfMounted({
+          signInMethod,
+          signInMethodLeft: signInMethod ? '' : this.state.signInMethod,
+          // What Google's window said belongs to the Google card: it does not follow into another way in.
+          ...(isGoogleStatus(this.state.passkeyWalletStatusMessage)
+            ? { passkeyWalletStatusMessage: '', passkeyWalletStatusTone: '', passkeyWalletStatusHelp: '' }
+            : {}),
+        }),
       signInMethodLeft: this.state.signInMethodLeft,
       googleEmail: readGoogleKeptAccount(this.props.account)?.email || '',
     });

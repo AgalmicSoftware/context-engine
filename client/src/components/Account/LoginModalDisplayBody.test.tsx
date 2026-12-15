@@ -329,9 +329,13 @@ describe('Copy my answers after a failed sign-in', () => {
         'Login failed: Wrong password, or the file is damaged.',
         'Login failed: This login file has a password. Enter it to log in.',
         'Create failed: The login file could not be made.',
+        // Google's window or folder, not the passkey: no "finish in another browser" for these.
+        'Login failed: Google sign-in was stopped.',
+        'Login failed: Your browser blocked the Google window. Allow pop-ups for this site, then try again.',
+        "Login failed: That Google account does not keep this account's login file. Choose the one you signed in with.",
         '',
       ].map(isPasskeyProblem),
-    ).toEqual(Array(11).fill(false));
+    ).toEqual(Array(14).fill(false));
     // Only those exact words: a passkey's own error that happens to speak of a password still counts.
     expect(isPasskeyProblem('Login failed: The device asked for a password and was refused.')).toBe(true);
 

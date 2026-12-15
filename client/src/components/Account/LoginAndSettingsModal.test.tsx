@@ -1128,6 +1128,25 @@ describe('LoginAndSettingsModal cache clearing performance guards', () => {
     // The card of the view that Back left takes the focus.
     expect(subject.state.signInMethodLeft).toBe('passkey');
 
+    // What Google's window said stays with the Google card; a passkey's own error is not cleared by a card.
+    const google = {
+      passkeyWalletStatusMessage: 'Login failed: Google sign-in was stopped.',
+      passkeyWalletStatusTone: 'error',
+    };
+    subject.setState(google);
+    view.rerender(subject.getModalDisplay());
+    fireEvent.click(screen.getByRole('button', { name: 'Passkey' }));
+    expect(subject.state).toMatchObject({ passkeyWalletStatusMessage: '', passkeyWalletStatusTone: '' });
+    const passkey = {
+      passkeyWalletStatusMessage: "Login failed: This passkey can't be used here.",
+      passkeyWalletStatusTone: 'error',
+    };
+    subject.setState(passkey);
+    view.rerender(subject.getModalDisplay());
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(subject.state).toMatchObject(passkey);
+    subject.setState({ passkeyWalletStatusMessage: '', passkeyWalletStatusTone: '' });
+
     // Whoever signs out here later starts from the cards.
     subject.setState({ signInMethod: 'file' });
     await subject.handleLoginFileSignIn('the file text');

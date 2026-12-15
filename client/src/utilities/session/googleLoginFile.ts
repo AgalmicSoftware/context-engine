@@ -17,6 +17,9 @@
 
 import { createLoginFile, loginFileName, openLoginFile } from '../../wallet/keystore/loginFile';
 import { closeGoogleWindow } from './googleSignIn';
+import { GOOGLE_SIGN_IN_TEXT, type GoogleSignInReason } from './googleSignInTexts';
+
+export type { GoogleSignInReason };
 
 export const GOOGLE_CALLBACK_PATH = '/oauth/google-callback.html';
 /** The same-origin channel Google's window answers on (client/public/oauth/google-callback.js). */
@@ -38,33 +41,11 @@ export const GOOGLE_LOGIN_FILE_NAME = 'context-engine-login.json';
 const MAX_FILE_BYTES = 64 * 1024;
 const WAIT_MS = 5 * 60 * 1000;
 
-export type GoogleSignInReason =
-  | 'window_blocked'
-  | 'cancelled'
-  | 'timed_out'
-  | 'refused'
-  | 'folder_not_allowed'
-  | 'google_unreachable'
-  | 'file_not_saved'
-  | 'no_file';
-
-const TEXT: Record<GoogleSignInReason, string> = {
-  window_blocked: 'Your browser blocked the Google window. Allow pop-ups for this site, then try again.',
-  cancelled: 'Google sign-in was stopped.',
-  timed_out: 'Google did not answer. Try again.',
-  refused: 'Google did not sign you in.',
-  folder_not_allowed:
-    'Google refused access to the folder that keeps your login file. Try another Google account or another sign-in method.',
-  google_unreachable: 'Google could not be reached. Check your connection, then try again.',
-  file_not_saved: 'Your login file could not be saved to your Google account. Try again.',
-  no_file: "That Google account does not keep this account's login file. Choose the one you signed in with.",
-};
-
 export class GoogleSignInError extends Error {
   reason: GoogleSignInReason;
 
   constructor(reason: GoogleSignInReason) {
-    super(TEXT[reason]);
+    super(GOOGLE_SIGN_IN_TEXT[reason]);
     this.name = 'GoogleSignInError';
     this.reason = reason;
   }

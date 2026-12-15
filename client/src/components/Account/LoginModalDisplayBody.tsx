@@ -28,6 +28,7 @@ import LoginFileAccess, {
   type ChosenLoginFile,
 } from './LoginFileAccess';
 import GoogleMark from './GoogleMark';
+import { GOOGLE_SIGN_IN_TEXT } from '../../utilities/session/googleSignInTexts';
 import {
   LOGIN_FILE_NOT_MADE_TEXT,
   LOGIN_FILE_PASSWORD_NEEDED_TEXT,
@@ -125,6 +126,10 @@ const LOGIN_FILE_STATUSES = [
   // i18n-ignore: matched against the sign-in status, whose "failed:" prefixes are tested by the patterns below
 ].flatMap((text) => [`Login failed: ${text}`, `Create failed: ${text}`]);
 const isLoginFileStatus = (message: string): boolean => LOGIN_FILE_STATUSES.includes(message);
+// A status from Continue with Google, by its exact words: Google's window or the person's folder, not the passkey.
+// i18n-ignore: matched against the sign-in status by its exact words
+const GOOGLE_STATUSES = Object.values(GOOGLE_SIGN_IN_TEXT).map((text) => `Login failed: ${text}`);
+export const isGoogleStatus = (message: string): boolean => GOOGLE_STATUSES.includes(message);
 // Any sign-in that failed in the log-in window, whatever the cause: the status then offers a login file.
 export const isLoginIssue = (message: string): boolean =>
   message === PASSKEYS_UNAVAILABLE_MESSAGE ||
@@ -133,7 +138,10 @@ export const isLoginIssue = (message: string): boolean =>
 
 export const isPasskeyProblem = (message: string): boolean =>
   message === PASSKEYS_UNAVAILABLE_MESSAGE ||
-  (/^(Create|Login) failed: /.test(message) && !FIXED_HERE.test(message) && !isLoginFileStatus(message));
+  (/^(Create|Login) failed: /.test(message) &&
+    !FIXED_HERE.test(message) &&
+    !isLoginFileStatus(message) &&
+    !isGoogleStatus(message));
 
 const COPY_ANSWERS_HELP = tr(
   'Copies a link that holds your unsaved answers, so you can finish in a browser where sign-in works. The answers are in the link itself and are not sent to us. Anyone you send the link to can read them. A long set of answers copies as a short link and a code: send the whole message.',
