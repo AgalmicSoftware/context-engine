@@ -588,7 +588,8 @@ describe('sessionCorsWorker authenticated ai/transcribe routes', () => {
         body: JSON.stringify({
           model: 'openai/o3-mini',
           messages: [{ role: 'user', content: 'ping' }],
-          max_completion_tokens: 88,
+          provider: { zdr: true, data_collection: 'deny', require_parameters: true },
+          max_tokens: 88,
         }),
       }
     );
