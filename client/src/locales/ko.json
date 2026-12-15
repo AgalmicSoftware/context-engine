@@ -3748,6 +3748,7 @@
   "Questions each": "1인당 질문 수",
   "Questions info": "질문 정보",
   "Questions with at least one readable response, across all question types.": "모든 질문 유형에서 읽을 수 있는 응답이 하나 이상 있는 질문입니다.",
+  "Questions {first} and {second} are the same. Change one of them.": "질문 {first}과(와) {second}이(가) 같습니다. 둘 중 하나를 바꾸세요.",
   "Questions {first} and {second} have the same ID. Give them different prompts.": "질문 {first}과(와) {second}의 ID가 같습니다. 질문 내용을 다르게 작성하세요.",
   "Questions:": "질문:",
   "Questions: {count}": "질문: {count}",

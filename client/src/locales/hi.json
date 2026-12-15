@@ -3779,6 +3779,7 @@
   "Questions each": "प्रति व्यक्ति प्रश्न",
   "Questions info": "प्रश्नों की जानकारी",
   "Questions with at least one readable response, across all question types.": "वे प्रश्न जिनका कम से कम एक पढ़ने योग्य उत्तर है, सभी प्रश्न प्रकारों में।",
+  "Questions {first} and {second} are the same. Change one of them.": "प्रश्न {first} और {second} एक जैसे हैं। इनमें से एक को बदलें।",
   "Questions {first} and {second} have the same ID. Give them different prompts.": "प्रश्न {first} और {second} की आईडी एक ही है। दोनों प्रश्नों का पाठ अलग रखें।",
   "Questions:": "प्रश्न:",
   "Questions: {count}": "प्रश्न: {count}",

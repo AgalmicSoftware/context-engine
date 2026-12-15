@@ -3748,6 +3748,7 @@
   "Questions each": "Pertanyaan per orang",
   "Questions info": "Info pertanyaan",
   "Questions with at least one readable response, across all question types.": "Pertanyaan dengan setidaknya satu tanggapan yang dapat dibaca, dari semua jenis pertanyaan.",
+  "Questions {first} and {second} are the same. Change one of them.": "Pertanyaan {first} dan {second} sama. Ubah salah satunya.",
   "Questions {first} and {second} have the same ID. Give them different prompts.": "Pertanyaan {first} dan {second} memiliki ID yang sama. Gunakan teks pertanyaan yang berbeda.",
   "Questions:": "Pertanyaan:",
   "Questions: {count}": "Pertanyaan: {count}",

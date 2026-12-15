@@ -11,6 +11,8 @@ import * as ethersModule from 'ethers';
 // Relative, not the @ce-shared alias, so Node consumers resolve it too.
 import { createQuestionIdDerivation } from '../../../../shared/questions/questionId.mjs';
 
+export { newQuestionId, usesRandomQuestionIds } from '../../../../shared/questions/questionId.mjs';
+
 const resolveEthersCompat = (loadedModule) => {
   const direct = loadedModule?.ethers || loadedModule?.default?.ethers || loadedModule?.default || loadedModule;
   if (direct) return direct;
@@ -27,7 +29,16 @@ const ethers = resolveEthersCompat(ethersModule);
 
 // --- Question ID generation ---
 // Canonical in shared/questions/questionId.mjs, bound to this module's ethers.
-export const { generateQuestionId, questionIdMatchesContent } = createQuestionIdDerivation(ethers);
+// A session set to random ids gives each question an id of its own and keeps
+// the derived one beside it as `contentHash`; every other session derives ids.
+export const {
+  generateQuestionId,
+  questionIdMatchesContent,
+  questionContentHash,
+  questionIdFor,
+  withQuestionContentHash,
+  questionKeepsItsContent,
+} = createQuestionIdDerivation(ethers);
 
 // --- Hex ↔ Base64url conversion ---
 // Canonical implementation. Matches arweaveClient.js.

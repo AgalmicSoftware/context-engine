@@ -71,7 +71,7 @@ const loadWorkerCanonicalQuestionMetadata = async (
   return {
     count: rows.rows.length,
     identity,
-    merge: (current) => mergeWorkerCanonicalQuestionMetadata(current, rows, identity),
+    merge: (current) => mergeWorkerCanonicalQuestionMetadata(current, rows, identity, sessionConfig),
   };
 };
 
@@ -108,7 +108,10 @@ const prepareWorkerCanonicalQuestionCache = (
   options: WorkerMetadataHydrationOptions,
 ): WorkerMetadataCachePreparation => {
   const identity = resolveWorkerMetadataCacheIdentity(options);
-  return { identity, merge: (current) => mergeWorkerCanonicalQuestionMetadata(current, [], identity) };
+  return {
+    identity,
+    merge: (current) => mergeWorkerCanonicalQuestionMetadata(current, [], identity, options.sessionConfig),
+  };
 };
 
 const prepareWorkerCanonicalSurveyCache = (options: WorkerMetadataHydrationOptions): WorkerMetadataCachePreparation => {

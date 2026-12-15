@@ -3841,6 +3841,7 @@
   "Questions each": "Запитань на людину",
   "Questions info": "Про запитання",
   "Questions with at least one readable response, across all question types.": "Запитання, що мають хоча б одну читабельну відповідь, для всіх типів запитань.",
+  "Questions {first} and {second} are the same. Change one of them.": "Запитання {first} і {second} однакові. Змініть одне з них.",
   "Questions {first} and {second} have the same ID. Give them different prompts.": "Запитання {first} і {second} мають однаковий ідентифікатор. Змініть формулювання одного з них.",
   "Questions:": "Запитання:",
   "Questions: {count}": "Запитання: {count}",

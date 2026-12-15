@@ -3841,6 +3841,7 @@
   "Questions each": "Вопросов на человека",
   "Questions info": "О вопросах",
   "Questions with at least one readable response, across all question types.": "Вопросы хотя бы с одним читаемым ответом, по всем типам вопросов.",
+  "Questions {first} and {second} are the same. Change one of them.": "Вопросы {first} и {second} одинаковы. Измените один из них.",
   "Questions {first} and {second} have the same ID. Give them different prompts.": "У вопросов {first} и {second} одинаковый идентификатор. Измените формулировку одного из них.",
   "Questions:": "Вопросы:",
   "Questions: {count}": "Вопросы: {count}",

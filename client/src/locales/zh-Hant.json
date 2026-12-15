@@ -3748,6 +3748,7 @@
   "Questions each": "每人提問數",
   "Questions info": "問題資訊",
   "Questions with at least one readable response, across all question types.": "至少有一則可讀回答的問題，涵蓋所有問題類型。",
+  "Questions {first} and {second} are the same. Change one of them.": "問題 {first} 和 {second} 相同。請修改其中一個。",
   "Questions {first} and {second} have the same ID. Give them different prompts.": "問題 {first} 和 {second} 的 ID 相同。請使用不同的題幹。",
   "Questions:": "問題：",
   "Questions: {count}": "問題：{count}",

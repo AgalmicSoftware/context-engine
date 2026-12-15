@@ -3779,6 +3779,7 @@
   "Questions each": "Frågor per person",
   "Questions info": "Frågeinfo",
   "Questions with at least one readable response, across all question types.": "Frågor med minst ett läsbart svar, för alla frågetyper.",
+  "Questions {first} and {second} are the same. Change one of them.": "Frågorna {first} och {second} är likadana. Ändra en av dem.",
   "Questions {first} and {second} have the same ID. Give them different prompts.": "Frågorna {first} och {second} har samma ID. Formulera frågorna på olika sätt.",
   "Questions:": "Frågor:",
   "Questions: {count}": "Frågor: {count}",

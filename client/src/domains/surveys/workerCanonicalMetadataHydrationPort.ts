@@ -5,7 +5,7 @@ import {
   ratingStepFor,
 } from '../../../../shared/questions/ratingScale.mjs';
 import { peekCacheSync } from '../../utilities/cache/cacheScripts';
-import { questionIdMatchesContent } from '../../utilities/shared/questionUtils.mjs';
+import { questionKeepsItsContent } from '../../utilities/shared/questionUtils.mjs';
 import { canonicalizeSessionSlug } from '../../utilities/session/canonicalSessionContext';
 import { normalizeWorkerCanonicalSessionIdHex } from '../../utilities/session/sessionWorkerDiscovery';
 import {
@@ -128,27 +128,21 @@ const METADATA_REFS_FIELDS = {
   [STORAGE_RESOURCE_KEYS.SURVEYS]: 'workerSurveyMetadataRefs',
 } as const;
 
-const isLockedQuestionPayload = (payload: UnknownRecord): boolean =>
-  !!payload.promptEncrypted || isRecord(payload.encryption) || readString(payload.prompt) === '[encrypted]';
-
 // Plaintext question ids are hashes of their authoring inputs, so a version
 // whose content does not hash to its id (under any id encoding) is a rewrite.
-// Locked questions keep their plaintext private, so their check is unknown
-// (null), never a pass.
-const questionPayloadMatchesId = (id: string, payload: UnknownRecord): boolean | null => {
-  if (isLockedQuestionPayload(payload)) return null;
-  try {
-    return questionIdMatchesContent(id, {
-      type: payload.type,
-      prompt: payload.prompt,
-      options: Array.isArray(payload.options) ? payload.options : [],
-      singleSelect: !!(payload.singleSelect || payload.oneSelectionOnly),
-      voiceCredits: Number(payload.voiceCredits ?? 99),
-    });
-  } catch {
-    return false;
-  }
-};
+// In a session with random IDs the version's content hash, which its Worker
+// holds to the question's first wording, stands in for the id. Locked
+// questions keep their plaintext private, so their check is unknown (null),
+// never a pass.
+const questionPayloadMatchesId =
+  (sessionConfig: unknown) =>
+  (id: string, payload: UnknownRecord): boolean | null => {
+    try {
+      return questionKeepsItsContent(sessionConfig, id, payload);
+    } catch {
+      return false;
+    }
+  };
 
 const compareStorageIds = (left: string, right: string): number => (left === right ? 0 : left < right ? -1 : 1);
 
@@ -556,10 +550,12 @@ const mergeMetadataEntries = ({
   });
 };
 
+// sessionConfig: the session's settings, which say whether its question IDs are random.
 export const mergeWorkerCanonicalQuestionMetadata = (
   current: unknown,
   rows: WorkerCanonicalMetadataMergeInput,
   identity: WorkerCanonicalCacheIdentity,
+  sessionConfig: unknown = null,
 ): UnknownRecord => {
   const next = isRecord(current) ? { ...current } : {};
   const cachedNetwork = isRecord(next[WORKER_CANONICAL_CACHE_SCOPE_KEY])
@@ -588,7 +584,7 @@ export const mergeWorkerCanonicalQuestionMetadata = (
       id: row.id,
       ...(Object.hasOwn(row.payload, 'options') ? { options: optionsOf(row.payload) } : {}),
     }),
-    verify: questionPayloadMatchesId,
+    verify: questionPayloadMatchesId(sessionConfig),
   });
 
   next[WORKER_CANONICAL_CACHE_SCOPE_KEY] = withWorkerCanonicalCacheIdentity(
@@ -708,7 +704,9 @@ export const loadWorkerCanonicalQuestionMatcher = async (
     sessionSlug: target.sessionSlug,
     reader: input.account,
   });
-  const node = mergeWorkerCanonicalQuestionMetadata(cache, rows, identity)[WORKER_CANONICAL_CACHE_SCOPE_KEY];
+  const node = mergeWorkerCanonicalQuestionMetadata(cache, rows, identity, target.sessionConfig)[
+    WORKER_CANONICAL_CACHE_SCOPE_KEY
+  ];
   const questions = isRecord(node) && isRecord(node.questions) ? node.questions : {};
   const refs =
     isRecord(node) && isRecord(node[METADATA_REFS_FIELDS[STORAGE_RESOURCE_KEYS.QUESTIONS]])
@@ -720,7 +718,7 @@ export const loadWorkerCanonicalQuestionMatcher = async (
     return (
       isRecord(refs[id]) &&
       isRecord(stored) &&
-      questionPayloadMatchesId(id, question) === true &&
+      questionPayloadMatchesId(target.sessionConfig)(id, question) === true &&
       readQuestionAuthoringInputs(stored) === readQuestionAuthoringInputs(question)
     );
   };

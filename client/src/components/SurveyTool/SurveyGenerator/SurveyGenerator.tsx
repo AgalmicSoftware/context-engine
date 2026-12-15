@@ -791,6 +791,7 @@ export default function AudioSurveyGenerator(rawProps: SurveyGeneratorProps = {}
       count,
       fallbackTitle,
       generateQuestionId: generateSurveyGeneratorQuestionId,
+      sessionConfig: resolvedSessionConfig,
     });
     if (!statements.length && !aiData.questions?.length) {
       setNoneFound(true);

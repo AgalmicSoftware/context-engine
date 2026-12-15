@@ -3779,6 +3779,7 @@
   "Questions each": "Kişi başına soru",
   "Questions info": "Sorular hakkında bilgi",
   "Questions with at least one readable response, across all question types.": "Tüm soru türlerinde, en az bir okunabilir yanıtı olan sorular.",
+  "Questions {first} and {second} are the same. Change one of them.": "{first} ve {second} numaralı sorular aynı. Birini değiştirin.",
   "Questions {first} and {second} have the same ID. Give them different prompts.": "{first} ve {second} numaralı sorular aynı kimliğe sahip. Soruları farklı ifadelerle yazın.",
   "Questions:": "Sorular:",
   "Questions: {count}": "Sorular: {count}",

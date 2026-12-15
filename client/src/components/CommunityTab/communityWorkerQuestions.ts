@@ -60,6 +60,7 @@ export const loadCommunityWorkerQuestions = async ({
     peekCacheSync('questionsCache', sessionSlug, { clone: false }),
     listing,
     identity,
+    sessionConfig,
   );
   let answersPublic = listsEveryAnswer(sessionConfig);
   if (answersPublic && !signal?.aborted) {

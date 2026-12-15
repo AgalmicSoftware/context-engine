@@ -3748,6 +3748,7 @@
   "Questions each": "每人提问数",
   "Questions info": "问题信息",
   "Questions with at least one readable response, across all question types.": "至少有一条可读回答的问题，涵盖所有问题类型。",
+  "Questions {first} and {second} are the same. Change one of them.": "问题 {first} 和 {second} 相同。请修改其中一个。",
   "Questions {first} and {second} have the same ID. Give them different prompts.": "问题 {first} 和 {second} 的 ID 相同。请使用不同的题干。",
   "Questions:": "问题：",
   "Questions: {count}": "问题：{count}",

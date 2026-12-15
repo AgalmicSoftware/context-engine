@@ -4,6 +4,7 @@ import {
   resolveWorkerCanonicalAuthoringTarget,
 } from './workerCanonicalAuthoringPort';
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
+import { generateQuestionId } from '../../utilities/shared/questionUtils.mjs';
 
 const SESSION_ID = `0x${'1'.repeat(32)}`;
 const WORKER_URL = 'https://session-worker.example.test';
@@ -390,4 +391,88 @@ describe('workerCanonicalAuthoringPort', () => {
       });
     },
   );
+});
+
+describe('workerCanonicalAuthoringPort in a session with random question IDs', () => {
+  const randomIdsConfig = () => ({ ...buildWorkerSessionConfig(), questionIds: 'random' });
+  const hash = (digit: string) => `0x${digit.repeat(64)}`;
+  const storedAs = (id: string) => ({ storageRef: { backend: 'cloudflare', id, resource: 'questions' } });
+  const refusal = (reason: string, more: Record<string, unknown> = {}) =>
+    Object.assign(new Error('refused'), { status: 409, reason, ...more });
+  const publish = (questions: unknown[], uploadData: jest.Mock, sessionConfig = randomIdsConfig()) =>
+    publishWorkerCanonicalQuestions({ questions, sessionConfig, sessionSlug: 'worker-session' }, { uploadData });
+
+  it('sends a readable question with its content hash and a locked one with none', async () => {
+    const uploadData = jest.fn().mockResolvedValue(storedAs('cf_question'));
+    await publish(
+      [
+        { id: hash('a'), prompt: ' Parks need Shade. ', type: 'binary', contentHash: 'stale' },
+        { id: hash('b'), prompt: '[encrypted]', type: 'binary', promptEncrypted: { ciphertext: 'x' } },
+      ],
+      uploadData,
+    );
+    expect(uploadData.mock.calls[0][0]).toMatchObject({
+      id: hash('a'),
+      contentHash: generateQuestionId('binary', 'parks need shade.', [], false, 99),
+    });
+    expect(uploadData.mock.calls[1][0]).not.toHaveProperty('contentHash');
+  });
+
+  it('sends a question of any other session exactly as before', async () => {
+    const uploadData = jest.fn().mockResolvedValue(storedAs('cf_question'));
+    const question = { id: '0xquestion', prompt: 'Parks need shade.', type: 'binary', tags: ['parks'] };
+    await publish([question], uploadData, buildWorkerSessionConfig());
+    expect(JSON.stringify(uploadData.mock.calls[0][0])).toBe(
+      JSON.stringify({ ...question, id: '0xquestion', sessionId: SESSION_ID, sessionSlug: 'worker-session' }),
+    );
+  });
+
+  it('takes the question that already says the same, and lists that one in the survey', async () => {
+    const uploadData = jest
+      .fn()
+      .mockRejectedValueOnce(refusal('question_content_exists', { questionId: hash('e') }))
+      .mockResolvedValueOnce({ storageRef: { backend: 'cloudflare', id: 'cf_survey', resource: 'surveys' } });
+    const result = await publishWorkerCanonicalSurvey(
+      {
+        questions: [{ id: hash('a'), prompt: 'Parks need shade.', type: 'binary' }],
+        sessionConfig: randomIdsConfig(),
+        sessionSlug: 'worker-session',
+        survey: { surveyID: '0xsurvey', title: 'Parks', questionIDs: [hash('A'), hash('c')] },
+      },
+      { uploadData },
+    );
+    expect(result.uploadedQuestions).toEqual([
+      { questionId: hash('e'), draftQuestionId: hash('a'), resource: 'questions', alreadyPublished: true },
+    ]);
+    expect(uploadData.mock.calls[1][0].questionIDs).toEqual([hash('e'), hash('c')]);
+  });
+
+  it('says so when the question that says the same was hidden', async () => {
+    const uploadData = jest
+      .fn()
+      .mockRejectedValueOnce(refusal('question_content_exists', { questionId: hash('e'), hidden: true }));
+    await expect(publish([{ id: hash('a'), prompt: 'Hidden question', type: 'freeform' }], uploadData)).rejects.toThrow(
+      'This question was hidden by the session admin and can\'t be published again: "Hidden question".',
+    );
+  });
+
+  it('publishes a draft reworded after it was published as a new question, once', async () => {
+    const uploadData = jest
+      .fn()
+      .mockRejectedValueOnce(refusal('question_content_changed'))
+      .mockResolvedValueOnce(storedAs('cf_reworded'));
+    const result = await publish([{ id: hash('a'), prompt: 'Parks need more shade.', type: 'binary' }], uploadData);
+    const newId = uploadData.mock.calls[1][0].id;
+    expect(newId).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(newId).not.toBe(hash('a'));
+    expect(result.uploadedQuestions).toEqual([
+      expect.objectContaining({ questionId: newId, draftQuestionId: hash('a'), storageRef: expect.anything() }),
+    ]);
+
+    const refusedTwice = jest.fn().mockRejectedValue(refusal('question_content_changed'));
+    await expect(publish([{ id: hash('a'), prompt: 'Again.', type: 'binary' }], refusedTwice)).rejects.toThrow(
+      'refused',
+    );
+    expect(refusedTwice).toHaveBeenCalledTimes(2);
+  });
 });

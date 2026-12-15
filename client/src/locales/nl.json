@@ -3779,6 +3779,7 @@
   "Questions each": "Vragen per persoon",
   "Questions info": "Info over de vragen",
   "Questions with at least one readable response, across all question types.": "Vragen met minstens één leesbaar antwoord, over alle vraagtypen.",
+  "Questions {first} and {second} are the same. Change one of them.": "Vragen {first} en {second} zijn hetzelfde. Wijzig een van beide.",
   "Questions {first} and {second} have the same ID. Give them different prompts.": "Vragen {first} en {second} hebben dezelfde ID. Formuleer de vragen verschillend.",
   "Questions:": "Vragen:",
   "Questions: {count}": "Vragen: {count}",

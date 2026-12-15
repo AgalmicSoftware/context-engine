@@ -3841,6 +3841,7 @@
   "Questions each": "Otázek na osobu",
   "Questions info": "Informace o otázkách",
   "Questions with at least one readable response, across all question types.": "Otázky s alespoň jednou čitelnou odpovědí, napříč všemi typy otázek.",
+  "Questions {first} and {second} are the same. Change one of them.": "Otázky {first} a {second} jsou stejné. Jednu z nich změňte.",
   "Questions {first} and {second} have the same ID. Give them different prompts.": "Otázky {first} a {second} mají stejné ID. Zadejte různá znění otázek.",
   "Questions:": "Otázky:",
   "Questions: {count}": "Otázky: {count}",

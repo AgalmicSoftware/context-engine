@@ -3810,6 +3810,7 @@
   "Questions each": "Domande a testa",
   "Questions info": "Info sulle domande",
   "Questions with at least one readable response, across all question types.": "Domande con almeno una risposta leggibile, per tutti i tipi di domanda.",
+  "Questions {first} and {second} are the same. Change one of them.": "Le domande {first} e {second} sono uguali. Modificane una.",
   "Questions {first} and {second} have the same ID. Give them different prompts.": "Le domande {first} e {second} hanno lo stesso ID. Usa formulazioni diverse.",
   "Questions:": "Domande:",
   "Questions: {count}": "Domande: {count}",

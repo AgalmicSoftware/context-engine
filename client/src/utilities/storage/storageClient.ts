@@ -228,7 +228,13 @@ const parseStorageUploadResponse = async (response: Response): Promise<UnknownRe
         : (body?.error as string) ||
           (body?.message as string) ||
           tr('Storage upload failed ({status}).', { status: response.status });
-    throw Object.assign(new Error(message), { status: response.status, reason });
+    // A session with random question IDs names the question that already has the same content.
+    throw Object.assign(new Error(message), {
+      status: response.status,
+      reason,
+      ...(typeof body?.questionId === 'string' ? { questionId: body.questionId } : {}),
+      ...(body?.hidden === true ? { hidden: true } : {}),
+    });
   }
   const storageRef = normalizeStorageRef(body?.storageRef || body, {
     legacyArweaveTxId: body?.arweaveTxId || body?.txId || body?.id,

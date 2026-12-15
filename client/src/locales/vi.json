@@ -3748,6 +3748,7 @@
   "Questions each": "Số câu hỏi mỗi người",
   "Questions info": "Thông tin câu hỏi",
   "Questions with at least one readable response, across all question types.": "Câu hỏi có ít nhất một câu trả lời đọc được, ở mọi loại câu hỏi.",
+  "Questions {first} and {second} are the same. Change one of them.": "Câu hỏi {first} và {second} giống nhau. Hãy sửa một trong hai câu.",
   "Questions {first} and {second} have the same ID. Give them different prompts.": "Câu hỏi {first} và {second} có cùng mã. Hãy dùng nội dung câu hỏi khác nhau.",
   "Questions:": "Câu hỏi:",
   "Questions: {count}": "Câu hỏi: {count}",

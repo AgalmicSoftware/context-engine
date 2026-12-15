@@ -59,3 +59,26 @@ it('preflights derived IDs even when a caller supplies different selection limit
   ).rejects.toThrow('Questions 1 and 2 have the same ID.');
   expect(workerCanonicalAuthoringPort.publishQuestions).not.toHaveBeenCalled();
 });
+
+describe('in a session with random question IDs', () => {
+  const sessionConfig = { questionIds: 'random', sessionName: 'Salon' };
+
+  it('gives each template question an ID of its own', () => {
+    const question = { prompt: 'Parks need shade.', type: 'binary' };
+    const [first, second] = [0, 1].map(() => buildSetupQuestionRecord(question, { ...context, sessionConfig }));
+    expect(first.id).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(first.id).not.toBe(second.id);
+    expect(first.id).not.toBe(generateQuestionId('binary', 'Parks need shade.', [], false, 99));
+  });
+
+  it('stops two questions that say the same before anything is sent', async () => {
+    const questions = ['Parks need shade.', 'Something else.', ' parks need SHADE. '].map((prompt) => ({
+      type: 'binary',
+      prompt,
+    }));
+    await expect(
+      publishSetupQuestions({ questions, sessionConfig, sessionSlug: 'salon', account: '0xaa' }),
+    ).rejects.toThrow('Questions 1 and 3 are the same. Change one of them.');
+    expect(workerCanonicalAuthoringPort.publishQuestions).not.toHaveBeenCalled();
+  });
+});

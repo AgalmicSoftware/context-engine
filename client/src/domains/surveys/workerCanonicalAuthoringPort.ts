@@ -11,6 +11,7 @@ import {
 } from '../../utilities/storage/storageRefs';
 import { usesCloudflareSessionStorage } from '../../utilities/storage/sessionStorageConfig';
 import { tr } from '../../utilities/i18n/translate';
+import { newQuestionId, withQuestionContentHash } from '../../utilities/shared/questionUtils.mjs';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -52,6 +53,8 @@ type UploadedWorkerQuestion = {
   // Absent when another author already published this exact question.
   storageRef?: StorageRef;
   alreadyPublished?: true;
+  // The draft's own id, where the question is stored under another (a session with random IDs).
+  draftQuestionId?: string;
 };
 
 export type WorkerCanonicalQuestionsAuthoringResult = WorkerCanonicalAuthoringTarget & {
@@ -74,6 +77,12 @@ const isRecord = (value: unknown): value is UnknownRecord =>
 // again, and refuse ids a session admin hid.
 const STORAGE_ID_OWNED = 'storage_resource_id_owned';
 const STORAGE_ID_HIDDEN = 'storage_resource_id_hidden';
+
+// In a session with random question IDs, a Worker refuses a second readable
+// question with the same content, naming the first, and refuses a stored
+// question uploaded again with other wording.
+const QUESTION_CONTENT_EXISTS = 'question_content_exists';
+const QUESTION_CONTENT_CHANGED = 'question_content_changed';
 
 const readUploadRejectionReason = (error: unknown): string =>
   isRecord(error) && typeof error.reason === 'string' ? error.reason : '';
@@ -195,57 +204,86 @@ const uploadQuestions = async ({
   };
   for (const value of rows) {
     const question = requireRecord(value, 'worker_authoring_question_invalid');
-    const questionId = String(question.id || question.questionId || '').trim();
-    if (!questionId) throw new Error('worker_authoring_question_id_missing');
-    const payload = {
-      ...question,
-      id: questionId,
-      sessionId: target.sessionId,
-      sessionSlug: target.sessionSlug,
-    };
-    let uploaded: unknown;
-    try {
-      uploaded = await uploadData(payload, 'json', {
+    const draftQuestionId = String(question.id || question.questionId || '').trim();
+    if (!draftQuestionId) throw new Error('worker_authoring_question_id_missing');
+    const upload = (questionId: string) => {
+      // With random IDs a readable question carries its content hash; any other session's stays as it was.
+      const payload = withQuestionContentHash(target.sessionConfig, {
+        ...question,
+        id: questionId,
+        sessionId: target.sessionId,
         sessionSlug: target.sessionSlug,
-        sessionConfig: target.sessionConfig,
-        context: {
-          account,
-          providerLike,
-        },
-        workerUrl: target.workerUrl,
-        tags: buildStorageTags({
-          resource: STORAGE_RESOURCE_KEYS.QUESTIONS,
-          resourceId: questionId,
-          sessionId: target.sessionId,
-          sessionSlug: target.sessionSlug,
-        }),
-        contentType: 'application/json',
-        resource: STORAGE_RESOURCE_KEYS.QUESTIONS,
       });
-    } catch (error) {
-      const reason = readUploadRejectionReason(error);
-      // Another author owns this id. It counts as already published only when
-      // the stored question readers see has this same content; otherwise the
-      // Worker's refusal stands.
-      if (reason === STORAGE_ID_OWNED && (await isAlreadyPublished(payload))) {
-        uploadedQuestions.push({ questionId, resource: STORAGE_RESOURCE_KEYS.QUESTIONS, alreadyPublished: true });
-        continue;
+      return {
+        payload,
+        sent: uploadData(payload, 'json', {
+          sessionSlug: target.sessionSlug,
+          sessionConfig: target.sessionConfig,
+          context: {
+            account,
+            providerLike,
+          },
+          workerUrl: target.workerUrl,
+          tags: buildStorageTags({
+            resource: STORAGE_RESOURCE_KEYS.QUESTIONS,
+            resourceId: questionId,
+            sessionId: target.sessionId,
+            sessionSlug: target.sessionSlug,
+          }),
+          contentType: 'application/json',
+          resource: STORAGE_RESOURCE_KEYS.QUESTIONS,
+        }),
+      };
+    };
+    let questionId = draftQuestionId;
+    for (;;) {
+      const { payload, sent } = upload(questionId);
+      const stored = { questionId, ...(questionId === draftQuestionId ? {} : { draftQuestionId }) };
+      try {
+        const storageRef = requireStorageRef(await sent, STORAGE_RESOURCE_KEYS.QUESTIONS);
+        uploadedQuestions.push({ ...stored, resource: STORAGE_RESOURCE_KEYS.QUESTIONS, storageRef });
+        break;
+      } catch (error) {
+        const reason = readUploadRejectionReason(error);
+        // Another author owns this id. It counts as already published only when
+        // the stored question readers see has this same content; otherwise the
+        // Worker's refusal stands.
+        if (reason === STORAGE_ID_OWNED && (await isAlreadyPublished(payload))) {
+          uploadedQuestions.push({ ...stored, resource: STORAGE_RESOURCE_KEYS.QUESTIONS, alreadyPublished: true });
+          break;
+        }
+        const existingId = isRecord(error) && typeof error.questionId === 'string' ? error.questionId : '';
+        const hidden =
+          reason === STORAGE_ID_HIDDEN ||
+          (reason === QUESTION_CONTENT_EXISTS && isRecord(error) && error.hidden === true);
+        // The session already has this question under another id: that one is the question.
+        if (reason === QUESTION_CONTENT_EXISTS && existingId && !hidden) {
+          uploadedQuestions.push({
+            questionId: existingId,
+            draftQuestionId,
+            resource: STORAGE_RESOURCE_KEYS.QUESTIONS,
+            alreadyPublished: true,
+          });
+          break;
+        }
+        // A draft published once and then reworded is a new question, as it always was.
+        if (reason === QUESTION_CONTENT_CHANGED && questionId === draftQuestionId) {
+          questionId = newQuestionId();
+          continue;
+        }
+        if (hidden) {
+          const prompt = describeQuestionPrompt(question);
+          throw new Error(
+            prompt
+              ? tr('This question was hidden by the session admin and can\'t be published again: "{prompt}".', {
+                  prompt,
+                })
+              : tr("This question was hidden by the session admin and can't be published again."),
+          );
+        }
+        throw error;
       }
-      if (reason === STORAGE_ID_HIDDEN) {
-        const prompt = describeQuestionPrompt(question);
-        throw new Error(
-          prompt
-            ? tr('This question was hidden by the session admin and can\'t be published again: "{prompt}".', { prompt })
-            : tr("This question was hidden by the session admin and can't be published again."),
-        );
-      }
-      throw error;
     }
-    uploadedQuestions.push({
-      questionId,
-      resource: STORAGE_RESOURCE_KEYS.QUESTIONS,
-      storageRef: requireStorageRef(uploaded, STORAGE_RESOURCE_KEYS.QUESTIONS),
-    });
   }
   return uploadedQuestions;
 };
@@ -285,9 +323,18 @@ export const publishWorkerCanonicalSurvey = async (
     target,
   });
   const uploadData = deps.uploadData || uploadDataToSessionStorage;
+  // A question stored under another id than its draft's is listed under the stored one.
+  const storedIds = new Map(
+    uploadedQuestions.flatMap(({ draftQuestionId, questionId }) =>
+      draftQuestionId ? [[draftQuestionId.toLowerCase(), questionId] as const] : [],
+    ),
+  );
   const uploadedSurvey = await uploadData(
     {
       ...survey,
+      ...(storedIds.size && Array.isArray(survey.questionIDs)
+        ? { questionIDs: survey.questionIDs.map((id) => storedIds.get(String(id).toLowerCase()) || id) }
+        : {}),
       surveyID: surveyId,
       sessionId: target.sessionId,
       sessionSlug: target.sessionSlug,

@@ -3748,6 +3748,7 @@
   "Questions each": "จำนวนคำถามต่อคน",
   "Questions info": "ข้อมูลคำถาม",
   "Questions with at least one readable response, across all question types.": "คำถามที่มีคำตอบที่อ่านได้อย่างน้อยหนึ่งคำตอบ จากคำถามทุกประเภท",
+  "Questions {first} and {second} are the same. Change one of them.": "คำถาม {first} และ {second} เหมือนกัน โปรดแก้ไขข้อใดข้อหนึ่ง",
   "Questions {first} and {second} have the same ID. Give them different prompts.": "คำถาม {first} และ {second} มีรหัสเดียวกัน โปรดใช้ข้อความคำถามที่ต่างกัน",
   "Questions:": "คำถาม:",
   "Questions: {count}": "คำถาม: {count}",

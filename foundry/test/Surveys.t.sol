@@ -197,6 +197,37 @@ contract SurveysTest is TestUtils {
         assertEq(surveys.questionToSurvey(questionIds[0]), bytes32(0), "standalone question should remain unlinked");
     }
 
+    // Question ids are any non-zero bytes32, so two sessions that give their
+    // questions random ids can each add one with the same wording. With ids
+    // derived from the wording, the second session's would be refused.
+    function testSameWordingUnderRandomIdsInTwoSessions() public {
+        bytes32 derivedId = keccak256(abi.encodePacked("binary:parks need shade."));
+        bytes32[] memory ids = new bytes32[](1);
+        bytes32[] memory hashes = new bytes32[](1);
+        bytes32[] memory noSurvey = new bytes32[](1);
+
+        ids[0] = keccak256(abi.encodePacked("random id made in session one"));
+        hashes[0] = keccak256(abi.encodePacked("stored question, session one"));
+        vm.prank(user);
+        surveys.addQuestions(ids, hashes, noSurvey);
+        bytes32 first = ids[0];
+
+        ids[0] = keccak256(abi.encodePacked("random id made in session two"));
+        hashes[0] = keccak256(abi.encodePacked("stored question, session two"));
+        vm.prank(otherUser);
+        surveys.addQuestions(ids, hashes, noSurvey);
+
+        assertTrue(surveys.questionHashes(first) != bytes32(0), "session one's question is stored");
+        assertEq(surveys.questionHashes(ids[0]), hashes[0], "session two's question is stored");
+
+        // The derived id can still be used once, and only once, by anyone.
+        ids[0] = derivedId;
+        surveys.addQuestions(ids, hashes, noSurvey);
+        vm.expectRevert();
+        vm.prank(otherUser);
+        surveys.addQuestions(ids, hashes, noSurvey);
+    }
+
     function testSubmitResponsesStoresHashes() public {
         bytes32 surveyId = keccak256(abi.encodePacked("survey-response"));
         bytes32 surveyHash = keccak256(abi.encodePacked("survey-data"));

@@ -3779,6 +3779,7 @@
   "Questions each": "Fragen je Person",
   "Questions info": "Infos zu den Fragen",
   "Questions with at least one readable response, across all question types.": "Fragen mit mindestens einer lesbaren Antwort, über alle Fragetypen hinweg.",
+  "Questions {first} and {second} are the same. Change one of them.": "Die Fragen {first} und {second} sind gleich. Ändere eine davon.",
   "Questions {first} and {second} have the same ID. Give them different prompts.": "Die Fragen {first} und {second} haben dieselbe ID. Formuliere die Fragen unterschiedlich.",
   "Questions:": "Fragen:",
   "Questions: {count}": "Fragen: {count}",

@@ -11,6 +11,7 @@ import { readStoredAnswersUploadProblem } from '../survey/answerSizeBudget';
 import { recoverTerminalSnapshot } from '../../../../shared/questions/surveySnapshot.mjs';
 import { mergeSurveyResponseSnapshot } from '../survey/surveyResponseSnapshot';
 import { tr } from '../i18n/translate';
+import { withQuestionContentHash } from '../shared/questionUtils.mjs';
 
 type ProviderName = unknown;
 type GroupKeyOrConfig = unknown;
@@ -214,13 +215,17 @@ export const createContractScriptsSurveyWriteMethods = <
           _sessionMetadataOptions,
         );
 
+        // With random question IDs a readable question carries its content hash; any other session's is unchanged.
         const qArrayToUpload = (Array.isArray(questionDataArray) ? questionDataArray : []).map((q) =>
-          normalizeSessionNameFields!(
-            {
-              ...toMetadataPayload(q),
-            },
-            _sessionName,
-            _sessionMetadataOptions,
+          withQuestionContentHash(
+            cfg,
+            normalizeSessionNameFields!(
+              {
+                ...toMetadataPayload(q),
+              },
+              _sessionName,
+              _sessionMetadataOptions,
+            ) as Record<string, unknown>,
           ),
         );
 
@@ -404,13 +409,17 @@ export const createContractScriptsSurveyWriteMethods = <
         const _sessionName = String(cfg?.sessionName || cfg?.slug || '' || '');
         const _sessionSlug = resolveStorageSessionSlug(groupKeyOrCfg, cfg);
         const _sessionMetadataOptions = _sessionSlug ? { sessionSlug: _sessionSlug } : {};
+        // With random question IDs a readable question carries its content hash; any other session's is unchanged.
         const qArrayToUpload = (Array.isArray(questionDataArray) ? questionDataArray : []).map((q) =>
-          normalizeSessionNameFields!(
-            {
-              ...toMetadataPayload(q),
-            },
-            _sessionName,
-            _sessionMetadataOptions,
+          withQuestionContentHash(
+            cfg,
+            normalizeSessionNameFields!(
+              {
+                ...toMetadataPayload(q),
+              },
+              _sessionName,
+              _sessionMetadataOptions,
+            ) as Record<string, unknown>,
           ),
         );
 

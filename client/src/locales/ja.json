@@ -3748,6 +3748,7 @@
   "Questions each": "1人あたりの質問数",
   "Questions info": "質問の情報",
   "Questions with at least one readable response, across all question types.": "すべての質問タイプのうち、読み取れる回答が1件以上ある質問です。",
+  "Questions {first} and {second} are the same. Change one of them.": "質問 {first} と {second} は同じ内容です。どちらかを変更してください。",
   "Questions {first} and {second} have the same ID. Give them different prompts.": "質問 {first} と {second} の ID が同じです。質問文を変えてください。",
   "Questions:": "質問：",
   "Questions: {count}": "質問：{count}",
