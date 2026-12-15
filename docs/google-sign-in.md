@@ -53,6 +53,9 @@ The email in the top right shows which Google account they are in.
 - The browser stays signed in for 7 days, as with any login file, then asks
   again. For an account kept with Google, the "LOGIN FILE" window that opens at
   a Submit offers **Continue with Google** beside **Login with file**.
+- Signed out, Google always asks which Google account to use; the site names
+  none. Only the signed-in page names its own account's, for the 7-day renewal
+  and the download.
 - **Disconnect** signs out and forgets which Google account was used, so the
   next person at that browser is asked which Google account is theirs.
 
@@ -66,13 +69,20 @@ Read this before you offer it to participants.
   Google account can reach it.
 - **Google can read the file.** It is stored as it is, not encrypted under
   anything only the person knows. A passkey account has no such copy anywhere.
+- **The file kept with Google has no password.** The account's key sits
+  unencrypted in the Google account's hidden folder, so whoever controls that
+  Google account controls the Context Engine account. A login file a person
+  makes themselves can be given a password; this one cannot.
 - **The words are not made from Google's data.** They are random and made in the
   browser. What Google tells an app about a person (an ID, an email) is known to
   Google and to every app the person uses with Google, so a key worked out from
   it would be no secret. The file is stored with Google, not derived from
   Google.
 - **A signed-in browser holds the key for 7 days**, as with any login file. A
-  script running in the site's own origin in that time could take it. See
+  script running in the site's own origin in that time could take it. It was
+  6 hours before; 7 days is a longer time in which the next person at a shared
+  computer finds the account still signed in. Tell people on shared computers
+  to press **Disconnect** when they are done. See
   [passkey-wallet.md](passkey-wallet.md#login-file-sign-in-without-a-passkey).
 - **The access token** passes through the page once. The site never stores it
   and sends it to Google's addresses only (`www.googleapis.com`). It opens that
