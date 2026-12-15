@@ -261,6 +261,55 @@ test('reselecting a committed archive after reload switches to cleanup only when
   expect(post).toHaveBeenCalledTimes(3);
 });
 
+test('a Worker that sends no counts for a finished restore still ends it, with the last page’s counts', async () => {
+  // Workers before 0.9.63 answer a finished restore with `restore: null` alone.
+  const finished = { data: { ok: true, restore: null } };
+  const post = jest
+    .fn()
+    .mockResolvedValueOnce({
+      data: { ok: true, pageComplete: true, counts: { written: 12, skipped: 3 }, restore: committed },
+    })
+    .mockResolvedValueOnce({ data: { ok: true, restore: committed } })
+    .mockResolvedValueOnce(finished);
+  render(<AdminSessionBackupPanel {...props} postSignedRequest={post} />);
+  await chooseFile([page(0), page(1, true)]);
+  fireEvent.click(screen.getByRole('button', { name: 'Restore from backup' }));
+  await waitFor(() =>
+    expect(screen.getByRole('status')).toHaveTextContent('Restore complete. 12 written, 3 already present.'),
+  );
+  expect(post.mock.calls.map(([request]) => request.action)).toEqual([
+    'import-session-backup',
+    'session-backup-status',
+    'session-backup-status',
+  ]);
+  // Nothing is left to resume: the archive is let go and the page count is back at none.
+  expect(screen.queryByRole('button', { name: 'Resume restore' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Restore from backup' })).toBeDisabled();
+});
+
+test('after reload, a committed restore that an older Worker reports gone is finished, and one never seen is not', async () => {
+  const finished = { data: { ok: true, restore: null } };
+  const post = jest.fn().mockResolvedValueOnce({ data: { ok: true, restore: committed } });
+  for (let batch = 1; batch < 8; batch++) post.mockResolvedValueOnce({ data: { ok: true, restore: committed } });
+  render(<AdminSessionBackupPanel {...props} postSignedRequest={post} />);
+  await chooseFile([page(0), page(1, true)]);
+  fireEvent.click(await screen.findByRole('button', { name: 'Check restore status' }));
+  const resume = await screen.findByRole('button', { name: 'Resume restore' });
+  await waitFor(() => expect(resume).toBeEnabled());
+  post.mockResolvedValueOnce(finished);
+  fireEvent.click(resume);
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('No unfinished restore.'));
+  expect(screen.queryByRole('button', { name: 'Resume restore' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Restore from backup' })).toBeDisabled();
+
+  // With no restore seen, the same reply leaves a chosen archive ready to restore.
+  await chooseFile([page(0), page(1, true)]);
+  post.mockResolvedValueOnce(finished);
+  fireEvent.click(screen.getByRole('button', { name: 'Check restore status' }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(10));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Restore from backup' })).toBeEnabled());
+});
+
 test('status checks stop after a bounded batch and can resume without a file', async () => {
   const post = jest.fn(async () => ({ data: { ok: true, restore: committed } }));
   render(<AdminSessionBackupPanel {...props} postSignedRequest={post} />);

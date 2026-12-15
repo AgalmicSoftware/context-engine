@@ -238,19 +238,26 @@ const AdminSessionBackupPanel = ({ workerUrl, sessionSlug, account, canAdminWork
         ),
       );
     });
-  const restoreComplete = (counts: Record<string, unknown>) => {
+  // Without counts the restore is known to have finished, but not what it wrote.
+  const restoreComplete = (counts?: Record<string, unknown>) => {
     restore.current = null;
     setRestoreCount(0);
     setRestorePosition(0);
     setStatus(
-      tr('Restore complete. {written} written, {skipped} already present.', {
-        written: Number(counts.written) || 0,
-        skipped: Number(counts.skipped) || 0,
-      }),
+      counts
+        ? tr('Restore complete. {written} written, {skipped} already present.', {
+            written: Number(counts.written) || 0,
+            skipped: Number(counts.skipped) || 0,
+          })
+        : tr('No unfinished restore.'),
     );
   };
   const committed = activeRestore?.cleaning === true && activeRestore.canAbandon === false;
-  const checkRestore = async (archiveId?: string) => {
+  const checkRestore = async (archiveId?: string, lastCounts?: Record<string, unknown>) => {
+    // A restore with only its cleanup left cannot be abandoned, so once the
+    // Worker reports none it has finished. A Worker before 0.9.63 sends no
+    // counts with that reply; the last page's stand in for them.
+    let finishing = committed || !!archiveId;
     // Each signed status read advances one cleanup batch. Bound the work per
     // click, and never loop on a restore that can still be abandoned.
     for (let batch = 1; batch <= 8; batch++) {
@@ -258,11 +265,14 @@ const AdminSessionBackupPanel = ({ workerUrl, sessionSlug, account, canAdminWork
       if (result.ok !== true) throw new Error(tr('The Worker did not confirm this restore page. Resume to retry it.'));
       const active = result.restore ? record(result.restore) : null;
       setActiveRestore(active);
-      if (!active && result.counts) return restoreComplete(record(result.counts));
+      if (!active && (result.counts || finishing)) {
+        return restoreComplete(result.counts ? record(result.counts) : lastCounts);
+      }
       if (active?.cleaning !== true || active.canAbandon !== false || typeof active.archiveId !== 'string') {
         setStatus(active ? tr('An unfinished restore is in progress.') : tr('No unfinished restore.'));
         return;
       }
+      finishing = true;
       archiveId = active.archiveId;
       setStatus(`${tr('Resume restore')}… ${batch}`);
     }
@@ -303,14 +313,18 @@ const AdminSessionBackupPanel = ({ workerUrl, sessionSlug, account, canAdminWork
               }),
             );
           } catch (failure) {
-            if (record(failure).reason === 'backup_restore_committed') return checkRestore(page.archiveId);
+            if (record(failure).reason === 'backup_restore_committed') {
+              return checkRestore(page.archiveId, result.counts ? record(result.counts) : undefined);
+            }
             throw failure;
           }
           if (result.ok !== true || !result.counts)
             throw new Error(tr('The Worker did not confirm this restore page. Resume to retry it.'));
           const active = result.restore ? record(result.restore) : null;
           setActiveRestore(active);
-          if (active?.cleaning === true && active.canAbandon === false) return checkRestore(page.archiveId);
+          if (active?.cleaning === true && active.canAbandon === false) {
+            return checkRestore(page.archiveId, record(result.counts));
+          }
         } while (result.pageComplete === false);
         position += 1;
         setRestorePosition(position);

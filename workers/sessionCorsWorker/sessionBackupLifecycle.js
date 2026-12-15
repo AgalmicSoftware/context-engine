@@ -149,9 +149,9 @@ export const readCompletedBackupImport = async (coordinator, payload) => {
 };
 
 export const controlCoordinatorBackupImport = async (coordinator, payload, abandon = false) => {
-  if (!abandon && await readCompletedBackupImport(coordinator, payload)) {
-    return Response.json({ ok: true, restore: null });
-  }
+  const completed = abandon ? null : await readCompletedBackupImport(coordinator, payload);
+  // The counts tell the admin page that the restore finished, not that none was started.
+  if (completed) return Response.json({ ok: true, restore: null, ...(completed.counts ? { counts: completed.counts } : {}) });
   if (payload.completedOnly) return Response.json({ error: 'Admin authorization failed.' }, { status: 403 });
   await coordinator.assertSessionAuthority(payload, { allowRestore: true });
   const active = await readActiveBackupImport(coordinator, payload.slug, !abandon);

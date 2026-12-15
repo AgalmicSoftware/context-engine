@@ -2502,7 +2502,11 @@ for (const recovery of ['status', 'retry']) test(`signed restore ${recovery} rec
   const body = recovery === 'status' ? { archiveId: page.archiveId } : importBody;
   const recovered = await call(importer, action, body);
   assert.equal(recovered.status, 200, await recovered.clone().text());
-  assert.equal((await recovered.json()).restore, null);
+  const reply = await recovered.json();
+  assert.equal(reply.restore, null);
+  // A finished restore says so with its counts, which an admin page reads as "complete".
+  assert.deepEqual(reply.counts, restoreStore(target.env).get('session-backup-import-completion').counts);
+  assert.ok(reply.counts.written > 0, JSON.stringify(reply.counts));
   assert.equal((await call(stranger, action, body)).status, 403);
   assert.equal((await call(importer, 'session-backup-status', { archiveId: 'different' })).status, 403);
   assert.equal((await call(importer, 'set-config', { config: { sessionName: 'Unauthorized' } })).status, 403);
