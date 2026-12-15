@@ -166,6 +166,18 @@ const normalizeAiModelAssignments = (value: unknown): Record<string, { provider:
   );
 };
 
+// Voice interviews run on OpenAI, so a session with them on needs its key whatever its other models use.
+const hasVoiceInterviews = (sessionConfig: unknown): boolean =>
+  !!sessionConfig &&
+  typeof sessionConfig === 'object' &&
+  (sessionConfig as UnknownRecord).interviewModeEnabled !== false;
+// True where only the voice interviews ask for the OpenAI key, which the proof then binds.
+const voiceAloneNeedsOpenAi = (sessionConfig: unknown, sessionAi: unknown): boolean =>
+  hasVoiceInterviews(sessionConfig) &&
+  resolveSessionWizardResourceSecretFields('ai', sessionAi).some(
+    (field) => field.key === 'openaiKey' && field.required === false,
+  );
+
 const buildRequirementsFingerprint = ({
   sessionConfig,
   sessionModeProfile,
@@ -182,6 +194,7 @@ const buildRequirementsFingerprint = ({
     requiresLit: requirements.requiresLit,
     requiresRpc: requirements.requiresRpc,
     ...(describeHostedFaucetSetup(sessionConfig).enabled ? { hostedFaucet: true } : {}),
+    ...(voiceAloneNeedsOpenAi(sessionConfig, sessionAi) ? { voiceNeedsOpenAiKey: true } : {}),
     selectedAiSecretFields: normalizeFieldList(selectedAiSecretFields),
     workerAllowOrigins: normalizeWorkerAllowOrigins(workerAllowOrigins),
     // Bind the complete canonical profile and effective provider/model choices.
@@ -205,7 +218,11 @@ export const resolveSessionWizardWorkerSecretSelection = ({
   const requirements = resolveSessionWizardModeRequirements(sessionModeProfile, { sessionConfig });
   const secrets = workerSecrets && typeof workerSecrets === 'object' ? (workerSecrets as UnknownRecord) : {};
   const fallbackFields = new Set(normalizeFieldList(fallbackRequiredSecretFields));
-  const selectedAiSecretFields = resolveSessionWizardAiSecretFieldsToSend(sessionAi, secrets);
+  const selectedAiSecretFields = resolveSessionWizardAiSecretFieldsToSend(
+    sessionAi,
+    secrets,
+    hasVoiceInterviews(sessionConfig),
+  );
   const includeFaucetPrivateKey =
     describeHostedFaucetSetup(sessionConfig).enabled ||
     (requirements.requiresFunding &&

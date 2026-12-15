@@ -172,7 +172,11 @@ export const resolveSessionWizardResourceSecretFields = (
 };
 
 /** The AI key fields Create needs, with an optional one only once it is typed. */
-export const resolveSessionWizardAiSecretFieldsToSend = (ai: unknown, secrets: Record<string, unknown>): string[] =>
-  resolveSessionWizardResourceSecretFields('ai', ai)
+export const resolveSessionWizardAiSecretFieldsToSend = (
+  ai: unknown,
+  secrets: Record<string, unknown>,
+  voice = false,
+): string[] =>
+  resolveSessionWizardResourceSecretFields('ai', ai, voice)
     .filter((field) => field.required !== false || String(secrets[field.key] ?? '').trim())
     .map((field) => field.key);
