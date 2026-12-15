@@ -280,10 +280,12 @@ try {
     headers: { 'Access-Control-Allow-Origin': baseUrl },
     json: { output_text: JSON.stringify({ questions: suggestions }) },
   }), { times: 1 });
+  await page.getByTestId('ce-setup-more-questions').click();
+  const suggest = page.getByTestId('ce-setup-suggest-box');
+  assert.equal(await suggest.getByRole('button', {name:'From context above'}).count(), 0);
   await page.getByTestId('ce-setup-context-add-paragraph').click();
   await page.getByLabel('Text 1', { exact: true }).fill('Library spending on accessibility and study rooms.');
-  await page.getByTestId('ce-setup-more-questions').click();
-  await page.getByTestId('ce-setup-suggest-questions').click();
+  await suggest.getByRole('button', {name:'From context above'}).click();
   const drafts = page.getByTestId('ce-setup-question');
   const draft = drafts.first();
   await draft.getByRole('heading', { name: suggestions[0].prompt }).waitFor();
@@ -304,6 +306,17 @@ try {
   await draft.getByText('Reading areas', { exact: true }).waitFor();
   await drafts.nth(1).getByRole('button', { name: 'Remove question 2' }).click();
   await draft.getByRole('button', { name: 'Remove question 1' }).click();
+  assert.equal(await drafts.count(), 0);
+  await page.getByTestId('ce-setup-question-json-toggle').click();
+  const input = page.getByTestId('ce-setup-question-json-input');
+  const add = page.getByTestId('ce-setup-question-json-add');
+  await input.fill('[{"prompt":"Pick one","type":"multichoice"}]');
+  await add.click();
+  assert.equal(await drafts.count(),0, 'An invalid batch leaves the draft alone');
+  await input.fill('[{"prompt":"What would you change?","type":"freeform"}]');
+  await add.click();
+  await draft.getByRole('heading',{name:'What would you change?'}).waitFor();
+  await draft.getByRole('button',{name:'Remove question 1'}).click();
   assert.equal(await drafts.count(), 0);
   await page.getByRole('button', { name: 'Remove text 1' }).click();
   // New sessions start public and unencrypted; this run proves the encrypted path.

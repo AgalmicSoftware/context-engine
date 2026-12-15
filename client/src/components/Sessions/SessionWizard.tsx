@@ -105,6 +105,7 @@ import {
   SetupQuestionsPublisher,
 } from './setup/SessionTemplateTools';
 import { SetupSuggestQuestions } from './setup/SetupSuggestQuestions';
+import { suggestionProvider } from './setup/setupQuestionSuggestions';
 import SessionWorkerGroupDraftsPanel from './SessionWorkerGroupDraftsPanel';
 import {
   sessionTemplateFromDraft,
@@ -2829,6 +2830,7 @@ const SessionWizard = ({
     />
   );
   const visibleResourceKeysWithoutAi = visibleWorkerResourceKeys.filter((key) => key !== 'ai');
+  const thinkingProvider = suggestionProvider(draft);
   // Where the AI section asks for an OpenAI key, Set up with AI asks for the same one.
   const openaiKeyField = visibleWorkerResourceKeys.includes('ai')
     ? getResourceSecretFields('ai').find((field) => field.key === 'openaiKey')
@@ -2873,7 +2875,23 @@ const SessionWizard = ({
               model={voiceModel}
               draft={draft}
               onApply={importTemplate}
-              onChanged={(sections) => setJustChanged(new Set(sections))}
+              form={{
+                groups:
+                  sessionModeRequirements.isWorkerCanonical && !showsOnChainGates && !sessionCreated
+                    ? pendingWorkerGroupDrafts
+                    : undefined,
+                registryChainId,
+                manualInputSupported,
+                googleSignInSupported: workerHasGoogleSignInSwitch && !!googleClientId(),
+                onGroups: setPendingWorkerGroupDrafts,
+                onOptions: (next) => {
+                  const profile = next.sessionModeProfile as SessionModeProfile | undefined;
+                  if (profile?.evm?.registryChainId) setRegistryChainId(profile.evm.registryChainId);
+                  draftRef.current = next as DraftState;
+                  setDraft(draftRef.current);
+                },
+              }}
+              onChanged={(sections) => setJustChanged((previous) => new Set([...previous, ...sections]))}
               onClose={() => {
                 setVoiceModel(null);
                 setJustChanged(NO_SECTIONS);
@@ -2928,7 +2946,7 @@ const SessionWizard = ({
         <SetupSuggestQuestions
           draft={draft}
           pending={pendingContextFiles}
-          apiKey={toStr(workerSecrets.openaiKey)}
+          apiKey={thinkingProvider ? toStr(workerSecrets[`${thinkingProvider}Key`]) : ''}
           onAdd={(suggested) =>
             setDraft((prev) => {
               const next = {

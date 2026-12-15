@@ -1,35 +1,75 @@
 /** @file setupQuestionSuggestions.ts: question drafts on /new from its context, before any Worker exists. */
-import { DEFAULT_AI_MODELS } from '@ce-shared/aiDefaults.mjs';
-import { fitReasoningEffort, inferAiProviderFromModel, isOpenAiReasoningModel } from '@ce-shared/aiModelFamily.mjs';
+import { fitReasoningEffort, inferAiProviderFromModel, usesOpenAiResponsesApi } from '@ce-shared/aiModelFamily.mjs';
 import {
   CONTEXT_FILE_TYPES,
+  CONTEXT_OFFICE_LIMITS,
   contextOfficeKind,
   isContextImage,
   resolveContextFileType,
 } from '@ce-shared/sessionContextSources.mjs';
 import { buildSessionContextPrompt } from '@ce-shared/sessionContextText.mjs';
 import { looksSecret } from '@ce-shared/secretText.mjs';
-import { GENERATED_QUESTIONS_RESPONSE_FORMAT, seedGenPrompt } from '../../../prompts/seedGenPrompt.js';
 import {
-  buildGeneratedSurveyStatements,
-  buildSingleGenerationPrompt,
-} from '../../SurveyTool/SurveyGenerator/surveyGeneratorHelpers';
+  CHOICE_MODE_INSTRUCTION,
+  SETUP_QUESTIONS_RESPONSE_FORMAT,
+  seedGenPrompt,
+} from '../../../prompts/seedGenPrompt.js';
+import { buildSingleGenerationPrompt } from '../../SurveyTool/SurveyGenerator/surveyGeneratorHelpers';
 import { officeFileAsText } from '../../../utilities/docLibrary/contextSources';
 import { tr } from '../../../utilities/i18n/translate';
+import { AI_PROVIDER_OPTIONS, getAiModelOptions, normalizeAiProvider } from '../sessionWizardAiConfig';
 import type { PendingContextFiles } from './SetupContextSources';
-import { SETUP_QUESTION_TYPES, asRecord, text, type SetupDraft, type SetupQuestion } from './setupSectionTypes';
+import { repeatsField, validateQuestionAdditions } from './setupQuestionJson';
+import { SETUP_QUESTION_TYPES, asList, asRecord, text, type SetupDraft, type SetupQuestion } from './setupSectionTypes';
 
-const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
+const ENDPOINTS = {
+  openai: 'https://api.openai.com/v1/responses',
+  openrouter: 'https://openrouter.ai/api/v1/chat/completions',
+  anthropic: 'https://api.anthropic.com/v1/messages',
+};
+type SuggestionProvider = keyof typeof ENDPOINTS;
 export const SUGGESTED_QUESTION_COUNT = 5;
-// The PDFs one request carries, within what OpenAI takes in one request.
+// The PDFs one request carries, within what OpenAI and Anthropic take.
 const MAX_PDF_BYTES = 32 * 1024 * 1024;
+const MAX_OUTPUT_TOKENS = 16000;
 const QUESTION_TYPES = SETUP_QUESTION_TYPES.map((entry) => entry.value);
 /** The pages one request asks OpenAI to read with From a link. */
 export const MAX_SUGGESTION_LINKS = 3;
 
 type PdfPart = { name: string; data: string };
-// A Word or PowerPoint file is read as the Markdown it is stored as.
-const pendingType = (file: File) => (contextOfficeKind(file) ? CONTEXT_FILE_TYPES.md : resolveContextFileType(file));
+
+// A sparse draft takes the setup defaults. An explicit choice never moves to a different provider or model.
+const thinkingSelection = (draft: SetupDraft): { provider: SuggestionProvider; model: string } | null => {
+  const entry = asRecord(asRecord(draft.ai).models).thinking;
+  const model = text(typeof entry === 'string' ? entry : asRecord(entry).model).trim();
+  const inferred = inferAiProviderFromModel(model);
+  const provider = normalizeAiProvider(asRecord(entry).provider, model ? inferred : 'openai');
+  if (provider !== 'openai' && provider !== 'openrouter' && provider !== 'anthropic') return null;
+  const options = getAiModelOptions('thinking', provider);
+  // Older OpenAI drafts may still carry an earlier Responses model.
+  if (model && (inferred !== provider || (!options.includes(model) && !usesOpenAiResponsesApi({ provider, model })))) {
+    return null;
+  }
+  return { provider, model: model || options[0] };
+};
+
+export const suggestionProvider = (draft: SetupDraft): SuggestionProvider | null =>
+  thinkingSelection(draft)?.provider ?? null;
+
+// Only PDFs have an Analyze switch here. A file the host excluded (null) is not an unreadable file ('').
+const pendingType = (
+  { file, analyze }: PendingContextFiles['files'][string],
+  provider: SuggestionProvider,
+  pdfBytes = 0,
+) => {
+  const office = contextOfficeKind(file);
+  if (office) return file.size && file.size <= CONTEXT_OFFICE_LIMITS.fileBytes ? office : '';
+  const type = resolveContextFileType(file);
+  if (type === CONTEXT_FILE_TYPES.pdf && !analyze) return null;
+  if (!type || isContextImage(type) || !file.size) return '';
+  if (type !== CONTEXT_FILE_TYPES.pdf) return 'text';
+  return provider !== 'openrouter' && pdfBytes + file.size <= MAX_PDF_BYTES ? 'pdf' : '';
+};
 
 /**
  * The links typed under From a link: whole https addresses, a few at most, and none carrying a sign-in, key or token,
@@ -57,13 +97,19 @@ export const readSuggestionLinks = (typed: string): { links: string[]; error: st
 };
 
 /** True when the page holds context the AI can draft from, or links for it to read. */
-export const hasSuggestionContext = (draft: SetupDraft, pending: PendingContextFiles, links: string[] = []): boolean =>
-  links.length > 0 ||
-  !!buildSessionContextPrompt({ sessionContext: draft.sessionContext }).text ||
-  Object.values(pending.files).some(({ file }) => {
-    const type = pendingType(file);
-    return !!type && !isContextImage(type);
-  });
+export const hasSuggestionContext = (
+  draft: SetupDraft,
+  pending: PendingContextFiles,
+  links: string[] = [],
+): boolean => {
+  const provider = suggestionProvider(draft);
+  if (!provider) return false;
+  if (links.length) return provider === 'openai' && readSuggestionLinks(links.join(' ')).links.length > 0;
+  return (
+    !!buildSessionContextPrompt({ sessionContext: draft.sessionContext }).text ||
+    Object.values(pending.files).some((entry) => pendingType(entry, provider))
+  );
+};
 
 // FileReader, as the client's other uploads use.
 const readFile = (file: File, as: 'readAsText' | 'readAsDataURL') =>
@@ -75,28 +121,26 @@ const readFile = (file: File, as: 'readAsText' | 'readAsDataURL') =>
     reader[as](file);
   });
 
-// Text files, and the text of Word and PowerPoint files, go into the context block; PDFs the session's AI may analyze go
-// to OpenAI as files, while they fit in one request. Files left out are named,
-// images among them: a draft is not made from pictures.
-const readPendingFiles = async (pending: PendingContextFiles) => {
+// Text and converted Office files go into the context block. Supported PDFs go as native document inputs.
+const readPendingFiles = async (pending: PendingContextFiles, provider: SuggestionProvider) => {
   const texts: Array<{ title: string; kind: 'file'; text: string }> = [];
   const pdfs: PdfPart[] = [];
   const skipped: string[] = [];
   let pdfBytes = 0;
-  for (const [name, { file, analyze }] of Object.entries(pending.files)) {
-    const type = pendingType(file);
-    if (!type || (type === CONTEXT_FILE_TYPES.pdf && !analyze)) continue;
-    if (isContextImage(type)) {
+  for (const [name, entry] of Object.entries(pending.files)) {
+    const { file } = entry;
+    const type = pendingType(entry, provider, pdfBytes);
+    if (type === null) continue;
+    if (!type) {
       skipped.push(name);
       continue;
     }
     try {
-      if (type !== CONTEXT_FILE_TYPES.pdf) {
-        const office = contextOfficeKind(file);
-        const textFile = office ? await officeFileAsText(file, office) : file;
-        texts.push({ title: name, kind: 'file', text: await readFile(textFile, 'readAsText') });
-      } else if (pdfBytes + file.size > MAX_PDF_BYTES) {
-        skipped.push(name);
+      if (type !== 'pdf') {
+        const textFile = type === 'text' ? file : await officeFileAsText(file, type);
+        const content = await readFile(textFile, 'readAsText');
+        if (content.trim()) texts.push({ title: name, kind: 'file', text: content });
+        else skipped.push(name);
       } else {
         const dataUrl = await readFile(file, 'readAsDataURL');
         pdfBytes += file.size;
@@ -150,7 +194,9 @@ export const buildSuggestionPrompt = (
     .filter(Boolean)
     .join('\n\n');
   return buildSingleGenerationPrompt({
-    promptTemplate: seedGenPrompt,
+    // i18n-ignore: instructions for generated JSON, not interface text
+    promptTemplate: `${seedGenPrompt}\n${CHOICE_MODE_INSTRUCTION}
+Also include "scale" on every question. For a custom rating scale use numeric "min" below "max" and text "minLabel" and "maxLabel". Otherwise use null.`,
     sourceDocContent: source,
     count,
     selectedTypes: QUESTION_TYPES,
@@ -159,25 +205,59 @@ export const buildSuggestionPrompt = (
   });
 };
 
-// The page's thinking model when it is OpenAI's, else the default one.
-const suggestionModel = (draft: SetupDraft): string => {
-  const chosen = text(asRecord(asRecord(asRecord(draft.ai).models).thinking).model).trim();
-  return chosen && inferAiProviderFromModel(chosen) === 'openai' ? chosen : DEFAULT_AI_MODELS.thinking;
+const requireSelection = (draft: SetupDraft, links: string[]) => {
+  const selected = thinkingSelection(draft);
+  if (!selected) throw new Error(tr('Choose a supported Thinking provider under AI.'));
+  if (links.length && selected.provider !== 'openai') {
+    throw new Error(tr('From a link requires OpenAI as the Thinking provider.'));
+  }
+  return selected;
 };
 
-/**
- * The Responses API request for these drafts. With links, OpenAI's web search reads them, kept to their own sites,
- * and the model reasons at least a little, which opening a page needs.
- */
+/** The same prompt and JSON schema, in each provider's native format. */
 export const buildSuggestionRequest = (
   draft: SetupDraft,
   prompt: string,
   pdfs: PdfPart[] = [],
   links: string[] = [],
 ) => {
-  const model = suggestionModel(draft);
-  const { name, schema, strict } = GENERATED_QUESTIONS_RESPONSE_FORMAT.json_schema;
+  const { provider, model } = requireSelection(draft, links);
+  const { name, schema, strict } = SETUP_QUESTIONS_RESPONSE_FORMAT.json_schema;
   const effort = text(asRecord(draft.ai).reasoningEffort) || 'low';
+  if (provider === 'openrouter') {
+    // Match the Session Worker. Only an explicit opt-out relaxes zero data retention.
+    return {
+      model,
+      messages: [{ role: 'user', content: prompt }],
+      provider: {
+        ...(asRecord(draft.ai).openrouterZdr === 'off' ? {} : { zdr: true, data_collection: 'deny' }),
+        require_parameters: true,
+      },
+      response_format: SETUP_QUESTIONS_RESPONSE_FORMAT,
+      reasoning_effort: fitReasoningEffort(model, effort),
+      max_tokens: MAX_OUTPUT_TOKENS,
+    };
+  }
+  if (provider === 'anthropic') {
+    return {
+      model,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            ...pdfs.map(({ data }) => ({
+              type: 'document',
+              source: { type: 'base64', media_type: CONTEXT_FILE_TYPES.pdf, data },
+            })),
+            { type: 'text', text: prompt },
+          ],
+        },
+      ],
+      output_config: { effort: fitReasoningEffort(model, effort), format: { type: 'json_schema', schema } },
+      max_tokens: MAX_OUTPUT_TOKENS,
+    };
+  }
+  // OpenAI web search is restricted to the chosen sites and needs at least low reasoning effort.
   const hosts = [...new Set(links.map((link) => new URL(link).hostname))];
   return {
     model,
@@ -197,91 +277,152 @@ export const buildSuggestionRequest = (
     ],
     text: { format: { type: 'json_schema', name, schema, strict } },
     ...(hosts.length ? { tools: [{ type: 'web_search', filters: { allowed_domains: hosts } }] } : {}),
-    ...(isOpenAiReasoningModel(model)
-      ? {
-          reasoning: {
-            effort: fitReasoningEffort(model, hosts.length && ['none', 'minimal'].includes(effort) ? 'low' : effort),
-          },
-        }
-      : {}),
-    max_output_tokens: 16000,
+    reasoning: {
+      effort: fitReasoningEffort(model, hosts.length && ['none', 'minimal'].includes(effort) ? 'low' : effort),
+    },
+    max_output_tokens: MAX_OUTPUT_TOKENS,
   };
 };
 
-const outputText = (data: Record<string, unknown>): string =>
-  typeof data.output_text === 'string'
-    ? data.output_text
-    : (Array.isArray(data.output) ? data.output : [])
-        .flatMap((item) => {
-          const content = asRecord(item).content;
-          return Array.isArray(content) ? content : [];
-        })
-        .map((part) => text(asRecord(part).text))
-        .join('');
+const outputText = (data: Record<string, unknown>): string => {
+  if (
+    data.error ||
+    (data.status && data.status !== 'completed') ||
+    (data.stop_reason && data.stop_reason !== 'end_turn')
+  )
+    return '';
+  if (Array.isArray(data.choices)) {
+    const choice = asRecord(data.choices[0]);
+    const message = asRecord(choice.message);
+    if (message.refusal || (choice.finish_reason && choice.finish_reason !== 'stop')) return '';
+    return typeof message.content === 'string' ? message.content : '';
+  }
+  if (typeof data.output_text === 'string') return data.output_text;
+  const parts = Array.isArray(data.content)
+    ? data.content.filter((part) => asRecord(part).type === 'text')
+    : asList(data.output)
+        .flatMap((item) => asList(asRecord(item).content))
+        .filter((part) => asRecord(part).type === 'output_text');
+  const texts = parts.map((part) => asRecord(part).text);
+  return texts.every((part) => typeof part === 'string') ? texts.join('') : '';
+};
 
 /** Drafts as the Questions section lists them: only the session's types, with usable options. */
 export const readSuggestedQuestions = (
   data: Record<string, unknown>,
   count: number = SUGGESTED_QUESTION_COUNT,
+  current: unknown[] = [],
 ): SetupQuestion[] => {
-  const match = outputText(data).match(/\{[\s\S]*\}/);
-  if (!match) throw new Error(tr('The AI sent no questions. Try again.'));
-  const aiData = JSON.parse(match[0]);
-  const { statements } = buildGeneratedSurveyStatements({ aiData, selectedTypes: QUESTION_TYPES, count });
+  const json = outputText(data);
+  let incoming: unknown;
+  try {
+    const { questions, surveyTitle = '', ...extra } = asRecord(JSON.parse(json));
+    if (typeof surveyTitle === 'string' && !Object.keys(extra).length && !repeatsField(json)) incoming = questions;
+  } catch {
+    // A parser error may repeat untrusted text from the provider.
+    incoming = null;
+  }
+  if (!Array.isArray(incoming)) throw new Error(tr('The AI sent no questions. Try again.'));
+  const questions: SetupQuestion[] = [];
+  for (const value of incoming.slice(0, count)) {
+    // Remove only the strict schema's empty placeholders. The template validator checks all supplied values
+    // and rejects unknown fields, such as a model-supplied ID, before deriving IDs from the actual questions.
+    const { questionType, options, singleSelect, scale, voiceCredits, tags = [], ...fields } = asRecord(value);
+    if ('type' in fields) continue;
+    if (scale != null && (typeof asRecord(scale).minLabel !== 'string' || typeof asRecord(scale).maxLabel !== 'string'))
+      continue;
+    const candidate = {
+      ...fields,
+      type: questionType,
+      tags,
+      ...(Array.isArray(options) && !options.length ? {} : { options }),
+      ...(singleSelect == null ? {} : { singleSelect }),
+      ...(scale == null ? {} : { scale }),
+      ...(voiceCredits != null || questionType === 'quadratic' ? { voiceCredits: voiceCredits ?? 99 } : {}),
+    };
+    const checked = validateQuestionAdditions([...current, ...questions], [candidate]);
+    if (checked.ok) questions.push(...checked.questions);
+  }
   // None is an answer, as the AI writes only what the context supports; only unusable ones are an error.
-  if (!statements.length && Array.isArray(aiData?.questions) && aiData.questions.length) {
+  if (!questions.length && incoming.length) {
     throw new Error(tr('The AI sent no usable questions. Try again.'));
   }
-  return statements.map(({ type, prompt, options, voiceCredits, tags }) => ({
-    prompt,
-    type,
-    tags,
-    ...(options ? { options } : {}),
-    ...(voiceCredits === undefined ? {} : { voiceCredits }),
-  }));
+  return questions;
 };
 
 export type SuggestionResult = { questions: SetupQuestion[]; skipped: string[] };
 
-// The key goes only to OpenAI, from this browser, and never into an error.
+// The matching key goes directly to the chosen provider, never into the body or a displayed error.
 export const suggestSetupQuestions = async ({
   draft,
+  getCurrentQuestions = () => asList(draft.questions),
   pending,
   apiKey,
   links = [],
   fetchImpl = globalThis.fetch,
 }: {
   draft: SetupDraft;
+  getCurrentQuestions?: () => unknown[];
   pending: PendingContextFiles;
   apiKey: string;
   /** Pages OpenAI reads for these drafts only, from readSuggestionLinks. */
   links?: string[];
   fetchImpl?: typeof fetch;
 }): Promise<SuggestionResult> => {
-  const { texts, pdfs, skipped } = await readPendingFiles(pending);
-  const contextBlock = buildSessionContextPrompt({ sessionContext: draft.sessionContext, sources: texts }).text;
+  const { provider } = requireSelection(draft, links);
+  const label = AI_PROVIDER_OPTIONS.find((entry) => entry.value === provider)?.label || provider;
+  const key = apiKey.trim();
+  if (!key) throw new Error(tr('Add a key for {provider} under AI.', { provider: label }));
+  const pages = readSuggestionLinks(links.join(' '));
+  if (pages.error) throw new Error(pages.error);
+  const { texts, pdfs, skipped } = await readPendingFiles(pending, provider);
+  const { text: contextBlock, items } = buildSessionContextPrompt({
+    sessionContext: draft.sessionContext,
+    sources: texts,
+  });
+  const included = new Set(items.filter(({ part }) => part === 'sources').map(({ index }) => index));
+  for (const [index, { title }] of texts.entries()) {
+    if (!included.has(index)) skipped.push(title);
+  }
+  if (!contextBlock && !pdfs.length && !pages.links.length) {
+    throw new Error(
+      skipped.length
+        ? tr('Couldn’t read {files}. Add context that {provider} can read.', {
+            files: skipped.join(', '),
+            provider: label,
+          })
+        : tr('Add context that {provider} can read.', { provider: label }),
+    );
+  }
   const prompt = buildSuggestionPrompt(
     draft,
     contextBlock,
     pdfs.map((pdf) => pdf.name),
-    links,
+    pages.links,
   );
-  const response = await fetchImpl(OPENAI_RESPONSES_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey.trim()}` },
-    body: JSON.stringify(buildSuggestionRequest(draft, prompt, pdfs, links)),
-  });
-  const data = asRecord(await response.json().catch(() => ({})));
-  // OpenAI's message for a bad key quotes part of it, so that one is replaced.
-  if (response.status === 401) throw new Error(tr('OpenAI didn’t accept the key. Check the OpenAI key under AI.'));
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (provider === 'anthropic') {
+    headers['x-api-key'] = key;
+    headers['anthropic-version'] = '2023-06-01';
+    headers['anthropic-dangerous-direct-browser-access'] = 'true';
+  } else {
+    headers.authorization = `Bearer ${key}`;
+  }
+  const body = JSON.stringify(buildSuggestionRequest(draft, prompt, pdfs, pages.links));
+  let response: Response;
+  try {
+    response = await fetchImpl(ENDPOINTS[provider], { method: 'POST', redirect: 'error', headers, body });
+  } catch {
+    throw new Error(tr('Couldn’t reach {provider}. Try again.', { provider: label }));
+  }
+  if (response.status === 401) {
+    throw new Error(tr('{provider} didn’t accept the key. Check the {provider} key under AI.', { provider: label }));
+  }
   if (!response.ok) {
-    const message = text(asRecord(data.error).message).trim();
-    const { status } = response;
     throw new Error(
-      message
-        ? tr('OpenAI couldn’t draft questions ({status}): {message}', { status, message })
-        : tr('OpenAI couldn’t draft questions ({status}).', { status }),
+      tr('{provider} couldn’t draft questions ({status}).', { provider: label, status: response.status }),
     );
   }
-  return { questions: readSuggestedQuestions(data), skipped };
+  const data = asRecord(await response.json().catch(() => ({})));
+  return { questions: readSuggestedQuestions(data, SUGGESTED_QUESTION_COUNT, getCurrentQuestions()), skipped };
 };

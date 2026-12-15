@@ -155,14 +155,13 @@ export const settingsSectionSupport = ({
     groups: { workerHosted: !onChain, groupCeilingSupported: workerOffersGroupJoinChoices(saved) },
     participation: {
       workerHosted: !onChain,
-      // Only where this site has Google sign-in at all.
-      googleSignInSupported: !onChain && worker.hasGoogleSwitch && !!googleClientId(),
       draftTextSupported: worker.keepsDraftText !== false,
       dataNoteSupported: onChain || worker.takesDataNote,
       voiceContextSupported: registryOnly ? true : worker.takesVoiceContext,
       questionOrderSupported: registryOnly ? true : worker.takesQuestionOrder,
       gptLive11Supported: onChain ? null : worker.takesGptLive11,
     },
+    access: { googleSignInSupported: !onChain && worker.hasGoogleSwitch && !!googleClientId() },
     results: { registryChainId, memberResultsSupported: workerShowsMemberResults(saved) },
     policy: { registryChainId },
     ai: {

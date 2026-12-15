@@ -465,7 +465,7 @@ const withGoogleSignInOffChecked = async <T extends UnknownRecord>(
   if (!features.includes('google_sign_in_switch_v1')) {
     throw new Error(
       tr(
-        'This Session Worker is too old to leave out Google sign-in. Tick Offer Google sign-in under Participation, or update the Worker, then try again.',
+        'This Session Worker is too old to leave out Google sign-in. Tick Offer Google sign-in under Access and identity, or update the Worker, then try again.',
       ),
     );
   }

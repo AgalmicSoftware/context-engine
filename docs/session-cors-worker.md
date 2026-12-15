@@ -1903,8 +1903,10 @@ to that comparison. The card offers the update only to a Worker on its
 `workers.dev` address, where the Worker can name its own script. **Go back** is offered to the pinned release only when every
 release since has `canGoBack: true` in that file. **Create a Cloudflare key for
 someone else** opens Cloudflare's form for an account-owned token with Workers
-Scripts edit; the organiser limits it there to the one Worker (**Specified
-Workers**).
+Scripts edit. Choose **Specified Workers**, select only this session's
+Worker and choose **Editor**. Clear any broader permissions. Set **Token
+expiration** to **7 days** and share the temporary token privately. Keep
+the original setup token, AI keys and recovery key private.
 
 ### Encrypted Envelope Archive
 

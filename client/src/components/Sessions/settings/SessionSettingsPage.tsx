@@ -675,6 +675,7 @@ const SessionSettingsPage = ({
             <SetupAccessSection
               {...section('access')}
               {...support.policy}
+              {...support.access}
               editProfile={editProfile}
               gates={
                 onChain || usesSbtDefaults(draft) ? (

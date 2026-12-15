@@ -127,6 +127,10 @@ const SessionWizardShell = ({
   modalsProps,
 }: SessionWizardShellProps) => {
   const [openSections, setOpenSections] = useState(CLOSED_SECTIONS);
+  React.useEffect(() => {
+    if (!justChanged.size) return;
+    setOpenSections((previous) => ({ ...previous, ...Object.fromEntries([...justChanged].map((key) => [key, true])) }));
+  }, [justChanged]);
   const section = (key: SetupSectionKey) => ({
     draft,
     onChange: updateDraftValue,
@@ -180,12 +184,12 @@ const SessionWizardShell = ({
               {...section('participation')}
               workerHosted={isWorkerCanonical}
               manualInputSupported={manualInputSupported}
-              googleSignInSupported={googleSignInSupported}
             />
             <SetupResultsSection {...section('results')} {...policy} />
             <SetupAccessSection
               {...section('access')}
               {...policy}
+              googleSignInSupported={googleSignInSupported}
               gates={
                 <>
                   <EncryptionPanel {...encryptionPanelProps} />

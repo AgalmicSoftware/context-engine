@@ -1,6 +1,11 @@
 /** @file sessionSetupGuide.ts: what setting up a session covers, shared by the copied prompt and the voice call. */
 // i18n-ignore-file: text for an AI model, which stays English
 
+import { QUESTION_WRITING_RULES } from '../../../prompts/seedGenPrompt';
+
+export const SETUP_QUESTION_RULES = `Preserve questions the person gives you. When drafting new questions, use the session’s question-generation instructions and these rules:
+${QUESTION_WRITING_RULES}`;
+
 /** The topics both setup routes walk through, in the page's order. */
 export const SESSION_SETUP_TOPICS = [
   'the goal: what the session is for, who will take part, and what it should help decide;',

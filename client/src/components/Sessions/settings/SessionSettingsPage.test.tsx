@@ -49,6 +49,8 @@ const mockKeepsOpenRouterZdr = jest.fn();
 const mockShowsPublicNames = jest.fn();
 const mockHasAgentSignIn = jest.fn();
 const mockTakesManualInput = jest.fn();
+const mockHasGoogleSignInSwitch = jest.fn();
+const mockGoogleClientId = jest.fn();
 jest.mock('../../../domains/worker/workerRelease', () => ({
   ...(jest.requireActual('../../../domains/worker/workerRelease') as object),
   readWorkerCountsAiLimit: (...args: unknown[]) => mockCountsAiLimit(...args),
@@ -57,6 +59,11 @@ jest.mock('../../../domains/worker/workerRelease', () => ({
   readWorkerShowsPublicNames: (...args: unknown[]) => mockShowsPublicNames(...args),
   readWorkerHasAgentSignIn: (...args: unknown[]) => mockHasAgentSignIn(...args),
   readWorkerTakesManualInput: (...args: unknown[]) => mockTakesManualInput(...args),
+  readWorkerHasGoogleSignInSwitch: (...args: unknown[]) => mockHasGoogleSignInSwitch(...args),
+}));
+jest.mock('../../../utilities/session/googleSignIn', () => ({
+  ...(jest.requireActual('../../../utilities/session/googleSignIn') as object),
+  googleClientId: () => mockGoogleClientId(),
 }));
 
 jest.mock('./sessionSettingsWallet', () => ({
@@ -127,6 +134,8 @@ describe('SessionSettingsPage', () => {
     mockShowsPublicNames.mockResolvedValue(false);
     mockHasAgentSignIn.mockResolvedValue(false);
     mockTakesManualInput.mockResolvedValue(false);
+    mockHasGoogleSignInSwitch.mockResolvedValue(false);
+    mockGoogleClientId.mockReturnValue('');
     global.fetch = jest.fn(async (url: unknown, init: RequestInit = {}) => {
       posted.push({ url: String(url), body: JSON.parse(String(init.body || '{}')) });
       return { ok: true, status: 200, json: async () => ({ ok: true }) } as Response;
@@ -134,6 +143,30 @@ describe('SessionSettingsPage', () => {
   });
   afterEach(() => {
     global.fetch = originalFetch;
+  });
+
+  it('keeps the saved Google sign-in opt-out under Access and identity in Settings', async () => {
+    const saved = workerConfig({ googleSignInEnabled: false });
+    mockHasGoogleSignInSwitch.mockResolvedValue(true);
+    mockGoogleClientId.mockReturnValue('configured-google-client');
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(saved));
+    renderPage({ sessionConfig: saved });
+    await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+    fireEvent.click(screen.getByTestId('ce-setup-more-participation'));
+    fireEvent.click(screen.getByTestId('ce-setup-more-access'));
+
+    const access = screen.getByRole('region', { name: 'Access and identity' });
+    const checkbox = within(access).getByRole('checkbox', { name: 'Offer Google sign-in' });
+    expect(checkbox).not.toBeChecked();
+    expect(
+      within(screen.getByRole('region', { name: 'Participation' })).queryByRole('checkbox', {
+        name: 'Offer Google sign-in',
+      }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(checkbox);
+    expect(within(access).getByRole('checkbox', { name: 'Offer Google sign-in' })).toBeChecked();
+    expect(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE)).toBeEnabled();
+    expect(screen.getByTestId('ce-settings-content-changes')).toHaveTextContent('Offer Google sign-in');
   });
 
   it('exports a template listing the session’s files by name and privacy, without their contents', async () => {

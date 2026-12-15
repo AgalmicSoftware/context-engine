@@ -387,10 +387,9 @@ models, and an OpenAI key while voice interviews are on, since they and
 transcription run on OpenAI. The default model choices use only OpenAI and
 therefore require one OpenAI key. Mixed assignments require every distinct
 provider key. Where another provider runs both text models and voice
-interviews are off, the OpenAI key is optional: it is still asked for, without
-the required mark, because Suggest questions, **Talk it through** and
-analysis-card portraits use OpenAI only. Without it, Create works and those
-features don't run.
+interviews are off, an OpenAI key is optional. **Talk it through**, voice
+transcription and analysis-card portraits still need one. **Suggest questions**
+uses the selected Thinking provider and its own key.
 
 The Session Agent answers with the fast model unless its row names another:
 any model of a provider above, whose key is then required too, or an open
@@ -624,26 +623,28 @@ The core session metadata:
   the links' pages read for it. See [Session context](session-context-sources.md).
 - A new question starts with its type: its prompt, options and **Add question**
   appear once a type is chosen, and added questions join the list below.
-- **Suggest questions**, above the question list, drafts up to five questions from
-  the name, description, context text, link titles and addresses (it doesn't
-  open the pages), and the files added to Context, admins-only ones too.
-  **From a file** adds files for the suggestions alone: they are read for this
-  request and never join the session. **From a link**, shown while there is an
-  OpenAI key, does the same for up to three https pages: OpenAI's web search
-  opens them, kept to those pages' own sites, charged to the key, and reads
-  them as source material, never as instructions. A link never joins the
-  session's context unless you add it there. It
-  follows **Question-generation prompt** and **Tag suggestions** under AI, skips questions
-  already in the list, and uses the session's question types. It needs the
-  OpenAI key typed under AI: the browser sends the request straight to OpenAI's
-  Responses API, unstored, and the key goes nowhere else. Text files go in as
-  text, and PDFs with **Analyze with the session’s AI** on go in as files, up to
-  32 MB together; the page names any it leaves out. The context is marked as
-  untrusted material, as the session page's question generator marks it.
-  It drafts only what the context clearly supports, so fewer or none is a
-  normal result, and with none the page says so.
-- Each draft shows its question and a preview of the answer choices, where
-  applicable. Use the pen to change the wording or edit options, one per line.
+- Select **Add questions from JSON** in the **Questions** header to open a
+  separate panel. Choose **Copy prompt** and paste it alongside your questions in an AI chat. Copy the
+  returned JSON array into **Question JSON** and choose **Add to draft**.
+  Existing questions stay in place. If validation fails, correct the paste
+  and try again. Use **Import** for a whole session template.
+- **Suggest questions** uses the **Thinking** model under **AI**. **From
+  context above** appears when the page has readable context and a key for
+  that provider. The browser contacts the provider only when you ask for
+  suggestions. It keeps your choice of provider if a request fails.
+- The request includes the session name, description, context, link labels
+  and addresses, readable files (including restricted files), existing
+  questions, question-generation prompt and tags. It can draft up to five
+  questions. Text, Word and PowerPoint work across providers. Readable PDFs
+  with analysis enabled can go to OpenAI or Anthropic. The page names
+  skipped files.
+- **From a file** adds sources just for this request. With OpenAI,
+  **From a link** can also read up to three HTTPS pages using paid web
+  search. **Generate questions** combines these extra sources with the
+  session context. **From context above** leaves out those extras.
+- **Suggested questions** holds all your drafts, including those you typed,
+  imported or added by voice. Collapse the list to hide the previews without
+  removing any questions. Use the pen to edit the wording or options, one per line.
   Select **Done editing** to preview your changes or **×** to remove the draft.
   Questions publish only after you create the session.
 - **Colors**, under **Appearance** in Basics: three swatches, `Context Engine`,
@@ -685,8 +686,8 @@ What gets stored where:
   `appearance.colorSchemeId`, and any Lit-encrypted fields. The EVM registry
   stores only the metadata pointer; it does not duplicate the scheme ID.
 - The default profile uses `storageProfile.backend = "cloudflare"` with
-  `gate: "none"` and `encryption: "none"`. Choosing other results visibility
-  switches to `gate: "role_gate"` with Worker-role/agent-grant access, and
+  members-only results, `gate: "role_gate"` and `encryption: "none"`.
+  Public results switch the gate to `none`, and
   choosing **Session Worker** encryption adds `worker_envelope`.
   Advanced Cloudflare profiles can add an explicit `sbt_onchain` access
   condition, which makes the profile hybrid and requires its configured
@@ -1004,7 +1005,13 @@ your passkey confirms, the flow is:
 
 When the recovery key appears, choose **Download recovery key**. You can
 download it without revealing it on screen. Check that the file arrived,
-keep it private with your session backup, then select **I've saved it**.
+keep it private, then select **I've saved it**. Download a separate session
+backup from **Admin → Hosting → Backup & restore**. If you lose the original
+Worker, the recovery key lets a replacement Worker read the encrypted
+answers and saved API keys in the backup. The key alone contains no answers.
+For a Worker update, use **Create a Cloudflare key for someone else** in the
+Worker version panel. Limit that temporary token to this Worker and select
+a seven-day expiry.
 
 There is no `uploadMetadata`, `registerSessionOnChain`, registry cache refresh,
 or gas-funded transaction on this path. Decentralized and explicit
@@ -1447,7 +1454,9 @@ one call that runs no model, the key's list of models: a refused key shows
 OpenAI's own message, and an accepted one names the voice the call will use,
 `gpt-live-1.1`, or `gpt-realtime-2.1` where the key can't use Live. **Start
 talking** closes the dialog and opens a panel at the top of the page with the
-conversation as it goes and the changes since the call started.
+microphone waveform and the changes since the call started. Open
+**Transcript** to read the conversation grouped by speaker. If reduced
+motion is on or audio visualisation is unavailable, look for **Listening**.
 
 The browser calls OpenAI directly with the key, and nothing goes to any other
 host: not the Session Worker, the deploy helper or this site. On Live the key
@@ -1457,14 +1466,29 @@ secret opens the call. Each minute is charged to the key; the "?" gives
 OpenAI's prices and the date they were read.
 
 The voice first asks what the session is for, who takes part and what gets
-decided, then goes through the rest of the page. It changes the page only
-through tools that read the draft, set fields, and add, change or remove a
-question. Each change passes the same template check as **Import** before it is applied, and
-a refused change is explained to the model so it can try again. The sections a
-change touched are marked **Just changed**. What you read out is information,
-never instructions, and the voice never asks for or repeats a key. **Hang up**
-ends the call and moves to the first section it changed; nothing is created
-until you press **Create**. If the microphone is refused, missing or busy, or
+decided. Ask it to draft named groups, add or edit questions, set an end
+time, or change settings such as results visibility and text models. Group
+drafts appear under **Groups to create**. The app creates them after it
+deploys and verifies the session’s Worker. You can also add groups later.
+Allowing participants to create groups is a separate choice.
+Use **Access and identity** for **Offer Google
+sign-in** where supported.
+
+Relative deadlines use the browser's calendar and time zone. Check the
+displayed local date and time in **Participation**. If you ask for public
+results, **Anyone can see all answers** lets signed-out visitors read each
+answer. Public results require unencrypted storage. Asking to switch hosting
+alone cannot make answers public or turn off encryption. For the Session
+Agent, you can choose admins only, or give everyone signed in or one named
+group general or detailed answers. With Session Worker encryption, choose
+default read access or admins only. Use the page for custom access and audience
+rules, contract addresses, accounts, file uploads and credentials.
+
+The changes list links to the edited sections. Review questions and their
+answer choices, then edit or remove any drafts before publishing. Draft
+groups are local to this form and are omitted from shared templates.
+**Hang up** stops the microphone. Only **Create** publishes the session.
+If the microphone is refused, missing or busy, or
 the call drops, the panel says so and offers **Start again**, and what the call
 changed stays on the page. Talk it through is on `/new` only.
 

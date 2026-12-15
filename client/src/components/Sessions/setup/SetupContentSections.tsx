@@ -24,6 +24,7 @@ import SetupContextHtmlField from './SetupContextHtmlField';
 import InterviewSuggestedQuestionPrompt from '../../SurveyTool/InterviewSuggestedQuestionPrompt';
 import reviewStyles from '../../SurveyTool/CreateQuestionsAndSurveys.module.scss';
 import SetupQuestionTypes from './SetupQuestionTypes';
+import SetupQuestionJsonImport from './SetupQuestionJsonImport';
 import {
   asList,
   asRecord,
@@ -638,6 +639,7 @@ export const SetupQuestionsSection = ({
   open,
   onToggle,
   publisher = null,
+  mode,
   suggest = null,
 }: QuestionsProps) => {
   const questions = readSetupQuestions(draft);
@@ -659,6 +661,17 @@ export const SetupQuestionsSection = ({
   const [newType, setNewType] = useState('');
   const [newPrompt, setNewPrompt] = useState('');
   const [newOptions, setNewOptions] = useState('');
+  const [jsonOpen, setJsonOpen] = useState(false);
+  // Applying a voice change clones the whole draft. Reopen only for edits to the questions themselves.
+  const [collapsedAt, setCollapsedAt] = useState<string | null>(null);
+  const reviewOpen = collapsedAt === null;
+  const review = useRef<HTMLButtonElement>(null);
+  const importing = useRef(false);
+  useEffect(() => {
+    if (collapsedAt !== null && JSON.stringify(draft.questions) !== collapsedAt) setCollapsedAt(null);
+    if (importing.current) review.current?.focus();
+    importing.current = false;
+  }, [draft.questions, collapsedAt]);
   const save = (next: SetupQuestion[]) => onChange(['questions'], next);
   const update = (index: number, patch: Partial<SetupQuestion>) => {
     const edited = { ...questions[index], ...patch };
@@ -685,7 +698,40 @@ export const SetupQuestionsSection = ({
       }
       open={open}
       onToggle={onToggle}
-      quick={publisher}
+      action={
+        mode === 'create' && (
+          <button
+            id="ce-setup-question-json-toggle"
+            type="button"
+            className={styles.jsonToggle}
+            aria-expanded={jsonOpen}
+            aria-controls="ce-setup-question-json-panel"
+            data-testid="ce-setup-question-json-toggle"
+            onClick={() => setJsonOpen(!jsonOpen)}
+          >
+            <FontAwesomeIcon icon={jsonOpen ? faCaretUp : faCaretDown} aria-hidden="true" />
+            {tr('Add questions from JSON')}
+          </button>
+        )
+      }
+      quick={
+        mode === 'create' ? (
+          <>
+            <SetupQuestionJsonImport
+              open={jsonOpen}
+              questions={questions}
+              onAdd={(items) => {
+                importing.current = true;
+                save([...questions, ...items]);
+                if (!open) onToggle?.();
+              }}
+            />
+            {publisher}
+          </>
+        ) : (
+          publisher
+        )
+      }
     >
       <div className={styles.field}>
         <div className={styles.fieldLabelRow}>
@@ -732,56 +778,75 @@ export const SetupQuestionsSection = ({
         </>
       ) : null}
       {suggest}
-      {questions.map((question, index) => (
-        <article
-          key={keys[index]}
-          aria-label={tr('Question {number}', { number: index + 1 })}
-          className={styles.draftQuestion}
-          data-testid="ce-setup-question"
-        >
-          <InterviewSuggestedQuestionPrompt
-            prompt={question.prompt}
-            type={question.type}
-            options={question.options}
-            singleSelect={question.singleSelect}
-            scale={question.scale}
-            voiceCredits={question.voiceCredits}
-            onChange={(prompt) => update(index, { prompt })}
-            actions={
-              <button
-                type="button"
-                className={reviewStyles.removeQuestionButton}
-                aria-label={tr('Remove question {number}', { number: index + 1 })}
-                onClick={() => save(questions.filter((_entry, at) => at !== index))}
+      {questions.length > 0 && (
+        <section aria-labelledby="ce-setup-suggested-title" className={styles.suggestedQuestions}>
+          <button
+            type="button"
+            id="ce-setup-suggested-title"
+            data-testid="ce-setup-suggested-toggle"
+            ref={review}
+            className={styles.reviewToggle}
+            aria-expanded={reviewOpen}
+            aria-controls="ce-setup-suggested-list"
+            onClick={() => setCollapsedAt(reviewOpen ? JSON.stringify(draft.questions) : null)}
+          >
+            <FontAwesomeIcon icon={reviewOpen ? faCaretUp : faCaretDown} aria-hidden="true" />
+            {tr('Suggested questions')} ({questions.length})
+          </button>
+          <div hidden={!reviewOpen} id="ce-setup-suggested-list">
+            {questions.map((question, index) => (
+              <article
+                key={keys[index]}
+                aria-label={tr('Question {number}', { number: index + 1 })}
+                className={styles.draftQuestion}
+                data-testid="ce-setup-question"
               >
-                <FontAwesomeIcon icon={faTimes} />
-              </button>
-            }
-            editor={
-              setupQuestionUsesOptions(question.type) ? (
-                <Input
-                  type="textarea"
-                  rows={Math.max(2, Math.min(8, question.options?.length || 0))}
-                  aria-label={tr('Question {number} options, one per line', { number: index + 1 })}
-                  value={(question.options || []).join('\n')}
-                  onChange={(event) => update(index, { options: event.target.value.split('\n') })}
-                  onBlur={(event) => update(index, { options: splitOptions(event.target.value) })}
+                <InterviewSuggestedQuestionPrompt
+                  prompt={question.prompt}
+                  type={question.type}
+                  options={question.options}
+                  singleSelect={question.singleSelect}
+                  scale={question.scale}
+                  voiceCredits={question.voiceCredits}
+                  onChange={(prompt) => update(index, { prompt })}
+                  actions={
+                    <button
+                      type="button"
+                      className={reviewStyles.removeQuestionButton}
+                      aria-label={tr('Remove question {number}', { number: index + 1 })}
+                      onClick={() => save(questions.filter((_entry, at) => at !== index))}
+                    >
+                      <FontAwesomeIcon icon={faTimes} />
+                    </button>
+                  }
+                  editor={
+                    setupQuestionUsesOptions(question.type) ? (
+                      <Input
+                        type="textarea"
+                        rows={Math.max(2, Math.min(8, question.options?.length || 0))}
+                        aria-label={tr('Question {number} options, one per line', { number: index + 1 })}
+                        value={(question.options || []).join('\n')}
+                        onChange={(event) => update(index, { options: event.target.value.split('\n') })}
+                        onBlur={(event) => update(index, { options: splitOptions(event.target.value) })}
+                      />
+                    ) : null
+                  }
                 />
-              ) : null
-            }
-          />
-          {question.scale ? (
-            <p className={styles.hint}>
-              {tr('Scale {min} ({minLabel}) to {max} ({maxLabel})', {
-                min: question.scale.min,
-                minLabel: question.scale.minLabel ?? '',
-                max: question.scale.max,
-                maxLabel: question.scale.maxLabel ?? '',
-              })}
-            </p>
-          ) : null}
-        </article>
-      ))}
+                {question.scale ? (
+                  <p className={styles.hint}>
+                    {tr('Scale {min} ({minLabel}) to {max} ({maxLabel})', {
+                      min: question.scale.min,
+                      minLabel: question.scale.minLabel ?? '',
+                      max: question.scale.max,
+                      maxLabel: question.scale.maxLabel ?? '',
+                    })}
+                  </p>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
     </SetupSection>
   );
 };
@@ -918,27 +983,11 @@ export const ManualInputChoice = ({
   />
 );
 
-// Whether the session's page offers "Continue with Google". In setup and in settings; on unless unticked.
-const GoogleSignInChoice = ({ draft, onChange }: Pick<SetupSectionProps, 'draft' | 'onChange'>) => (
-  <SetupCheck
-    id="ce-setup-google-sign-in"
-    label={tr('Offer Google sign-in')}
-    help={tr(
-      'Shows “Continue with Google” in this session’s log-in window. Unticked, the button is left out there; accounts already made with Google keep working. Changing it signs nobody out.',
-    )}
-    checked={draft.googleSignInEnabled !== false}
-    testId="ce-setup-google-sign-in"
-    onChange={(checked) => onChange(['googleSignInEnabled'], checked)}
-  />
-);
-
 type ParticipationProps = SetupSectionProps & {
   /** End times and instructions for AI agents apply only to Worker-hosted sessions. */
   workerHosted: boolean;
   /** /new: true when the session's Worker takes manual input. Settings has its own switch and leaves this out. */
   manualInputSupported?: boolean;
-  /** True where this site offers Google sign-in and the session's Worker keeps the choice to leave it out. */
-  googleSignInSupported?: boolean;
   /** False when the session's Worker predates keeping AI draft text for admins. */
   draftTextSupported?: boolean;
   /** False when the session's Worker would refuse the note on where research data goes. */
@@ -959,7 +1008,6 @@ export const SetupParticipationSection = ({
   mode,
   workerHosted,
   manualInputSupported = false,
-  googleSignInSupported = false,
   draftTextSupported,
   dataNoteSupported = true,
   gptLive11Supported = true,
@@ -1018,10 +1066,6 @@ export const SetupParticipationSection = ({
         {/* /new only: Settings has its own switch. A box ticked before the Worker changed stays, so it can be unticked. */}
         {mode === 'create' && (manualInputSupported || draft.manualInputEnabled === true) ? (
           <ManualInputChoice id="ce-setup-manual-input" draft={draft} onChange={onChange} />
-        ) : null}
-        {/* A box unticked before the Worker changed stays, so it can be ticked again. */}
-        {googleSignInSupported || draft.googleSignInEnabled === false ? (
-          <GoogleSignInChoice draft={draft} onChange={onChange} />
         ) : null}
       </>
     ) : null}

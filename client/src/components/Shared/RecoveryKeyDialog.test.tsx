@@ -41,6 +41,7 @@ test('downloads the key, identity, fingerprint and restore instructions', async 
   const onContinue = jest.fn();
   render(<RecoveryKeyDialog value={value} onContinue={onContinue} />);
   expect(screen.getByRole('dialog')).toHaveAccessibleName('Recovery key');
+  expect(screen.getByRole('dialog')).toHaveTextContent(/key and a separate session backup.*restore/i);
   const [first] = screen.getAllByRole('button');
   expect(first).toHaveAccessibleName('Download recovery key');
   fireEvent.click(first);

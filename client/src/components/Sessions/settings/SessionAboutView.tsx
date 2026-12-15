@@ -173,7 +173,12 @@ const SessionAboutView = ({
               editProfile={ignoreEdit}
               names={support.namesPublic ? <SettingsNamesPublicField draft={draft} onChange={ignoreEdit} /> : null}
             />
-            <SetupAccessSection {...section('access')} {...support.policy} editProfile={ignoreEdit} />
+            <SetupAccessSection
+              {...section('access')}
+              {...support.policy}
+              {...support.access}
+              editProfile={ignoreEdit}
+            />
             <SetupHostingSection {...section('hosting')} {...support.policy} editProfile={ignoreEdit} />
             <SettingsAiSection
               draft={draft}

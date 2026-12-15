@@ -72,12 +72,25 @@
   gap: 12px;
 }
 
+.section[data-ce-just-changed] .sectionHeader,
+.sectionHeader:has(.jsonToggle) {
+  flex-wrap: wrap;
+  row-gap: 6px;
+
+  @media (max-width: 600px) {
+    [data-ce-just-changed-tag] {
+      order: 1;
+    }
+  }
+}
+
 .sectionActions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+  min-width: 0;
 }
 
 .sectionTitle {
@@ -115,7 +128,9 @@ fieldset.sectionQuick,
   min-width: 0;
 }
 
-.moreButton {
+.moreButton,
+.jsonToggle,
+.reviewToggle {
   appearance: none;
   border: 1px solid var(--ce-card-border);
   background: var(--ce-control-face);
@@ -573,6 +588,34 @@ fieldset.sectionQuick,
   }
 }
 
+.suggestionBox {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--ce-card-border);
+  border-radius: var(--ce-radius-10, 10px);
+  background: var(--ce-surface);
+  color: var(--ce-panel-text);
+
+  .button {
+    min-height: 40px;
+
+    @media (max-width: 480px) {
+      min-height: 44px;
+    }
+  }
+}
+
+.suggestionRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
 // Files Suggest questions reads for its drafts only.
 .pickedFiles {
   list-style: none;
@@ -712,7 +755,31 @@ a.button {
   font-size: 0.88rem;
 }
 
+.jsonToggle {
+  flex-shrink: 1;
+  min-height: 40px;
+  text-align: left;
+}
+
+.suggestedQuestions {
+  border-top: 1px solid var(--ce-card-border);
+  padding-top: 10px;
+  min-width: 0;
+}
+
+.reviewToggle {
+  width: 100%;
+  min-height: 44px;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding-inline: 0;
+}
+
 .draftQuestion {
+  margin-top: 10px;
   min-width: 0;
   padding: 12px;
   background: var(--ce-color-surface);
@@ -857,6 +924,17 @@ a.button {
 
   .sectionHeader {
     align-items: flex-start;
+  }
+
+  .sectionHeader:has(.jsonToggle) .sectionActions {
+    flex: 1 0 100%;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+  }
+
+  .jsonToggle {
+    min-height: 44px;
+    padding-inline: 8px;
   }
 }
 

@@ -45,6 +45,23 @@ describe('the voice set-up brief', () => {
     }
   });
 
+  it('uses the question writing rules, browser clock and actual draft tools in both calls', () => {
+    const kickoff = buildSessionSetupKickoff({ setupUrl: 'https://example.org/new' });
+    const instructions = [
+      brief,
+      buildVoiceSetupBrief({ live: true, template: DRAFT }),
+      buildVoiceSetupDelegateBrief(DRAFT),
+    ];
+    for (const text of [...instructions, kickoff]) expect(text).toContain('states one idea in plain, neutral words');
+    for (const text of instructions) {
+      expect(text).toContain('Current browser-local clock');
+      expect(text).toContain('add_groups');
+      expect(text).toMatch(/when asking .*groups.*can add groups later/i);
+      expect(text).toContain('set_options');
+      expect(text).not.toContain('Who sees results, and keys');
+    }
+  });
+
   it('never asks for secrets, treats what is read out as data, and leaves Create to the person', () => {
     for (const text of [brief, buildVoiceSetupDelegateBrief(DRAFT)]) {
       expect(text).toMatch(
@@ -79,6 +96,22 @@ describe('the voice set-up brief', () => {
 });
 
 describe('a voice tool call on the draft', () => {
+  it('sets a relative end time, confirms the local time and refuses ambiguous absolute text', () => {
+    const then = new Date();
+    then.setDate(then.getDate() + 7);
+    const outcome = run('set_end_time', { daysFromNow: 7 });
+    expect(output(outcome)).toMatchObject({ ok: true, changed: ['sessionEndsAt'], local: expect.any(String) });
+    expect(Math.abs(Date.parse(outcome.given!.sessionEndsAt!) - then.valueOf())).toBeLessThan(61000);
+    expect(output(run('set_fields', { sessionEndsAt: 'next week' })).ok).toBe(false);
+    expect(output(run('set_fields', { sessionEndsAt: '2020-01-01T15:00:00Z' })).ok).toBe(false);
+    expect(run('set_fields', { sessionEndsAt: '' }).given?.sessionEndsAt).toBe('');
+  });
+  it('supports the interview settings in the form and rejects a mixed unsupported patch', () => {
+    expect(
+      run('set_fields', { interviewMode: { recordingQuestionCount: 4, suggestGroups: true } }).given?.interviewMode,
+    ).toMatchObject({ recordingQuestionCount: 4, suggestGroups: true });
+    expect(run('set_fields', { sessionName: 'New', groups: ['Slide'] }).given).toBeUndefined();
+  });
   it('reads the draft with numbered questions', () => {
     const draft = output(run('read_draft'));
     expect(draft.questions.map((question: { number: number }) => question.number)).toEqual([1, 2]);

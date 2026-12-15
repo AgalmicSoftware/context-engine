@@ -66,7 +66,17 @@ describe('sessionWizardResourceConfig', () => {
       'litAccountApiKey',
     ]);
     for (const field of fields) expect(field.help).toMatch(/\w.*\./);
-    expect(resolveSessionWizardResourceSecretFields('ai', null)[0].help).toMatch(/straight to OpenAI/);
+    for (const [provider, name] of [
+      ['openai', 'OpenAI'],
+      ['openrouter', 'OpenRouter'],
+      ['anthropic', 'Anthropic'],
+    ]) {
+      const ai = { models: { thinking: { provider } } };
+      const field = resolveSessionWizardResourceSecretFields('ai', ai).find((entry) => entry.key === `${provider}Key`);
+      expect(field?.help).toContain(
+        `When ${name} is your Thinking provider, Suggest questions sends it straight to ${name}.`,
+      );
+    }
   });
 
   it('asks for an OpenAI key, but optionally, where only transcription uses OpenAI', () => {
@@ -74,7 +84,8 @@ describe('sessionWizardResourceConfig', () => {
     const [router, openai] = resolveSessionWizardResourceSecretFields('ai', openRouter);
     expect(router).toMatchObject({ key: 'openrouterKey', required: true });
     expect(openai).toMatchObject({ key: 'openaiKey', required: false });
-    expect(openai.help).toMatch(/^Optional: .*Voice interviews, transcription of recorded answers, Suggest questions/);
+    expect(openai.help).toContain('An OpenAI key is optional');
+    expect(openai.help).not.toContain('Suggest questions');
     // Create sends the optional key only once it is typed.
     expect(resolveSessionWizardAiSecretFieldsToSend(openRouter, {})).toEqual(['openrouterKey']);
     expect(resolveSessionWizardAiSecretFieldsToSend(openRouter, { openaiKey: ' sk-1 ' })).toEqual([

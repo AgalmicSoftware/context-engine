@@ -1802,6 +1802,19 @@ $muted-text: var(--ce-panel-text-muted);
   min-width: 0;
 }
 
+@media (max-width: 600px) {
+  .pendingWorkerGroups {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .pendingWorkerGroupCard {
+    padding: 10px;
+    min-width: 0;
+  }
+}
+
 .interviewModePanel {
   display: grid;
   gap: 12px;

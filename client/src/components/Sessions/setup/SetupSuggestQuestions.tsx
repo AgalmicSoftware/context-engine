@@ -1,26 +1,25 @@
 /** @file SetupSuggestQuestions.tsx: "Suggest questions" on /new. */
-import { useContext, useRef, useState } from 'react';
-import { ReactReduxContext } from 'react-redux';
+import { useEffect, useRef, useState } from 'react';
 import { Input } from 'reactstrap';
 
-import SessionWizardInfoTooltip from '../SessionWizardInfoTooltip';
-import useSessionWizardTooltipPreference from '../hooks/useSessionWizardTooltipPreference';
-import type { PendingContextFiles } from './SetupContextSources';
 import { contextFileAccept } from '../../../utilities/docLibrary/contextSources';
-import { SetupField, setupHelpId } from './SetupPrimitives';
+import { tr, trPlural } from '../../../utilities/i18n/translate';
+import { AI_PROVIDER_OPTIONS } from '../sessionWizardAiConfig';
+import { readContextFiles, type PendingContextFiles } from './SetupContextSources';
+import { SetupField, SetupHelp, setupHelpId } from './SetupPrimitives';
 import {
   MAX_SUGGESTION_LINKS,
   SUGGESTED_QUESTION_COUNT,
   hasSuggestionContext,
   readSuggestionLinks,
   suggestSetupQuestions,
+  suggestionProvider,
 } from './setupQuestionSuggestions';
-import type { SetupDraft, SetupQuestion } from './setupSectionTypes';
+import { asList, asRecord, type SetupDraft, type SetupQuestion } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
-import { tr, trPlural } from '../../../utilities/i18n/translate';
 
 const ABOUT = tr(
-  'Drafts up to {count} questions from this page’s context with your OpenAI key, following the question-generation prompt and tag suggestions under AI, and none when nothing in the context clearly supports one. It reads the name, description and context, link titles and addresses (not the linked pages), the files you added, admins-only ones too, and any file picked with From a file or page given with From a link, neither of which is added to the session, so check each draft. Drafts join the list below, where you can edit or remove them; none reach the session before Create.',
+  'Drafts up to {count} questions with your Thinking provider and key. The request includes the name, description, context, link titles and addresses, supported files, existing questions, prompt and tags. Review drafts before Create.',
   { count: SUGGESTED_QUESTION_COUNT },
 );
 const LINKS_ABOUT = tr(
@@ -28,51 +27,96 @@ const LINKS_ABOUT = tr(
   { count: MAX_SUGGESTION_LINKS },
 );
 
+const FILE_ACCEPT = contextFileAccept({ images: false });
+const TEXT_ACCEPT = FILE_ACCEPT.split(',')
+  .filter((entry) => entry !== '.pdf' && entry !== 'application/pdf')
+  .join(',');
+
 type Props = {
   draft: SetupDraft;
   pending: PendingContextFiles;
-  /** The OpenAI key typed under AI. */
+  /** Only the key for this draft's Thinking provider. */
   apiKey: string;
-  /** Appends drafts to the draft's questions as they stand then. */
+  /** Append to the current list, retaining edits made while the provider answered. */
   onAdd: (questions: SetupQuestion[]) => void;
 };
 
 export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) => {
-  const tooltipsEnabled = useSessionWizardTooltipPreference(useContext(ReactReduxContext)?.store ?? null);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<{ alert: boolean; message: string }>({ alert: false, message: '' });
-  // Files picked here are read with the context's files, PDFs included, but only for these drafts: they never join
-  // the session's context.
+  const [status, setStatus] = useState<{ alert: boolean; message: string } | null>(null);
   const [picked, setPicked] = useState<Record<string, File>>({});
-  // Pages OpenAI reads for these drafts only; like picked files, they never join the session's context.
   const [linksOpen, setLinksOpen] = useState(false);
   const [linkText, setLinkText] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
-  const files = { ...pending.files };
+  const request = useRef<AbortController | null>(null);
+  // The organiser can edit or import questions while the model is answering.
+  const currentQuestions = useRef(draft.questions);
+  currentQuestions.current = draft.questions;
+  const provider = suggestionProvider(draft);
+  const label = AI_PROVIDER_OPTIONS.find((entry) => entry.value === provider)?.label || '';
+  const ready = !!provider && !!apiKey.trim();
+  const showContext = ready && hasSuggestionContext(draft, pending);
+  const allowLinks = ready && provider === 'openai';
+  const showLinks = allowLinks && linksOpen;
+  const typed = showLinks ? readSuggestionLinks(linkText) : { links: [], error: '' };
+  const pickedNames = Object.keys(picked);
+  const showExtras = ready && (showLinks || pickedNames.length > 0);
+  const extras: PendingContextFiles = { ...pending, files: {} };
   for (const [name, file] of Object.entries(picked)) {
-    // A picked file never hides a context file of the same name: it is read as "name (2)".
+    // A picked file never hides a context file of the same name.
     let key = name;
-    for (let n = 2; key in files; n += 1) key = `${name} (${n})`;
-    files[key] = { file, analyze: true };
+    for (let n = 2; key in pending.files || key in extras.files; n += 1) key = `${name} (${n})`;
+    extras.files[key] = { file, analyze: true };
   }
-  const sources: PendingContextFiles = { ...pending, files };
-  const hasKey = !!apiKey.trim();
-  const typed = hasKey && linksOpen ? readSuggestionLinks(linkText) : { links: [], error: '' };
-  const blocked = !hasKey
-    ? tr('Add an OpenAI key under AI to get suggestions.')
-    : typed.error ||
-      (!hasSuggestionContext(draft, sources, typed.links) ? tr('Add some context first: text, links or a file.') : '');
-  const suggest = async () => {
+  const canGenerate = showExtras && !typed.error && hasSuggestionContext({ ai: draft.ai }, extras, typed.links);
+  const restricted =
+    showContext &&
+    readContextFiles(draft).some(
+      ({ name, adminsOnly, groupIds }) =>
+        (adminsOnly || groupIds?.length) &&
+        pending.files[name] &&
+        hasSuggestionContext({ ai: draft.ai }, { ...pending, files: { [name]: pending.files[name] } }),
+    );
+
+  // The wizard clones the draft on each edit. Compare input values, excluding the question list so edits can continue.
+  const ai = asRecord(draft.ai);
+  const inputs = JSON.stringify([
+    draft.sessionName,
+    draft.sessionInfo,
+    draft.sessionContext,
+    draft.contextFiles,
+    draft.questionsGenPrompt,
+    draft.defaultTags,
+    asRecord(ai.models).thinking,
+    ai.reasoningEffort,
+    ai.openrouterZdr,
+  ]);
+  useEffect(() => {
+    setBusy(false);
+    setStatus(null);
+    return () => {
+      request.current?.abort();
+      request.current = null;
+    };
+  }, [inputs, pending.files, apiKey, picked, linksOpen, linkText]);
+
+  const suggest = async (includeExtras: boolean) => {
+    if (request.current || !(includeExtras ? canGenerate : showContext)) return;
+    const controller = new AbortController();
+    request.current = controller;
     setBusy(true);
     setStatus({ alert: false, message: tr('Drafting questions…') });
     try {
       const { questions, skipped } = await suggestSetupQuestions({
         draft,
-        pending: sources,
+        getCurrentQuestions: () => asList(currentQuestions.current),
+        pending: includeExtras ? { ...pending, files: { ...pending.files, ...extras.files } } : pending,
         apiKey,
-        links: typed.links,
+        links: includeExtras ? typed.links : [],
+        fetchImpl: (url, init) => fetch(url, { ...init, signal: controller.signal }),
       });
-      onAdd(questions);
+      if (controller.signal.aborted) return;
+      if (questions.length) onAdd(questions);
       const added = questions.length
         ? trPlural(
             questions.length,
@@ -83,66 +127,95 @@ export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) 
         : tr('No new questions: nothing in the context clearly supports one.');
       setStatus({
         alert: false,
-        message: skipped.length
-          ? tr('{added} Not sent to the AI: {files}, too large to send together or unreadable.', {
-              added,
-              files: skipped.join(', '),
-            })
-          : added,
+        message: skipped.length ? tr('{added} Skipped {files}.', { added, files: skipped.join(', ') }) : added,
       });
     } catch (error) {
-      setStatus({ alert: true, message: error instanceof Error ? error.message : tr('Couldn’t draft questions.') });
+      if (!controller.signal.aborted) {
+        setStatus({ alert: true, message: error instanceof Error ? error.message : tr('Couldn’t draft questions.') });
+      }
     } finally {
-      setBusy(false);
+      if (!controller.signal.aborted) {
+        request.current = null;
+        setBusy(false);
+      }
     }
   };
+
+  let guidance = typed.error;
+  if (!provider) guidance = tr('Choose a supported Thinking provider under AI.');
+  else if (!ready) guidance = tr('Add a key for {provider} under AI.', { provider: label });
+  else if (!typed.error && ((pickedNames.length && !canGenerate) || (!showContext && !showExtras))) {
+    guidance =
+      provider === 'openrouter'
+        ? tr('OpenRouter accepts text, Word and PowerPoint files here. PDFs need OpenAI or Anthropic.')
+        : tr('Add context that {provider} can read.', { provider: label });
+  }
+  const aboutId = setupHelpId('ce-setup-suggest');
+  const about = restricted ? `${aboutId} ce-setup-suggest-restricted` : aboutId;
   return (
-    <>
-      <div className={`${styles.buttonRow} ${styles.centeredRow}`}>
-        <button
-          type="button"
-          className={styles.button}
-          disabled={busy || !!blocked}
-          aria-describedby="ce-setup-suggest-about"
-          data-testid="ce-setup-suggest-questions"
-          onClick={() => void suggest()}
-        >
-          {busy ? tr('Suggesting…') : tr('Suggest questions')}
-        </button>
-        <SessionWizardInfoTooltip
-          enabled={tooltipsEnabled}
-          id="ce-setup-suggest-tip"
-          content={ABOUT}
-          placement="top"
-          ariaLabel={tr('About Suggest questions')}
-        />
-        <button
-          type="button"
-          className={styles.button}
-          disabled={busy}
-          aria-describedby="ce-setup-suggest-about"
-          data-testid="ce-setup-suggest-from-file"
-          onClick={() => fileInput.current?.click()}
-        >
-          {tr('From a file')}
-        </button>
-        {hasKey ? (
+    <div
+      className={styles.suggestionBox}
+      role="group"
+      aria-labelledby="ce-setup-suggest-title"
+      data-testid="ce-setup-suggest-box"
+    >
+      <div className={styles.suggestionRow}>
+        <div className={`${styles.buttonRow} ${styles.centeredRow}`}>
+          <span className={styles.fieldLabelRow}>
+            <span id="ce-setup-suggest-title" className={styles.fieldLabel}>
+              {tr('Suggest questions')}
+            </span>
+            <SetupHelp id="ce-setup-suggest" label={tr('Suggest questions')} help={ABOUT} />
+          </span>
+          {provider ? (
+            <span className={styles.hint} data-testid="ce-setup-suggest-provider">
+              {tr('Thinking')} · {label}
+            </span>
+          ) : null}
+        </div>
+        <div className={styles.buttonRow}>
+          {showContext ? (
+            <button
+              type="button"
+              className={`${styles.button} ${styles.primaryButton}`}
+              disabled={busy}
+              aria-describedby={about}
+              data-testid="ce-setup-suggest-questions"
+              onClick={() => void suggest(false)}
+            >
+              {tr('From context above')}
+            </button>
+          ) : null}
           <button
             type="button"
             className={styles.button}
             disabled={busy}
-            aria-expanded={linksOpen}
-            aria-controls="ce-setup-suggest-links-field"
-            data-testid="ce-setup-suggest-from-link"
-            onClick={() => setLinksOpen((open) => !open)}
+            aria-describedby={about}
+            data-testid="ce-setup-suggest-from-file"
+            onClick={() => fileInput.current?.click()}
           >
-            {tr('From a link')}
+            {tr('From a file')}
           </button>
-        ) : null}
+          {allowLinks ? (
+            <button
+              type="button"
+              className={styles.button}
+              disabled={busy}
+              aria-expanded={linksOpen}
+              aria-controls="ce-setup-suggest-links-field"
+              data-testid="ce-setup-suggest-from-link"
+              onClick={() => setLinksOpen((open) => !open)}
+            >
+              {tr('From a link')}
+            </button>
+          ) : null}
+        </div>
       </div>
-      <span id="ce-setup-suggest-about" className={styles.srOnly}>
-        {ABOUT}
-      </span>
+      {restricted ? (
+        <p id="ce-setup-suggest-restricted" className={styles.hint}>
+          {tr('{provider} will also receive restricted context files.', { provider: label })}
+        </p>
+      ) : null}
       <input
         ref={fileInput}
         type="file"
@@ -150,7 +223,8 @@ export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) 
         className={styles.srOnly}
         tabIndex={-1}
         aria-hidden="true"
-        accept={contextFileAccept({ images: false })}
+        accept={provider === 'openrouter' ? TEXT_ACCEPT : FILE_ACCEPT}
+        disabled={busy}
         data-testid="ce-setup-suggest-file-input"
         onChange={(event) => {
           const files = Array.from(event.target.files || []);
@@ -158,7 +232,7 @@ export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) 
           event.target.value = '';
         }}
       />
-      {hasKey && linksOpen ? (
+      {showLinks ? (
         <div id="ce-setup-suggest-links-field">
           <SetupField inline id="ce-setup-suggest-links" label={tr('Links to read')} help={LINKS_ABOUT}>
             <Input
@@ -178,14 +252,15 @@ export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) 
           </SetupField>
         </div>
       ) : null}
-      {Object.keys(picked).length ? (
+      {pickedNames.length ? (
         <ul className={styles.pickedFiles} data-testid="ce-setup-suggest-files">
-          {Object.keys(picked).map((name) => (
+          {pickedNames.map((name) => (
             <li key={name}>
               <span>{name}</span>
               <button
                 type="button"
                 className={styles.button}
+                disabled={busy}
                 aria-label={tr('Remove {name}', { name })}
                 onClick={() =>
                   setPicked((current) =>
@@ -199,15 +274,32 @@ export const SetupSuggestQuestions = ({ draft, pending, apiKey, onAdd }: Props) 
           ))}
         </ul>
       ) : null}
-      {blocked || status.message ? (
+      {showExtras ? (
+        <div className={`${styles.buttonRow} ${styles.centeredRow}`}>
+          <button
+            type="button"
+            className={`${styles.button} ${styles.primaryButton}`}
+            disabled={busy || !canGenerate}
+            data-testid="ce-setup-suggest-generate"
+            aria-describedby={`${about} ce-setup-suggest-extras`}
+            onClick={() => void suggest(true)}
+          >
+            {tr('Generate questions')}
+          </button>
+          <span className={styles.hint} id="ce-setup-suggest-extras">
+            {tr('These sources go with the context above for this request only.')}
+          </span>
+        </div>
+      ) : null}
+      {status || guidance ? (
         <p
-          className={status.alert && !blocked ? styles.errorText : styles.hint}
-          role={status.alert && !blocked ? 'alert' : 'status'}
+          className={status?.alert ? styles.errorText : styles.hint}
+          role={status?.alert ? 'alert' : 'status'}
           data-testid="ce-setup-suggest-status"
         >
-          {blocked || status.message}
+          {status?.message || guidance}
         </p>
       ) : null}
-    </>
+    </div>
   );
 };

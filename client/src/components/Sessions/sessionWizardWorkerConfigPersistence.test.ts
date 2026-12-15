@@ -773,7 +773,7 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
     expect(await google({ googleSignInEnabled: false }, null)).toBe(false);
     expect(await google({ googleSignInEnabled: false }, EXISTS)).toBe(false);
     expect(await google({ googleSignInEnabled: false }, null, ['manual_input_v1'])).toBe(
-      'This Session Worker is too old to leave out Google sign-in. Tick Offer Google sign-in under Participation, or update the Worker, then try again.',
+      'This Session Worker is too old to leave out Google sign-in. Tick Offer Google sign-in under Access and identity, or update the Worker, then try again.',
     );
     expect(await google({ googleSignInEnabled: false }, null, null)).toBe(
       "The Session Worker couldn't be checked for the Google sign-in choice, so the settings weren't saved. Try again.",

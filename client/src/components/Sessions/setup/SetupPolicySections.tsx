@@ -449,10 +449,13 @@ const EnvelopeRules = ({
 type AccessProps = PolicyProps & {
   /** On-chain sessions: the SBT gates panel. */
   gates?: React.ReactNode;
+  /** True where this site offers Google sign-in and the session's Worker keeps the choice to leave it out. */
+  googleSignInSupported?: boolean;
 };
 
 export const SetupAccessSection = ({
   draft,
+  onChange,
   mode,
   open,
   onToggle,
@@ -460,6 +463,7 @@ export const SetupAccessSection = ({
   editProfile,
   registryChainId,
   gates = null,
+  googleSignInSupported = false,
 }: AccessProps) => {
   const profile = profileOf(draft);
   const sectionConflicts = conflicts.filter((conflict) => conflict.section === 'access');
@@ -483,6 +487,19 @@ export const SetupAccessSection = ({
       <SetupFact id="ce-setup-sign-in" label={tr('Sign-in')} help={SIGN_IN_HELP} testId="ce-setup-sign-in">
         {signInMethods(profile)}
       </SetupFact>
+      {/* Keep an existing opt-out visible so it can be reversed even if support changes. */}
+      {workerHosted && (googleSignInSupported || draft.googleSignInEnabled === false) ? (
+        <SetupCheck
+          id="ce-setup-google-sign-in"
+          label={tr('Offer Google sign-in')}
+          help={tr(
+            'Shows “Continue with Google” in this session’s log-in window. Unticked, the button is left out there; accounts already made with Google keep working. Changing it signs nobody out.',
+          )}
+          checked={draft.googleSignInEnabled !== false}
+          testId="ce-setup-google-sign-in"
+          onChange={(checked) => onChange(['googleSignInEnabled'], checked)}
+        />
+      ) : null}
       <SetupFact
         id="ce-setup-permissions"
         label={tr('Permissions')}

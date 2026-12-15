@@ -58,7 +58,7 @@ const RecoveryKeyDialog = ({ value, onContinue }: { value: RecoveryKeyDisplay; o
         <h2 id="ce-recovery-key-title">{value.recoveryKey ? tr('Recovery key') : tr('Save your recovery key')}</h2>
         <p>
           {tr(
-            'This key unlocks encrypted session data and saved service credentials. Keep it private with your session backup.',
+            'If you lose your Worker, you need this key and a separate session backup to restore encrypted answers and saved API keys. Keep the key private.',
           )}
         </p>
         {value.keyPreserved && (
