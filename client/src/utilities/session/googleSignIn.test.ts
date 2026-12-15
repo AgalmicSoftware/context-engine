@@ -21,6 +21,12 @@ describe("a site's Google client", () => {
     expect(googleClientIdFor('https://contextengine.sh')).toBe('own-client.apps.googleusercontent.com');
   });
 
+  it('is switched off everywhere by a build that sets `off`', () => {
+    process.env.REACT_APP_CE_GOOGLE_CLIENT_ID = ' OFF ';
+    expect(googleClientIdFor('https://contextengine.sh')).toBe('');
+    expect(googleClientIdFor('https://sessions.example.test')).toBe('');
+  });
+
   it('is absent on a site with no setting that is not Context Engine’s own, so no button shows there', () => {
     delete process.env.REACT_APP_CE_GOOGLE_CLIENT_ID;
     expect(googleClientIdFor('https://contextengine.sh')).toMatch(/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/);
@@ -47,6 +53,17 @@ describe("a session's offer of Google sign-in", () => {
     expect(googleSignInOffered({ googleSignInEnabled: false })).toBe(false);
     delete process.env.REACT_APP_CE_GOOGLE_CLIENT_ID;
     expect(googleSignInOffered({ googleSignInEnabled: true })).toBe(false);
+  });
+
+  it('waits, in a session a Worker hosts, for that Worker to keep the choice', () => {
+    process.env.REACT_APP_CE_GOOGLE_CLIENT_ID = 'own-client.apps.googleusercontent.com';
+    // An older Worker: its admin has no box to untick, so no card they could not remove.
+    expect(googleSignInOffered({}, { keepsChoice: false })).toBe(false);
+    expect(googleSignInOffered({ googleSignInEnabled: true }, { keepsChoice: false })).toBe(false);
+    expect(googleSignInOffered({}, { keepsChoice: true })).toBe(true);
+    expect(googleSignInOffered({ googleSignInEnabled: false }, { keepsChoice: true })).toBe(false);
+    // No Worker session (the site's own window, an on-chain session): the site decides.
+    expect(googleSignInOffered({}, null)).toBe(true);
   });
 });
 

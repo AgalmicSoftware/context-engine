@@ -163,7 +163,7 @@ describe("waiting for Google's answer", () => {
   it.each([
     [{ error: 'access_denied' }, 'cancelled'],
     [{ error: 'server_error' }, 'refused'],
-    // Signed in, with the folder's box unticked: there is nowhere to keep the file.
+    // Signed in without the folder: there is nowhere to keep the file.
     [{ accessToken: 'token-1', scope: 'openid email' }, 'folder_not_allowed'],
   ])('fails plainly on %j', async (answer, reason) => {
     const googleWindow = makeWindow();
@@ -282,7 +282,12 @@ describe("the login file in the person's Google account", () => {
     const refused = jest.fn(async () => ({ ok: false, status: 403 })) as unknown as typeof fetch;
     await expect(
       fetchOrCreateGoogleLoginFile({ token: 't', createFileText: () => '', fetchImpl: refused }),
-    ).rejects.toMatchObject({ reason: 'folder_not_allowed' });
+    ).rejects.toMatchObject({
+      reason: 'folder_not_allowed',
+      // One permission is asked, so there is no box to tick: the message names what else will work.
+      message:
+        'Google refused access to the folder that keeps your login file. Try another Google account or another sign-in method.',
+    });
     const offline = jest.fn(async () => {
       throw new TypeError('Failed to fetch');
     }) as unknown as typeof fetch;

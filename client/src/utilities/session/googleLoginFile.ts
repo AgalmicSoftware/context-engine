@@ -54,7 +54,7 @@ const TEXT: Record<GoogleSignInReason, string> = {
   timed_out: 'Google did not answer. Try again.',
   refused: 'Google did not sign you in.',
   folder_not_allowed:
-    'Google sign-in needs its own folder in your Google account. Try again and leave that permission ticked.',
+    'Google refused access to the folder that keeps your login file. Try another Google account or another sign-in method.',
   google_unreachable: 'Google could not be reached. Check your connection, then try again.',
   file_not_saved: 'Your login file could not be saved to your Google account. Try again.',
   no_file: "That Google account does not keep this account's login file. Choose the one you signed in with.",

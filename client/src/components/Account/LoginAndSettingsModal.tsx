@@ -54,12 +54,14 @@ import { cryptoUtils } from '../../utilities/crypto/cryptography.js';
 import * as passkeyWallet from '../../wallet/passkeyWallet.js';
 import { saveLoginFile, type ChosenLoginFile } from './LoginFileAccess';
 import {
+  GOOGLE_SIGN_IN_SWITCH_FEATURE,
   closeGoogleWindow,
   googleClientId,
   googleSignInOffered,
   openGoogleWindow,
   readGoogleKeptAccount,
 } from '../../utilities/session/googleSignIn';
+import { readWorkerCapabilities } from '../../utilities/worker/workerCapabilities';
 import {
   getSessionAiSettings,
   getLocalAiSettings,
@@ -219,6 +221,8 @@ interface LoginAndSettingsModalState {
   sponsoredAccess: any;
   sponsoredAccessLoading: boolean;
   workerResourcePresence: WorkerResourcePresence | null;
+  /** The Worker session (its Worker and slug) whose Worker is known to keep the Google sign-in choice, or ''. */
+  googleSwitchSession: string;
   sponsoredSessionConfig: LoginDisplaySessionConfig | null;
   sessionScanScope: string;
   sessionScanSlugs: string[];
@@ -397,6 +401,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       sponsoredAccess: null,
       sponsoredAccessLoading: false,
       workerResourcePresence: null,
+      googleSwitchSession: '',
       sponsoredSessionConfig: null,
       sessionScanScope: normalizeSessionScanScope(this.props.selectedSessionScope || readSessionScanScope()),
       sessionScanSlugs: Array.isArray(initialSessionScanSlugs) ? initialSessionScanSlugs : [],
@@ -727,6 +732,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     this.loadAiSettings();
     this.loadResourceKeys();
     this.loadSponsoredAccess();
+    this.loadGoogleSwitch();
     this.loadSessionScanSettings();
   }
 
@@ -1136,6 +1142,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       }
     }
     if (needsSponsoredAccessRefresh) this.loadSponsoredAccess();
+    this.loadGoogleSwitch();
 
     const prevScope = normalizeSessionScanScope(prevProps.selectedSessionScope || '');
     const nextScope = normalizeSessionScanScope(this.props.selectedSessionScope || '');
@@ -1418,6 +1425,30 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       sessionScanSlugs: selectedSessionSlugs,
       sessionScanSlugsInput: this.formatSessionScanSlugsInput(selectedSessionSlugs),
     });
+  };
+
+  /** The Worker session in view, as its Worker and slug; '' with none in view or for an on-chain session. */
+  googleSwitchKey = () => {
+    const { agentWorkerUrl, sessionSlug, workerCanonical } = this.getAgentTokenLoginSessionContext();
+    return workerCanonical && agentWorkerUrl && sessionSlug ? `${agentWorkerUrl} ${sessionSlug}` : '';
+  };
+
+  // Asks the session's Worker, once per session, whether it keeps the Google sign-in choice. Until it says yes
+  // the log-in window shows no Google card there (googleSignInOffered).
+  _googleSwitchAsked = '';
+  loadGoogleSwitch = () => {
+    const key = googleClientId() ? this.googleSwitchKey() : '';
+    if (key === this._googleSwitchAsked) return;
+    this._googleSwitchAsked = key;
+    if (!key) return;
+    const { agentWorkerUrl, sessionSlug } = this.getAgentTokenLoginSessionContext();
+    void readWorkerCapabilities(agentWorkerUrl, sessionSlug).then(
+      (found) => {
+        if (key === this._googleSwitchAsked && found.features.includes(GOOGLE_SIGN_IN_SWITCH_FEATURE))
+          this.setStateIfMounted({ googleSwitchSession: key });
+      },
+      () => {},
+    );
   };
 
   loadSponsoredAccess = async () => {
@@ -2708,6 +2739,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
 
   getModalDisplay = () => {
     const activeSessionSlug = this.getActiveSessionSlug();
+    const googleSwitchKey = this.googleSwitchKey();
     const activeSessionConfig = this.getDisplaySessionConfig(activeSessionSlug);
     const activeSessionCapabilities = this._sessionCapabilityProjectionResolver(activeSessionConfig);
     const hasConcreteActiveSession = !!normalizeSettingsSessionSlug(activeSessionSlug);
@@ -2747,7 +2779,10 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       handleLoginFileCreate: this.handleLoginFileCreate,
       handleLoginFileBack: this.handleLoginFileBack,
       // Left out where the selected session turned the offer off; with none selected the site alone decides.
-      handleGoogleSignIn: googleSignInOffered(this.getDisplaySessionConfig(this.getActiveSessionSlug()))
+      handleGoogleSignIn: googleSignInOffered(
+        this.getDisplaySessionConfig(this.getActiveSessionSlug()),
+        googleSwitchKey ? { keepsChoice: this.state.googleSwitchSession === googleSwitchKey } : null,
+      )
         ? this.handleGoogleSignIn
         : undefined,
       handleGoogleFileDownload:

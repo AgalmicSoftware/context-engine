@@ -10,25 +10,37 @@ const CONTEXT_ENGINE_GOOGLE_CLIENT_ID = '646185274696-v2er3ectinbfmt5221929ssl7t
 
 /**
  * The Google client of the site at `origin`, or '' where it has none and so shows no Google button. A site of
- * its own sets REACT_APP_CE_GOOGLE_CLIENT_ID in its build; Context Engine's own site needs no setting.
+ * its own sets REACT_APP_CE_GOOGLE_CLIENT_ID in its build; Context Engine's own site needs no setting. A build
+ * that sets it to `off` has no Google sign-in at all, on any address.
  */
-export const googleClientIdFor = (origin: string): string =>
-  readPublicEnv('REACT_APP_CE_GOOGLE_CLIENT_ID').trim() ||
-  (SITE_ORIGINS.includes(origin) ? CONTEXT_ENGINE_GOOGLE_CLIENT_ID : '');
+export const googleClientIdFor = (origin: string): string => {
+  const set = readPublicEnv('REACT_APP_CE_GOOGLE_CLIENT_ID').trim();
+  if (set.toLowerCase() === 'off') return '';
+  return set || (SITE_ORIGINS.includes(origin) ? CONTEXT_ENGINE_GOOGLE_CLIENT_ID : '');
+};
 
 const pageOrigin = (): string => (typeof window === 'undefined' ? '' : window.location.origin);
 
 /** This page's Google client, or ''. */
 export const googleClientId = (): string => googleClientIdFor(pageOrigin());
 
+/** The Worker feature that keeps a session's choice to leave out "Continue with Google". */
+export const GOOGLE_SIGN_IN_SWITCH_FEATURE = 'google_sign_in_switch_v1';
+
 /**
  * Whether a session's page offers "Continue with Google": the site has a Google client, and the session has
  * not turned the offer off (`googleSignInEnabled: false` in its settings; absent means offered). With no
  * session in view the site alone decides. The switch hides an offer and guards nothing: an account made with
  * Google is an account like any other, and its login file signs in wherever "Login with file" does.
+ *
+ * `worker` is given for a session a Worker hosts: there the offer stands only once that Worker is known to
+ * keep the choice, so a session on an older Worker, whose admin has no box to untick, gets no card it cannot
+ * remove. An on-chain session passes none and follows the site.
  */
-export const googleSignInOffered = (sessionConfig?: unknown): boolean =>
-  !!googleClientId() && (sessionConfig as { googleSignInEnabled?: unknown } | null)?.googleSignInEnabled !== false;
+export const googleSignInOffered = (sessionConfig?: unknown, worker?: { keepsChoice: boolean } | null): boolean =>
+  !!googleClientId() &&
+  (!worker || worker.keepsChoice) &&
+  (sessionConfig as { googleSignInEnabled?: unknown } | null)?.googleSignInEnabled !== false;
 
 /** The name of Google's window: a second press reuses it instead of opening another. */
 const GOOGLE_WINDOW_NAME = 'ce-google-signin';

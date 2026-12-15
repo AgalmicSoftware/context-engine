@@ -105,6 +105,7 @@ The button shows where the site has a Google client ID, and nowhere else:
 | --- | --- |
 | Context Engine's own site (`contextengine.sh`) | Built in (`CONTEXT_ENGINE_GOOGLE_CLIENT_ID` in `client/src/utilities/session/googleSignIn.ts`). |
 | Any other site | `REACT_APP_CE_GOOGLE_CLIENT_ID` in the site's build. Without it there is no button. |
+| Any site, switched off | `REACT_APP_CE_GOOGLE_CLIENT_ID=off` in the build: no button anywhere, Context Engine's own site included. |
 
 A client ID is not a secret. Google ties each one to the site addresses its
 owner registered, so Context Engine's ID works on Context Engine's site only,
@@ -117,8 +118,15 @@ A session's admin can untick **Offer Google sign-in**, under Participation on
 that session's log-in window shows no "Continue with Google". The box appears
 only on a site that has a Google client ID, for a session whose Session Worker
 keeps the choice (`googleSignInEnabled` in its settings; a Worker that does
-lists `google_sign_in_switch_v1`). A session on an older Worker, and a session
-whose settings did not load, offers Google as the site does. A private
+lists `google_sign_in_switch_v1`).
+
+A session on an older Worker shows no "Continue with Google" at all: its admin
+has no box to untick, so the log-in window offers nothing they could not
+remove. Updating the session's Worker brings the card and the box together.
+The page asks the Worker once when the session comes into view, and shows the
+card when it answers. An on-chain session, which has no such box, offers
+Google as the site does, and so does the log-in window with no session in
+view. A private
 session's choice reaches a visitor who has not signed in yet, with the few
 settings signing in needs.
 

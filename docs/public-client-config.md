@@ -107,7 +107,8 @@ For a custom-domain self-host, the values to check first are:
 - `REACT_APP_CE_GOOGLE_CLIENT_ID` turns on "Continue with Google" for your
   site: the client ID of a Google OAuth client registered for the site's own
   address. It is public, and no client secret is used. Without it a site other
-  than Context Engine's own shows no Google button.
+  than Context Engine's own shows no Google button. Set it to `off` to have
+  no Google button on any address.
   [google-sign-in.md](google-sign-in.md) has the steps. Do not change it on a
   site people already use: the storage at Google belongs to the registration
   behind it, so under another project's ID returning people would get new,
