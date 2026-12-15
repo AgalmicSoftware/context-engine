@@ -1858,11 +1858,13 @@ Before anything changes, the Worker checks that:
 - the manifest names a bundle other than the one running, and the downloaded
   bundle has that SHA-256 and holds the `SessionWriteCoordinator` class;
 - every binding has a type the upload keeps (`kv_namespace`,
-  `durable_object_namespace`, `r2_bucket`, `secret_text`, `plain_text`, `ai`);
+  `durable_object_namespace`, `r2_bucket`, `secret_text`, `plain_text`, `ai`,
+  `queue`);
 - the script serves exactly one version, which becomes the way back.
 
 The upload sends the new module with `keep_bindings` for those types, the live
-compatibility date and flags, the live `observability`, `placement`, `limits`,
+compatibility date and flags (adding `global_fetch_strictly_public` when it is
+missing), the live `observability`, `placement`, `limits`,
 `logpush` and `tail_consumers`, and no `migrations`. It writes `CE_BUNDLE_SHA256`
 and, on a Worker that already records them, `WORKER_BUNDLE_URL` and
 `WORKER_BUNDLE_MANIFEST_URL`. It then reads the settings back: if any earlier

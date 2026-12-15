@@ -28,11 +28,14 @@ const COORDINATOR_CLASS = 'SessionWriteCoordinator';
 // any other type is refused before anything changes.
 const KEPT_BINDING_TYPES = Object.freeze([
   'kv_namespace', 'durable_object_namespace', 'r2_bucket', 'secret_text', 'plain_text', 'ai',
+  // The optional queue for agents' answers (AGENT_RESPONSE_QUEUE).
+  'queue',
 ]);
 // Settings a script upload would reset by leaving them out.
 const CARRIED_SETTINGS = Object.freeze(['observability', 'placement', 'limits', 'logpush', 'tail_consumers']);
 const DEFAULT_COMPATIBILITY_DATE = '2024-09-02';
-const DEFAULT_COMPATIBILITY_FLAGS = Object.freeze(['nodejs_compat', 'global_fetch_strictly_public']);
+const STRICT_FETCH_FLAG = 'global_fetch_strictly_public';
+const DEFAULT_COMPATIBILITY_FLAGS = Object.freeze(['nodejs_compat', STRICT_FETCH_FLAG]);
 // A release is this project's own: an asset of a `worker-bundles-<commit>`
 // release of its public repository on GitHub, and nothing else. An admin key
 // with a Cloudflare token must not be able to install code from anywhere.
@@ -230,8 +233,10 @@ export const executeWorkerSelfUpdate = async ({
   const metadata = {
     main_module: 'worker.mjs',
     compatibility_date: text(live.compatibility_date) || DEFAULT_COMPATIBILITY_DATE,
+    // The live flags, plus the one every release since the outbound checks is
+    // deployed with: a Worker from before them gains it with the new code.
     compatibility_flags: Array.isArray(live.compatibility_flags) && live.compatibility_flags.length
-      ? live.compatibility_flags
+      ? [...new Set([...live.compatibility_flags, STRICT_FETCH_FLAG])]
       : [...DEFAULT_COMPATIBILITY_FLAGS],
     keep_bindings: [...KEPT_BINDING_TYPES],
     bindings: [

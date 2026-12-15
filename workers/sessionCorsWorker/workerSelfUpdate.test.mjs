@@ -133,14 +133,15 @@ test('an update replaces the code and keeps every binding, secret and setting', 
   const { metadata, script } = cf.state.uploads[0];
   assert.equal(script, NEW_BUNDLE);
   assert.equal(metadata.migrations, undefined, 'an update never sends a storage migration');
-  assert.deepEqual(metadata.keep_bindings, ['kv_namespace', 'durable_object_namespace', 'r2_bucket', 'secret_text', 'plain_text', 'ai']);
+  assert.deepEqual(metadata.keep_bindings, ['kv_namespace', 'durable_object_namespace', 'r2_bucket', 'secret_text', 'plain_text', 'ai', 'queue']);
   assert.deepEqual(metadata.bindings, [
     { name: 'CE_BUNDLE_SHA256', type: 'plain_text', text: NEW_SHA },
     { name: 'WORKER_BUNDLE_URL', type: 'plain_text', text: BUNDLE_URL },
     { name: 'WORKER_BUNDLE_MANIFEST_URL', type: 'plain_text', text: MANIFEST_URL },
   ]);
   assert.equal(metadata.compatibility_date, '2025-01-01');
-  assert.deepEqual(metadata.compatibility_flags, ['nodejs_compat']);
+  // A Worker deployed before the outbound checks gains their flag; its other flags stay.
+  assert.deepEqual(metadata.compatibility_flags, ['nodejs_compat', 'global_fetch_strictly_public']);
   assert.deepEqual(metadata.observability, { enabled: true });
   const names = cf.state.bindings.map((binding) => binding.name).sort();
   assert.deepEqual(names, OLD_BINDINGS.map((binding) => binding.name).sort());
@@ -211,11 +212,26 @@ test('a Worker that moved since the dialog opened is refused', async () => {
   assert.equal(cf.state.uploads.length, 0);
 });
 
+test('a Worker with the optional answers queue keeps it, and flags it already has are not repeated', async () => {
+  const queue = { name: 'AGENT_RESPONSE_QUEUE', type: 'queue', queue_name: 'session-agent-responses' };
+  const cf = cloudflare({
+    bindings: [...OLD_BINDINGS, queue],
+    settings: { compatibility_flags: ['global_fetch_strictly_public', 'nodejs_compat', 'other_flag'] },
+  });
+  const result = await run(cf);
+  assert.equal(result.body.updated, true);
+  assert.deepEqual(cf.state.bindings.find((binding) => binding.name === queue.name), queue);
+  assert.deepEqual(cf.state.uploads[0].metadata.compatibility_flags, ['global_fetch_strictly_public', 'nodejs_compat', 'other_flag']);
+  // Were Cloudflare not to keep it after all, the previous version goes back.
+  const dropped = cloudflare({ bindings: [...OLD_BINDINGS, queue], cloudflareKeeps: ['kv_namespace', 'durable_object_namespace', 'r2_bucket', 'secret_text', 'plain_text', 'ai'] });
+  assert.equal((await run(dropped)).body.reason, 'update_rolled_back');
+});
+
 test('a binding the upload would drop stops the update before it starts', async () => {
-  const cf = cloudflare({ bindings: [...OLD_BINDINGS, { name: 'QUEUE', type: 'queue' }] });
+  const cf = cloudflare({ bindings: [...OLD_BINDINGS, { name: 'DB', type: 'd1' }] });
   const result = await run(cf);
   assert.equal(result.body.reason, 'update_unkept_bindings');
-  assert.deepEqual(result.body.bindings, ['QUEUE:queue']);
+  assert.deepEqual(result.body.bindings, ['DB:d1']);
   assert.equal(cf.state.uploads.length, 0);
 });
 
