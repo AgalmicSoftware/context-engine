@@ -269,11 +269,16 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
     };
     const signAdminAction = jest.fn(async () => ({ signature: '0xsigned' }));
     // The default draft has no instructions for AI agents, so the stored config is read first. Its analysis card
-    // box starts ticked, so the Worker is asked whether it has the card before the switch is sent.
+    // box starts ticked, so the Worker is asked whether it has the card before the switch is sent. Every new
+    // session asks for random question IDs, so the Worker is asked whether it keeps that choice: this one
+    // does not, so the key is left out and its read-back, which has none, still matches.
     expect(config.analysisCardEnabled).toBe(true);
+    expect(config.questionIds).toBe('random');
+    delete (persistedConfig as Record<string, unknown>).questionIds;
     const fetchImpl = jest
       .fn()
       .mockResolvedValueOnce(jsonResponse(404, { error: 'Session not found.' }))
+      .mockResolvedValueOnce(jsonResponse(200, { features: ['analysis_card_v1'] }))
       .mockResolvedValueOnce(jsonResponse(200, { features: ['analysis_card_v1'] }))
       .mockResolvedValueOnce(jsonResponse(200, { ok: true }))
       .mockResolvedValueOnce(jsonResponse(200, { config: persistedConfig }));
@@ -308,8 +313,9 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
       }),
     );
     expect(signAdminAction).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(fetchImpl.mock.calls[2][1].body).config).not.toHaveProperty('agentInstructions');
-    expect(JSON.parse(fetchImpl.mock.calls[2][1].body).config).toHaveProperty('analysisCardEnabled', true);
+    expect(JSON.parse(fetchImpl.mock.calls[3][1].body).config).not.toHaveProperty('agentInstructions');
+    expect(JSON.parse(fetchImpl.mock.calls[3][1].body).config).toHaveProperty('analysisCardEnabled', true);
+    expect(JSON.parse(fetchImpl.mock.calls[3][1].body).config).not.toHaveProperty('questionIds');
   });
 
   // Serves reads from a stored config that each write replaces.
@@ -508,6 +514,72 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
     } finally {
       window.history.pushState({}, '', '/');
     }
+  });
+
+  test('random question IDs are asked only of a Worker that keeps the choice, and never stop a save', async () => {
+    const profile = cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE);
+    const calls: string[] = [];
+    const written = (config: Record<string, unknown>, features: string[] | null) =>
+      withStoredConfigKept({
+        config: { sessionModeProfile: profile, ...config } as Record<string, unknown>,
+        workerOrigin: WORKER_ORIGIN,
+        slug: 'worker-session',
+        fetchImpl: async (url: RequestInfo | URL) => {
+          calls.push(String(url));
+          return String(url).includes('/capabilities')
+            ? jsonResponse(features ? 200 : 503, { features })
+            : jsonResponse(404, { error: 'Session not found.' });
+        },
+      }).then((kept: Record<string, unknown>) => kept.questionIds);
+    expect(await written({ questionIds: 'random' }, ['question_ids_random_v1'])).toBe('random');
+    // A released Worker refuses a key it does not know, so it is sent none; nor is one that cannot be asked.
+    expect(await written({ questionIds: 'random' }, ['context_cards_v1'])).toBeUndefined();
+    expect(await written({ questionIds: 'random' }, null)).toBeUndefined();
+    // A save that does not ask sends nothing and asks nothing.
+    calls.length = 0;
+    expect(await written({}, ['question_ids_random_v1'])).toBeUndefined();
+    expect(calls.some((url) => url.includes('/capabilities'))).toBe(false);
+  });
+
+  it('the read-back of a save is not held to the kind of question ID, which only the Worker decides', async () => {
+    const profile = cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE);
+    const config = {
+      sessionModeProfile: profile,
+      sessionName: 'Asked too late',
+      agentInstructions: '',
+      questionIds: 'random',
+    };
+    const identity = {
+      slug: 'worker-session',
+      sessionId: SESSION_ID,
+      adminAddress: ADMIN_ADDRESS,
+      corsWorkerUrl: WORKER_ORIGIN,
+    };
+    const { questionIds: _dropped, ...held } = config;
+    const posted: Array<Record<string, unknown>> = [];
+    const fetchImpl = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      if (String(url).includes('/capabilities')) return jsonResponse(200, { features: ['question_ids_random_v1'] });
+      if (init?.method === 'POST') {
+        posted.push(JSON.parse(String(init.body)).config);
+        return jsonResponse(200, { ok: true });
+      }
+      // The session already has questions, so its Worker left the key out of what it kept.
+      return jsonResponse(200, { config: { ...held, ...identity } });
+    });
+    await expect(
+      persistAndVerifySessionWizardWorkerConfig({
+        workerUrl: WORKER_ORIGIN,
+        slug: 'worker-session',
+        sessionId: SESSION_ID,
+        adminAddress: ADMIN_ADDRESS,
+        config,
+        signAdminAction: jest.fn(async () => ({ signature: '0xsigned' })),
+        fetchImpl,
+        finalizePublication: false,
+        retryDelaysMs: [],
+      }),
+    ).resolves.toEqual(expect.objectContaining({ workerOrigin: WORKER_ORIGIN }));
+    expect(posted).toEqual([expect.objectContaining({ questionIds: 'random' })]);
   });
 
   // As /new sends them: the analysis card's box starts ticked, and off is left out.

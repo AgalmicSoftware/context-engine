@@ -67,6 +67,7 @@ import type {
   WorkerSecretsLike,
 } from '../shellTypes';
 import { displayLocale, tr } from '../../utilities/i18n/translate';
+import { QUESTION_IDS_FIELD, QUESTION_IDS_RANDOM } from '@ce-shared/questions/questionId.mjs';
 
 const WORKER_METADATA_ALIAS_KEYS = Object.freeze([
   ...SESSION_WORKER_METADATA_ALIAS_KEYS,
@@ -525,6 +526,9 @@ export const buildSessionWizardWorkerConfigPayload = ({
     if (resolvedDraft.contextCardsEnabled === true) next.contextCardsEnabled = true;
     // Manual input, the same way: only a ticked box is sent.
     if (resolvedDraft.manualInputEnabled === true) next.manualInputEnabled = true;
+    // Every session this page makes asks for random question IDs. The save (withStoredConfigKept) sends
+    // the key only to a Worker that keeps it, and such a Worker takes it only as the session is made.
+    next[QUESTION_IDS_FIELD] = QUESTION_IDS_RANDOM;
     // The Google sign-in choice, where the page states one: a box never moved states none. The save
     // (withStoredConfigKept) decides what a Worker is sent.
     if (typeof resolvedDraft.googleSignInEnabled === 'boolean') {

@@ -16,6 +16,7 @@ import { CHIPOTLE_LIT_CONFIG_FIELDS } from './sessionWizardWorkerSecretSupport';
 import { fingerprintSessionWizardJson } from './sessionWizardCanonicalJson';
 import { sanitizeSessionSlug as normalizeSlug } from '../../utilities/session/sessionSlug';
 import { tr } from '../../utilities/i18n/translate';
+import { QUESTION_IDS_FEATURE, QUESTION_IDS_FIELD, QUESTION_IDS_RANDOM } from '@ce-shared/questions/questionId.mjs';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -75,6 +76,8 @@ const WORKER_MANAGED_PUBLIC_CONFIG_FIELDS = Object.freeze([
   'authzEpoch',
   WORKER_CANONICAL_PUBLICATION_REVISION_KEY,
   'responseFieldEncryption',
+  // The Worker keeps the kind of question ID only when asked as the session is made (withQuestionIdsAsked).
+  QUESTION_IDS_FIELD,
   ...WORKER_SUPPORT_FIELDS,
 ]);
 // Only a finalizing write claims a revision. Before that, a stored revision
@@ -517,6 +520,25 @@ const withAnswersPullAsked = async <T extends UnknownRecord>(
   return { ...config, answersPull: asked === 'on' };
 };
 
+// The page asks for random question IDs in every session it makes. The key goes only to a Worker that says
+// it keeps the choice: an older one would refuse the whole save, and one that cannot be asked is sent none,
+// so that session is made with IDs derived from each question's content. A check that fails must never be
+// what stops a session being made. Such a Worker takes the choice only as the session is made and keeps
+// what it holds after that, so a later save changes nothing.
+const withQuestionIdsAsked = async <T extends UnknownRecord>(
+  config: T,
+  workerOrigin: string,
+  slug: string,
+  fetchImpl: SessionWizardWorkerConfigFetchPort,
+): Promise<T> => {
+  if (!Object.prototype.hasOwnProperty.call(config, QUESTION_IDS_FIELD)) return config;
+  const { [QUESTION_IDS_FIELD]: _asked, ...rest } = config;
+  const features = await readWorkerFeatures(workerOrigin, slug, fetchImpl);
+  return (
+    features?.includes(QUESTION_IDS_FEATURE) ? { ...rest, [QUESTION_IDS_FIELD]: QUESTION_IDS_RANDOM } : rest
+  ) as T;
+};
+
 type StoredConfigKeptInput<T> = {
   config: T;
   workerOrigin: string;
@@ -533,7 +555,12 @@ export const withStoredConfigKept = async <T extends UnknownRecord>(input: Store
     input.slug,
     input.fetchImpl,
   );
-  const asked = await withAnswersPullAsked(kept, input.workerOrigin, input.slug, input.fetchImpl);
+  const asked = await withQuestionIdsAsked(
+    await withAnswersPullAsked(kept, input.workerOrigin, input.slug, input.fetchImpl),
+    input.workerOrigin,
+    input.slug,
+    input.fetchImpl,
+  );
   // Only the page's own off is checked: an off the session already holds, its Worker already keeps.
   const google =
     input.config.googleSignInEnabled === false
