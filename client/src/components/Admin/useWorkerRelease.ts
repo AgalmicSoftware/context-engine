@@ -13,22 +13,24 @@ export const useWorkerRelease = (
 ): {
   capabilities: WorkerCapabilities | null;
   plan: WorkerUpdatePlan | null;
-  /** What an update in this visit left the Worker running, since the cached read still names the old release. */
+  /** What an update in this visit left the Worker running; its features are then read again, past every cache. */
   noteUpdated: (done: WorkerUpdated) => void;
 } => {
   const [result, setResult] = useState<{ target: string; capabilities: WorkerCapabilities } | null>(null);
   const [updated, setUpdated] = useState<({ target: string } & WorkerUpdated) | null>(null);
   const target = JSON.stringify([workerUrl, sessionSlug]);
+  const updatedHere = updated?.target === target ? updated.bundle : '';
   useEffect(() => {
     let active = true;
+    // After an update the remembered answer names the old code, and Settings would keep new controls locked.
     if (workerUrl)
-      void readWorkerCapabilities(workerUrl, sessionSlug).then((capabilities) => {
+      void readWorkerCapabilities(workerUrl, sessionSlug, { fresh: !!updatedHere }).then((capabilities) => {
         if (active) setResult({ target, capabilities });
       });
     return () => {
       active = false;
     };
-  }, [workerUrl, sessionSlug, target]);
+  }, [workerUrl, sessionSlug, target, updatedHere]);
   const read = result?.target === target ? result.capabilities : null;
   const capabilities =
     read && updated?.target === target ? { ...read, release: updated.release, bundle: updated.bundle } : read;

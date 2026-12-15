@@ -78,6 +78,14 @@ test('an admin is offered the update, and the card shows the new release once it
   expect(await screen.findByText('Release: 1.3.0')).toBeInTheDocument();
   expect(screen.getByText('Bundle: new-sha')).toBeInTheDocument();
   expect(jest.mocked(planWorkerUpdate)).toHaveBeenLastCalledWith(expect.objectContaining({ workerRelease: '1.3.0' }));
+  // The Worker's features are read again, past the caches, so Settings does not keep new controls locked.
+  expect(jest.mocked(readWorkerCapabilities)).toHaveBeenLastCalledWith(
+    'https://ce-sample.example.workers.dev',
+    'sample',
+    {
+      fresh: true,
+    },
+  );
 });
 
 test('going back is offered only when the plan allows it', async () => {
