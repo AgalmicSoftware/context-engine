@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "kind": "ai_discourse_bench_context_engine_results_sync",
-  "sourceCommit": "33f29ff7f7336f5a42e824e95263df41de4c07b2",
+  "sourceCommit": "84b4592db0fdba1f7043e9043bba4a3a83e7a0e3",
   "files": {
-    "client/src/components/OnePageSession/OnePageSessionStandardShell.tsx": "febc16124a0f09a226514b3168e4797d29639a438f0a91e537ce1d3e8b7dafe3",
+    "client/src/components/OnePageSession/OnePageSessionStandardShell.tsx": "fe0f86d34f59d213b7da22600b688332515a1f0d7ffd1bf7c57834e40dbce4d2",
     "client/src/components/OnePageSession/OnePageSession.tsx": "d425e9f0d492c10e1ec84b130333025b3ddbb40ed39f78f0c37598a7b6966bec",
-    "client/src/components/OnePageSession/OnePageSession.module.scss": "a9b96e3103fe6c7893423ef8f323c5693650f076e1aa7330d1d6c37c0105f78d",
-    "client/src/components/PolisReport/PolisReport.tsx": "a435aa12372f2737820d785f9a05441de6d3e7f085f672e385376352cf758ea9",
+    "client/src/components/OnePageSession/OnePageSession.module.scss": "9f56f3436f71d6040d96c0eeb55411654534a94367dc37a13db6c0d001c08a0f",
+    "client/src/components/PolisReport/PolisReport.tsx": "bcbb2ef4f4261da5543686badf936c09956b4d1f7aa54300c0da4b77b62e971b",
     "client/src/components/PolisReport/PolisReport.module.scss": "25b4149b53583fcbf819d5ab5cbe9312c3be794bb988d8beb5b7664ee121b8c5",
     "client/src/components/DebateMap/DebateMap.tsx": "0293cea356daca284d65807a195812c1ea6112a2826a71d52cd4d2a6cd95d525",
     "client/src/components/DebateMap/DebateMap.module.scss": "3f8c14b29602983f717b44a2fa4b958c4b6c1bbcd43f43866b6c8819e3ae271d",
