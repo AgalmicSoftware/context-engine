@@ -446,6 +446,8 @@ describe('workerCanonicalAuthoringPort in a session with random question IDs', (
       { questionId: hash('e'), draftQuestionId: hash('a'), resource: 'questions', alreadyPublished: true },
     ]);
     expect(uploadData.mock.calls[1][0].questionIDs).toEqual([hash('e'), hash('c')]);
+    // The caller gets the stored list too, for what it keeps of the survey.
+    expect(result.storedQuestionIds).toEqual([hash('e'), hash('c')]);
   });
 
   it('says so when the question that says the same was hidden', async () => {

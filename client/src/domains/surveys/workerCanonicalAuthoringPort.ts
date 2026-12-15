@@ -64,6 +64,8 @@ export type WorkerCanonicalQuestionsAuthoringResult = WorkerCanonicalAuthoringTa
 
 export type WorkerCanonicalSurveyAuthoringResult = WorkerCanonicalQuestionsAuthoringResult & {
   surveyStorageRef: StorageRef;
+  /** The survey's question ids as stored, when a question went under another id than its draft's. */
+  storedQuestionIds?: unknown[];
 };
 
 type WorkerCanonicalStorageTargetOptions = {
@@ -329,12 +331,14 @@ export const publishWorkerCanonicalSurvey = async (
       draftQuestionId ? [[draftQuestionId.toLowerCase(), questionId] as const] : [],
     ),
   );
+  const storedQuestionIds =
+    storedIds.size && Array.isArray(survey.questionIDs)
+      ? survey.questionIDs.map((id) => storedIds.get(String(id).toLowerCase()) || id)
+      : null;
   const uploadedSurvey = await uploadData(
     {
       ...survey,
-      ...(storedIds.size && Array.isArray(survey.questionIDs)
-        ? { questionIDs: survey.questionIDs.map((id) => storedIds.get(String(id).toLowerCase()) || id) }
-        : {}),
+      ...(storedQuestionIds ? { questionIDs: storedQuestionIds } : {}),
       surveyID: surveyId,
       sessionId: target.sessionId,
       sessionSlug: target.sessionSlug,
@@ -366,6 +370,7 @@ export const publishWorkerCanonicalSurvey = async (
   return {
     ...target,
     uploadedQuestions,
+    ...(storedQuestionIds ? { storedQuestionIds } : {}),
     surveyStorageRef: requireStorageRef(uploadedSurvey, STORAGE_RESOURCE_KEYS.SURVEYS),
     workerCanonicalSubmission: true,
   };

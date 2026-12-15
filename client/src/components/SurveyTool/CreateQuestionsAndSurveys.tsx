@@ -2990,6 +2990,9 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
             },
             { loadPublishedQuestionMatcher: loadWorkerCanonicalQuestionMatcher },
           );
+          // What this browser keeps of the survey lists its questions as they were stored.
+          if (Array.isArray(addSurveyResult.storedQuestionIds))
+            completeSurveyData.questionIDs = addSurveyResult.storedQuestionIds;
         } else {
           addSurveyResult = await contractScriptsForSubmit.addSurveyWithQuestions(
             submitProps.provider,

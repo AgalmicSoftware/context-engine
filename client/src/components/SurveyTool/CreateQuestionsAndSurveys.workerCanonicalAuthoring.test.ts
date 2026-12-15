@@ -636,6 +636,50 @@ describe('CreateQuestionsAndSurveys Worker-canonical authoring', () => {
     expect(instance.state.surveyAddedSuccessfully).toBe(true);
   });
 
+  it('keeps the survey with its questions as they were stored, when one already existed under another ID', async () => {
+    const sessionConfig = { ...buildWorkerSessionConfig(), questionIds: 'random' };
+    const [draftId, storedId] = [`0x${'a'.repeat(64)}`, `0x${'e'.repeat(64)}`];
+    jest.spyOn(workerCanonicalAuthoringPort, 'publishSurvey').mockResolvedValue({
+      sessionConfig,
+      sessionId: SESSION_ID,
+      sessionSlug: 'worker-session',
+      workerUrl: WORKER_URL,
+      workerCanonicalSubmission: true,
+      surveyStorageRef: { backend: 'cloudflare', id: 'cf_survey_opaque_03', resource: 'surveys' },
+      storedQuestionIds: [storedId],
+      uploadedQuestions: [
+        { questionId: storedId, draftQuestionId: draftId, resource: 'questions', alreadyPublished: true },
+      ],
+    });
+    const instance = makeInstance({
+      account: '0x1111111111111111111111111111111111111111',
+      activeSessionSlug: 'worker-session',
+      sessionSlug: 'worker-session',
+      sessionConfig,
+      provider: 'passkey_eoa',
+      loginComplete: true,
+      network: { id: 11155420 },
+    });
+    instance.ensureResolvedSessionConfigForSubmit = jest.fn();
+    instance.seedUploadedQuestionsCache = jest.fn().mockResolvedValue(true);
+    instance.seedSubmittedSurveyCache = jest.fn().mockResolvedValue(true);
+    instance.clearUnfinishedSurveyDraft = jest.fn();
+    instance.startCacheWatch = jest.fn();
+    instance.state = {
+      ...instance.state,
+      isStandaloneQuestion: false,
+      title: 'Worker survey',
+      surveyHash: '0xsurvey',
+      questions: [{ id: draftId, prompt: 'Parks need shade.', tags: [], type: 'freeform' }],
+    };
+
+    await instance.createSurvey();
+
+    expect(instance.seedSubmittedSurveyCache).toHaveBeenCalledWith(
+      expect.objectContaining({ surveyData: expect.objectContaining({ questionIDs: [storedId] }) }),
+    );
+  });
+
   it('publishes a Worker/SBT hybrid through Worker storage while retaining its explicit chain context', async () => {
     const sessionConfig = buildWorkerSbtHybridSessionConfig();
     const publishQuestions = jest.spyOn(workerCanonicalAuthoringPort, 'publishQuestions').mockResolvedValue({
