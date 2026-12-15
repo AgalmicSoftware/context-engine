@@ -420,7 +420,15 @@ choice. Changing it signs no one out. A Worker that applies it lists
 `openrouter_zdr_v1`; Create stops, and says so, where the box is ticked and
 the session's Worker is older, and the choice is not saved at all while no
 use is on OpenRouter. Unticked, OpenRouter may pass a request to any provider. Reading context PDFs and images still needs
-Claude or OpenAI.
+Claude or OpenAI as the everyday model: with another, the set-up page offers
+no **Analyze with the session’s AI** tick and adds the file unread.
+
+The settings page shows the same table, each use with its own provider and
+model, and the Session Agent's row also where only the session's groups have
+agents. On a Session Worker that does not list `openrouter_zdr_v1` it moves no
+use onto OpenRouter (a use already there stays) and says the Worker needs an
+update. Templates and set-up links carry `ai.models["session-agent"]` and
+`ai.openrouterZdr`.
 
 Each key is AES-GCM encrypted in the per-session
 Worker KV secrets envelope under a Worker-only KEK; it is never stored in the

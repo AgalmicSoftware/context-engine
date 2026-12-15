@@ -3708,7 +3708,10 @@ Signed login/bootstrap requests:
     nearest level above it, such as `none` becoming `low` on `gpt-6.1-sol`.
     Claude gets the effort and a request's JSON schema in `output_config`; a
     Claude refusal or empty answer returns HTTP 422 with `reason: ai_refused` or
-    `ai_empty`. Caller tools
+    `ai_empty`. On OpenRouter, a Claude model is sent no `json_object` format
+    without a schema (it has none, and `require_parameters` would leave no
+    provider), and a reply that used its whole limit before any answer returns
+    HTTP 422 with `reason: ai_empty`. Caller tools
     and Functions are removed. Custom-provider Functions remain available only
     from the owner's saved `ai.providers.custom.functions` configuration.
   - Caller-supplied `apiKey` (or custom `rpcKey`) requests retain their existing
