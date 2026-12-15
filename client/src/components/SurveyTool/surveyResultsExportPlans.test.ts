@@ -10,6 +10,7 @@ import {
   buildSurveyResultsResponsesCsvExport,
   buildSurveyResultsResponsesJsonExport,
   getSurveyResultsExportTypeLabel,
+  selectCountableResultRows,
 } from './surveyResultsExportPlans';
 import { buildSurveyResultsFilteredQuestionsForExport } from './surveyResultsExportRows';
 
@@ -303,6 +304,65 @@ describe('surveyResultsExportPlans', () => {
       expect(csv.split('\n')).toHaveLength(2);
     },
   );
+
+  // The page and the HTML report leave out an answer its author cleared, so the data exports do too.
+  it.each([true, false])('gives a cleared answer no row, nor the answer it cleared (individual=%s)', (individual) => {
+    const old = { questionID: 'q1', answer: { value: 'Old text' }, timestamp: 100 };
+    const cleared = { questionID: 'q1', answer: { value: '' }, timestamp: 200 };
+    const kept = { questionID: 'q1', answer: { value: 'Kept text' }, timestamp: 100 };
+    const csv = buildSurveyResultsResponsesCsvExport(
+      individual
+        ? {
+            viewMode: 'survey',
+            surveyViewMode: 'individuals',
+            filteredResponses: [
+              { responder: '0xa', response: { timestamp: 300, responses: [old, cleared] } },
+              { responder: '0xb', response: { timestamp: 300, responses: [kept] } },
+            ],
+          }
+        : {
+            aggregatorQuestionResponses: {
+              q1: [
+                { responder: '0xa', response: old },
+                { responder: '0xA', response: cleared },
+                { responder: '0xb', response: kept },
+              ],
+            },
+          },
+    );
+    expect(csv.split('\n')).toHaveLength(2);
+    expect(csv).toContain('Kept text');
+    expect(csv).not.toContain('Old text');
+    expect(csv).not.toContain('0xa');
+    // With every answer cleared there is nothing to export, not a header alone.
+    expect(
+      buildSurveyResultsResponsesCsvExport({
+        aggregatorQuestionResponses: { q1: [{ responder: '0xa', response: cleared }] },
+      }),
+    ).toBe('');
+  });
+
+  it('selects for the JSON export the rows the page counts, left as they were stored', () => {
+    const stored = (responder: string, value: unknown, timestamp: number, extra = {}) => ({
+      responder,
+      response: JSON.stringify({ questionID: 'q1', answer: { value }, timestamp, ...extra }),
+    });
+    const rows = [
+      stored('0xa', 'Old text', 100),
+      stored('0xA', '', 200),
+      stored('0xb', 'Kept text', 100),
+      stored('0xc', '', 100, { additional: { value: 'Only a comment' } }),
+      stored('0xd', [0, 0], 100),
+    ];
+    const selected = selectCountableResultRows(
+      { q1: rows, q2: [stored('0xa', [0, 0], 100)], q3: [] },
+      { q2: { type: 'quadratic', options: ['A', 'B'] } },
+      (response) => JSON.parse(String(response)),
+    );
+    // A cleared allocation is no answer where the question is known to be quadratic.
+    expect(selected).toEqual({ q1: [rows[2], rows[3], rows[4]], q2: [], q3: [] });
+    expect((selected.q1 as unknown[])[0]).toBe(rows[2]);
+  });
 
   it('keeps exporting the remaining answers when a stored timestamp is outside the date range', () => {
     const csv = buildSurveyResultsResponsesCsvExport({

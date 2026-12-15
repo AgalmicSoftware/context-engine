@@ -5,6 +5,7 @@ import { isBlankQuadraticAllocation } from '../../utilities/survey/quadraticAnsw
 import { normalizeRatingScale } from '../../utilities/survey/ratingValue';
 import { selectionLimit } from '../../../../shared/questions/answerValue.mjs';
 import { choiceKindLabel } from '../SurveyTool/surveyToolResponseState';
+import { isCountableResultAnswer } from '../SurveyTool/surveyResultsAnswerActivity';
 import { tr } from '../../utilities/i18n/translate';
 
 export type ReportRecord = Record<string, unknown>;
@@ -144,14 +145,25 @@ function collectReportAnswers(
     // Aggregators normally contain the latest answer per participant. Deduplicate
     // defensively so overlapping survey/standalone rows never inflate totals.
     const values = new Map<string, unknown>();
+    // What a participant added beside an answer, or in place of one: a readable comment, or a rating of how
+    // much the question matters to them. The Results page counts these as responses, so the Report does too.
+    // The binary totals stay the votes alone: the Report's analysis is built from those, and a comment is not
+    // a vote.
+    const comments = new Map<string, string>();
+    const responders = new Set<string>();
     allowed.forEach(({ row, payload }) => {
       if (payload.type && payload.type !== type) return;
       const responder = label(row.responder).toLowerCase();
       if (!responder) return;
       const value = readReportAnswer(payload, meta);
       if (value !== null) values.set(responder, value);
+      const { additional, conviction, importance } = payload;
+      const added = isCountableResultAnswer(meta, { additional, conviction, importance }, false);
+      const comment = added ? scalarText(record(additional).value ?? additional) : '';
+      if (comment && comment !== '*') comments.set(responder, comment);
+      if (value !== null || added) responders.add(responder);
     });
-    return values.size ? [{ id, meta, type, values }] : [];
+    return responders.size ? [{ id, meta, type, values, comments, responders }] : [];
   });
 }
 
@@ -161,17 +173,21 @@ export function buildReportResponseStats(
   scope: ReportScope = {},
 ) {
   const questions = collectReportAnswers(aggregator, metadata, scope);
-  const count = (entries: typeof questions) => {
-    const participants = new Set(entries.flatMap(({ values }) => [...values.keys()])).size;
-    const responses = entries.reduce((total, { values }) => total + values.size, 0);
+  const count = (people: string[][]) => {
+    const participants = new Set(people.flat()).size;
+    const responses = people.reduce((total, list) => total + list.length, 0);
     return {
       participants,
-      questions: entries.length,
+      questions: people.length,
       responses,
       responsesPerParticipant: participants ? responses / participants : 0,
     };
   };
-  return { all: count(questions), binary: count(questions.filter(({ type }) => type === 'binary')) };
+  const votes = questions.filter(({ type, values }) => type === 'binary' && values.size);
+  return {
+    all: count(questions.map(({ responders }) => [...responders])),
+    binary: count(votes.map(({ values }) => [...values.keys()])),
+  };
 }
 
 export function buildReportAnswerQuestions(
@@ -180,15 +196,26 @@ export function buildReportAnswerQuestions(
   scope: ReportScope = {},
 ): ReportAnswerQuestion[] {
   const questions: ReportAnswerQuestion[] = [];
-  collectReportAnswers(aggregator, metadata, scope).forEach(({ id, meta, type, values }) => {
+  collectReportAnswers(aggregator, metadata, scope).forEach(({ id, meta, type, values, comments }) => {
     if (type === 'binary') return;
+    // A written answer is listed with its comment, and a comment alone is listed too. The other kinds are
+    // charts of the answers themselves, so a question with none to chart has no card.
+    const texts =
+      type === 'freeform'
+        ? [...new Set([...values.keys(), ...comments.keys()])].map((responder) =>
+            [values.get(responder), comments.has(responder) && `${tr('Comment:')} ${comments.get(responder)}`]
+              .filter(Boolean)
+              .join('\n'),
+          )
+        : [];
+    if (type === 'freeform' ? !texts.length : !values.size) return;
     const { min, max } = normalizeRatingScale(meta);
     const question: ReportAnswerQuestion = {
       id,
       type,
       prompt: label(meta.prompt) || tr('(No prompt)'),
-      count: values.size,
-      texts: [],
+      count: type === 'freeform' ? texts.length : values.size,
+      texts,
       average: 0,
       min,
       max,
@@ -196,7 +223,6 @@ export function buildReportAnswerQuestions(
       options: [],
       choiceKind: type === 'multichoice' ? choiceKindLabel(selectionLimit(meta)) : '',
     };
-    if (type === 'freeform') question.texts = [...values.values()] as string[];
     if (type === 'rating') {
       const ratings = [...values.values()] as number[];
       question.average = ratings.reduce((sum, value) => sum + value, 0) / ratings.length;

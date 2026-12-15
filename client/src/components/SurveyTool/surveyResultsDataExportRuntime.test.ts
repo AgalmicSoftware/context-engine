@@ -155,6 +155,23 @@ describe('surveyResultsDataExportRuntime', () => {
     },
   );
 
+  it('leaves an answer its author cleared out of the responses JSON and CSV, as the page does', () => {
+    const row = (responder: string, value: string, timestamp: number) => ({
+      responder,
+      response: { questionID: 'q1', answer: { value }, timestamp },
+    });
+    const rows = [row('0xa', 'Old text', 100), row('0xa', '', 200), row('0xb', 'Kept text', 100)];
+    const { runtime } = createRuntime({
+      networkQuestions: { q1: { id: 'q1', type: 'freeform', prompt: 'Comment?' } },
+      state: { sbtFilteredAggregatorQuestionResponses: { q1: rows } },
+    });
+    expect(JSON.parse(runtime.generateResultsJSON()).filteredQuestionResponses).toEqual({ q1: [rows[2]] });
+    const csv = runtime.generateResponsesCSV();
+    expect(csv.split('\n')).toHaveLength(2);
+    expect(csv).toContain('Kept text');
+    expect(csv).not.toContain('Old text');
+  });
+
   it('includes non-unit steps and normalized single-choice limits in question CSV', () => {
     const { runtime } = createRuntime({
       networkQuestions: {

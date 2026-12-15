@@ -185,6 +185,31 @@ describe('Polis response statistics', () => {
     });
   });
 
+  // The Results page counts a comment or an importance rating left without an answer, so the Report does.
+  it('counts a comment or a rating given without an answer, and keeps the binary totals to votes', () => {
+    const comment = { additional: { value: 'Only a comment' } };
+    const responses = {
+      text: [row('freeform', '', 'person-a', comment), row('freeform', 'Both', 'person-b', comment)],
+      rating: [row('rating', '', 'person-a', { importance: 0 }), row('rating', 2, 'person-b')],
+      choice: [row('multichoice', [], 'person-c', comment)],
+      // A comment is a response and not a vote.
+      binary: [row('binary', '', 'person-d', comment), row('binary', 'Agree', 'person-b')],
+      unvoted: [row('binary', '', 'person-d', comment)],
+      // A locked comment is not readable, and a cleared answer is no answer.
+      locked: [row('freeform', '', 'person-e', { additional: { value: '*', encrypted: true } })],
+      cleared: [row('freeform', '', 'person-e')],
+    };
+    expect(buildReportResponseStats(responses)).toEqual({
+      all: { participants: 4, questions: 5, responses: 8, responsesPerParticipant: 2 },
+      binary: { participants: 1, questions: 1, responses: 1, responsesPerParticipant: 1 },
+    });
+    // A written answer shows its comment, and a comment alone is shown too; a chart needs answers to draw.
+    expect(buildReportAnswerQuestions(responses).map((q) => [q.id, q.count, q.texts])).toEqual([
+      ['text', 2, ['Both\nComment: Only a comment', 'Comment: Only a comment']],
+      ['rating', 1, []],
+    ]);
+  });
+
   it('excludes unreadable, invalid, simulated and other-session rows from both totals', () => {
     const responses = {
       binary: [

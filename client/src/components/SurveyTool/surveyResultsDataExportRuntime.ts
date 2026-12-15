@@ -12,6 +12,7 @@ import {
   buildSurveyResultsExportBaseFileName,
   buildSurveyResultsResponsesCsvExport,
   buildSurveyResultsResponsesJsonExport,
+  selectCountableResultRows,
 } from './surveyResultsExportPlans.js';
 import {
   buildSurveyResultsFilteredQuestionIdsForExport,
@@ -144,7 +145,12 @@ export const createSurveyResultsDataExportRuntime = ({
     const state = getState();
     return buildSurveyResultsResponsesJsonExport({
       ...jsonSnapshot(state),
-      filteredQuestionResponses: state.sbtFilteredAggregatorQuestionResponses || {},
+      // As the page and the CSV: a person's latest answer to each question, unless they cleared it.
+      filteredQuestionResponses: selectCountableResultRows(
+        state.sbtFilteredAggregatorQuestionResponses,
+        getNetworkQuestionsForCurrentContext(),
+        parseResponse,
+      ),
       filteredResponses: state.viewMode === 'survey' ? state.sbtFilteredResponses || [] : [],
     });
   };
