@@ -396,8 +396,13 @@ const WorkerGroupCreateForm = ({
     memberLimit.trim() &&
     (!Number.isSafeInteger(memberLimitNumber) || memberLimitNumber < 1 || memberLimitNumber > memberLimitMax),
   );
-  const joinEndsAtTime = joinEndsAt ? new Date(joinEndsAt).getTime() : 0;
-  const joinEndsAtInvalid = Boolean(joinEndsAt && (!Number.isFinite(joinEndsAtTime) || joinEndsAtTime <= Date.now()));
+  const deadline = new Date(joinEndsAt);
+  const validDeadline = Number.isFinite(deadline.getTime());
+  const joinEndsAtInvalid = Boolean(joinEndsAt && (!validDeadline || deadline.getTime() <= Date.now()));
+  // Cached drafts can include an offset. Show that instant in the browser's zone without rewriting the draft.
+  const localDeadline = validDeadline
+    ? new Date(deadline.getTime() - deadline.getTimezoneOffset() * 60_000).toISOString().slice(0, 19)
+    : '';
   // An address typed but not yet added holds the form back, so no one is left out by mistake.
   const pendingAdmin = adminInput.trim();
   const pendingAdminValid = /^0x[0-9a-fA-F]{40}$/.test(pendingAdmin);
@@ -679,7 +684,7 @@ const WorkerGroupCreateForm = ({
               <input
                 className={styles.accessInput}
                 type="datetime-local"
-                value={joinEndsAt}
+                value={localDeadline}
                 aria-label={tr('Join deadline')}
                 onChange={(event) => onJoinEndsAtChange?.(event.target.value)}
               />

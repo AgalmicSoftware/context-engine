@@ -18,6 +18,7 @@ const ROOT_NODE_TEST_FILES = Object.freeze([
   'tests/root/questionId.test.mjs',
   'tests/root/sessionContext.test.mjs',
   'tests/root/sessionContextText.test.mjs',
+  'tests/root/sessionDirectory.test.mjs',
   'tests/root/sessionTemplate.test.mjs',
   'tests/root/sessionTemplateLink.test.mjs',
   'tests/root/testEthOffer.test.mjs',

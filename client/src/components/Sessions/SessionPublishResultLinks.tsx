@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { registerSessionLink, type DirectoryIdentity } from '../../utilities/session/sessionDirectory';
 import { Button } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCopy } from '@fortawesome/free-solid-svg-icons';
@@ -16,6 +17,7 @@ type RegisterTxEntry = {
 };
 
 type SessionPublishResultLinksProps = {
+  directory?: DirectoryIdentity | null;
   adminUrl: string;
   adminUrlStatus: string;
   onCreateAnotherSession?: () => unknown;
@@ -37,10 +39,31 @@ const SessionPublishResultLinks = ({
   publishedPendingSbtLinks,
   registerExplorerBaseUrl,
   registerTxs,
-  sessionUrl,
+  sessionUrl: fullUrl,
+  directory,
   status,
 }: SessionPublishResultLinksProps): React.ReactElement => {
   const [createAnotherError, setCreateAnotherError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [registered, setRegistered] = useState({ key: '', ok: false });
+  const { workerUrl, slug, sessionId } = directory || {};
+  const key = JSON.stringify([workerUrl, slug, sessionId, attempt]);
+  useEffect(() => {
+    if (!workerUrl || !slug || !sessionId) return;
+    let active = true;
+    void registerSessionLink({ workerUrl, slug, sessionId })
+      .then(() => {
+        if (active) setRegistered({ key, ok: true });
+      })
+      .catch(() => {
+        if (active) setRegistered({ key, ok: false });
+      });
+    return () => {
+      active = false;
+    };
+  }, [key, workerUrl, slug, sessionId]);
+  const settled = directory && registered.key === key;
+  const sessionUrl = settled && registered.ok && fullUrl ? new URL('/session/' + slug, fullUrl).href : fullUrl;
   const handleCreateAnotherSession = () => {
     try {
       const result = onCreateAnotherSession?.();
@@ -115,6 +138,14 @@ const SessionPublishResultLinks = ({
             {sessionUrl}
           </a>
         </div>
+      ) : null}
+      {settled && !registered.ok ? (
+        <p role="status">
+          {tr('The public link is unavailable. Share the full link above.')}{' '}
+          <Button size="sm" type="button" onClick={() => setAttempt(attempt + 1)}>
+            {tr('Retry')}
+          </Button>
+        </p>
       ) : null}
       {sessionUrl ? <SessionJoinPanel sessionUrl={sessionUrl} isAdmin /> : null}
       {onCreateAnotherSession ? (

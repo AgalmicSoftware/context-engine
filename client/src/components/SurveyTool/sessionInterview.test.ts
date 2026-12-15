@@ -995,6 +995,7 @@ it('returns reviewable novel question drafts only when enabled', async () => {
           questionType: 'multichoice',
           prompt: 'Which governance path fits?',
           options: [' Pilot ', 'Full launch', 'Pilot', { unexpected: true }],
+          singleSelect: true,
           tags: [' governance ', 'Governance', '', 7, 'institutions'],
         },
         { questionType: 'rating', prompt: 'How ready is the team?' },
@@ -1022,6 +1023,7 @@ it('returns reviewable novel question drafts only when enabled', async () => {
   expect(jest.mocked(callAI).mock.calls.at(-1)?.[0]).toContain('Prefer policy questions.');
   expect(jest.mocked(callAI).mock.calls.at(-1)?.[0]).toContain('freeform|rating|multichoice|binary|quadratic');
   const suggesting = jest.mocked(callAI).mock.calls.at(-1)?.[0] as string;
+  expect(suggesting).toContain('"singleSelect"');
   expect(suggesting.indexOf('Also return a "questions" array')).toBeLessThan(
     suggesting.indexOf('Interview transcript:'),
   );
@@ -1030,6 +1032,8 @@ it('returns reviewable novel question drafts only when enabled', async () => {
       type: 'multichoice',
       prompt: 'Which governance path fits?',
       options: ['Pilot', 'Full launch'],
+      singleSelect: true,
+      id: generateQuestionId('multichoice', 'Which governance path fits?', ['Pilot', 'Full launch'], true),
       tags: ['Governance', 'institutions'],
     }),
     expect.objectContaining({ type: 'rating', prompt: 'How ready is the team?' }),

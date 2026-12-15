@@ -105,6 +105,7 @@ import {
   SetupQuestionsPublisher,
 } from './setup/SessionTemplateTools';
 import { SetupSuggestQuestions } from './setup/SetupSuggestQuestions';
+import { describeQuestionProblem } from './setup/setupQuestionJson';
 import { suggestionProvider } from './setup/setupQuestionSuggestions';
 import SessionWorkerGroupDraftsPanel from './SessionWorkerGroupDraftsPanel';
 import {
@@ -120,6 +121,8 @@ import { setupPageUrl } from './setup/setupAddressChoices';
 import useSetupQuestionsAtCreate from './hooks/useSetupQuestionsAtCreate';
 import { defaultSessionSetupProfile, editSessionSetupProfile } from './setup/sessionSetupProfile';
 import SetupSlugPreview from './setup/SetupSlugPreview';
+import SetupDirectoryLink, { useDirectoryCheck } from './setup/SetupDirectoryLink';
+import { sessionDirectoryEnabled } from '../../utilities/session/sessionDirectory';
 import SetupWorkerQuick from './setup/SetupWorkerQuick';
 import { SetupWithAi } from './setup/SetupWithAi';
 import type { SetupSectionKey } from './setup/SetupPrimitives';
@@ -2685,7 +2688,7 @@ const SessionWizard = ({
   const [voiceModel, setVoiceModel] = useState<SetupVoiceModel | null>(null);
   const [justChanged, setJustChanged] = useState(NO_SECTIONS);
   // Only the fields a template, file or link gives change; the rest of the draft stays.
-  const importTemplate = (given: SessionTemplateGiven) => {
+  const importTemplate = (given: SessionTemplateGiven, removedQuestionIndex?: number) => {
     const profileChain = Number(
       (given.sessionModeProfile as SessionModeProfile | undefined)?.evm?.registryChainId || 0,
     );
@@ -2699,6 +2702,14 @@ const SessionWizard = ({
     }
     setDraft((prev) => {
       const next = applySessionTemplateToDraft(given, prev) as DraftState;
+      // Voice can remove one of two identical questions. Keep the surviving row objects for their open editors.
+      if (
+        removedQuestionIndex !== undefined &&
+        Array.isArray(prev.questions) &&
+        given.questions?.length === prev.questions.length - 1
+      ) {
+        next.questions = prev.questions.filter((_, index) => index !== removedQuestionIndex);
+      }
       draftRef.current = next;
       return next;
     });
@@ -2764,6 +2775,15 @@ const SessionWizard = ({
     sessionModeRequirements.usesWorkerRuntime && !deployVerifiedInUi && !canUseSponsoredAutoDeployNow;
   const missingSecrets = needsWorkerDeploy && workerSecretsEnabled ? getMissingWorkerSecretsForDeploy() : [];
   const contextProblem = describeContextProblem(draft);
+  const questionProblem = describeQuestionProblem(readSetupQuestions(draft));
+  const directoryActive = sessionModeRequirements.isWorkerCanonical && sessionDirectoryEnabled();
+  const directoryCheck = useDirectoryCheck(
+    toStr(draft.slug).trim(),
+    draft.sessionDirectory,
+    directoryActive && !workerCanonicalSettlement.publishCompleted,
+    toStr(slugAvailability?.status),
+  );
+  const directoryProblem = directoryCheck.problem;
   // Only a session on a Session Worker has a Session Agent.
   const sessionAgentProblem = sessionModeRequirements.isWorkerCanonical
     ? describeSessionAgentProblem(draft.sessionAgent)
@@ -2771,6 +2791,8 @@ const SessionWizard = ({
   const missingInputs = [
     toStr(draft.sessionName).trim() ? '' : tr('Enter a session name.'),
     contextProblem ? tr('Fix the context: {problem}', { problem: contextProblem }) : '',
+    questionProblem,
+    directoryProblem,
     sessionAgentProblem ? tr('Fix the Session Agent: {problem}', { problem: sessionAgentProblem }) : '',
     needsWorkerDeploy && !toStr(deployForm.apiToken).trim()
       ? tr('Enter your Cloudflare API token, or verify a Worker you deployed from the Cloudflare dashboard.')
@@ -2806,6 +2828,11 @@ const SessionWizard = ({
   // Each stage starts once the render before it has settled, so publish reads
   // the Worker evidence that deployment produced.
   useEffect(() => {
+    // The draft can change while the sign-in prompt is open.
+    if ((questionProblem || directoryProblem) && createStage !== 'idle' && !createRunningRef.current) {
+      setCreateStage('idle');
+      return;
+    }
     if (createStage === 'sign-in') {
       if (loginComplete === true) setCreateStage(needsWorkerDeploy ? 'deploy' : 'publish');
       return;
@@ -2821,7 +2848,7 @@ const SessionWizard = ({
       setCreateStage(next);
     };
     void run.then(finish, () => finish('idle'));
-  }, [createStage, handleDeployWorker, loginComplete, needsWorkerDeploy]);
+  }, [createStage, handleDeployWorker, loginComplete, needsWorkerDeploy, questionProblem, directoryProblem]);
   const publishStatus = describeWorkerModeError(status, draft.sessionModeProfile) || status;
   // Shown in the Create panel and under Questions, so the outcome is where the eye is either way.
   const createdQuestions = (testId?: string) => (
@@ -2997,11 +3024,22 @@ const SessionWizard = ({
       googleSignInSiteConfigured={googleSignInSiteConfigured}
       renderField={renderField}
       slugPreview={
-        <SetupSlugPreview
-          slug={toStr(draft.slug).trim()}
-          availability={toStr(slugAvailability?.status)}
-          error={toStr(draft.slug).trim() ? getSessionSlugValidationError(toStr(draft.slug).trim()) : ''}
-        />
+        directoryActive ? (
+          <SetupDirectoryLink
+            slug={toStr(draft.slug).trim()}
+            choice={draft.sessionDirectory}
+            setChoice={(choice) => updateDraftValue(['sessionDirectory'], choice)}
+            setSlug={(slug) => updateDraftValue(['slug'], slug)}
+            check={directoryCheck}
+            error={toStr(draft.slug).trim() ? getSessionSlugValidationError(toStr(draft.slug).trim()) : ''}
+          />
+        ) : (
+          <SetupSlugPreview
+            slug={toStr(draft.slug).trim()}
+            availability={toStr(slugAvailability?.status)}
+            error={toStr(draft.slug).trim() ? getSessionSlugValidationError(toStr(draft.slug).trim()) : ''}
+          />
+        )
       }
       groupsToCreate={
         sessionModeRequirements.isWorkerCanonical && !showsOnChainGates ? (
@@ -3211,6 +3249,11 @@ const SessionWizard = ({
           <>
             {workerCanonicalSettlement.settlement ? createdQuestions() : null}
             <SessionPublishResultLinks
+              directory={
+                sessionDirectoryEnabled() && workerCanonicalSettlement.settlement?.sessionDirectory
+                  ? workerCanonicalSettlement.settlement
+                  : null
+              }
               adminUrl={adminUrl}
               adminUrlStatus={adminUrlStatus}
               onCreateAnotherSession={workerCanonicalSettlement.onCreateAnotherSession}

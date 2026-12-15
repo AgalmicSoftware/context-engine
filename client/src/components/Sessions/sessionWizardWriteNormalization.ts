@@ -3,6 +3,7 @@ import {
   withNewSessionInterviewDefaults,
 } from './sessionWizardInterviewValidation';
 import { normalizeHostedFaucetSelection } from './sessionWizardHostedFaucet';
+import { sessionDirectoryEnabled, directoryMode } from '../../utilities/session/sessionDirectory';
 import { DEFAULT_TRANSCRIPTION_MODEL } from '../../../../shared/aiDefaults.mjs';
 import { normalizeInterviewSettings } from '../../../../shared/interviewSettings.mjs';
 import { validateSessionContext, type SessionContext } from '@ce-shared/sessionContext.mjs';
@@ -509,6 +510,7 @@ export const buildSessionWizardWorkerConfigPayload = ({
   };
 
   if (isWorkerCanonical) {
+    if (sessionDirectoryEnabled()) next.sessionDirectory = directoryMode(resolvedDraft.sessionDirectory);
     // set-config merges fields, so a blank end time is sent as '' to clear one
     // an earlier verification stored. Omitting it would keep the old time.
     next.sessionEndsAt = normalizeSessionWizardEndsAt(resolvedDraft.sessionEndsAt);

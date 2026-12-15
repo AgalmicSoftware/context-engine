@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Input } from 'reactstrap';
 
-import { contextCardsOn, contextFileIsReadByAi, resolveContextFileType } from '@ce-shared/sessionContextSources.mjs';
+import {
+  CONTEXT_FILE_TYPES,
+  contextCardsOn,
+  contextFileIsReadByAi,
+  resolveContextFileType,
+} from '@ce-shared/sessionContextSources.mjs';
 import {
   addContextLink,
   workerReadsSessionLinks,
@@ -14,6 +19,7 @@ import {
 import ContextAccessPicker from './ContextAccessPicker';
 import { CONTEXT_ANALYZE_HELP, CONTEXT_CARDS_HELP, FILE_ACCESS_HELP } from './ContextSourcesPanel';
 import { SetupCheck, SetupField, setupHelpId } from './SetupPrimitives';
+import { suggestionProvider } from './setupQuestionSuggestions';
 import { asList, asRecord, text, type SetupDraft } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
 import { tr } from '../../../utilities/i18n/translate';
@@ -68,6 +74,7 @@ const FILE_VISIBILITY_HELP = tr(
 const ATTACH_AGAIN_HELP = tr(
   'The page holds chosen files only until it reloads. Choose this file again so Create can add it.',
 );
+const SUGGESTIONS_ANALYZE_HELP = tr('When checked, Suggest questions sends this file to your Thinking provider.');
 
 // What a file's Visible to shows. One locked to groups no longer set up stays with admins, never wider.
 const accessOf = (entry: ContextFileEntry, groups: SetupGroupOption[]): ContextFileAccess => {
@@ -110,6 +117,8 @@ export const SETUP_CONTEXT_FILE_INPUT_ID = 'ce-setup-context-file';
 // or a reload) asks for the file again.
 export const SetupContextFiles = ({ draft, onChange, pending, groups = [], sessionConfig = null }: FilesProps) => {
   const entries = readContextFiles(draft);
+  const thinking = suggestionProvider(draft);
+  const everydayReadsFiles = aiReadsFiles(draft);
   // As the session will: images only with Context cards on. Once it exists, Settings changes the setting.
   const cards = sessionConfig ? contextCardsOn(sessionConfig) : draft.contextCardsEnabled === true;
   const named = groups.flatMap(({ groupId, label }) => (label.trim() ? [{ groupId, label: label.trim() }] : []));
@@ -121,15 +130,19 @@ export const SetupContextFiles = ({ draft, onChange, pending, groups = [], sessi
     setProblem(reason);
     if (reason) return;
     if (replacing && replacing !== file.name) pending.set(replacing, null);
-    pending.set(file.name, { file, analyze: pending.files[replacing]?.analyze ?? true });
+    const previousName = replacing || file.name;
+    pending.set(file.name, { file, analyze: pending.files[previousName]?.analyze ?? true });
     const kept = entries.filter((entry) => entry.name !== file.name && entry.name !== replacing);
-    const previous = entries.find((entry) => entry.name === (replacing || file.name));
+    const previous = entries.find((entry) => entry.name === previousName);
     save([...kept, { ...(previous || { adminsOnly: false }), name: file.name }]);
   };
   return (
     <div className={styles.listRowBody} data-testid="ce-setup-context-files">
       {entries.map((entry, index) => {
         const chosen = pending.files[entry.name];
+        const type = chosen && resolveContextFileType(chosen.file);
+        const forSuggestions = type === CONTEXT_FILE_TYPES.pdf && (thinking === 'openai' || thinking === 'anthropic');
+        const canAnalyze = everydayReadsFiles || forSuggestions;
         return (
           <div key={entry.name} className={styles.listRow} data-testid="ce-setup-context-file">
             <div className={styles.listRowBody}>
@@ -168,16 +181,18 @@ export const SetupContextFiles = ({ draft, onChange, pending, groups = [], sessi
                   }
                 />
               </SetupField>
-              {chosen && isAiRead(chosen.file) && !aiReadsFiles(draft) ? (
+              {chosen && contextFileIsReadByAi(type) && !canAnalyze ? (
                 <p className={styles.hint} data-testid={`ce-setup-context-file-unread-${index}`}>
                   {tr('The session’s AI reads PDFs and pictures only with OpenAI or Claude as its everyday model.')}
                 </p>
               ) : null}
-              {chosen && isAiRead(chosen.file) && aiReadsFiles(draft) ? (
+              {chosen && contextFileIsReadByAi(type) && canAnalyze ? (
                 <SetupCheck
                   id={`ce-setup-context-file-analyze-${index}`}
                   label={tr('Analyze with the session’s AI')}
-                  help={CONTEXT_ANALYZE_HELP}
+                  help={[everydayReadsFiles && CONTEXT_ANALYZE_HELP, forSuggestions && SUGGESTIONS_ANALYZE_HELP]
+                    .filter(Boolean)
+                    .join(' ')}
                   checked={chosen.analyze}
                   onChange={(analyze) => pending.set(entry.name, { ...chosen, analyze })}
                 />

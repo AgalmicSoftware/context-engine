@@ -537,6 +537,30 @@ test('Cloudflare deployment-token detection covers aliases and nested Cloudflare
   );
 });
 
+test('the directory receives only the address authorised by a completed publication', async () => {
+  const config = buildWorkerCanonicalConfig();
+  const read = () => dispatchSessionConfigBootstrapRequest({
+    request: new Request(config.corsWorkerUrl + '/session-config?slug=session-a&directory=1'),
+    env: {},
+    deps: {
+      resolveRequestSlugWithoutToken: () => ({ ok: true, slug: config.slug, explicitSlugProvided: true }),
+      getSessionConfig: async () => config,
+      getCorsContext: async () => ({ ok: true, headers: {} }),
+      json: (body, status) => ({ body, status }),
+    },
+  });
+  assert.equal((await read()).status, 404);
+  config.sessionDirectory = 'link';
+  assert.equal((await read()).status, 404);
+  config.workerCanonicalPublicationRevision = config.configRevision;
+  const address = { worker: config.corsWorkerUrl, slug: config.slug, sessionId: config.sessionId };
+  assert.deepEqual(await read(), { status: 200, body: { ...address, mode: 'link' } });
+  config.sessionDirectory = 'listed';
+  assert.deepEqual((await read()).body, { ...address, mode: 'listed' });
+  delete config.sessionDirectory;
+  assert.equal((await read()).status, 404);
+});
+
 test('dispatchSessionConfigBootstrapRequest returns only CORS-scoped worker-canonical config', async () => {
   const config = buildWorkerCanonicalConfig();
   const response = await dispatchSessionConfigBootstrapRequest({

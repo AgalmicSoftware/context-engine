@@ -282,10 +282,15 @@ try {
   }), { times: 1 });
   await page.getByTestId('ce-setup-more-questions').click();
   const suggest = page.getByTestId('ce-setup-suggest-box');
-  assert.equal(await suggest.getByRole('button', {name:'From context above'}).count(), 0);
+  const fromContext = suggest.getByRole('button', { name: 'From context', exact: true });
+  assert.ok(await fromContext.isDisabled());
+  assert.equal(await suggest.getByTestId('ce-setup-suggest-provider').count(), 0);
   await page.getByTestId('ce-setup-context-add-paragraph').click();
   await page.getByLabel('Text 1', { exact: true }).fill('Library spending on accessibility and study rooms.');
-  await suggest.getByRole('button', {name:'From context above'}).click();
+  assert.equal(await page.getByTestId('ce-setup-context-add-title').count(), 0);
+  assert.equal(await page.getByTestId('ce-setup-context-title').count(), 0);
+  assert.ok(await fromContext.isEnabled());
+  await fromContext.click();
   const drafts = page.getByTestId('ce-setup-question');
   const draft = drafts.first();
   await draft.getByRole('heading', { name: suggestions[0].prompt }).waitFor();

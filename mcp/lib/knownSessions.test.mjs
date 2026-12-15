@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createKnownSessions } from './knownSessions.mjs';
+import { createParticipant } from './participant.mjs';
 
 const SITE = 'https://contextengine.sh';
 const WORKER = 'https://ce-town-hall.example.workers.dev';
@@ -9,6 +10,10 @@ const ENTRY = { worker: WORKER, sessionId: SESSION_ID, name: 'Town Hall' };
 
 const jsonList = (body) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
 const redirect = (location) => new Response(null, { status: 301, headers: { location } });
+const LIST = `${SITE}/known-sessions.json`;
+const DIRECTORY = `${SITE}/session-directory/v1/sessions/town-hall`;
+const CLAIM = { worker: WORKER, sessionId: SESSION_ID };
+const advertised = (entries = {}, version = 'v1') => Response.json(entries, { headers: { 'X-CE-Session-Directory': version } });
 
 // A scripted network: each URL's answer, and every request made.
 const network = (answers) => {
@@ -124,4 +129,90 @@ test('a list read is kept for a minute, and a failed read is tried again', async
   clock += 2_000;
   await known.lookup(SITE, 'town-hall');
   assert.equal(calls.length, 3);
+});
+
+test('directory discovery requires the exact opt-in on a valid list and never overrides a static entry', async () => {
+  for (const [answer, expected] of [
+    [() => jsonList({}), 'unlisted'],
+    [() => advertised({}, 'v2'), 'unlisted'],
+    [() => advertised({}, 'v1, v2'), 'unlisted'],
+    [() => advertised([], 'v1'), 'unreadable'],
+    [() => advertised({ 'town-hall': null }), 'unreadable'],
+    [() => advertised({ 'town-hall': { ...ENTRY, worker: 'https://legacy.example' } }), 'listed'],
+  ]) {
+    const { calls, fetchImpl } = network({ [LIST]: answer });
+    const result = await createKnownSessions({ fetchImpl }).lookup(SITE, 'town-hall');
+    assert.equal(result.status, expected);
+    if (expected === 'listed') assert.equal(result.workerOrigin, 'https://legacy.example');
+    assert.deepEqual(calls.map(call => call.url), [LIST]);
+  }
+});
+
+test('only the slug goes to the same-site directory and a newly registered session resolves immediately', async () => {
+  const calls = [];
+  const replies = [404, 409, 200];
+  const known = createKnownSessions({ fetchImpl: async (url, init) => {
+    calls.push({ url, init });
+    if (url === LIST) return advertised({ other: ENTRY });
+    const status = replies.shift();
+    return status === 200 ? Response.json(CLAIM) : new Response(null, { status });
+  } });
+  for (const status of ['unlisted', 'unlisted', 'listed']) {
+    const found = await known.lookup(SITE, 'town-hall');
+    assert.deepEqual(found, status === 'listed' ? { status, sessionId: SESSION_ID, workerOrigin: WORKER } : { status });
+  }
+  assert.deepEqual(calls.map(({ url }) => url), [LIST, DIRECTORY, DIRECTORY, DIRECTORY]);
+  for (const { init } of calls.slice(1)) {
+    assert.equal(init.method, 'GET');
+    assert.equal(init.body, undefined);
+    assert.equal(init.redirect, 'error');
+    assert.equal(init.credentials, 'omit');
+    assert.equal(init.cache, 'no-store');
+    assert.ok(init.signal instanceof AbortSignal);
+    assert.deepEqual([...new Headers(init.headers)], [['accept', 'application/json']]);
+  }
+});
+
+test('directory failures are not registry fallbacks, including redirects, timeouts and malformed addresses', async () => {
+  const invalid = [
+    null, [], { ...CLAIM, name: 'Extra field' }, { worker: [WORKER], sessionId: SESSION_ID },
+    ...['https://local.example', 'http://localhost:8787', 'https://workers.dev', 'https://ce.example.workers.dev.invalid',
+      WORKER + '/path', WORKER + '?other=1', WORKER + '#fragment', WORKER + ':8080'].map(worker => ({ ...CLAIM, worker })),
+    ...['not-an-id', '0x' + '0'.repeat(32), SESSION_ID.slice(2), [SESSION_ID]].map(sessionId => ({ ...CLAIM, sessionId })),
+  ];
+  for (const answer of [
+    ...invalid.map(value => () => Response.json(value)),
+    () => redirect('https://other.example/entry'),
+    () => new Response(null, { status: 503 }),
+    () => Response.json(CLAIM, { status: 201 }),
+    () => new Response(JSON.stringify(CLAIM), { headers: { 'content-type': 'text/html' } }),
+    () => new Response('{', { headers: { 'content-type': 'application/json' } }),
+    () => new Response(' '.repeat(4096) + JSON.stringify(CLAIM), { headers: { 'content-type': 'application/json' } }),
+    () => { throw new DOMException('Request timeout', 'TimeoutError'); },
+    () => failingBody(new DOMException('Read timeout', 'TimeoutError')),
+  ]) {
+    const { calls, fetchImpl } = network({ [LIST]: () => advertised(), [DIRECTORY]: answer });
+    const result = await createKnownSessions({ fetchImpl, allowLocalWorkers: true }).lookup(SITE, 'town-hall');
+    assert.equal(result.status, 'unreadable');
+    assert.equal(result.listUrl, DIRECTORY);
+    assert.deepEqual(calls.map(call => call.url), [LIST, DIRECTORY]);
+  }
+});
+
+test('a redirected list cannot move directory requests or bypass the session ID check before sign-in', async () => {
+  const copy = 'https://copy.example/known-sessions.json';
+  const config = WORKER + '/session-config?slug=town-hall';
+  const { calls, fetchImpl } = network({
+    [LIST]: () => redirect(copy),
+    [copy]: () => advertised(),
+    [DIRECTORY]: () => Response.json(CLAIM),
+    [config]: () => Response.json({ config: { sessionId: '0x' + 'ab'.repeat(16) } }),
+  });
+  const participant = createParticipant({
+    config: { appOrigin: SITE, trustedAppOrigins: [SITE], profile: {} },
+    wallet: {}, registry: { provider: {} }, fetchImpl,
+  });
+  const link = SITE + '/session/town-hall?joinGroup=fixture&src=fixture#groupInvite=fixture';
+  await assert.rejects(participant.joinSession({ link }), /answers for a different session, so it was not joined/);
+  assert.deepEqual(calls.map(call => call.url), [LIST, copy, DIRECTORY, config]);
 });

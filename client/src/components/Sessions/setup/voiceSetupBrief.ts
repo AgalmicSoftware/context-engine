@@ -10,6 +10,7 @@ import {
 import { DEFAULT_INTERVIEW_SETTINGS } from '@ce-shared/interviewSettings.mjs';
 import { REALTIME_INTERVIEW_MODELS } from '@ce-shared/realtimeInterviewConfig.mjs';
 import { VOICE_END_TIME_TOOL, resolveVoiceEndTime, voiceSetupClock } from './voiceSetupTime';
+import { questionIdentityProblem } from './setupQuestionJson';
 import {
   VOICE_FORM_TOOLS,
   applyVoiceOptions,
@@ -235,6 +236,8 @@ const pick = (value: Record<string, unknown>, keys: string[]) =>
 export type VoiceSetupOutcome = {
   output: string;
   given?: SessionTemplateGiven;
+  /** Preserve the correct editor when the draft contains identical questions. */
+  removedQuestionIndex?: number;
   options?: ReturnType<typeof applyVoiceOptions>;
   groups?: ReturnType<typeof updateVoiceGroups>;
 };
@@ -353,5 +356,13 @@ export const runVoiceSetupTool = (
         .join(' '),
     );
   }
-  return { output: JSON.stringify({ ok: true, changed: Object.keys(patch), local }), given: checked.given };
+  if (name === 'add_question' || name === 'change_question') {
+    const problem = questionIdentityProblem(checked.template.questions);
+    if (problem) return refuse(problem);
+  }
+  return {
+    output: JSON.stringify({ ok: true, changed: Object.keys(patch), local }),
+    given: checked.given,
+    removedQuestionIndex: name === 'remove_question' ? index : undefined,
+  };
 };

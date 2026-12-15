@@ -70,19 +70,25 @@ async function checkStepperLayout(page) {
       const up = stepper.querySelector('[data-step="up"]');
       const count = down.nextElementSibling;
       const row = stepper.parentElement;
-      const cost = row.lastElementChild;
+      const cost = row.querySelector('[data-testid^="ce-quadratic-cost-"]');
+      const squares = row.querySelector('[data-testid^="ce-quadratic-squares-"]').getBoundingClientRect();
       const a = down.getBoundingClientRect();
       const b = up.getBoundingClientRect();
       const c = count.getBoundingClientRect();
       const rowBounds = row.getBoundingClientRect();
       const label = row.querySelector('[data-quadratic-option-label]');
+      const labelBounds = label.getBoundingClientRect();
       return {
         left: a.x, right: b.x, count: count.textContent,
         countOverflow: count.scrollWidth - count.clientWidth,
         countOffset: Math.abs(c.x + c.width / 2 - (a.right + b.left) / 2),
-        inline: label.getBoundingClientRect().bottom > a.top,
+        wide: field.clientWidth > 700,
+        inline: labelBounds.right <= Math.min(squares.left, a.left) && labelBounds.bottom > a.top && labelBounds.top < a.bottom,
+        costVisible: cost.clientWidth > 0,
+        centeredControls: b.right <= squares.left && squares.right <= cost.getBoundingClientRect().left,
+        compactControls: squares.right <= a.left && Math.abs(rowBounds.right - b.right) < 1,
         stepperPosition: ((a.left + b.right) / 2 - rowBounds.left) / rowBounds.width,
-        labelSize: parseFloat(getComputedStyle(row.querySelector('[data-quadratic-option-label]')).fontSize),
+        labelSize: parseFloat(getComputedStyle(label).fontSize),
         overflow: row.scrollWidth - row.clientWidth,
         costOverflow: cost.scrollWidth - cost.clientWidth,
         icons: [down, up].map(button => {
@@ -108,8 +114,14 @@ async function checkStepperLayout(page) {
     assert.match(row.count, /^\d+$/, 'Visible vote counts have no direction sign');
     assert.ok(row.countOffset < 1, 'Vote count stays centered between buttons');
     assert.ok(row.countOverflow <= 1, 'Vote digits fit between the buttons');
-    if (row.inline) assert.ok(row.stepperPosition >= 0.4 && row.stepperPosition <= 0.6, 'Wide-row controls stay near the middle');
-    assert.ok(row.labelSize >= 17, 'Option labels stay readable');
+    assert.ok(row.inline, 'Labels share a row with the controls without overlapping');
+    assert.equal(row.costVisible, row.wide, 'Wide rows show the cost beside the credit squares');
+    if (row.wide) {
+      assert.ok(row.centeredControls && row.stepperPosition >= 0.4 && row.stepperPosition <= 0.6, 'Wide-row controls stay near the middle');
+    } else {
+      assert.ok(row.compactControls, 'Compact rows place the controls after the credit squares at the right edge');
+    }
+    assert.ok(row.labelSize >= (row.wide ? 17 : 16), 'Option labels stay readable');
     assert.ok(row.overflow <= 1 && row.costOverflow <= 1, 'Rows and cost labels fit');
     for (const icon of row.icons) {
       assert.ok(icon.x < 1 && icon.y < 1 && icon.size >= 17, 'Large symbols are centered');
@@ -160,27 +172,25 @@ export async function probeQuadraticAllocation(page) {
   // Each option is a row of bars; its totals are also spoken as one sentence.
   const rows = page.getByTestId('ce-quadratic-results').getByRole('listitem');
   assert.match(await rows.nth(0).textContent(), /Parks: support 7, oppose 2, net \+5/);
-  assert.match(await rows.nth(1).textContent(), /Transit: support 5, oppose 7, net −2/);
+  assert.match(await rows.nth(2).textContent(), /Transit: support 5, oppose 7, net −2/);
   const geometry = await page.evaluate(() => {
     const container = document.querySelector('[data-testid="ce-quadratic-pile-card"]');
-    const sliders = container.querySelectorAll('input[type="range"]');
     return {
-      inline: (() => {
-        const input = sliders[0].getBoundingClientRect();
-        const label = container.querySelector('label').getBoundingClientRect();
-        return input.left >= label.right && input.top < label.bottom && input.bottom > label.top;
-      })(),
-      inputWidth: container.querySelector('fieldset').clientWidth,
       pageWidth: document.documentElement.clientWidth,
       scrollWidth: document.documentElement.scrollWidth,
       hasSharedControls: /Submit locally|Question 3 of 12/.test(container.textContent),
     };
   });
   assert.ok(await page.getByTestId('ce-quadratic-pile-card').evaluate(el => el.querySelector('.card').getBoundingClientRect().height <= el.clientHeight + 1), 'Pile retains the standard card height');
-  assert.equal(geometry.inline, geometry.inputWidth > 360, 'Controls share the title row when space allows');
   assert.ok(geometry.scrollWidth <= geometry.pageWidth, 'No horizontal overflow');
   assert.equal(geometry.hasSharedControls, false, 'Submit and progress stay outside the card');
-  const before = await page.getByTestId('ce-quadratic-pile-card').boundingBox();
+  // The browser may scroll the page to reach a control on a phone. Compare positions in the document.
+  const boundsOf = locator => locator.evaluate(element => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return { x: x + window.scrollX, y: y + window.scrollY, width, height };
+  });
+  const card = page.getByTestId('ce-quadratic-pile-card');
+  const before = await boundsOf(card);
   await page.getByRole('checkbox', { name: 'Many options', exact: true }).check();
   const first = page.getByTestId('ce-quadratic-vote-0');
   await first.scrollIntoViewIfNeeded();
@@ -189,24 +199,26 @@ export async function probeQuadraticAllocation(page) {
     const list = button && document.getElementById(button.getAttribute('aria-controls'));
     if (!list) return false;
     const bounds = list.getBoundingClientRect();
-    return [...list.querySelectorAll('[data-quadratic-option-label]')].some(label => {
-      const r = label.getBoundingClientRect();
-      return r.top < bounds.bottom && r.bottom > bounds.bottom;
+    // The pile cuts through a row. Its label may wrap or occupy only part of that row.
+    return [...list.children].some(row => {
+      const { top, height } = row.getBoundingClientRect();
+      const visible = bounds.bottom - top;
+      return visible >= height * 0.4 - 1 && visible <= height * 0.7 + 1;
     });
   });
-  const after = await page.getByTestId('ce-quadratic-pile-card').boundingBox();
+  const after = await boundsOf(card);
   assert.equal(after.height, before.height, 'Adding options must not grow the card');
-  const budgetBefore = await budget.boundingBox();
+  const budgetBefore = await boundsOf(budget);
   const more = page.getByTestId('ce-quadratic-scroll-more');
   assert.equal(await more.isEnabled(), true);
   assert.ok(await more.evaluate(button => {
     const list = document.getElementById(button.getAttribute('aria-controls'));
     return button.getBoundingClientRect().top >= list.getBoundingClientRect().bottom - 1;
   }), 'Scroll arrow sits below the options');
-  const downPosition = await more.boundingBox();
+  const downPosition = await boundsOf(more);
   const updatesBefore = await page.getByTestId('ce-quadratic-answer-updates').textContent();
   for (let step = 0; step < 12 && await more.count(); step++) {
-    assert.deepEqual(await more.boundingBox(), downPosition, 'Down arrow stays in place');
+    assert.deepEqual(await boundsOf(more), downPosition, 'Down arrow stays in place');
     const previousTop = await more.evaluate(button => document.getElementById(button.getAttribute('aria-controls')).scrollTop);
     if (step === 0) await more.press('Enter');
     else await more.click();
@@ -221,27 +233,27 @@ export async function probeQuadraticAllocation(page) {
   assert.equal(await more.count(), 0, 'Down arrow hides at the last option');
   const up = page.getByRole('button', { name: 'Scroll to previous options' });
   assert.equal(await up.count(), 1);
-  const upPosition = await up.boundingBox();
+  const upPosition = await boundsOf(up);
   await up.click();
   await more.waitFor();
-  assert.deepEqual(await more.boundingBox(), downPosition, 'Down arrow returns to its fixed position');
+  assert.deepEqual(await boundsOf(more), downPosition, 'Down arrow returns to its fixed position');
   const returnedToTop = await more.evaluate(button => document.getElementById(button.getAttribute('aria-controls')).scrollTop <= 1);
   assert.equal(await up.count(), returnedToTop ? 0 : 1, 'Up arrow hides only at the top');
-  if (!returnedToTop) assert.deepEqual(await up.boundingBox(), upPosition, 'Up arrow stays in place');
+  if (!returnedToTop) assert.deepEqual(await boundsOf(up), upPosition, 'Up arrow stays in place');
   assert.equal(await page.getByTestId('ce-quadratic-answer-updates').textContent(), updatesBefore, 'Scrolling does not change answers');
-  const resetBounds = await page.getByRole('button', { name: 'Reset', exact: true }).boundingBox();
-  const helpBounds = await page.getByRole('button', { name: 'How voice credits work' }).boundingBox();
+  const resetBounds = await boundsOf(page.getByRole('button', { name: 'Reset', exact: true }));
+  const helpBounds = await boundsOf(page.getByRole('button', { name: 'How voice credits work' }));
   const center = (bounds) => bounds.y + bounds.height / 2;
   for (const bounds of [resetBounds, helpBounds]) {
     assert.ok(Math.abs(center(bounds) - center(budgetBefore)) < 2, 'Credits, help and reset share a row');
   }
-  const last = page.getByTestId('ce-quadratic-vote-7');
+  const last = page.getByTestId('ce-quadratic-allocation').getByRole('slider').last();
   await last.focus();
   await last.press('ArrowRight');
   assert.equal(await last.inputValue(), '1');
-  const budgetAfter = await budget.boundingBox();
+  const budgetAfter = await boundsOf(budget);
   assert.equal(budgetAfter.y, budgetBefore.y, 'Budget stays visible as options scroll');
-  const lastBounds = await last.boundingBox();
+  const lastBounds = await boundsOf(last);
   assert.ok(lastBounds.y + lastBounds.height <= after.y + after.height, 'Last slider is reachable');
   await page.getByRole('combobox', { name: 'Voice credits' }).selectOption('999');
   await parks.press('End');
@@ -266,7 +278,7 @@ export async function probeQuadraticAllocation(page) {
   await parks.press('End');
   assert.equal(await parks.inputValue(), '1000');
   await checkStepperLayout(page);
-  return { ok: true, checks: ['standard and color-blind allocation fills', 'readable Agree/Disagree in both palettes', 'keyboard sliders and focus', 'unsigned counts with direction highlight', 'aligned centered steppers', 'large readable labels', 'per-option costs', 'descriptive tooltip', 'signed values', 'budget enforcement', 'neutrality', 'draft restore', 'net and positive/negative totals', 'compact rows', 'fixed card height', 'half-label overflow cue', 'scroll to final option', 'scroll arrow', 'one header row', '999-credit meter and cost squares'] };
+  return { ok: true, checks: ['standard and color-blind allocation fills', 'readable Agree/Disagree in both palettes', 'keyboard sliders and focus', 'unsigned counts with direction highlight', 'aligned steppers with centered counts', 'large readable labels', 'per-option costs', 'descriptive tooltip', 'signed values', 'budget enforcement', 'neutrality', 'draft restore', 'net and positive/negative totals', 'responsive rows', 'fixed card height', 'partial-row overflow cue', 'scroll to final option', 'scroll arrow', 'one header row', '999-credit meter and cost squares'] };
 }
 
 export async function runSmoke({ paletteOnly = false } = {}) {

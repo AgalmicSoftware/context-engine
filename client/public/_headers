@@ -16,6 +16,9 @@
 
 # The build appends one immutable Cache-Control rule per hashed file under /assets.
 
+/known-sessions.json
+  X-CE-Session-Directory: v1
+
 # The guide for AI agents is Markdown to read, never a page to run. Agents
 # read it at /skill.md, which _redirects rewrites to the file's own path.
 /skill.md

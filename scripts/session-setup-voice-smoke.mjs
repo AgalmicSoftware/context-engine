@@ -81,6 +81,11 @@ const installCallStandIns = () => {
       const audio = new AudioContext();
       voice.audio = audio;
       const destination = audio.createMediaStreamDestination();
+      const [track] = destination.stream.getAudioTracks();
+      voice.mute = (muted) => {
+        Object.defineProperty(track, 'muted', { configurable: true, value: muted });
+        track.dispatchEvent(new Event(muted ? 'mute' : 'unmute'));
+      };
       const oscillator = audio.createOscillator();
       oscillator.type = 'triangle';
       oscillator.connect(destination);
@@ -241,6 +246,12 @@ try {
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => window.__voiceSmoke.mute(true));
+    await panel.getByText('Paused', { exact: true }).waitFor();
+    if (process.env.OUTPUT_DIR) await panel.screenshot({ path: `${process.env.OUTPUT_DIR}/voice-paused-${width}.png` });
+    await page.evaluate(() => window.__voiceSmoke.mute(false));
+    await panel.getByText('Listening', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => window.__voiceSmoke.offers), 1, 'A temporary mute keeps the same call');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
       'Changed headings and controls must fit the viewport');
     const clipped = await page.getByTestId('ce-new-worker-group-draft').first().locator('select').evaluateAll((nodes) => {

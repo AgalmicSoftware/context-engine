@@ -12,6 +12,7 @@ const ENV_KEYS = [
   'REACT_APP_CE_WORKER_RELEASE_MANIFEST_URL',
   'REACT_APP_CE_DEFAULT_EMBEDDED_DEPLOY_HELPER_ENABLED',
   'REACT_APP_CE_CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT',
+  'REACT_APP_CE_NETLIFY_CONTEXT',
 ];
 
 const ORIGINAL_ENV = ENV_KEYS.reduce<Record<string, string | undefined>>((acc, key) => {
@@ -102,8 +103,24 @@ describe('publicDeploymentConfig', () => {
     });
   });
 
-  it('moves the native deploy and default downloads together to an explicit release commit', () => {
+  it.each(['deploy-preview', 'branch-deploy', 'dev'])('ignores the unpublished Netlify %s commit', (context) => {
+    process.env.REACT_APP_CE_NETLIFY_CONTEXT = context;
+    process.env.REACT_APP_CE_CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT = 'f'.repeat(40);
+    const config = require('./publicDeploymentConfig.js');
+    expect(config.CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT).toBe(workerReleasePin.commit);
+    expect(config.DEPLOYS_OWN_RELEASE_WORKER).toBe(false);
+    expect(decodeURIComponent(config.CLOUDFLARE_NATIVE_DEPLOY_URL)).toContain(
+      `/tree/${workerReleasePin.commit}/deploy/cloudflare/session-worker`,
+    );
+    expect(config.WORKER_BUNDLE_URL).toBe(releaseAssetUrl(workerReleasePin.commit, 'sessionCorsWorker.bundle.js'));
+    expect(config.WORKER_RELEASE_MANIFEST_URL).toBe(
+      releaseAssetUrl(workerReleasePin.commit, 'worker-release-manifest.json'),
+    );
+  });
+
+  it('moves the production native deploy and default downloads together to an explicit release commit', () => {
     const commit = '0123456789abcdef0123456789abcdef01234567';
+    process.env.REACT_APP_CE_NETLIFY_CONTEXT = 'production';
     process.env.REACT_APP_CE_CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT = commit.toUpperCase();
     jest.isolateModules(() => {
       const config = require('./publicDeploymentConfig.js');

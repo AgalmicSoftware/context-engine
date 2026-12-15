@@ -551,13 +551,17 @@ describe('SessionSettingsPage', () => {
     await screen.findByText('Adding…');
     const second = within(screen.getAllByTestId('ce-setup-question')[1]);
     fireEvent.click(second.getByRole('button', { name: 'Edit suggested question' }));
-    fireEvent.change(second.getByRole('textbox'), { target: { value: 'Cities should plant shade trees.' } });
+    const prompt = second.getByRole('textbox', { name: 'Edit suggested question' });
+    fireEvent.change(prompt, { target: { value: 'Cities should plant shade trees.' } });
     await act(async () => {
       finishUpload({ uploadedQuestions: [{}, {}] });
     });
 
     expect(await screen.findByText('Added 2 questions.')).toBeInTheDocument();
-    const kept = within(screen.getByTestId('ce-setup-question')).getByRole('textbox');
+    const kept = within(screen.getByTestId('ce-setup-question')).getByRole('textbox', {
+      name: 'Edit suggested question',
+    });
+    expect(kept).toBe(prompt);
     expect(kept).toHaveFocus();
     expect(kept).toHaveValue('Cities should plant shade trees.');
     expect(screen.getByTestId('ce-setup-questions-publish')).toHaveTextContent('Add 1 question to the session');

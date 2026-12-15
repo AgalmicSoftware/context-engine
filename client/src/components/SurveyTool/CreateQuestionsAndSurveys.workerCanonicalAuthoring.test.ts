@@ -457,6 +457,7 @@ describe('CreateQuestionsAndSurveys Worker-canonical authoring', () => {
 
   it('publishes standalone questions through Worker storage without registry, contract, or chain calls', async () => {
     const sessionConfig = buildWorkerSessionConfig();
+    const scale = { min: 1, max: 5, minLabel: 'Not ready', maxLabel: 'Ready' };
     const publishQuestions = jest.spyOn(workerCanonicalAuthoringPort, 'publishQuestions').mockResolvedValue({
       sessionConfig,
       sessionId: SESSION_ID,
@@ -500,7 +501,8 @@ describe('CreateQuestionsAndSurveys Worker-canonical authoring', () => {
           id: '0xquestion',
           prompt: 'Worker-native prompt',
           tags: [],
-          type: 'freeform',
+          type: 'rating',
+          scale,
         },
       ],
     };
@@ -515,6 +517,7 @@ describe('CreateQuestionsAndSurveys Worker-canonical authoring', () => {
           expect.objectContaining({
             id: '0xquestion',
             prompt: 'Worker-native prompt',
+            scale,
             sessionSlug: 'worker-session',
           }),
         ],

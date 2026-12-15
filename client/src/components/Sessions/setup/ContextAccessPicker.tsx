@@ -68,11 +68,12 @@ const ContextAccessPicker = ({ id, value, groups, allowAdminsOnly, disabled, cla
 
   useEffect(() => {
     if (!open) return undefined;
-    const closeOutside = (event: PointerEvent) => {
+    // Collapsing on pointerdown moves the controls below the choices before the click lands.
+    const closeOutside = (event: MouseEvent) => {
       if (!wrapper.current?.contains(event.target as Node)) setOpen(false);
     };
-    document.addEventListener('pointerdown', closeOutside);
-    return () => document.removeEventListener('pointerdown', closeOutside);
+    document.addEventListener('click', closeOutside, true);
+    return () => document.removeEventListener('click', closeOutside, true);
   }, [open]);
   useEffect(() => {
     if (disabled) setOpen(false);
@@ -103,8 +104,9 @@ const ContextAccessPicker = ({ id, value, groups, allowAdminsOnly, disabled, cla
       ref={wrapper}
       className={[styles.picker, className].filter(Boolean).join(' ')}
       onBlur={(event) => {
-        // Only a move to somewhere else closes it: some browsers don't focus a button on click.
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false);
+        // Keyboard focus can close it immediately. A pressed control still needs its click.
+        const next = event.relatedTarget;
+        if (next && !event.currentTarget.contains(next) && !next.matches(':active')) setOpen(false);
       }}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || !open) return;

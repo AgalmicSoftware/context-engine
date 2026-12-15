@@ -1441,8 +1441,10 @@ $user-page-background: var(--ce-surface-sunken);
     cursor: default;
   }
 
-  :global([class*='ratingLabelText']) {
-    color: inherit;
+  textarea:disabled {
+    background: var(--ce-input-bg);
+    color: var(--ce-panel-text);
+    resize: none;
   }
 
   // A choice list stacks one option per line, so a long one scrolls inside the preview, at most 42% of the
@@ -1459,6 +1461,27 @@ $user-page-background: var(--ce-surface-sunken);
 
   button[data-step]:disabled {
     opacity: 1;
+  }
+}
+
+.interviewRatingPreview {
+  padding: 6px 15px 0;
+
+  > :global(.rangeslider) {
+    min-width: 0;
+    max-width: none;
+  }
+
+  > div:last-child {
+    display: flex;
+    margin-top: 14px;
+    justify-content: space-between;
+    gap: 12px;
+    overflow-wrap: anywhere;
+
+    span:last-child {
+      text-align: end;
+    }
   }
 }
 

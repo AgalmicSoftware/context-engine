@@ -14,7 +14,7 @@ import {
   listRememberedWorkerCanonicalOrigins,
 } from '../../utilities/session/sessionWorkerConfigCache.js';
 import { claimsWorkerCanonicalAuthority } from '../../utilities/session/sessionCapabilityProjection.js';
-import { KNOWN_SESSION_CONFIGS } from '../../utilities/session/knownSessionsFile';
+import { directorySessionConfig, knownSessionConfig } from '../../utilities/session/knownSessionsFile';
 import {
   normalizeWorkerCanonicalSessionIdHex,
   parseSessionWorkerDiscoveryOrigin,
@@ -107,7 +107,7 @@ const requireBundledSessionId = (route: WorkerCanonicalRouteState, sessionId: st
 // redirect's worker= link or a group page, opens only the listed session ID.
 // A link naming another Worker still opens, marked as not the listed session.
 const requireKnownSessionId = (route: WorkerCanonicalRouteState): WorkerCanonicalRouteState => {
-  const knownWorker = resolveTrustedBundledWorker(KNOWN_SESSION_CONFIGS[route.workerSessionSlug]);
+  const knownWorker = resolveTrustedBundledWorker(knownSessionConfig(route.workerSessionSlug));
   if (!knownWorker) return route;
   return knownWorker.origin === route.workerOrigin
     ? requireBundledSessionId(route, knownWorker.sessionId)
@@ -290,10 +290,7 @@ export const resolveMainSiteGroupWorkerRoute = ({
   if (exactConfig && !claimsWorkerCanonicalAuthority(exactConfig)) return emptyWorkerRouteState();
   // A listed session's Worker comes from known-sessions.json, as the session page finds it, so a fresh visitor's
   // link opens without `worker=`; the route then opens only the listed session ID.
-  const knownWorker =
-    exactConfig || !Object.hasOwn(KNOWN_SESSION_CONFIGS, slug)
-      ? null
-      : resolveTrustedBundledWorker(KNOWN_SESSION_CONFIGS[slug]);
+  const knownWorker = exactConfig ? null : resolveTrustedBundledWorker(knownSessionConfig(slug));
   const remembered = listRememberedWorkerCanonicalOrigins(slug);
   if (!exactConfig && !knownWorker && remembered.length > 1) {
     return {
@@ -347,7 +344,7 @@ export const resolveMainSiteSessionRouteForRender = ({
   const registrySessionConfig = routeSlug ? sessionRegistryReadsPort.getSessionConfig(routeSlug) : null;
   const bundledDisplayConfig = registrySessionConfig
     ? null
-    : getDemoSessionConfigBySlug(routeSlug, { allowDemoFallback: true });
+    : directorySessionConfig(routeSlug) || getDemoSessionConfigBySlug(routeSlug, { allowDemoFallback: true });
   const bundledWorker = resolveTrustedBundledWorker(bundledDisplayConfig);
   if (bundledWorker) {
     const trustedWorkerRoute = resolveWorkerRouteState({

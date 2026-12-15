@@ -119,6 +119,19 @@ export const dispatchSessionConfigBootstrapRequest = async ({
   });
   if ('response' in read) return read.response;
   const { slug, config } = read;
+  // A directory registration needs proof from this exact Worker after the
+  // organiser signs the final config. A private room discloses no content.
+  if (new URL(request.url).searchParams.get('directory') === '1') {
+    const mode = config.sessionDirectory;
+    if (!config.workerCanonicalPublicationRevision || !['link', 'listed'].includes(mode)) {
+      return deps.json({ ok: false }, 404, read.headers);
+    }
+    return deps.json({
+      slug, mode,
+      worker: config.corsWorkerUrl,
+      sessionId: config.sessionIdHex || config.sessionId,
+    }, 200, read.headers);
+  }
   const access = await readPrivateSessionAccess({ request, env, slug, config, headers: read.headers, deps });
   if (access.refusal) return access.refusal;
   if (access.shell) {

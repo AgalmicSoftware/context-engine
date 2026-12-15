@@ -667,6 +667,26 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
     expect(calls.some((url) => url.includes('/capabilities'))).toBe(false);
   });
 
+  it('keeps an explicit opt-out and never finalizes stale permission when capability reads fail', async () => {
+    const save = (features: string[] | null, sessionDirectory: string) =>
+      withStoredConfigKept({
+        config: {
+          sessionDirectory,
+          sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+        },
+        workerOrigin: WORKER_ORIGIN,
+        slug: 'worker-session',
+        fetchImpl: async (url: RequestInfo | URL) =>
+          String(url).includes('/capabilities')
+            ? jsonResponse(features ? 200 : 503, { features })
+            : jsonResponse(404, { error: 'Session not found.' }),
+      });
+    await expect(save(['session_directory_v1'], 'off')).resolves.toMatchObject({ sessionDirectory: 'off' });
+    await expect(save(null, 'off')).rejects.toThrow();
+    await expect(save([], 'listed')).rejects.toThrow();
+    await expect(save([], 'off')).resolves.not.toHaveProperty('sessionDirectory');
+  });
+
   it('the read-back of a save is not held to the kind of question ID, which only the Worker decides', async () => {
     const profile = cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE);
     const config = {

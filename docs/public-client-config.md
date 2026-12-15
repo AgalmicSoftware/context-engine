@@ -114,8 +114,9 @@ For a custom-domain self-host, the values to check first are:
   behind it, so under another project's ID returning people would get new,
   empty accounts.
 - `REACT_APP_CE_CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT` selects the Worker
-  release. The Netlify build sets it to its own `COMMIT_REF`; builds without it
-  use the release pinned in `client/src/variables/workerReleasePin.json`. The
+  release. Netlify production uses its own `COMMIT_REF`. Other Netlify contexts
+  and builds without an explicit commit use the release pinned in
+  `client/src/variables/workerReleasePin.json`. The
   native Cloudflare deploy card replays that public commit, and the Session
   Worker bundle and its manifest download from its immutable
   `worker-bundles-<sha>` release, so all of these move together. It must be the
@@ -123,9 +124,6 @@ For a custom-domain self-host, the values to check first are:
   the reviewed `deploy/cloudflare/session-worker/` package. Branch names, tags,
   abbreviated hashes, and non-GitHub sources fail closed: the native card and
   default bundle downloads are disabled rather than falling back to `latest`.
-  On a Netlify preview or branch build that commit's bundle is never
-  published, so the Admin page's **Update Worker** offers the pinned release
-  there (the build reads Netlify's `CONTEXT`).
 - `REACT_APP_CE_DEPLOY_HELPER_URL` when `/new` should deploy through your own
   deploy-helper, the Worker that receives the Cloudflare API token, instead of
   the project's.
@@ -175,15 +173,12 @@ publish: build
 Node: 20
 ```
 
-`COMMIT_REF` is supplied by Netlify for Git-backed builds. The client then
-pairs everything with the exact public commit it was built from: the native
-Cloudflare Deploy Button replays that commit, and the Session Worker bundle and
-its manifest come from its immutable `worker-bundles-<sha>` release, never from
-GitHub's moving `latest` release. CI publishes that release after the required
-checks and `Publish Worker Bundles` complete; there is no fixed publication
-delay. Until then, deploy-helper deploys fail closed; the native button works
-at once. After `Publish
-Worker Bundles` finishes, check the release with
+`COMMIT_REF` is supplied by Netlify for Git-backed builds. In production,
+the native Cloudflare Deploy Button replays that commit. The Session Worker
+bundle and its manifest come from its immutable `worker-bundles-<sha>` release.
+The native button works at once. Helper-based deployments must wait for CI
+to publish the assets after the required checks. There is no fixed publication
+delay. After `Publish Worker Bundles` finishes, check the release with
 `CE_RELEASE_COMMIT=<sha> npm run verify:release-assets` from the repository
 root. Manual and local builds without `COMMIT_REF` use the release pinned in
 `client/src/variables/workerReleasePin.json`.
@@ -193,12 +188,12 @@ reaches `main`. Leave general branch deploys disabled unless a named release
 workflow explicitly needs them. Never connect a private development branch or
 grant Netlify access to private planning repositories.
 
-Deploy Previews prove the static build and browser routes. Worker-backed flows
-also require the exact preview origin in the relevant worker allowlist, so keep
-full production verification on an approved custom domain rather than adding a
-wildcard preview origin. Helper-based Worker deployments fail in Deploy
-Previews: the PR commit has no immutable Worker release assets. Test those
-deployments using a client built for an existing verified release.
+Netlify supplies `CONTEXT` to distinguish production from Deploy Previews,
+branch deploys and local Netlify development. Those builds have no published
+Worker assets of their own, so **Create**, native deployment and **Update Worker**
+use the pinned release by default. Worker-backed flows still require the exact
+preview origin in the relevant Worker allowlist. Keep full production
+verification on an approved custom domain and avoid wildcard preview origins.
 
 For a manual fallback, drag `client/build/` into Netlify's deploy UI. Run
 `npm run verify:release-assets` from the repository root before a manual build

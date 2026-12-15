@@ -23,6 +23,14 @@ describe('readQuestionJson', () => {
       questions: [free],
     });
   });
+  it('keeps paste atomic when the draft has an unfinished question or the fence repeats a key', () => {
+    const fenced = '```json\n' + JSON.stringify([free]) + '\n```';
+    expect(readQuestionJson(fenced, [{ ...free, prompt: '' }])).toEqual({
+      ok: false,
+      error: 'Check prompt in existing draft question 1.',
+    });
+    expect(readQuestionJson(fenced.replace('"type":', '"type":"binary","type":'), []).ok).toBe(false);
+  });
   it.each([
     '[]',
     'bad',

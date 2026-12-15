@@ -1,0 +1,14 @@
+{
+  "name": "ce-session-directory",
+  "main": "index.mjs",
+  "compatibility_date": "2025-08-01",
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ce-session-directory",
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+    }
+  ]
+}

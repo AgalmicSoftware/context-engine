@@ -155,6 +155,7 @@ const stopTracks = (stream: MediaStream | null) => {
   stream?.getTracks().forEach((track) => {
     track.onended = null;
     track.onmute = null;
+    track.onunmute = null;
     try {
       track.enabled = false;
     } catch {}
@@ -233,11 +234,25 @@ export const startSessionRealtimeInterview = async ({
   let ready = false;
   let live = true;
   let started = false;
-  let paused = false;
+  let userPaused = false;
   const turns: RealtimeInterviewTurn[] = [];
   const conversationSlots = new Map<string, string | null>();
   const orderedTurns = () => (live ? [...turns] : orderConversationTurns(turns, conversationSlots));
   const sessionEvents = new EventTarget();
+  const hasInput = () => microphone.getAudioTracks().some((track) => track.readyState === 'live' && !track.muted);
+  // A browser can interrupt a live track while its tab is in the background.
+  // Keep the call open and never override a pause the user requested.
+  const syncRecording = () => {
+    if (stopped) return;
+    if (!ready) {
+      sessionEvents.dispatchEvent(new Event('inputchange'));
+      return;
+    }
+    const paused = userPaused || !hasInput();
+    audioElement.muted = paused;
+    onStatus(paused ? tr('Paused') : tr('Listening'));
+    onRecordingState(paused ? 'paused' : 'recording');
+  };
   const remoteStreams = new Set<MediaStream>();
   const timeout = setTimeout(
     () => controller.abort(new Error(tr('Interview connection timed out. Check your connection and try again.'))),
@@ -395,8 +410,8 @@ export const startSessionRealtimeInterview = async ({
       throw new Error(tr('No active microphone was found. Connect a microphone and try again.'));
     microphone.getAudioTracks().forEach((track) => {
       track.onended = () => fail(new Error(tr('Microphone disconnected. Reconnect it and start a new interview.')));
-      track.onmute = () =>
-        fail(new Error(tr('Microphone input was interrupted. Check the microphone and start a new interview.')));
+      track.onmute = syncRecording;
+      track.onunmute = syncRecording;
       activePeer.addTrack(track, microphone);
     });
     channel = peer.createDataChannel('oai-events');
@@ -454,13 +469,11 @@ export const startSessionRealtimeInterview = async ({
     await waitFor(channel, 'open', () => activeChannel.readyState === 'open', controller.signal);
     await waitFor(peer, 'connectionstatechange', () => activePeer.connectionState === 'connected', controller.signal);
     await waitFor(sessionEvents, 'started', () => started, controller.signal);
+    await waitFor(sessionEvents, 'inputchange', hasInput, controller.signal);
     controller.signal.throwIfAborted();
-    if (!microphone.getAudioTracks().some((track) => track.readyState === 'live' && !track.muted))
-      throw new Error(tr('Microphone is unavailable. Check its permissions and try again.'));
     microphone.getAudioTracks().forEach((track) => {
       track.enabled = true;
     });
-    audioElement.muted = false;
     channel.send(
       JSON.stringify(
         live
@@ -477,8 +490,7 @@ export const startSessionRealtimeInterview = async ({
     );
     clearTimeout(timeout);
     ready = true;
-    onStatus(tr('Listening'));
-    onRecordingState('recording');
+    syncRecording();
   } catch (error) {
     controller.abort(error);
     if (error instanceof DOMException && error.name === 'NotAllowedError')
@@ -493,32 +505,28 @@ export const startSessionRealtimeInterview = async ({
   return {
     mediaStream: microphone,
     pause: () => {
-      if (stopped || paused) return;
-      paused = true;
+      if (stopped || userPaused) return;
+      userPaused = true;
       stream?.getAudioTracks().forEach((track) => {
         track.enabled = false;
       });
-      audioElement.muted = true;
-      onStatus('Paused');
-      onRecordingState('paused');
+      syncRecording();
     },
     resume: () => {
-      if (stopped || !paused) return;
+      if (stopped || !userPaused) return;
       if (
-        !stream?.getAudioTracks().some((track) => track.readyState === 'live' && !track.muted) ||
+        !stream?.getAudioTracks().some((track) => track.readyState === 'live') ||
         peer?.connectionState !== 'connected' ||
         channel?.readyState !== 'open'
       ) {
         connectionFailed();
         return;
       }
-      paused = false;
+      userPaused = false;
       stream.getAudioTracks().forEach((track) => {
         track.enabled = true;
       });
-      audioElement.muted = false;
-      onStatus(tr('Listening'));
-      onRecordingState('recording');
+      syncRecording();
     },
     stop: async () => {
       if (!stopped) {
@@ -532,7 +540,7 @@ export const startSessionRealtimeInterview = async ({
       return { transcript: buildRealtimeInterviewTranscript(ordered), turns: ordered };
     },
     appendInstructions: (content) => {
-      if (stopped || paused || channel?.readyState !== 'open' || !content.trim()) return false;
+      if (stopped || userPaused || !hasInput() || channel?.readyState !== 'open' || !content.trim()) return false;
       try {
         channel.send(
           JSON.stringify(

@@ -85,7 +85,10 @@ describe('a file’s Visible to', () => {
     expect(outerKeyDown).not.toHaveBeenCalled();
 
     fireEvent.click(toggle());
-    fireEvent.pointerDown(document.body);
+    const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
+    fireEvent.pointerDown(elsewhere);
+    expect(screen.getByRole('group')).toBeVisible();
+    fireEvent.click(elsewhere);
     expect(screen.queryByRole('group')).toBeNull();
 
     fireEvent.click(toggle());

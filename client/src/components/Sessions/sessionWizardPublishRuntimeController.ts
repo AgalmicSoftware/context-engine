@@ -397,7 +397,11 @@ export const createSessionWizardPublishRuntimeController = ({
     callbacks.setSessionUrl(workerSettlement.sessionUrl);
     callbacks.setAdminUrl(workerSettlement.adminUrl);
     callbacks.setAdminUrlStatus(workerSettlement.adminUrlStatus);
+    const permission = verifiedWorkerConfig.publicConfig?.sessionDirectory;
     const durableSettlementIdentity = {
+      ...(permission === liveConfig.sessionDirectory && (permission === 'listed' || permission === 'link')
+        ? { sessionDirectory: permission }
+        : {}),
       workerUrl: verifiedWorkerUrl,
       slug: settlementIdentity.slug,
       sessionId: settlementIdentity.sessionId,

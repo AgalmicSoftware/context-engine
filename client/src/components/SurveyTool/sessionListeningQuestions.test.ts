@@ -7,11 +7,7 @@ import {
   parseListeningQuestionResponse,
 } from './sessionListeningQuestions';
 import { generateQuestionId } from '../../utilities/shared/questionUtils.mjs';
-import {
-  CHOICE_MODE_INSTRUCTION,
-  GENERATED_QUESTIONS_RESPONSE_FORMAT,
-  LISTENING_QUESTIONS_RESPONSE_FORMAT,
-} from '../../prompts/seedGenPrompt';
+import { CHOICE_MODE_INSTRUCTION, GENERATED_QUESTIONS_RESPONSE_FORMAT } from '../../prompts/seedGenPrompt';
 
 jest.mock('../../utilities/ai/aiClient.js', () => ({
   callAI: jest.fn(),
@@ -224,13 +220,11 @@ describe('sessionListeningQuestions', () => {
       },
     );
     expect(mockCallAI.mock.calls[0][0]).toContain(own);
-    expect(mockCallAI.mock.calls[0][1]).toMatchObject({ response_format: LISTENING_QUESTIONS_RESPONSE_FORMAT });
+    expect(mockCallAI.mock.calls[0][1]).toMatchObject({ response_format: GENERATED_QUESTIONS_RESPONSE_FORMAT });
     const item = (format: typeof GENERATED_QUESTIONS_RESPONSE_FORMAT) =>
       (format.json_schema.schema as { properties: { questions: { items: { required: string[] } } } }).properties
         .questions.items;
-    expect(item(LISTENING_QUESTIONS_RESPONSE_FORMAT).required).toContain('singleSelect');
-    // Other question generators ask for no choice mode.
-    expect(item(GENERATED_QUESTIONS_RESPONSE_FORMAT).required).not.toContain('singleSelect');
+    expect(item(GENERATED_QUESTIONS_RESPONSE_FORMAT).required).toContain('singleSelect');
   });
 
   it('makes a multichoice draft pick one only on a strict true, with an id that says so', () => {

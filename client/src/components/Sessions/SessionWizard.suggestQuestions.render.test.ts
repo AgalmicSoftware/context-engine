@@ -51,18 +51,22 @@ describe('SessionWizard Suggest questions', () => {
     fireEvent.change(await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), { target: { value: 'Library' } });
 
     openSetupSection('questions');
-    expect(screen.queryByTestId('ce-setup-suggest-questions')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ce-setup-suggest-questions')).toBeDisabled();
     expect(screen.getByTestId('ce-setup-suggest-status')).toHaveTextContent('Add a key for OpenAI under AI.');
     fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SECRET_OPENAI_KEY), { target: { value: 'sk-suggest' } });
-    expect(screen.queryByTestId('ce-setup-suggest-questions')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ce-setup-suggest-questions')).toBeDisabled();
 
     openSetupSection('context');
     fireEvent.click(screen.getByTestId('ce-setup-context-add-paragraph'));
-    fireEvent.change(screen.getByLabelText('Text 1'), { target: { value: 'Members want longer hours.' } });
+    expect(screen.getByLabelText('AI analyze')).not.toBeChecked();
+    fireEvent.change(screen.getByLabelText('Text 1'), { target: { value: 'cool' } });
+    const suggest = screen.getByRole('button', { name: 'From context' });
+    expect(suggest).toBeEnabled();
+    expect(suggest).toHaveAccessibleDescription(/OpenAI · gpt-6\.1-sol/);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url) === OPENAI_RESPONSES)).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: /Agree or disagree/ }));
     fireEvent.change(screen.getByTestId('ce-setup-question-prompt'), { target: { value: 'Open on Sundays.' } });
     fireEvent.click(screen.getByTestId('ce-setup-question-add'));
-    const suggest = screen.getByRole('button', { name: 'From context above' });
     expect(suggest).toBeEnabled();
 
     fireEvent.click(suggest);
@@ -93,7 +97,7 @@ describe('SessionWizard Suggest questions', () => {
     expect(calls).toHaveLength(1);
     expect(fixtureRecord(presentFixture(calls[0][1]).headers).authorization).toBe('Bearer sk-suggest');
     const prompt = JSON.parse(fixtureString(presentFixture(calls[0][1]).body)).input[0].content.at(-1).text;
-    expect(prompt).toContain('Members want longer hours.');
+    expect(prompt).toContain('"notes":["cool"]');
     expect(prompt).toContain('- Open on Sundays.');
   }, 20000);
 
@@ -123,8 +127,10 @@ describe('SessionWizard Suggest questions', () => {
       expect(screen.getByTestId('ce-setup-ai-thinking-provider')).toHaveValue('openrouter');
       expect(screen.getByTestId('ce-setup-voice-openai-note')).toBeInTheDocument();
       fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SECRET_OPENAI_KEY), { target: { value: 'test-voice' } });
-      expect(screen.getByTestId('ce-setup-suggest-provider')).toHaveTextContent('Thinking · OpenRouter');
-      expect(screen.queryByTestId('ce-setup-suggest-questions')).not.toBeInTheDocument();
+      const suggest = screen.getByRole('button', { name: 'From context' });
+      expect(suggest).toHaveAccessibleDescription(/OpenRouter · z-ai\/glm-5\.4/);
+      expect(suggest).toHaveAccessibleDescription(/Add a key for OpenRouter under AI\./);
+      expect(suggest).toBeDisabled();
       expect(screen.queryByTestId('ce-setup-suggest-from-link')).not.toBeInTheDocument();
       fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SECRET_OPENROUTER_KEY), {
         target: { value: 'test-router' },
@@ -158,7 +164,7 @@ describe('SessionWizard Suggest questions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check' }));
     fireEvent.click(screen.getByTestId('ce-template-import-apply'));
     expect(screen.queryByText('earlier.txt')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('ce-setup-suggest-questions')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ce-setup-suggest-questions')).toBeDisabled();
   }, 20000);
 
   it('drafts from a file picked under From a file without adding it to the context', async () => {
@@ -172,7 +178,7 @@ describe('SessionWizard Suggest questions', () => {
     fireEvent.change(await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), { target: { value: 'Library' } });
     openSetupSection('questions');
     fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SECRET_OPENAI_KEY), { target: { value: 'sk-suggest' } });
-    expect(screen.queryByTestId('ce-setup-suggest-questions')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ce-setup-suggest-questions')).toBeDisabled();
 
     const input = screen.getByTestId('ce-setup-suggest-file-input');
     expect(input).toHaveAttribute('accept', expect.stringContaining('.pdf'));
@@ -181,7 +187,7 @@ describe('SessionWizard Suggest questions', () => {
     const plan = new File(['%PDF-1.4 plan'], 'plan.pdf', { type: 'application/pdf' });
     fireEvent.change(input, { target: { files: [notes, plan] } });
     expect(screen.getByTestId('ce-setup-suggest-files')).toHaveTextContent('notes.txt');
-    expect(screen.queryByTestId('ce-setup-suggest-questions')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ce-setup-suggest-questions')).toBeDisabled();
     const suggest = screen.getByRole('button', { name: 'Generate questions' });
     expect(suggest).toBeEnabled();
 

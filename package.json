@@ -1,6 +1,6 @@
 {
   "name": "contextEngine",
-  "version": "0.9.64",
+  "version": "0.9.65",
   "description": "Context Engine — an OSS toolkit for groups",
   "author": "Context Engine Contributors",
   "license": "MPL-2.0",
@@ -25,6 +25,8 @@
     "verify:abi-sync": "forge build && npm run -s abi:check",
     "worker:bundle": "node scripts/worker-bundle.mjs",
     "worker:cloudflare-template": "node scripts/cloudflare-session-template.mjs",
+    "directory:template": "node scripts/cloudflare-directory-template.mjs",
+    "test:directory:template": "node --test scripts/cloudflare-directory-template.test.mjs",
     "theme:literals:check": "node scripts/check-theme-color-literals.mjs",
     "verify:cloudflare-template": "node scripts/cloudflare-session-template.mjs --check",
     "demo:analysis:generate": "node scripts/generate-demo-analysis-fixture.mjs",

@@ -84,6 +84,7 @@ export const FEATURES = Object.freeze([
   // /storage/answers and the answersPull setting: answers read as data, a page at a time, unless the session turns it off; an older Worker refuses the setting.
   SESSION_ANSWERS_FEATURE,
   'session_backup_v1',
+  'session_directory_v1',
   'session_feedback',
   // The Worker reads the links saved in sessionContext as context sources, in the background;
   // sessionLinkReading sets how. An older Worker refuses the key on save and reads no links itself.

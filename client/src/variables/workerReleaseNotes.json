@@ -1,7 +1,16 @@
 [
   {
+    "release": "0.9.65",
+    "date": "2026-12-15",
+    "canGoBack": false,
+    "changes": [
+      "New sessions can register a short link with a directory. Public listing is optional. Access rules still apply."
+    ]
+  },
+  {
     "release": "0.9.64",
     "date": "2026-12-15",
+    "commit": "0da0525c91cb53bb04e3a097f9539b1ed7f134d2",
     "canGoBack": false,
     "changes": [
       "Agent results count eligible website submissions when participants can see the full room. Visibility and opt-out choices still apply.",

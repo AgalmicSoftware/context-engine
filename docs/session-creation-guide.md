@@ -737,10 +737,9 @@ What gets stored where:
 
 Important:
 
-- A newly deployed Worker-canonical session needs the `worker=` URL parameter
-  for first-time visitors unless the repo's `known-sessions.json` lists it (see
-  [Normal links on the hosted site](#normal-links-on-the-hosted-site)).
-  Deployment alone does not register a slug-only URL.
+- A newly deployed Worker-canonical session can use a
+  [public link](#normal-links-on-the-hosted-site) after Create verifies its settings.
+  The full link with `worker=` works independently of the directory.
 - `blockLimits.start` is required for chain-scanned profiles. The default
   worker-canonical profile does not require a chain scan window. After its
   canonical worker config is verified, reloads keep that session out of EVM
@@ -1587,9 +1586,20 @@ trust-on-first-use pin.
 
 ### Normal links on the hosted site
 
-The hosted site opens a session from a normal link, `/session/<slug>` with no
-`worker=`, only when the repo's `known-sessions.json` lists it. Each entry says
-where the session's Worker is:
+In **New session**, **Public link** starts on for both public and private
+sessions. The name gives you a link like `/session/<slug>`. Choose the
+numbered alternative if the name is taken. Anyone who knows the link can
+find the session. Access rules still apply. Clear the box to use a full
+link with `worker=` instead.
+
+**List publicly** is a separate choice and starts off. Turn it on to show
+the name in the public session picker. After Create verifies the settings,
+the directory records the slug, Worker origin, session ID and listing
+choice. If registration fails, share the full link. A different session
+cannot replace an existing entry.
+
+Sites can [deploy their own directory](../deploy/cloudflare/session-directory/README.md).
+The repo’s `known-sessions.json` takes precedence for existing entries, which look like this
 
 ```json
 {
@@ -1610,10 +1620,8 @@ where the session's Worker is:
   as the Session drop-down. It changes nothing else; the session keeps its own
   name everywhere else.
 
-Add the entry with a pull request. Normal links work once it's on `main` and the
-site has deployed; until then, share the `worker=` link. Any other session opens
-only from its `worker=` link, except the site's built-in demos, such as
-`demo-interview`, which open from the demo data bundled with the site. The site
+New directory links need no pull request. The site’s built-in demos still
+open from the demo data bundled with the site. The site
 also serves the file at `/known-sessions.json`, so agents can find a session's
 Worker from its slug. After editing the file, run
 `node scripts/sync-known-session-catalogs.js`. It gives each entry with an

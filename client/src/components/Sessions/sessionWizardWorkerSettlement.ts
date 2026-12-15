@@ -27,6 +27,7 @@ type SettlementStorageOptions = {
 };
 
 export type SessionWizardWorkerSettlement = {
+  sessionDirectory?: 'link' | 'listed';
   version: 2;
   workerUrl: string;
   slug: string;
@@ -35,6 +36,7 @@ export type SessionWizardWorkerSettlement = {
 };
 
 export type SessionWizardWorkerSettlementInput = {
+  sessionDirectory?: unknown;
   workerUrl?: unknown;
   slug?: unknown;
   sessionId?: unknown;
@@ -67,7 +69,15 @@ export const createSessionWizardWorkerSettlement = (value: unknown): SessionWiza
   const sessionId = normalizeSettlementSessionId(candidate.sessionId);
   const settledAt = Number(candidate.settledAt ?? Date.now());
   if (!workerUrl || !slug || !sessionId || !Number.isFinite(settledAt) || settledAt <= 0) return null;
-  return { version: 2, workerUrl, slug, sessionId, settledAt };
+  const { sessionDirectory } = candidate;
+  return {
+    version: 2,
+    workerUrl,
+    slug,
+    sessionId,
+    settledAt,
+    ...(sessionDirectory === 'link' || sessionDirectory === 'listed' ? { sessionDirectory } : {}),
+  };
 };
 
 const normalizeStoredSettlement = (value: unknown): SessionWizardWorkerSettlement | null => {

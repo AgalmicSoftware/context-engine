@@ -12,10 +12,15 @@ import SingleQuestionResponse from '../../src/components/SurveyTool/SingleQuesti
 import { validateQuadraticAllocation } from '../../../shared/questions/quadraticAllocation.mjs';
 
 const baseQuestion = { id: 'quadratic-smoke', type: 'quadratic', options: ['Parks', 'Transit', 'Housing'], voiceCredits: 99 };
+// Phone cards use the available viewport height. Keep enough options to overflow even a tall card.
+const longOptions = [
+  ...baseQuestion.options, 'Community spaces and neighbourhood amenities', 'Libraries', 'Schools', 'Waste reduction',
+  'Energy efficiency', 'Gardens', 'Arts', 'Sports', 'Paths', 'Trees', 'Markets',
+];
 function Fixture() {
   const [manyOptions, setManyOptions] = useState(false);
   const [voiceCredits, setVoiceCredits] = useState(99);
-  const question = { ...baseQuestion, voiceCredits, options: manyOptions ? ['Parks', 'Transit', 'Housing', 'Community spaces and neighbourhood amenities', 'Libraries', 'Schools', 'Waste reduction', 'Energy efficiency'] : baseQuestion.options };
+  const question = { ...baseQuestion, voiceCredits, options: manyOptions ? longOptions : baseQuestion.options };
   const [value, setValue] = useState<number[]>([0, 0, 0]);
   const [binaryValue, setBinaryValue] = useState('');
   const [theme, setTheme] = useState('context-engine');
@@ -25,15 +30,16 @@ function Fixture() {
   const [saved, setSaved] = useState('');
   const [responses, setResponses] = useState<{ answer: { value: number[] } }[]>([]);
   return (
-    <main style={{ maxWidth: 640, margin: '2rem auto', fontFamily: 'var(--ce-font-body)', lineHeight: 1.5, color: 'var(--ce-panel-text)' }}>
+    <main style={{ maxWidth: 800, margin: '2rem auto', fontFamily: 'var(--ce-font-body)', lineHeight: 1.5, color: 'var(--ce-panel-text)' }}>
       <style>{'body { background: var(--ce-color-canvas); }'}</style>
       <label>Theme <select value={theme} onChange={event => setTheme(event.target.value)}><option value="context-engine">Context Engine</option><option value="classic-95">Classic 95</option><option value="civic">Minimal</option></select></label>
       <ColorBlindModeControl />
       <label>Voice credits <select value={voiceCredits} onChange={event => { setVoiceCredits(Number(event.target.value)); setValue(question.options.map(() => 0)); }}><option value="99">99</option><option value="999">999</option><option value="1000000">1000000 (legacy)</option></select></label>
       <label style={{ display: 'block' }}><input type="checkbox" checked={deferDragUpdates} onChange={event => setDeferDragUpdates(event.target.checked)} /> Deferred drag compatibility</label>
-      <label><input type="checkbox" checked={manyOptions} onChange={event => { setManyOptions(event.target.checked); setValue(Array(event.target.checked ? 8 : 3).fill(0)); }} /> Many options</label>
+      <label><input type="checkbox" checked={manyOptions} onChange={event => { setManyOptions(event.target.checked); setValue(Array(event.target.checked ? longOptions.length : baseQuestion.options.length).fill(0)); }} /> Many options</label>
       <h1 style={{ color: 'inherit' }}>Survey questions pile</h1>
       <p>Question 3 of 12</p>
+      <div className={pileStyles.pileInteractionUnit} style={{ margin: '0 auto', paddingBottom: 'var(--pile-card-top-offset)' }}>
       <div className={pileStyles.pileCardContainer} data-testid="ce-quadratic-pile-card"><div className={`${pileStyles.pileCard} ${pileStyles.pileCardActive}`}>
         {renderPileActiveQuestionCard({
           question, promptMasked: false, renderQuestionMaskedPromptCard: () => null,
@@ -42,6 +48,7 @@ function Fixture() {
           questionComponent: <QuadraticAllocationInput questionId={question.id} {...question} value={value} deferDragUpdates={deferDragUpdates} onChange={next => { setValue(next); setAnswerUpdates(count => count + 1); }} />,
         })}
       </div></div>
+      </div>
       <p data-testid="ce-quadratic-answer-updates">Answer updates: {answerUpdates} · Committed: {JSON.stringify(value)}</p>
       <button onClick={() => setValue([7, 3, -4])}>Show example allocation</button>
       <button onClick={() => setSaved(JSON.stringify(value))}>Save draft</button>

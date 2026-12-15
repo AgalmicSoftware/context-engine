@@ -20,12 +20,17 @@ export const DEFAULT_SHARED_WORKER_URL = readPublicEnv('REACT_APP_CE_SHARED_WORK
 
 export const DEPLOY_HELPER_URL = readPublicEnv('REACT_APP_CE_DEPLOY_HELPER_URL', DEFAULT_PROJECT_DEPLOY_HELPER_URL);
 
-// Worker bundles, their release manifest and the native Cloudflare deploy come
-// from one immutable release: REACT_APP_CE_CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT
-// (the Netlify build's own COMMIT_REF), else workerReleasePin.json. An invalid
-// commit leaves these defaults empty instead of falling back to GitHub's "latest".
+// Netlify injects COMMIT_REF in every context, but only production publishes its Worker.
+// Other hosts can explicitly select a published commit without a Netlify context.
+const netlifyContext = readPublicEnv('REACT_APP_CE_NETLIFY_CONTEXT');
+export const SITE_COMMIT_IS_PUBLISHED = !netlifyContext || netlifyContext === 'production';
+
+// Keep the native Cloudflare deploy, bundle and manifest on one immutable release.
+// An invalid commit leaves all three defaults empty.
 export const CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT = normalizeCloudflareNativeDeployCommit(
-  readPublicEnv('REACT_APP_CE_CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT', workerReleasePin.commit),
+  SITE_COMMIT_IS_PUBLISHED
+    ? readPublicEnv('REACT_APP_CE_CLOUDFLARE_NATIVE_DEPLOY_REPLAY_COMMIT', workerReleasePin.commit)
+    : workerReleasePin.commit,
 );
 
 /**

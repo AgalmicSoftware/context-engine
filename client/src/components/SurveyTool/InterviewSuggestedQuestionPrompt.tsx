@@ -2,7 +2,9 @@ import { useId, useState, type ReactNode } from 'react';
 import { Input } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPenNib } from '@fortawesome/free-solid-svg-icons';
-import type { RatingScale } from '../../utilities/survey/ratingValue';
+import { normalizeRatingScale, type RatingScale } from '../../utilities/survey/ratingValue';
+import { QUESTION_TYPE_CHOICES } from '../../utilities/survey/questionTypeChoices';
+import CESlider from '../Shared/CESlider';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import SurveyQuestionsFullQuestionResponseInput from './SurveyQuestionsFullQuestionResponseInput';
 import { PromptWithChoiceKind } from './MultichoiceQuestionInput';
@@ -10,22 +12,20 @@ import { fullQuestionChoiceKind } from './surveyQuestionsFullQuestionResponseInp
 import styles from './CreateQuestionsAndSurveys.module.scss';
 import { tr } from '../../utilities/i18n/translate';
 
-const QUESTION_TYPE_LABELS: Record<string, string> = {
-  freeform: tr('Freeform'),
-  rating: tr('Rating'),
-  multichoice: tr('Multichoice'),
-  binary: tr('Binary'),
-  quadratic: tr('Quadratic allocation'),
-};
+const endpoint = (value: number, label: string) => (label === String(value) ? label : `${value} ${label}`);
 
-const normalizeQuestionType = (type: unknown): string => {
-  const key = String(type || 'freeform')
-    .trim()
-    .toLowerCase();
-  return key in QUESTION_TYPE_LABELS ? key : 'freeform';
-};
-// A freeform answer is a text and voice field, too large to preview, so its card shows only the type.
-const PREVIEWED_TYPES = ['binary', 'rating', 'multichoice', 'quadratic'];
+function RatingPreview({ scale }: { scale?: RatingScale }) {
+  const { min, max, minLabel, maxLabel, step } = normalizeRatingScale({ scale });
+  return (
+    <div className={styles.interviewRatingPreview}>
+      <CESlider min={min} max={max} step={step} value={min} disabled />
+      <div>
+        <span>{endpoint(min, minLabel)}</span>
+        <span>{endpoint(max, maxLabel)}</span>
+      </div>
+    </div>
+  );
+}
 
 const readOptionText = (option: unknown): string => {
   if (typeof option === 'string' || typeof option === 'number') return String(option).trim();
@@ -64,11 +64,13 @@ export default function InterviewSuggestedQuestionPrompt({
 }) {
   const [editing, setEditing] = useState(false);
   const previewId = `preview-${useId().replace(/:/g, '')}`;
-  const questionType = normalizeQuestionType(type);
+  const choice = QUESTION_TYPE_CHOICES.find(({ value }) => value === String(type).trim().toLowerCase());
+  const questionType = choice?.value ?? 'freeform';
+  const choiceKind = fullQuestionChoiceKind({ type: questionType, singleSelect });
   return (
     <div className={styles.interviewQuestionPrompt}>
       <div className={styles.interviewQuestionSummary}>
-        <span className={styles.interviewQuestionTypeBadge}>{QUESTION_TYPE_LABELS[questionType]}</span>
+        <span className={styles.interviewQuestionTypeBadge}>{choice?.label ?? tr('Open answer')}</span>
       </div>
       {editing ? (
         <>
@@ -89,32 +91,31 @@ export default function InterviewSuggestedQuestionPrompt({
       ) : (
         <>
           <h3>
-            {PREVIEWED_TYPES.includes(questionType) && fullQuestionChoiceKind({ type: questionType, singleSelect }) ? (
-              <PromptWithChoiceKind
-                text={prompt || tr('Question prompt')}
-                kind={fullQuestionChoiceKind({ type: questionType, singleSelect })}
-              />
+            {choiceKind ? (
+              <PromptWithChoiceKind text={prompt || tr('Question prompt')} kind={choiceKind} />
             ) : (
               prompt || tr('Question prompt')
             )}
           </h3>
-          {PREVIEWED_TYPES.includes(questionType) ? (
-            // The answer as respondents see it; it takes no focus or input here.
-            <fieldset disabled aria-label={tr('Answer preview')} className={styles.interviewQuestionPreview}>
+          <fieldset disabled aria-label={tr('Answer preview')} className={styles.interviewQuestionPreview}>
+            {questionType === 'freeform' ? (
+              <Input type="textarea" rows={2} placeholder={tr('Write an answer...')} disabled />
+            ) : questionType === 'rating' ? (
+              <RatingPreview scale={scale} />
+            ) : (
               <SurveyQuestionsFullQuestionResponseInput
                 question={{
                   id: previewId,
                   type: questionType,
                   options: normalizeOptions(options),
                   singleSelect,
-                  scale,
                   voiceCredits,
                 }}
                 answer={{}}
                 isSubmitting
               />
-            </fieldset>
-          ) : null}
+            )}
+          </fieldset>
         </>
       )}
       <div className={styles.interviewQuestionPromptActions}>

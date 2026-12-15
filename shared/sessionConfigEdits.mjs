@@ -17,6 +17,7 @@ export const WORKER_CANONICAL_SET_CONFIG_KEYS = Object.freeze([
   'defaultSbtTags',
   'questionsGenPrompt',
   'agentInstructions',
+  'sessionDirectory',
   'interviewMode',
   'interviewModeEnabled',
   'analysisCardEnabled',

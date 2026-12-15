@@ -46,7 +46,10 @@ const SessionWizardInfoTooltip = ({
         aria-label={ariaLabel}
         aria-describedby={isOpen ? `${id}-content` : undefined}
         onMouseEnter={() => setIsOpen(true)}
-        onMouseLeave={() => setIsOpen(false)}
+        onMouseLeave={(event) => {
+          // Touch browsers can fire mouseout just after tapping a still-focused trigger.
+          if (!event.currentTarget.matches(':focus')) setIsOpen(false);
+        }}
         onFocus={() => setIsOpen(true)}
         onBlur={() => setIsOpen(false)}
         onClick={() => setIsOpen(true)}

@@ -76,6 +76,17 @@ describe('Talk it through on the page', () => {
     expect(screen.getByText('Nothing is created until you press Create.')).toBeInTheDocument();
   });
 
+  it('shows a temporary microphone pause without ending or restarting the call', async () => {
+    const h = setup();
+    await h.connected();
+    act(() => h.options().onRecordingState?.('paused'));
+    expect(screen.getByTestId('ce-setup-voice-status')).toHaveTextContent('Paused');
+    expect(screen.getByRole('button', { name: 'Hang up' })).toBeEnabled();
+    act(() => h.options().onRecordingState?.('recording'));
+    expect(screen.getByTestId('ce-setup-voice-status')).toHaveTextContent('Listening');
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps Live text collapsed and groups word, punctuation and subword fragments by speaker', async () => {
     const h = setup({ model: 'gpt-live-1.1' });
     await h.connected();
@@ -180,6 +191,20 @@ describe('Talk it through on the page', () => {
       />,
     );
     expect(screen.getByTestId('ce-setup-voice-changes')).toHaveTextContent('Description When should the library open?');
+  });
+
+  it('tells the editor which of two identical questions the voice removed', async () => {
+    const question = { prompt: 'Same question?', type: 'freeform' };
+    const h = setup({ draft: draftOf({ questions: [question, { ...question }] }) });
+    await h.connected();
+    const call = {
+      type: 'function_call',
+      call_id: 'remove-first',
+      name: 'remove_question',
+      arguments: JSON.stringify({ number: 1 }),
+    };
+    act(() => h.options().onEvent?.({ type: 'response.done', response: { output: [call] } }, jest.fn()));
+    expect(h.props.onApply).toHaveBeenCalledWith({ format: SESSION_TEMPLATE_FORMAT, questions: [question] }, 0);
   });
 
   it('shows named groups, public visibility and a closing time without losing two same-turn questions', async () => {

@@ -9,9 +9,12 @@ export const QUESTION_WRITING_RULES = `Each question:
 - names no private person and holds nothing that could identify one;
 - for binary, is a statement people can agree or disagree with, not a question;
 - for rating, asks about likelihood, importance or degree of concern on a scale;
-- for multichoice, offers 3 to 5 distinct options covering the plausible views, ending with "None / Comment" when the listed options may not fit everyone;
+- for multichoice, offers 3 to 5 distinct options covering the plausible views, without asking people to write a comment in an option;
 - for freeform, asks about something nuanced that the other types can't capture.
 ${QUADRATIC_QUESTION_RULE}`;
+
+export const CHOICE_MODE_INSTRUCTION =
+  'For multichoice, set "singleSelect" to true when people should pick only one option or the options exclude one another, and false when they may pick any that apply. Use null for other types.';
 
 // Question generation. Placeholders, filled once each by buildSingleGenerationPrompt:
 // <SourceType>, <MultiSpeakerHint>, <GroupCustomInstructions>, <SourceDocContent>,
@@ -44,10 +47,11 @@ Return one JSON object in this shape:
 {
   "surveyTitle": "a short descriptive title, with the author in parentheses when the source is an article or post by a clear author",
   "questions": [
-    { "prompt": "the statement or question", "questionType": "binary", "options": [], "voiceCredits": null, "tags": ["tag"] }
+    { "prompt": "the statement or question", "questionType": "binary", "options": [], "singleSelect": null, "voiceCredits": null, "tags": ["tag"] }
   ]
 }
 List options only for multichoice and quadratic questions, and set voiceCredits only for quadratic ones.
+${CHOICE_MODE_INSTRUCTION}
 `;
 
 const QUESTION_TYPES = ['binary', 'rating', 'multichoice', 'freeform', 'quadratic'];
@@ -60,6 +64,7 @@ const generatedQuestionsSchema = (extra: Record<string, unknown> = {}) => {
     options: { type: 'array', items: { type: 'string' } },
     voiceCredits: { anyOf: [{ type: 'integer' }, { type: 'null' }] },
     tags: { type: 'array', items: { type: 'string' } },
+    singleSelect: { anyOf: [{ type: 'boolean' }, { type: 'null' }] },
     ...extra,
   };
   return {
@@ -81,15 +86,6 @@ export const GENERATED_QUESTIONS_RESPONSE_FORMAT = jsonSchemaResponseFormat(
   generatedQuestionsSchema(),
 );
 
-/** Group Conversation's drafts also say whether a multichoice question takes one answer or several. */
-export const CHOICE_MODE_INSTRUCTION =
-  'Give each question a "singleSelect" too: for multichoice, true when each person should pick only one option, as when the options exclude one another, and false when they may pick every option that applies; null for the other types.';
-const singleSelect = { anyOf: [{ type: 'boolean' }, { type: 'null' }] };
-export const LISTENING_QUESTIONS_RESPONSE_FORMAT = jsonSchemaResponseFormat(
-  'generated_questions',
-  generatedQuestionsSchema({ singleSelect }),
-);
-
 // /new can also preserve a custom rating scale. Strict schemas require a value or null for every question.
 const scale = {
   min: { type: 'number' },
@@ -100,7 +96,6 @@ const scale = {
 export const SETUP_QUESTIONS_RESPONSE_FORMAT = jsonSchemaResponseFormat(
   'generated_questions',
   generatedQuestionsSchema({
-    singleSelect,
     scale: {
       anyOf: [
         { type: 'object', properties: scale, required: Object.keys(scale), additionalProperties: false },

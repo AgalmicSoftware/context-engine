@@ -32,6 +32,65 @@ describe('GlobalSessionSelector', () => {
     selectedSessionScope: 'all' as const,
     selectedSessionSlugs: ['alpha', 'beta'],
   };
+  it('keeps a listed link distinct from a current session using the same name elsewhere', async () => {
+    const old = process.env.REACT_APP_CE_SESSION_DIRECTORY_URL;
+    const original = global.fetch;
+    process.env.REACT_APP_CE_SESSION_DIRECTORY_URL = 'https://directory.team.workers.dev';
+    const slug = 'town-park';
+    const currentHref = '/session/town-park?worker=https%3A%2F%2Fother.team.workers.dev';
+    global.fetch = jest
+      .fn()
+      .mockResolvedValue({
+        status: 200,
+        json: async () => [
+          { slug, worker: 'https://ce-town-park.team.workers.dev', sessionId: '0x' + 'ab'.repeat(16) },
+        ],
+      });
+    try {
+      const onChange = jest.fn();
+      render(
+        <GlobalSessionSelector
+          selection={{ primarySessionSlug: slug, selectedSessionScope: 'active' }}
+          currentHref={currentHref}
+          onChange={onChange}
+          testId="selector"
+        />,
+      );
+      const link = await screen.findByRole('option', { name: /town-park.*Public link/ });
+      fireEvent.change(screen.getByTestId('selector'), { target: { value: link.getAttribute('value') } });
+      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ primarySessionSlug: slug }), {
+        href: '/session/town-park',
+      });
+      expect(screen.getByTestId('selector-link')).toHaveAttribute('href', currentHref);
+    } finally {
+      global.fetch = original;
+      if (old === undefined) delete process.env.REACT_APP_CE_SESSION_DIRECTORY_URL;
+      else process.env.REACT_APP_CE_SESSION_DIRECTORY_URL = old;
+    }
+  });
+  it('offers a publicly listed name from this site without registering other visited rooms', async () => {
+    const original = global.fetch;
+    const old = process.env.REACT_APP_CE_SESSION_DIRECTORY_URL;
+    process.env.REACT_APP_CE_SESSION_DIRECTORY_URL = 'https://directory.team.workers.dev';
+    global.fetch = jest.fn().mockResolvedValue({
+      status: 200,
+      json: async () => [
+        { slug: 'town-park', worker: 'https://ce-town-park.team.workers.dev', sessionId: '0x' + 'ab'.repeat(16) },
+      ],
+    });
+    try {
+      render(<GlobalSessionSelector selection={selection} onChange={jest.fn()} testId="selector" />);
+      expect(await screen.findByRole('option', { name: 'town-park' })).toBeInTheDocument();
+      expect(global.fetch).toHaveBeenCalledWith(
+        '/session-directory/v1/listed',
+        expect.objectContaining({ credentials: 'omit' }),
+      );
+    } finally {
+      global.fetch = original;
+      if (old === undefined) delete process.env.REACT_APP_CE_SESSION_DIRECTORY_URL;
+      else process.env.REACT_APP_CE_SESSION_DIRECTORY_URL = old;
+    }
+  });
   afterEach(() => {
     jest.clearAllMocks();
   });

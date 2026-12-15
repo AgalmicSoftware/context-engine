@@ -126,6 +126,42 @@ describe('SessionWizard quick path', () => {
     expect(stored).not.toContain('sk-quick-key');
   }, 20000);
 
+  it('blocks Create before deployment for duplicate or incomplete draft questions, including after editing ends', async () => {
+    const { fetchMock } = installQuickPathFetch();
+    const toggleLoginModal = jest.fn();
+    const view = renderSessionWizard({ account: '', loginComplete: false, toggleLoginModal });
+    fireEvent.change(await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), { target: { value: 'Questions' } });
+    setCloudflareApiToken('cf-draft-token');
+    fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SECRET_OPENAI_KEY), { target: { value: 'sk-draft' } });
+    const create = screen.getByTestId(E2E_TESTIDS.WIZARD_PUBLISH);
+    expect(create).toBeEnabled();
+    openSetupSection('questions');
+    fireEvent.click(screen.getByRole('button', { name: /Open answer/ }));
+    for (const value of ['Today?', 'Tomorrow?']) {
+      fireEvent.change(screen.getByTestId('ce-setup-question-prompt'), { target: { value } });
+      fireEvent.click(screen.getByTestId('ce-setup-question-add'));
+    }
+    fireEvent.click(create);
+    expect(screen.getByTestId('ce-setup-create-stage')).toHaveTextContent('Confirm with your passkey');
+    const second = within(screen.getAllByTestId('ce-setup-question')[1]);
+    fireEvent.click(second.getByRole('button', { name: 'Edit suggested question' }));
+    const input = second.getByRole('textbox', { name: 'Edit suggested question' });
+    fireEvent.change(input, { target: { value: ' TODAY? ' } });
+    expect(screen.queryByTestId('ce-setup-create-stage')).toBeNull();
+    rerenderSessionWizard(view, { account: TEST_ADMIN_ADDRESS, loginComplete: true, toggleLoginModal });
+    expect(create).toBeDisabled();
+    fireEvent.click(second.getByRole('button', { name: 'Done editing' }));
+    expect(screen.getByTestId('ce-setup-missing')).toHaveTextContent('Questions 1 and 2 have the same ID.');
+    expect(create).toBeDisabled();
+    fireEvent.click(second.getByRole('button', { name: 'Edit suggested question' }));
+    const edit = second.getByRole('textbox', { name: 'Edit suggested question' });
+    fireEvent.change(edit, { target: { value: '' } });
+    expect(create).toBeDisabled();
+    fireEvent.change(edit, { target: { value: 'Next week?' } });
+    expect(create).toBeEnabled();
+    expect(callsTo(fetchMock, '/deploy')).toHaveLength(0);
+  }, 20000);
+
   it('blocks Create while a conflict remains and shows its plain message beside the option', async () => {
     renderSessionWizard({ account: TEST_ADMIN_ADDRESS, loginComplete: true, toggleLoginModal: jest.fn() });
     fireEvent.change(await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME), { target: { value: 'Rules' } });
