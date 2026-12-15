@@ -103,6 +103,8 @@ import {
   workerGroupRemovalRefusal,
 } from './workerGroups.js';
 import { WORKER_GROUP_ADMINS_MAX, readWorkerGroupAdminAddresses } from '../../shared/workerGroupAdmins.mjs';
+import { QUESTION_IDS_FIELD } from '../../shared/questions/questionId.mjs';
+import { QUESTION_CONTENT_EXISTS, recentQuestionContentClaims } from './questionContent.js';
 
 const SPONSORED_DEPLOY_RECORD_KEY = 'sponsored-deploy';
 const STORAGE_LEGACY_SCAN_KEY_PREFIX = 'storage-legacy-scan:';
@@ -3019,10 +3021,14 @@ export class SessionWriteCoordinator {
         await this.repairPendingSessionConfigProjection();
         await publishCloudflareOwnedStorageMetadata({ env: this.env, slug: normalizeWorkerSessionSlug(payload.slug),
           config: authority?.config, actor: payload.expectedAuthority.actor,
-          metadata: payload.metadata, createOwner: payload.createOwner === true });
+          metadata: payload.metadata, createOwner: payload.createOwner === true,
+          questionContent: payload.questionContent, recentClaims: recentQuestionContentClaims(this.state.storage, this.now) });
         return jsonResponse({ ok: true });
       } catch (error) {
-        return jsonResponse({ error: error.message || 'Storage publication failed.' }, error.status || 503);
+        return jsonResponse({
+          error: error.message || 'Storage publication failed.',
+          ...(error.reason === QUESTION_CONTENT_EXISTS ? { reason: error.reason, questionId: error.questionId } : {}),
+        }, error.status || 503);
       }
     });
   }
@@ -3273,6 +3279,27 @@ export class SessionWriteCoordinator {
           } catch { /* refused below */ }
           if (!stored) return jsonResponse({ error: 'Stored answers could not be checked; retry.' }, 503);
           if (stored.keys?.length || stored.list_complete === false) return refused();
+        }
+      }
+
+      // The kind of ID a session's questions have is chosen by that same save,
+      // and only while the session has no question: one session never holds
+      // both kinds. A settings page asks on every save, so a request that comes
+      // too late is left out, never refused.
+      if (payload.mutation.incomingConfig?.[QUESTION_IDS_FIELD] !== undefined) {
+        const held = await this.state.storage.get(SESSION_CONFIG_AUTHORITY_KEY);
+        if (held?.config && held.config[QUESTION_IDS_FIELD] === undefined) {
+          let stored = null;
+          if (await this.state.storage.get(SESSION_CONFIG_SEEDED_KEY) === true) {
+            try {
+              stored = await getStorageIndexBinding(this.env)?.list({ prefix: buildIndexPrefix({ slug, resource: 'questions' }), limit: 1 });
+            } catch { /* refused below */ }
+            if (!stored) return jsonResponse({ error: 'Stored questions could not be checked; retry.' }, 503);
+          }
+          if (!stored || stored.keys?.length || stored.list_complete === false) {
+            const { [QUESTION_IDS_FIELD]: _late, ...incomingConfig } = payload.mutation.incomingConfig;
+            payload = { ...payload, mutation: { ...payload.mutation, incomingConfig } };
+          }
         }
       }
 

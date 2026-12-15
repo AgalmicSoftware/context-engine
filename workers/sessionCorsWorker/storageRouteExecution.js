@@ -71,10 +71,14 @@ import {
   isStorageResourceHidden,
   LEGACY_STORAGE_OWNER,
   listHiddenStorageResourceIds,
+  readQuestionContentClaim,
   readStorageResourceOwner,
+  writeQuestionContentClaim,
   writeStorageResourceHidden,
   writeStorageResourceOwner,
 } from './storageResourceOwnership.js';
+import { checkQuestionContent, questionContentExists } from './questionContent.js';
+import { isQuestionHash, usesRandomQuestionIds } from '../../shared/questions/questionId.mjs';
 import { checkCoordinatedAuthRateLimit, checkCoordinatedLegacyStorageOwner, coordinateResponseUploadReceipt, settleCoordinatedAuthRateKey } from './sessionWriteCoordinator.js';
 import { callSessionConfigCoordinator, executeCoordinatedStoragePublication, noteSessionAnswerStore, SUPERSEDED_AUTHORITY_ERROR } from './sessionConfigAuthority.js';
 import { sessionSlugStorageKey } from './sessionSlugResolution.js';
@@ -1559,7 +1563,7 @@ const handleArweaveStorageUpload = async ({ request, env, config, slug, uploader
 // Called only inside the session config serialization boundary. The external
 // payload write stays outside it; permanent publication uses current authority.
 // Context publishes only while its uploader may still add it.
-export const publishCloudflareOwnedStorageMetadata = async ({ env, config, slug, actor, metadata, createOwner }) => {
+export const publishCloudflareOwnedStorageMetadata = async ({ env, config, slug, actor, metadata, createOwner, questionContent = '', recentClaims = null }) => {
   const uploader = normalizeAddress(actor);
   const resource = metadata?.resource;
   const admins = resolveSessionAdminAddresses(config);
@@ -1578,13 +1582,27 @@ export const publishCloudflareOwnedStorageMetadata = async ({ env, config, slug,
   if (owner && normalizeAddress(owner.uploader) !== uploader && metadata.uploadAuthority !== 'admin') {
     throw Object.assign(new Error('This id already belongs to another author.'), { status: 409 });
   }
+  // In a session with random question ids, a new question claims its content:
+  // a second question that says the same is refused here, one publication at a time.
+  const claimsContent = createOwner && !owner && resource === 'questions' && isQuestionHash(questionContent) && usesRandomQuestionIds(config);
+  if (claimsContent) {
+    const claimedBy = (await recentClaims?.read(questionContent)) || await readQuestionContentClaim({ index, slug, contentHash: questionContent });
+    if (claimedBy && claimedBy !== metadata.resourceId) {
+      throw Object.assign(new Error(questionContentExists(claimedBy).error), { status: 409, ...questionContentExists(claimedBy) });
+    }
+  }
   // Reserve the id before publishing: a failure between the two writes then
   // leaves its author free to retry, never a row someone else can claim.
   if (createOwner && !owner) {
     await writeStorageResourceOwner({ index, slug, resource, resourceId: metadata.resourceId,
-      uploader, storageRefId: metadata.id, createdAt: metadata.createdAt });
+      uploader, storageRefId: metadata.id, createdAt: metadata.createdAt, contentHash: claimsContent ? questionContent : '' });
   }
   await index.put(buildIndexKey({ slug, resource, id: metadata.id }), JSON.stringify(metadata), storageIndexPutOptions(metadata));
+  // Claimed last, so a claim always names a question that was published.
+  if (claimsContent) {
+    await recentClaims?.write(questionContent, metadata.resourceId);
+    await writeQuestionContentClaim({ index, slug, contentHash: questionContent, questionId: metadata.resourceId, createdAt: metadata.createdAt });
+  }
 };
 
 const RESPONSE_ROWS_PER_QUESTION = 5;
@@ -1724,6 +1742,21 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
         error: `A session admin hid this ${resource === 'questions' ? 'question' : 'survey'} id, so it cannot be uploaded again.`,
         reason: 'storage_resource_id_hidden',
       }, 409, baseHeaders);
+    }
+  }
+  // A session with random question ids tells a repeated question by its content
+  // hash. Only a new question claims one, and only where the whole session may
+  // read it: a refusal would otherwise confirm a guess at wording kept to a group.
+  let questionContent = '';
+  if (resource === 'questions' && usesRandomQuestionIds(config)) {
+    const content = checkQuestionContent({ question: parsedPayload, resourceId, firstContentHash: owner?.contentHash });
+    if (!content.ok) return responseJson(deps, { error: content.error, reason: content.reason }, content.status, baseHeaders);
+    const keptToSome = normalizeGroupIdList(payload.groupIds).length || normalizeGroupIdList(uploadPolicy.groupIds).length ||
+      payload.accessConditions?.conditions?.length;
+    if (!owner && uploader && content.contentHash && !keptToSome) {
+      questionContent = content.contentHash;
+      const claimedBy = await readQuestionContentClaim({ index, slug, contentHash: questionContent });
+      if (claimedBy && claimedBy !== resourceId) return responseJson(deps, questionContentExists(claimedBy), 409, baseHeaders);
     }
   }
 
@@ -2034,12 +2067,16 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
     }
   } else if (owned || metadata.contextSource) {
     const publish = deps?.executeCoordinatedStoragePublication || executeCoordinatedStoragePublication;
-    const result = await publish({ env, slug, expectedAuthority, metadata, createOwner: owned && !owner && !!uploader });
+    const result = await publish({ env, slug, expectedAuthority, metadata, createOwner: owned && !owner && !!uploader,
+      ...(questionContent ? { questionContent } : {}) });
     const settle = deps?.settleCoordinatedAuthRateKey || settleCoordinatedAuthRateKey;
     if (!result.ok) {
       // A retry may go ahead at once; without this it waits out the lease.
       if (contextCount) await settle({ ...contextCount, release: true }).catch(() => {});
-      return responseJson(deps, { error: result.body?.error || 'Storage publication is unavailable; retry.' }, result.status || 503, baseHeaders);
+      return responseJson(deps, {
+        error: result.body?.error || 'Storage publication is unavailable; retry.',
+        ...(result.body?.reason === questionContentExists('').reason ? questionContentExists(result.body.questionId) : {}),
+      }, result.status || 503, baseHeaders);
     }
     // Unsettled, the same bytes stay free to add again for an hour.
     if (contextCount) await settle(contextCount).catch(() => {});

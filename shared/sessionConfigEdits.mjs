@@ -59,6 +59,7 @@ export const WORKER_CANONICAL_SET_CONFIG_KEYS = Object.freeze([
   'groupAgents',
   'storageProfile',
   'answerStore',
+  'questionIds',
   'storageEnvelope',
   'ai',
   'limits',

@@ -27,6 +27,7 @@ import { validateSessionContext } from '../../shared/sessionContext.mjs';
 import { validateGroupAgents, validateSessionAgent } from '../../shared/sessionAgent.mjs';
 import { validateAtlasQuestionSummaries } from '../../shared/atlasQuestionSummaries.mjs';
 import { validateSessionLinkReading } from '../../shared/sessionLinkReading.mjs';
+import { QUESTION_IDS_FIELD, QUESTION_IDS_RANDOM } from '../../shared/questions/questionId.mjs';
 import { OPENROUTER_ZDR_MODES, SESSION_AI_SERVICE_TIERS } from './aiRequestPolicy.js';
 import { ANSWER_STORE_COORDINATOR } from './answerStoreBinding.js';
 import { AI_DAILY_LIMIT_MAX, validAiDailyLimit } from './aiRateLimitPolicy.js';
@@ -530,6 +531,23 @@ export const applySessionConfigMutation = ({ existingConfig, mutation, slug } = 
         ok: false,
         status: 400,
         error: `answerStore must be "${ANSWER_STORE_COORDINATOR}", in a Worker-canonical session that stores on Cloudflare.`,
+      };
+    }
+  }
+  // Which kind of ID a session's questions have is chosen the same way, so a
+  // session never holds both kinds. The coordinator leaves the key out of a
+  // save that comes too late to choose.
+  const questionIds = mergedConfig[QUESTION_IDS_FIELD];
+  if (hasOwn(authorityExisting, QUESTION_IDS_FIELD) ? questionIds !== authorityExisting[QUESTION_IDS_FIELD] : questionIds !== undefined) {
+    if (hasOwn(authorityExisting, QUESTION_IDS_FIELD)) {
+      return { ok: false, status: 409, error: 'questionIds cannot be changed once it is set.', reason: 'question_ids_fixed' };
+    }
+    if (questionIds !== QUESTION_IDS_RANDOM || getWorkerAuthorityMode(mergedConfig) !== 'worker_canonical' ||
+        mergedConfig.sessionModeProfile?.storage?.backend !== 'cloudflare' || mergedConfig.storageProfile?.backend !== 'cloudflare') {
+      return {
+        ok: false,
+        status: 400,
+        error: `questionIds must be "${QUESTION_IDS_RANDOM}", in a Worker-canonical session that stores on Cloudflare.`,
       };
     }
   }
