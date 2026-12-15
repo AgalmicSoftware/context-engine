@@ -148,10 +148,12 @@ const isJsonContentType = (contentType) => {
   const mediaType = trim(contentType).split(';', 1)[0].trim().toLowerCase();
   return mediaType === 'application/json' || mediaType.endsWith('+json');
 };
-// A plain upload stored as text, such as a context note or a Markdown file, read for a sign-in code
-// as a record is. Encrypted uploads, PDFs and images are not read here.
+// A plain upload, such as a context note or a Markdown file, read for a sign-in code as a record
+// is. A browser that cannot name a text file's type sends application/octet-stream, so every type
+// is read but the ones that say picture, sound, video or PDF. Encrypted uploads are not read here.
+const UNREAD_MEDIA_TYPE = /^(?:(?:image|audio|video)\/|application\/pdf$)/;
 const textUploadCarriesSignInCode = (payload) => payload?.payloadEncrypted !== true &&
-  (trim(payload?.contentType).toLowerCase().startsWith('text/') || isJsonContentType(payload?.contentType)) &&
+  !UNREAD_MEDIA_TYPE.test(trim(payload?.contentType).split(';', 1)[0].trim().toLowerCase()) &&
   AGENT_SIGN_IN_CODE_IN_TEXT.test(decoder.decode(payload?.bytes || new Uint8Array()));
 const MEDIA_TYPE_RE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/;
 const INLINE_MEDIA_TYPE_RE = /^(?:application\/(?:pdf|json|[a-z0-9.-]+\+json)|text\/plain|(?:image|audio|video)\/[a-z0-9.+-]+)$/;
@@ -3441,8 +3443,9 @@ export const storageRoute = async ({
       }, 400, baseHeaders);
     }
     // A link that signs someone in is for one person: nothing the session stores may carry one,
-    // neither a record nor a text file such as a context note.
-    if (checked.payload ? AGENT_SIGN_IN_CODE_IN_TEXT.test(JSON.stringify(checked.payload)) : textUploadCarriesSignInCode(payload)) {
+    // neither a record nor a text file such as a context note, nor the tags stored beside either.
+    if ((checked.payload ? AGENT_SIGN_IN_CODE_IN_TEXT.test(JSON.stringify(checked.payload)) : textUploadCarriesSignInCode(payload)) ||
+        AGENT_SIGN_IN_CODE_IN_TEXT.test(JSON.stringify(payload.tags || []))) {
       return responseJson(deps, {
         error: 'This holds a sign-in link, which is for one person only. Take it out and send again.', reason: 'sign_in_link_in_content',
       }, 400, baseHeaders);

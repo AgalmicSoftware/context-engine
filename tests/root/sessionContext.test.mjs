@@ -142,6 +142,9 @@ test('bot tokens, keyed RPC links, and Stripe and Hugging Face keys look like se
     ['sk', 'live', 'fixture'.repeat(4)].join('_'),
     ['rk', 'test', 'fixture'.repeat(4)].join('_'),
     ['hf', 'fixture'.repeat(6)].join('_'),
+    // A one-time agent sign-in code (48 characters), alone and in its link.
+    [['ce', 'si'].join(''), 'aB3'.repeat(15).slice(0, 43)].join('_'),
+    `https://app.example/session/x#agentSignIn=${[['ce', 'si'].join(''), 'aB3-_'.repeat(9).slice(0, 43)].join('_')}`,
   ]) {
     assert.equal(looksSecret(text), true, text);
     assert.equal(looksSecret(`Our notes: ${text} (shared by mistake)`), true, text);
