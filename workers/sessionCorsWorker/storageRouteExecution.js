@@ -1563,6 +1563,9 @@ const handleArweaveStorageUpload = async ({ request, env, config, slug, uploader
 // Called only inside the session config serialization boundary. The external
 // payload write stays outside it; permanent publication uses current authority.
 // Context publishes only while its uploader may still add it.
+const repeatedQuestion = async ({ index, slug, questionId }) =>
+  questionContentExists(questionId, await isStorageResourceHidden({ index, slug, resource: 'questions', resourceId: questionId }));
+
 export const publishCloudflareOwnedStorageMetadata = async ({ env, config, slug, actor, metadata, createOwner, questionContent = '', recentClaims = null }) => {
   const uploader = normalizeAddress(actor);
   const resource = metadata?.resource;
@@ -1588,7 +1591,8 @@ export const publishCloudflareOwnedStorageMetadata = async ({ env, config, slug,
   if (claimsContent) {
     const claimedBy = (await recentClaims?.read(questionContent)) || await readQuestionContentClaim({ index, slug, contentHash: questionContent });
     if (claimedBy && claimedBy !== metadata.resourceId) {
-      throw Object.assign(new Error(questionContentExists(claimedBy).error), { status: 409, ...questionContentExists(claimedBy) });
+      const exists = await repeatedQuestion({ index, slug, questionId: claimedBy });
+      throw Object.assign(new Error(exists.error), { status: 409, ...exists });
     }
   }
   // Reserve the id before publishing: a failure between the two writes then
@@ -1756,7 +1760,7 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
     if (!owner && uploader && content.contentHash && !keptToSome) {
       questionContent = content.contentHash;
       const claimedBy = await readQuestionContentClaim({ index, slug, contentHash: questionContent });
-      if (claimedBy && claimedBy !== resourceId) return responseJson(deps, questionContentExists(claimedBy), 409, baseHeaders);
+      if (claimedBy && claimedBy !== resourceId) return responseJson(deps, await repeatedQuestion({ index, slug, questionId: claimedBy }), 409, baseHeaders);
     }
   }
 
@@ -2075,7 +2079,7 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
       if (contextCount) await settle({ ...contextCount, release: true }).catch(() => {});
       return responseJson(deps, {
         error: result.body?.error || 'Storage publication is unavailable; retry.',
-        ...(result.body?.reason === questionContentExists('').reason ? questionContentExists(result.body.questionId) : {}),
+        ...(result.body?.reason === questionContentExists('').reason ? questionContentExists(result.body.questionId, result.body.hidden === true) : {}),
       }, result.status || 503, baseHeaders);
     }
     // Unsettled, the same bytes stay free to add again for an hour.

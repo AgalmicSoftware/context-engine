@@ -9,13 +9,19 @@ import { createQuestionIdDerivation, isLockedQuestion, isQuestionHash } from '..
 const { questionContentHash } = createQuestionIdDerivation({ utils: { id: hashText } });
 
 export const QUESTION_CONTENT_EXISTS = 'question_content_exists';
-export const questionContentExists = (questionId) => ({
-  error: 'This session already has a question with this content.',
+// `hidden`: the question that has it is one a session admin hid, so nobody can answer it.
+export const questionContentExists = (questionId, hidden = false) => ({
+  error: hidden
+    ? 'A session admin hid a question with this content, so it cannot be added again.'
+    : 'This session already has a question with this content.',
   reason: QUESTION_CONTENT_EXISTS,
   questionId,
+  ...(hidden ? { hidden: true } : {}),
 });
 
-const refused = (error) => ({ ok: false, status: 400, error, reason: 'question_content_hash_invalid' });
+const refused = (error, reason = 'question_content_hash_invalid') => ({ ok: false, status: 400, error, reason });
+/** A stored question uploaded again with other wording: it would have to be a new question. */
+export const QUESTION_CONTENT_CHANGED = 'question_content_changed';
 
 // What an uploaded question's content hashes to: '' for a locked one, which
 // carries no hash so its wording cannot be guessed from one. A `contentHash`
@@ -33,7 +39,9 @@ export const checkQuestionContent = ({ question, resourceId, firstContentHash })
   } catch { /* content that cannot be hashed carries no hash */ }
   const expected = isQuestionHash(firstContentHash) ? firstContentHash : contentHash;
   if (supplied !== undefined && (!expected || supplied !== expected)) {
-    return refused('The content hash does not match this question as it was first published.');
+    return isQuestionHash(firstContentHash)
+      ? refused('The content hash does not match this question as it was first published.', QUESTION_CONTENT_CHANGED)
+      : refused('The content hash does not match this question.');
   }
   return { ok: true, contentHash };
 };

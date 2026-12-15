@@ -7,6 +7,7 @@ import {
 } from './sessionWorkerRuntimeFixture.mjs';
 import { createQuestionIdDerivation, newQuestionId } from '../../shared/questions/questionId.mjs';
 import { isStorageResourceId } from './storageUploadValidation.js';
+import { writeStorageResourceHidden } from './storageResourceOwnership.js';
 
 // A session made with `questionIds: 'random'` gives its questions random ids
 // and tells a repeated question by its content hash. Every other session
@@ -112,10 +113,16 @@ test('a session with random question IDs refuses a second readable question that
   // A later version keeps the first version's hash, so readers can tell that the wording changed.
   const reworded = { ...first, prompt: 'Changed words.' };
   const mismatch = await admin.add({ ...reworded, contentHash: questionContentHash(reworded) });
-  assert.deepEqual([mismatch.status, mismatch.body.reason], [400, 'question_content_hash_invalid']);
+  assert.deepEqual([mismatch.status, mismatch.body.reason], [400, 'question_content_changed']);
   assert.equal((await admin.add({ ...reworded, contentHash })).status, 200);
   // The first wording still belongs to the first question.
   assert.equal((await other.add(question('Same words.'))).status, 409);
+
+  // A hidden question keeps its wording, and the refusal says so.
+  await writeStorageResourceHidden({ index: s.env.CE_STORAGE_INDEX_KV, slug: SLUG, resource: 'questions', resourceId: first.id, hidden: true, actor: admin.address });
+  const hidden = await other.add(question('Same words.'));
+  assert.deepEqual([hidden.status, hidden.body.reason, hidden.body.questionId, hidden.body.hidden], [409, 'question_content_exists', first.id, true]);
+  assert.match(hidden.body.error, /hid a question with this content/);
 
   // A hash that is not the content's, and an id of another shape, are refused.
   const lied = await other.add({ ...question('New words.'), contentHash });

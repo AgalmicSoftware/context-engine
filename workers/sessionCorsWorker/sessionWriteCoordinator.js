@@ -3027,7 +3027,7 @@ export class SessionWriteCoordinator {
       } catch (error) {
         return jsonResponse({
           error: error.message || 'Storage publication failed.',
-          ...(error.reason === QUESTION_CONTENT_EXISTS ? { reason: error.reason, questionId: error.questionId } : {}),
+          ...(error.reason === QUESTION_CONTENT_EXISTS ? { reason: error.reason, questionId: error.questionId, hidden: error.hidden === true } : {}),
         }, error.status || 503);
       }
     });
