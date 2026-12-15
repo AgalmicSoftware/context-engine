@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## [0.9.63] - 2026-12-15
+
+Session setup publishes drafted questions, adds OpenRouter and offers Google sign-in. Admins can review backups and update supported Workers. New sessions can use random question IDs and group agents. MCP 0.9.63 adds `create_group` and supports random question IDs.
+
 ### Session Worker — reaches a session when its admin updates the Worker
 
 - **Retired transcription models go to `gpt-transcribe`.** `/transcribe` sends OpenAI `gpt-transcribe` when a request names `whisper-1`, `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` or its snapshots `-2025-03-20` and `-2025-12-15`, on the session's key and on a request's own. The session's setting and the model check are unchanged, so no session needs a config change. A custom endpoint is sent the name as given; a service set through `CE_OPENAI_TRANSCRIBE_URL` must serve `gpt-transcribe`. A Worker not updated by 2027-02-26 stops transcribing for such a session until it is updated or the session's model is set to `gpt-transcribe`.
@@ -63,7 +67,7 @@ All notable changes to this project will be documented in this file.
 - **Google sign-in.** Signed-out users can choose an account. Cancelling a Google prompt clears the pending request, including during renewal. Disconnect also cancels a pending download. Setup can turn Google off before deployment.
 - **Hosting.** The update dialog can ask for a Cloudflare account ID, offers a published release on previews and refreshes the feature list after an update. The backup panel reports a completed restore and its counts.
 
-### MCP — ships by an npm publish
+### MCP 0.9.63 — ships by an npm publish
 
 - **New tool `create_group`.** In a hosted session that lets participants create groups (`groupCreationPolicy: "participants"`), an agent can make a group with a name and an optional description, through the route the session page uses (`/groups/create`); no Worker change. The group is open to everyone in the session and its maker is its admin, not a member. The tool's description and the server's instructions say to use it sparingly, to read the session's groups first, and never to make a group that already exists or means the same as one listed. A name the session already has, whatever its capitals or spacing, is refused before anything is sent, naming the existing group and pointing to `join_group`. Where only admins create groups, the session has ended, it is on-chain, or its groups cannot be listed, the tool says so and creates nothing.
 - `join_session` and `get_session` report `canCreateGroups`, and `join_session`'s `youMay` gains a line where creation is open.

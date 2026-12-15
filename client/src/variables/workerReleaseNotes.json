@@ -1,7 +1,20 @@
 [
   {
+    "release": "0.9.63",
+    "date": "2026-12-15",
+    "canGoBack": false,
+    "changes": [
+      "Admins can check a backup and update this Worker from Hosting on supported Cloudflare addresses.",
+      "New sessions can use random question IDs. Existing sessions keep their question IDs.",
+      "OpenRouter models, a Google sign-in choice and settings for group agents are supported.",
+      "Large sessions can tally results by question. Answers to hidden or blocked questions are skipped during results builds.",
+      "An answer can be retried as soon as a busy coordinator is ready."
+    ]
+  },
+  {
     "release": "0.9.62",
     "date": "2026-12-14",
+    "commit": "a37ce25c077481caca1a1bda33f9c9272443408c",
     "canGoBack": false,
     "changes": [
       "An answer sent twice, or retried after a dropped connection, is saved once and counted once.",

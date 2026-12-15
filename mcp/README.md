@@ -247,6 +247,16 @@ write is cleared by the next write. If a call still reports "Agent state is
 busy", stop every server using that directory before removing its `state.lock`
 directory and restarting. Keep the key and `state.json` files.
 
+## Upgrading to 0.9.63
+
+Restart the MCP server and refresh the tool list to pick up `create_group`.
+Use `join_session` or `get_session` to check `canCreateGroups` first. When
+participant group creation is enabled, the new tool creates an open group.
+
+In sessions that use random question IDs, use the `questionId` returned by
+`add_statement`, including when it reports `alreadyExists`. Existing sessions
+keep their current IDs. No participant state migration is needed.
+
 ## Upgrading to 0.9.62
 
 No tool is added or removed. The descriptions of submitting answers and
