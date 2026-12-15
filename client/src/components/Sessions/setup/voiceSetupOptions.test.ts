@@ -149,6 +149,26 @@ describe('voice editing the new session draft', () => {
       applyVoiceOptions({ ...form(), googleSignInSupported: false }, { googleSignInEnabled: true }),
     ).toThrow();
   });
+  it('can undo stale Worker options by voice when their capability switches disappear', () => {
+    const current = form();
+    const stale = {
+      ...current,
+      googleSignInSupported: false,
+      manualInputSupported: false,
+      draft: { ...current.draft, googleSignInEnabled: false, manualInputEnabled: true },
+    };
+    expect(readVoiceOptions(stale)).toMatchObject({ googleSignInEnabled: false, manualInputEnabled: true });
+    const changes = { googleSignInEnabled: true, manualInputEnabled: false };
+    const next = applyVoiceOptions(stale, changes);
+    expect(next.draft).toMatchObject(changes);
+    expect(stale.draft).toMatchObject({ googleSignInEnabled: false, manualInputEnabled: true });
+    const corrected = { ...stale, draft: next.draft };
+    expect(readVoiceOptions(corrected).googleSignInEnabled).toBeUndefined();
+    expect(readVoiceOptions(corrected).manualInputEnabled).toBeUndefined();
+    expect(() => applyVoiceOptions(corrected, { googleSignInEnabled: false })).toThrow();
+    expect(() => applyVoiceOptions(corrected, { manualInputEnabled: true })).toThrow();
+  });
+
   it('changes the profile, export and agent settings without deploying anything', () => {
     const next = applyVoiceOptions(form(), {
       agentHttp: true,

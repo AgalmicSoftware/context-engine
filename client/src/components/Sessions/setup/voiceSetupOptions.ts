@@ -164,6 +164,7 @@ export function readVoiceOptions({ draft, groups, googleSignInSupported, manualI
   const profile = isSessionModeProfile(draft.sessionModeProfile)
     ? draft.sessionModeProfile
     : defaultSessionSetupProfile();
+  const hosted = profile.authority.mode === 'worker_canonical';
   const ai = Object.fromEntries(
     Object.entries(readVoiceAi(draft, groups)).filter(([, v]) => typeof v !== 'string' || safe(v)),
   );
@@ -181,8 +182,14 @@ export function readVoiceOptions({ draft, groups, googleSignInSupported, manualI
     hideSmallGroups: profile.results.exposure?.anonymizedGroupsEnabled === true,
     minGroupSize: profile.results.exposure?.minGroupSize,
     sbtPermissions: profile.authorization.mechanisms.includes('sbt_onchain'),
-    googleSignInEnabled: googleSignInSupported ? draft.googleSignInEnabled !== false : undefined,
-    manualInputEnabled: manualInputSupported ? draft.manualInputEnabled === true : undefined,
+    googleSignInEnabled:
+      hosted && (googleSignInSupported || draft.googleSignInEnabled === false)
+        ? draft.googleSignInEnabled !== false
+        : undefined,
+    manualInputEnabled:
+      hosted && (manualInputSupported || draft.manualInputEnabled === true)
+        ? draft.manualInputEnabled === true
+        : undefined,
     colorScheme: (draft.appearance as { colorSchemeId?: string } | undefined)?.colorSchemeId,
     groupMemberCeiling: draft.groupMemberCeiling || 0,
     groups: groups?.map(({ label, joinMode, memberVisibility, memberLimit, removalAuth, joinEndsAt }, i) => ({
@@ -355,12 +362,16 @@ export function applyVoiceOptions(form: VoiceForm, input: Fields) {
   const hosted =
     isSessionModeProfile(draft.sessionModeProfile) && draft.sessionModeProfile.authority.mode === 'worker_canonical';
   if (input.googleSignInEnabled !== undefined) {
-    if (!hosted || !form.googleSignInSupported) throw new Error('Google sign-in is unavailable here.');
+    const restoresDefault = draft.googleSignInEnabled === false && input.googleSignInEnabled === true;
+    if (!hosted || (!form.googleSignInSupported && !restoresDefault))
+      throw new Error('Google sign-in is unavailable here.');
     draft.googleSignInEnabled = input.googleSignInEnabled;
     sections.add('access');
   }
   if (input.manualInputEnabled !== undefined) {
-    if (!hosted || !form.manualInputSupported) throw new Error('Manual input is unavailable here.');
+    const restoresDefault = draft.manualInputEnabled === true && input.manualInputEnabled === false;
+    if (!hosted || (!form.manualInputSupported && !restoresDefault))
+      throw new Error('Manual input is unavailable here.');
     draft.manualInputEnabled = input.manualInputEnabled;
     sections.add('participation');
   }
