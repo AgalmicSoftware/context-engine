@@ -128,7 +128,20 @@ export function writeSurveysCache(slug: string, obj: unknown): unknown {
   return writeCacheOptimistic('surveysCache', slug, obj || {});
 }
 
-export function readRecentQuestionPayload(questionId: unknown) {
+// A question just published in this tab, kept under its session and its id: the same id can be a
+// question of two sessions, and one session's row must never seed another's page.
+export const recentQuestionPayloadKey = (sessionSlug: unknown, questionId: unknown): string => {
+  const qid = String(questionId || '')
+    .trim()
+    .toLowerCase();
+  return qid
+    ? `${String(sessionSlug || '')
+        .trim()
+        .toLowerCase()}|${qid}`
+    : '';
+};
+
+export function readRecentQuestionPayload(questionId: unknown, sessionSlug: unknown) {
   const qid = String(questionId || '')
     .trim()
     .toLowerCase();
@@ -139,7 +152,7 @@ export function readRecentQuestionPayload(questionId: unknown) {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    const entry = (parsed as UnknownRecord)[qid];
+    const entry = (parsed as UnknownRecord)[recentQuestionPayloadKey(sessionSlug, qid)];
     if (!entry || typeof entry !== 'object') return null;
     const ts = Number((entry as UnknownRecord).savedAtMs || 0);
     if (!ts || Date.now() - ts > RECENT_QUESTION_PAYLOADS_TTL_MS) return null;

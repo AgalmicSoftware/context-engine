@@ -1,4 +1,5 @@
 import { createSurveyDraftContentKey } from './createSurveyDraftContent';
+import { recentQuestionPayloadKey } from './surveyToolCacheState';
 import { suggestTagsForQuestion, invalidateQuestionTagRequest } from './createSurveyQuestionTagActions';
 /** @file CreateQuestionsAndSurveys.tsx */
 
@@ -1924,7 +1925,7 @@ class CreateQuestionsAndSurveys extends Component<CreateQuestionsAndSurveysProps
 
           recentRows.forEach((row) => {
             if (alreadyPublishedIds.has(row.id)) return;
-            nextRecent[row.id] = {
+            nextRecent[recentQuestionPayloadKey(primarySlug, row.id)] = {
               ...row,
               id: row.id,
               savedAtMs: now,

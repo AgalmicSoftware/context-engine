@@ -250,6 +250,8 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
       chainId: 84532,
     };
 
+    // Earlier cases leave the same ids here under their own sessions.
+    window.sessionStorage.removeItem('dg:recentQuestionPayloads');
     try {
       await expect(
         instance.seedUploadedQuestionsCache({
@@ -275,10 +277,12 @@ describe('CreateQuestionsAndSurveys managed cache reads', () => {
       ).resolves.toBe(true);
 
       const recent = JSON.parse(window.sessionStorage.getItem('dg:recentQuestionPayloads') || '{}');
-      expect(recent.q1).toEqual(
+      // Kept under the session they were published in, never under the id alone.
+      expect(Object.keys(recent).sort()).toEqual(['edge|q1', 'edge|q2']);
+      expect(recent['edge|q1']).toEqual(
         expect.objectContaining({ prompt: 'Private question', promptDecrypted: true, decryptedFor: '0xaaa' }),
       );
-      expect(recent.q2).not.toHaveProperty('decryptedFor');
+      expect(recent['edge|q2']).not.toHaveProperty('decryptedFor');
       expect(writeCacheOptimisticMock).toHaveBeenCalledWith(
         'surveysCache',
         'edge',
