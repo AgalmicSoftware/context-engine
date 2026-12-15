@@ -45,6 +45,7 @@ jest.mock('../../../domains/sessions/registry/sessionRegistryAdminPorts', () => 
 // Whether the Worker counts a separate AI daily limit, as its capabilities say.
 const mockCountsAiLimit = jest.fn();
 const mockRunsWorkersAi = jest.fn();
+const mockKeepsOpenRouterZdr = jest.fn();
 const mockShowsPublicNames = jest.fn();
 const mockHasAgentSignIn = jest.fn();
 const mockTakesManualInput = jest.fn();
@@ -52,6 +53,7 @@ jest.mock('../../../domains/worker/workerRelease', () => ({
   ...(jest.requireActual('../../../domains/worker/workerRelease') as object),
   readWorkerCountsAiLimit: (...args: unknown[]) => mockCountsAiLimit(...args),
   readWorkerRunsWorkersAi: (...args: unknown[]) => mockRunsWorkersAi(...args),
+  readWorkerKeepsOpenRouterZdr: (...args: unknown[]) => mockKeepsOpenRouterZdr(...args),
   readWorkerShowsPublicNames: (...args: unknown[]) => mockShowsPublicNames(...args),
   readWorkerHasAgentSignIn: (...args: unknown[]) => mockHasAgentSignIn(...args),
   readWorkerTakesManualInput: (...args: unknown[]) => mockTakesManualInput(...args),
@@ -121,6 +123,7 @@ describe('SessionSettingsPage', () => {
     mockFetchBootstrap.mockResolvedValue(bootstrapOf(workerConfig()));
     mockCountsAiLimit.mockResolvedValue(true);
     mockRunsWorkersAi.mockResolvedValue(false);
+    mockKeepsOpenRouterZdr.mockResolvedValue(true);
     mockShowsPublicNames.mockResolvedValue(false);
     mockHasAgentSignIn.mockResolvedValue(false);
     mockTakesManualInput.mockResolvedValue(false);
@@ -703,6 +706,38 @@ describe('SessionSettingsPage', () => {
     expect((write?.body as Record<string, unknown>).config).toEqual({
       ai: { models: { ...models, fast: { provider: 'anthropic', model: 'claude-haiku-5-5' } } },
     });
+  });
+
+  it('offers OpenRouter only on a Worker that keeps it to zero-data-retention providers', async () => {
+    const onOpenRouter = { provider: 'openrouter', model: 'z-ai/glm-5.4' };
+    const config = workerConfig({
+      ai: { models: { fast: { provider: 'openai', model: 'gpt-5.6-terra' }, thinking: onOpenRouter } },
+      setConfigMergesAi: true,
+    });
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(config));
+    mockKeepsOpenRouterZdr.mockResolvedValue(false);
+    renderPage({ sessionConfig: config });
+    await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('ce-setup-more-ai'));
+    });
+    const choice = (id: string) =>
+      [...(screen.getByTestId(id) as HTMLSelectElement).options].find((option) => option.value === 'openrouter');
+    // An older Worker sends OpenRouter no filter: no use moves onto it, and one already there stays as saved.
+    expect(await screen.findByTestId('ce-settings-ai-openrouter-old-worker')).toHaveTextContent('Update the Worker');
+    expect(choice('ce-setup-ai-provider')).toBeDisabled();
+    expect(choice('ce-setup-ai-thinking-provider')).toBeEnabled();
+    expect(screen.getByTestId('ce-setup-ai-thinking')).toHaveValue('z-ai/glm-5.4');
+    cleanup();
+
+    mockKeepsOpenRouterZdr.mockResolvedValue(true);
+    renderPage({ sessionConfig: config });
+    await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('ce-setup-more-ai'));
+    });
+    await waitFor(() => expect(choice('ce-setup-ai-provider')).toBeEnabled());
+    expect(screen.queryByTestId('ce-settings-ai-openrouter-old-worker')).not.toBeInTheDocument();
   });
 
   it('keeps a saved Cloudflare choice changeable on a Worker without the binding, and leaving it removes it', async () => {

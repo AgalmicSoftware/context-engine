@@ -70,10 +70,13 @@ type Props = Pick<SetupSectionProps, 'draft' | 'onChange'> & {
   sessionAgent?: boolean;
   /** Cloudflare's open model can be chosen for the Session Agent; one already chosen stays listed. */
   cloudflare?: boolean;
+  /** OpenRouter can be chosen; where it can't, a use already on it stays as it is. */
+  openRouter?: boolean;
 };
 
 // What each kind of AI work runs on: one row per use, with its provider and model.
-export const AiUseTable = ({ draft, onChange, sessionAgent = false, cloudflare = true }: Props) => {
+export const AiUseTable = ({ draft, onChange, sessionAgent = false, cloudflare = true, openRouter = true }: Props) => {
+  const closed = (value: string) => value === 'openrouter' && !openRouter;
   const ai = asRecord(draft.ai);
   const models = asRecord(ai.models);
   const chosen = readAiTextModels(draft);
@@ -161,7 +164,11 @@ export const AiUseTable = ({ draft, onChange, sessionAgent = false, cloudflare =
         onChange={(event) => setProvider(role, event.target.value)}
       >
         {AI_PROVIDER_OPTIONS.map((option) => (
-          <option key={option.value} value={option.value} disabled={option.disabled && option.value !== provider}>
+          <option
+            key={option.value}
+            value={option.value}
+            disabled={(option.disabled || closed(option.value)) && option.value !== provider}
+          >
             {option.label}
           </option>
         ))}
@@ -217,7 +224,11 @@ export const AiUseTable = ({ draft, onChange, sessionAgent = false, cloudflare =
               onChange={(event) => setAgentProvider(event.target.value)}
             >
               {AI_PROVIDER_OPTIONS.filter((option) => !option.disabled).map((option) => (
-                <option key={option.value} value={option.value}>
+                <option
+                  key={option.value}
+                  value={option.value}
+                  disabled={closed(option.value) && option.value !== agent.provider}
+                >
                   {option.label}
                 </option>
               ))}

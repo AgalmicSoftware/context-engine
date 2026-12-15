@@ -54,6 +54,8 @@ type Props = Omit<SetupSectionProps, 'mode' | 'conflicts'> & {
   workerHosted?: boolean;
   /** True when the Session Worker can answer the Session Agent on Cloudflare's models. */
   workersAi?: boolean;
+  /** False when the Session Worker is too old to keep OpenRouter to zero-data-retention providers; null while unknown. */
+  openRouter?: boolean | null;
 };
 
 // The settings page's AI section: the same fields setup writes, plus the
@@ -71,6 +73,7 @@ export const SettingsAiSection = ({
   dailyLimit = false,
   workerHosted = false,
   workersAi = false,
+  openRouter = true,
 }: Props) => {
   const ai = asRecord(draft.ai);
   const effort = text(ai.reasoningEffort);
@@ -143,7 +146,15 @@ export const SettingsAiSection = ({
             onChange={onChange}
             sessionAgent={!!sessionAgent && !!draft.sessionAgent}
             cloudflare={workersAi}
+            openRouter={openRouter === true}
           />
+          {openRouter === false ? (
+            <p className={styles.hint} data-testid="ce-settings-ai-openrouter-old-worker">
+              {tr(
+                'This Session Worker is too old to keep OpenRouter to zero-data-retention providers. Update the Worker to choose OpenRouter.',
+              )}
+            </p>
+          ) : null}
           {sessionAgent && draft.sessionAgent && onCloudflare && !workersAi ? (
             <p className={styles.hint} data-testid="ce-ai-session-agent-cloudflare-redeploy">
               {tr(

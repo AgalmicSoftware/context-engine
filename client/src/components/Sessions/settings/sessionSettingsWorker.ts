@@ -11,6 +11,7 @@ import {
   readWorkerKeepsDraftText,
   readWorkerReadsSessionLinks,
   readWorkerReleaseLabel,
+  readWorkerKeepsOpenRouterZdr,
   readWorkerRunsWorkersAi,
   readWorkerSessionAgentOptions,
   readWorkerShowsPublicNames,
@@ -53,6 +54,8 @@ export type SessionSettingsWorker = {
   countsAiLimit: boolean;
   /** Whether it runs Workers AI. */
   runsWorkersAi: boolean;
+  /** Whether it keeps OpenRouter to zero-data-retention providers; null while unknown. */
+  keepsOpenRouterZdr: boolean | null;
   /** Whether it has the analysis card. */
   hasAnalysisCard: boolean;
   /** Whether it accepts the note on where research data goes. On-chain sessions save to the registry, which takes it. */
@@ -79,6 +82,7 @@ const UNKNOWN: SessionSettingsWorker = {
   readsLinks: false,
   countsAiLimit: false,
   runsWorkersAi: false,
+  keepsOpenRouterZdr: null,
   hasAnalysisCard: false,
   takesDataNote: false,
   takesVoiceContext: null,
@@ -114,6 +118,7 @@ export const useSessionSettingsWorker = (
     read('hasGoogleSwitch', readWorkerHasGoogleSignInSwitch);
     read('countsAiLimit', readWorkerCountsAiLimit);
     read('runsWorkersAi', readWorkerRunsWorkersAi);
+    read('keepsOpenRouterZdr', readWorkerKeepsOpenRouterZdr);
     read('hasAnalysisCard', readWorkerHasAnalysisCard);
     read('takesDataNote', readWorkerTakesDataNote);
     read('takesVoiceContext', readWorkerTakesVoiceContext);
@@ -160,7 +165,12 @@ export const settingsSectionSupport = ({
     },
     results: { registryChainId, memberResultsSupported: workerShowsMemberResults(saved) },
     policy: { registryChainId },
-    ai: { dailyLimit: !onChain && worker.countsAiLimit, workersAi: !onChain && worker.runsWorkersAi },
+    ai: {
+      dailyLimit: !onChain && worker.countsAiLimit,
+      workersAi: !onChain && worker.runsWorkersAi,
+      // An on-chain session's requests go from the browser, so no Worker stands between it and OpenRouter.
+      openRouter: onChain ? true : worker.keepsOpenRouterZdr,
+    },
     agents: { agentSwitch: !onChain && worker.hasAgentSwitch, manualInput: !onChain && worker.takesManualInput },
     // The fields only a Worker-hosted session has, where its Worker takes them.
     namesPublic: !onChain && worker.showsPublicNames,

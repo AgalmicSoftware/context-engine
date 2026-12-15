@@ -20,6 +20,7 @@ jest.mock('../../../domains/worker/workerRelease', () => ({
   readWorkerHasGoogleSignInSwitch: answer(true),
   readWorkerCountsAiLimit: answer(true),
   readWorkerRunsWorkersAi: answer(false),
+  readWorkerKeepsOpenRouterZdr: answer(true),
   readWorkerHasAnalysisCard: answer(true),
   readWorkerTakesDataNote: answer(true),
   readWorkerTakesVoiceContext: answer(null),
@@ -49,6 +50,7 @@ describe('useSessionSettingsWorker', () => {
       hasAgentSwitch: true,
       takesVoiceContext: null,
       takesQuestionOrder: true,
+      keepsOpenRouterZdr: true,
       agentOptions: { recordChats: true, anyoneCanAsk: false, answeredOnly: true },
     });
     expect(mockRelease).toHaveBeenCalledWith(TOWN_HALL, 'town-hall', undefined);
@@ -81,6 +83,7 @@ const WORKER: SessionSettingsWorker = {
   readsLinks: false,
   countsAiLimit: true,
   runsWorkersAi: true,
+  keepsOpenRouterZdr: true,
   hasAnalysisCard: true,
   takesDataNote: false,
   takesVoiceContext: false,
@@ -102,7 +105,7 @@ describe('settingsSectionSupport', () => {
       questionOrderSupported: null,
       gptLive11Supported: true,
     });
-    expect(support.ai).toEqual({ dailyLimit: true, workersAi: true });
+    expect(support.ai).toEqual({ dailyLimit: true, workersAi: true, openRouter: true });
     expect(support.agents).toEqual({ agentSwitch: true, manualInput: true });
     expect(support).toMatchObject({ namesPublic: true, analysisCard: true, policy: { registryChainId: null } });
   });
@@ -117,7 +120,7 @@ describe('settingsSectionSupport', () => {
       questionOrderSupported: true,
       gptLive11Supported: null,
     });
-    expect(support.ai).toEqual({ dailyLimit: false, workersAi: false });
+    expect(support.ai).toEqual({ dailyLimit: false, workersAi: false, openRouter: true });
     expect(support.agents).toEqual({ agentSwitch: false, manualInput: false });
     expect(support).toMatchObject({ namesPublic: false, analysisCard: false, sessionAgent: false });
   });

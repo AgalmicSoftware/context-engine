@@ -208,6 +208,22 @@ export const readWorkerRunsWorkersAi = async (
   return found.features.includes(WORKERS_AI_FEATURE);
 };
 
+export const OPENROUTER_ZDR_FEATURE = 'openrouter_zdr_v1';
+
+/**
+ * Whether the Session Worker keeps OpenRouter to zero-data-retention providers; false when it can't be read. An
+ * older one sends OpenRouter no such filter, so a session on it isn't moved onto OpenRouter.
+ */
+export const readWorkerKeepsOpenRouterZdr = async (
+  workerOrigin: string,
+  sessionSlug: string,
+  fetchImpl?: typeof fetch,
+): Promise<boolean> => {
+  if (!workerOrigin) return false;
+  const found = await readWorkerCapabilities(workerOrigin, sessionSlug, fetchImpl ? { fetchImpl } : {});
+  return found.features.includes(OPENROUTER_ZDR_FEATURE);
+};
+
 export const AI_DAILY_LIMIT_FEATURE = 'ai_daily_limit_v1';
 
 /** Whether the Session Worker counts a separate AI daily limit (0.9.9 on); false when it can't be read. */

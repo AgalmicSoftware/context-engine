@@ -31,6 +31,7 @@ const worker = (over: Partial<SessionSettingsWorker> = {}): SessionSettingsWorke
   readsLinks: false,
   countsAiLimit: false,
   runsWorkersAi: false,
+  keepsOpenRouterZdr: true,
   hasAnalysisCard: false,
   takesDataNote: false,
   takesVoiceContext: null,
