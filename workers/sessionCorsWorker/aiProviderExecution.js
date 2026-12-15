@@ -1,7 +1,7 @@
 import { AI_MODEL_NOT_ALLOWED, boundSessionAiRequest } from './aiRequestPolicy.js';
 import { STRICT_HTTPS_NO_CREDENTIALS_POLICY } from './outboundUrlSafetyBinding.js';
 import { DEFAULT_AI_MODEL, DEFAULT_ANTHROPIC_MODEL } from '../../shared/aiDefaults.mjs';
-import { fitReasoningEffort, isOpenAiReasoningModel, takesReasoningEffort } from '../../shared/aiModelFamily.mjs';
+import { fitReasoningEffort, isOpenAiReasoningModel, takesReasoningEffort, toModelLeaf } from '../../shared/aiModelFamily.mjs';
 import {
   applyChatCompletionBudget,
   isChatReasoningModel,
@@ -348,7 +348,10 @@ export const proxyOpenRouter = async ({
     messages: messages || [{ role: 'user', content: String(prompt || '') }],
     provider: { ...(zdrOnly ? OPENROUTER_ZDR_ONLY : {}), require_parameters: true },
   };
-  if (response_format) body.response_format = response_format;
+  // A JSON object with no schema has no Claude form, as on the direct Claude path: sent with `require_parameters`
+  // it would leave OpenRouter no provider to route to, so the request relies on the prompt's wording.
+  const schemalessToClaude = response_format?.type === 'json_object' && toModelLeaf(body.model).startsWith('claude-');
+  if (response_format && !schemalessToClaude) body.response_format = response_format;
   if (payload?.tools) body.tools = payload.tools;
   if (payload?.functions && !payload?.tools) body.functions = payload.functions;
   if (reasoning_effort) body.reasoning_effort = fitReasoningEffort(body.model, reasoning_effort);

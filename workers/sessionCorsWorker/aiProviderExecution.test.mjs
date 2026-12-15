@@ -569,6 +569,31 @@ test('proxyOpenRouter follows the session’s zero-data-retention setting, on a 
   assert.equal((await ask({ ai: {} }, 429)).result.body.error, 'No endpoints found.');
 });
 
+test('proxyOpenRouter sends Claude no schemaless JSON format, and every other format as asked', async () => {
+  const sentFormat = async (model, response_format) => {
+    let sent = null;
+    await proxyOpenRouter({
+      payload: { apiKey: 'sk-request', model, prompt: 'hello', response_format },
+      deps: {
+        json: createJsonStub(),
+        fetch: async (_url, init) => {
+          sent = JSON.parse(init.body);
+          return Response.json({ choices: [{ message: { content: '{}' } }] });
+        },
+      },
+    });
+    return sent.response_format;
+  };
+  const object = { type: 'json_object' };
+  const schema = { type: 'json_schema', json_schema: { name: 'x', schema: { type: 'object' } } };
+  // With require_parameters, a format Claude has no form for would leave no provider to route to.
+  assert.equal(await sentFormat('anthropic/claude-opus-5.5', object), undefined);
+  assert.equal(await sentFormat('anthropic/claude-sonnet-5.5', object), undefined);
+  assert.deepEqual(await sentFormat('anthropic/claude-opus-5.5', schema), schema);
+  assert.deepEqual(await sentFormat('z-ai/glm-5.4', object), object);
+  assert.deepEqual(await sentFormat('openai/gpt-6.1-sol', object), object);
+});
+
 test('proxyOpenRouter preserves upstream error fallback to OpenRouter error', async () => {
   const result = await proxyOpenRouter({
     payload: {
