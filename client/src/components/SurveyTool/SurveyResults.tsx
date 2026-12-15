@@ -567,6 +567,8 @@ const SurveyResults = (props: SurveyResultsProps): React.ReactElement => {
     provider: props.provider,
     selection: rawState.filterState.workerGroupFilter,
   });
+  // Until a chosen Group's members are known the page shows no rows, so nothing is exported either.
+  const groupMembersPending = groupResolution.cohort.active && groupResolution.cohort.status !== 'ready';
   const state = useMemo(() => {
     if (!groupResolution.cohort.active) return rawState;
     const node = readSurveyToolScopedCacheNode({
@@ -2290,7 +2292,7 @@ const SurveyResults = (props: SurveyResultsProps): React.ReactElement => {
       isAuthorized,
       isDemoMode: isHtmlReportDemoModeActive(),
       isDemoSession: isHtmlReportDemoSession(),
-      isOpen: stateRef.current.htmlReportModalOpen,
+      isOpen: stateRef.current.htmlReportModalOpen && !groupMembersPending,
       onClose: closeHtmlReportExportModal,
       onDownload: downloadHtmlReport,
       onFormatChange: handleHtmlReportFormatChange,
@@ -2386,6 +2388,7 @@ const SurveyResults = (props: SurveyResultsProps): React.ReactElement => {
       sessionAnswersRequireLogin(getEffectiveSessionContext().sessionConfig) ? (
         <SurveyResultsLoginPrompt onLogin={() => props.toggleLoginModal?.(true)} />
       ) : null,
+    workerGroupMembersPending: groupMembersPending,
     workerGroupFilterNotice:
       groupResolution.cohort.active && groupResolution.cohort.message ? (
         <div role={groupResolution.cohort.status === 'error' ? 'alert' : 'status'}>

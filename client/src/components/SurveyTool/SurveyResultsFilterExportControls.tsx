@@ -44,6 +44,8 @@ type SurveyResultsFilterExportControlsProps = SurveyResultsFilterExportControlsC
     exportOptions: readonly { label: string; value: string }[];
     exportTypeLabel?: string;
   };
+  /** A Worker group filter is chosen and its members aren't known: still loading, or the load failed. */
+  groupMembersPending?: boolean;
   isFilterActive: boolean;
   network?: unknown;
   onClearFilters: React.MouseEventHandler<HTMLElement>;
@@ -91,9 +93,13 @@ const FilterExportControls = (props: SurveyResultsFilterExportControlsProps) => 
   React.useLayoutEffect(() => {
     if (resolvedSelection && resolvedSelection !== currentSelection) setResolvedSelection('');
   }, [currentSelection, resolvedSelection]);
-  // Saved selections must wait from the very first render, before the lazy Questions filter mounts.
+  // Saved selections must wait from the very first render, before the lazy Questions filter mounts. So does a
+  // Worker group filter whose members aren't known: until they are, the page shows no rows, and an export
+  // would be an empty file that looks like a result.
   const holderLookupPending =
-    lookupPending || (!!currentSelection && (!props.isQuestionCacheReady || resolvedSelection !== currentSelection));
+    !!props.groupMembersPending ||
+    lookupPending ||
+    (!!currentSelection && (!props.isQuestionCacheReady || resolvedSelection !== currentSelection));
   return renderControls({
     ...props,
     holderLookupPending,
