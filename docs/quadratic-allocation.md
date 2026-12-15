@@ -56,6 +56,9 @@ integers. Option labels are unique after trimming and ignoring case.
 Quadratic question IDs include the ordered option labels and budget as well as
 the type and prompt. Changing the option order, labels, or budget produces a
 new question identity. Existing question types retain their previous ID format.
+In a session with random question IDs
+([Question IDs](session-cors-worker.md#question-ids)) this is the question's
+content hash, not its ID.
 Saved drafts, response uploads, encrypted envelopes, and JSON exports preserve
 the numeric array's signs, order, and zeros. CSV question and response exports
 append a `voiceCredits` column; existing types leave that column blank. Response

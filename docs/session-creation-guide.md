@@ -1330,10 +1330,20 @@ header; each is named by its tooltip and its `aria-label`. **Export** downloads
 the draft as a `ce.session-template/v1` JSON file; **Import** takes an uploaded
 file or pasted JSON. Both have a 256 KiB limit. Export uses compact JSON when
 indentation would put the download over that limit. Before sending the first
-question, setup checks that each question in the batch has a distinct ID.
-If two prompts and their options would produce the same ID, edit the wording
+question, setup checks that no two questions in the batch are the same.
+If two prompts and their options match, edit the wording
 or remove a duplicate. Changing only a rating scale or selection limit does
-not give a question a new ID.
+not make a question a different one.
+
+Every session the page makes asks for random question IDs
+(`questionIds: "random"`): a question's ID then says nothing about its
+wording, so the same question can be asked in two sessions without their
+answers being confused, and a draft keeps its ID while it is edited. A
+Session Worker keeps the setting if it lists `question_ids_random_v1`; on an
+older Worker the page leaves it out and the session derives each ID from the
+question's content, as every earlier session does. An on-chain session keeps
+the setting in its metadata. It is chosen once, as the session is made, and
+has no switch. See [Question IDs](session-cors-worker.md#question-ids).
 
 A template carries only
 portable fields: names, prompts, questions, the session mode profile, context

@@ -1052,9 +1052,15 @@ Authenticated clients can use the worker as the session storage boundary:
     payload access rules, but cannot become a canonical version through listing.
     Obtain fresh authorization before retrying. See the
     [publication upgrade procedure](publication-upgrade.md) for older versions.
+    A question, survey or answer that names another session (`sessionSlug`,
+    `sessionName` or `sessionId`, in the record or in any answer of a batch) is
+    refused with `400` and `reason: "record_names_another_session"`; one that
+    names no session is taken as before. Readers already leave out such a
+    record, so storing it would only hide it.
     Uploading an id that already exists returns `409` with
     `reason: "storage_resource_id_owned"` unless the uploader is that id's
-    first author or a current session admin. Because KV is eventually
+    first author or a current session admin. In a session with random question
+    IDs a question is also checked by its content ([Question IDs](#question-ids)). Because KV is eventually
     consistent, readers pick one canonical version per id using the newest
     upload recorded with admin authority, otherwise the earliest upload. Removing,
     rotating, or promoting an administrator does not change the precedence of
@@ -4278,6 +4284,53 @@ Worker keeps the choice, shows it in `/session-config`, and checks nothing by
 it: an account made with Google is an account like any other, which the
 Worker cannot and need not tell apart. A Worker with it lists
 `google_sign_in_switch_v1`; an older Worker refuses the key on save.
+
+### Question IDs
+
+A question's ID has been the hash of its content: its type, its prompt in
+lower case and, by type, its options, its pick-one flag or its voice credits.
+The same wording therefore has the same ID in every session, and rewording a
+question makes a new one. That stays so for every session that does not say
+otherwise.
+
+`questionIds: "random"` gives a session's questions IDs that say nothing about
+their wording: 32 random bytes, written as `0x` and 64 lowercase hex digits,
+made once when a question is drafted. The key is set by the save that makes
+the session, while it holds no question, and only for a Worker-canonical
+session that stores on Cloudflare. After that it cannot be changed
+(`409` `question_ids_fixed`), and a save that asks for it once the session has
+a question stores the rest and leaves the key out, so one session never holds
+both kinds. A Worker with it lists `question_ids_random_v1`; an older Worker
+refuses the key on save, so the set-up page sends it only to a Worker that
+lists the feature. `/session-config` shows the key.
+
+In such a session:
+
+- A readable question carries `contentHash`, the ID its content would have had,
+  and keeps the one it was first published with. The Worker works the hash out
+  itself and refuses a payload whose `contentHash` differs: `400`
+  `question_content_hash_invalid` for a new question, `400`
+  `question_content_changed` for a stored ID sent again with another hash,
+  which is what the site sends when a published draft was reworded; the site
+  then publishes it as a new question. A later version that keeps the first
+  hash is taken under the usual rule for an ID that exists, whatever its
+  wording, and readers compare each version's content with that hash to tell
+  a version that changed the wording. A payload without the field is taken;
+  the Worker records the hash either way.
+- A second readable question with the same content hash is refused with `409`
+  `question_content_exists` and the `questionId` of the question that has it.
+  When a session admin has hidden that question the reply also carries
+  `hidden: true`, and the question still cannot be added again. The session's
+  coordinator remembers its last claims for ten minutes, since KV can answer
+  "not there" just after a write.
+- A locked question carries no content hash, so its wording cannot be guessed
+  from one, and is never checked for a repeat. One that carries a hash is
+  refused.
+- A question ID that is not `0x` and 64 lowercase hex digits is refused.
+
+A session without the key is read and written exactly as before: IDs are
+derived, nothing is added to a stored question, and no repeat check runs
+beyond the ID itself. Nothing already stored is rewritten.
 
 ### Manual input
 

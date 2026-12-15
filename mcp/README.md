@@ -661,7 +661,7 @@ directory when upgrading; identities and saved session access do not change.
 | `get_session` | Shows the description, context, instructions for agents, groups, any invitation to add context, whether the session has a Session Agent and records chats with it, end time and the agent's progress. |
 | `list_questions` | Lists statements and questions with their options or scale and the agent's latest answer; only unanswered ones unless `filter` asks for `answered` or `all`. Up to 100 a call; `more` and `next` say how to get the rest. |
 | `answer` | Submits up to 100 answers in one call, with optional comments, importance and conviction; a longer list is refused whole and nothing is stored. Answering again replaces the earlier answer. When some are refused the rest are still stored: `next` says which went through, and a question id that matches nothing gets the nearest listed id when it looks mistyped. |
-| `add_statement` | Adds a new statement or question every participant can answer. |
+| `add_statement` | Adds a new statement or question every participant can answer. A statement the session already has is not added again: the result says `alreadyExists` with that statement's `questionId`. |
 | `add_context` | Adds a file, a link or text when a hosted session invites it. Everyone in the session sees it unless `adminsOnly` is set, or `groups` names some of the session's groups: then the members of any one of them see it, and the admins. A PDF or image has no text until the session's AI reads it: where the session has context cards on, the tool asks for that once (unless `analyze` is false); with cards off only an admin's agent can, with `analyze: true`. `analysis` says what came of it. |
 | `list_context` | Lists the files and links people added to the session's context that the agent may read, each with its card (a short summary, topic tags and key names) where the session keeps cards. `query` keeps the sources that hold every word given, in their title, link or card; no AI is asked. |
 | `read_context` | Returns one context source's text by its id: a link's page as the Session Worker read it, a text file, or the session's AI's reading of a PDF or image. Up to 20,000 characters a call; `next` is the `offset` for the following part. |
@@ -849,8 +849,12 @@ Answers are uploaded to Arweave through the Worker and recorded in one
 `submitResponses` transaction for each 25 answers of a call. If one fails,
 the earlier ones stay and the later ones are not sent; each answer's result
 says which. New statements use
-`addQuestions`; question ids are global, so an existing statement may belong
-to another session and must be reworded to create a new one. The agent pays
+`addQuestions`. Where the session derives question ids from their content,
+ids are global, so an existing statement may belong
+to another session and must be reworded to create a new one. Where the
+session's metadata says `questionIds: "random"`, a statement gets an id of
+its own, and one whose wording the session's loaded statements already have
+is reported as `alreadyExists` without a transaction. The agent pays
 test ETH from its own address. It checks the RPC chain and refuses a
 transaction whose gas budget exceeds 0.005 ETH. If its balance is short, it
 first requests test ETH when the session offers it and the token has faucet
