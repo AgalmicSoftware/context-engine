@@ -85,7 +85,7 @@ import { cardAfterContextUpload } from './contextCard.js';
 import { checkContextSourceUpload, contextSourceListFields } from './contextSourcePolicy.js';
 import { contextSourceRoute } from './contextSourceRoute.js';
 import { toStr } from './stringCoercion.js';
-import { answerVersionStamp } from './answerVersionStamp.js';
+import { answerVersionStamp, compareIdentity } from './answerVersionStamp.js';
 import { sessionAnswersRouted, usesCoordinatorAnswers } from './answerStoreBinding.js';
 import { SESSION_ANSWERS_PATH, sessionAnswersPage } from './sessionAnswersRoute.js';
 import { answerPayloadForReader, readsResearchFields } from './researchFieldAccess.js';
@@ -3311,6 +3311,10 @@ export const removeCloudflareStorageRecords = async ({ env, slug, rows = [], mar
   await markWrite();
 };
 
+const namesAnotherSession = (record, slug, config) => isObj(record) && !compareIdentity({
+  slug, config, suppliedSlug: record.sessionSlug, suppliedSessionId: record.sessionId || record.sessionIdHex, allowInherited: true,
+});
+
 export const storageRoute = async ({
   path, method, request, env, config, slug, uploaderAddress, authScopes, expectedAuthority, baseHeaders, checkFetchAccess, checkAiAccess, deps,
   answersChecked = false, agentKey = false, hostedAnswerAtMs, agentQuestionList = false,
@@ -3358,6 +3362,16 @@ export const storageRoute = async ({
       payloadEncrypted: payload.payloadEncrypted === true,
     });
     if (!checked.ok) return responseJson(deps, { error: checked.error }, checked.status, baseHeaders);
+    // A record says which session it was made for. One made for another session would be stored here and
+    // then left out by every reader, so it is refused as it arrives; one that names none is taken as before.
+    if (checked.payload && [checked.payload, ...(Array.isArray(checked.payload.responses) ? checked.payload.responses : [])]
+      .some((record) => namesAnotherSession(record, slug, config))) {
+      const noun = { questions: 'question', surveys: 'survey' }[trim(payload.resource)] || 'answer';
+      return responseJson(deps, {
+        error: `This ${noun} was made for another session, so it was not saved here. Reload the page and try again.`,
+        reason: 'record_names_another_session',
+      }, 400, baseHeaders);
+    }
     // A link that signs someone in is for one person: nothing the session stores may carry one,
     // neither a record nor a text file such as a context note.
     if (checked.payload ? AGENT_SIGN_IN_CODE_IN_TEXT.test(JSON.stringify(checked.payload)) : textUploadCarriesSignInCode(payload)) {

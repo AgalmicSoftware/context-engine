@@ -5009,6 +5009,45 @@ test('only the first author or a session admin can upload an existing question o
 	assert.equal((await upload(OWNERSHIP_OTHER, ownedQuestion('New question', '0xq2'))).status, 200);
 });
 
+test('a question, survey or answer made for another session is refused, and one that names none is taken', async () => {
+	const { common, kv, upload } = createOwnershipHarness();
+	common.config.sessionId = WORKER_GROUP_SESSION_ID;
+	const otherId = '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+	const answer = (extra) => ({ questionID: '0xq1', answer: { value: 'yes' }, ...extra });
+	const refused = [
+		['questions', { ...ownedQuestion('Elsewhere?', '0xq7'), sessionSlug: 'session-b' }, /This question was made for another session/],
+		['questions', { ...ownedQuestion('Elsewhere?', '0xq7'), sessionId: otherId }, /question/],
+		['surveys', { surveyID: '0xs7', title: 'Survey', sessionSlug: 'session-b' }, /This survey was made for another session/],
+		['responses', answer({ sessionSlug: 'session-b', sessionId: WORKER_GROUP_SESSION_ID }), /This answer was made for another session/],
+		['responses', answer({ sessionSlug: 'session-a', sessionId: otherId }), /answer/],
+		['responses', answer({ sessionSlug: 'session-a', sessionIdHex: otherId }), /answer/],
+		// One stray answer inside a survey's bundle refuses the bundle.
+		['responses', { surveyID: '0xs1', sessionSlug: 'session-a', responses: [answer({ sessionSlug: 'session-a' }), answer({ sessionSlug: 'session-b' })] }, /answer/],
+	];
+	for (const [resource, data, message] of refused) {
+		const result = await upload(OWNERSHIP_AUTHOR, data, resource);
+		assert.equal(result.status, 400, JSON.stringify(data));
+		assert.equal(result.body.reason, 'record_names_another_session');
+		assert.match(result.body.error, message);
+		assert.match(result.body.error, /was not saved here\. Reload the page and try again\.$/);
+	}
+	assert.equal(kv.store.size, 0);
+	const taken = [
+		['questions', ownedQuestion('Here?', '0xq8')],
+		// The slug is read as session links are: case and spacing do not make another session.
+		['questions', { ...ownedQuestion('Here too?', '0xq9'), sessionSlug: ' Session-A ', sessionId: WORKER_GROUP_SESSION_ID.toUpperCase().replace('0X', '0x') }],
+		['questions', { id: '0xq10', type: 'binary', prompt: 'Names no session' }],
+		['surveys', { surveyID: '0xs8', title: 'Survey' }],
+		['responses', answer({ sessionSlug: 'session-a', sessionId: WORKER_GROUP_SESSION_ID })],
+		['responses', answer({})],
+		// An id that is not a session id says nothing, as before.
+		['responses', answer({ sessionId: 'not-an-id' })],
+	];
+	for (const [resource, data] of taken) {
+		assert.equal((await upload(OWNERSHIP_AUTHOR, data, resource)).status, 200, JSON.stringify(data));
+	}
+});
+
 test('a first upload that fails while publishing keeps its id for its author', async () => {
 	const { common, kv, upload, list } = createOwnershipHarness();
 	// As the session coordinator does, a failed publication answers a retryable 503.

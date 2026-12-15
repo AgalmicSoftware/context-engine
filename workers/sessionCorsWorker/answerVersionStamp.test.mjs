@@ -87,6 +87,15 @@ const setup = async () => {
     const { answerQuestionId: _q, answerSessionId: _s, ...metadata } = JSON.parse(await kv.get(indexKey(id)));
     await kv.put(indexKey(id), JSON.stringify(metadata), author ? storageIndexPutOptions(metadata) : undefined);
   };
+  // Rewrites a stored answer as one that names another session, which the Worker took before it refused such uploads.
+  const asAnotherSessions = async (id) => {
+    const { answerQuestionId: _q, answerSessionId: _s, ...metadata } = JSON.parse(await kv.get(indexKey(id)));
+    await kv.put(indexKey(id), JSON.stringify(metadata), storageIndexPutOptions(metadata));
+    const payloadKey = buildPayloadKey({ slug: SLUG, id });
+    const stored = JSON.parse(await kv.get(payloadKey));
+    const payload = { ...JSON.parse(Buffer.from(stored.payloadBase64url, 'base64url').toString()), sessionSlug: 'another-session' };
+    await kv.put(payloadKey, JSON.stringify({ metadata, payloadBase64url: Buffer.from(JSON.stringify(payload)).toString('base64url') }));
+  };
   const [a, b, c] = people;
   await asOlderWorker(await answer(a, 'q-1', 'Agree'), { author: false });
   await asOlderWorker(await answer(b, 'q-1', 'Agree'), { author: true });
@@ -95,7 +104,7 @@ const setup = async () => {
   await answer(b, 'q-1', 'Disagree');
   await answer(b, 'q-1', 'Agree');
   // Not stamped: it names another session, so builds exclude it.
-  await answer(c, 'q-2', 'Agree', { sessionSlug: 'another-session' });
+  await asAnotherSessions(await answer(c, 'q-2', 'Agree'));
   await answer(a, 'q-1', 'Agree');
   await answer(c, 'q-2', 'Disagree');
   let readKeys = 0;
