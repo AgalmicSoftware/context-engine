@@ -1,4 +1,4 @@
-import { type Dispatch, type MutableRefObject, type SetStateAction, useEffect } from 'react';
+import { type Dispatch, type MutableRefObject, type SetStateAction, useEffect, useRef } from 'react';
 import { sessionRegistryUtils } from '../../../utilities/web3/sessionRegistry.js';
 import { toStr } from '../../../utilities/shared/primitives.js';
 import { deepClone } from '../sessionWizardCoreUtils';
@@ -19,6 +19,7 @@ export interface UseSessionWizardIdentityEffectsOptions<TDraft extends DraftWith
   sessionId: unknown;
   slugPinnedByPendingSbtDrafts: boolean;
   draftSessionName?: unknown;
+  directoryActive?: boolean;
   draftSlug?: unknown;
   lastManualSlugRef: MutableRefObject<string>;
   hasPrivateSbtName: boolean;
@@ -37,6 +38,7 @@ const useSessionWizardIdentityEffects = <TDraft extends DraftWithIdentity>({
   sessionId,
   slugPinnedByPendingSbtDrafts,
   draftSessionName,
+  directoryActive,
   draftSlug,
   lastManualSlugRef,
   hasPrivateSbtName,
@@ -81,28 +83,29 @@ const useSessionWizardIdentityEffects = <TDraft extends DraftWithIdentity>({
     });
   }, [privateSlugMode, sessionId, slugPinnedByPendingSbtDrafts, setDraft]);
 
+  const name = toStr(draftSessionName).trim().toLowerCase();
+  const previousName = useRef(name);
   useEffect(() => {
-    if (slugPinnedByPendingSbtDrafts) return;
-    if (privateSlugMode) return;
-    const name = toStr(draftSessionName).trim();
-    if (!name) return;
+    const renamed = directoryActive && previousName.current !== name;
+    previousName.current = name;
+    if (slugPinnedByPendingSbtDrafts || privateSlugMode) return;
+    // A numbered alternative belongs to the name it was offered for.
+    if (renamed) lastManualSlugRef.current = '';
     const autoSlug = name
-      .toLowerCase()
       .replace(/\s+/g, '-')
       .replace(/[^a-z0-9-]/g, '')
       // Participant links open only slugs that start with a letter or digit.
       .replace(/^-+/, '')
       .slice(0, 48);
-    if (!autoSlug) return;
+    if (!autoSlug && !renamed) return;
     const currentSlug = toStr(draftSlug).trim();
-    if (currentSlug && currentSlug === lastManualSlugRef.current && currentSlug !== autoSlug) return;
-    if (autoSlug === toStr(draftSlug).trim()) return;
+    if (currentSlug === autoSlug || (currentSlug && currentSlug === lastManualSlugRef.current)) return;
     setDraft((prev) => {
       const next = deepClone(prev) as TDraft;
       next.slug = autoSlug;
       return next;
     });
-  }, [draftSessionName, draftSlug, privateSlugMode, slugPinnedByPendingSbtDrafts, lastManualSlugRef, setDraft]);
+  }, [name, directoryActive, draftSlug, privateSlugMode, slugPinnedByPendingSbtDrafts, lastManualSlugRef, setDraft]);
 
   useEffect(() => {
     const prev = lastHasPrivateSbtNameRef.current;

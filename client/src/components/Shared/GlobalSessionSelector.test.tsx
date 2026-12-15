@@ -38,14 +38,10 @@ describe('GlobalSessionSelector', () => {
     process.env.REACT_APP_CE_SESSION_DIRECTORY_URL = 'https://directory.team.workers.dev';
     const slug = 'town-park';
     const currentHref = '/session/town-park?worker=https%3A%2F%2Fother.team.workers.dev';
-    global.fetch = jest
-      .fn()
-      .mockResolvedValue({
-        status: 200,
-        json: async () => [
-          { slug, worker: 'https://ce-town-park.team.workers.dev', sessionId: '0x' + 'ab'.repeat(16) },
-        ],
-      });
+    global.fetch = jest.fn().mockResolvedValue({
+      status: 200,
+      json: async () => [{ slug, worker: 'https://ce-town-park.team.workers.dev', sessionId: '0x' + 'ab'.repeat(16) }],
+    });
     try {
       const onChange = jest.fn();
       render(

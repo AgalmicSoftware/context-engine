@@ -923,7 +923,9 @@ const SessionWizard = ({
     updateDraftValueRef,
   });
 
+  const directoryActive = sessionModeRequirements.isWorkerCanonical && sessionDirectoryEnabled();
   useSessionWizardIdentityEffects<DraftState>({
+    directoryActive,
     initialRegistryChainId,
     setRegistryChainId,
     initialSessionId,
@@ -2776,7 +2778,6 @@ const SessionWizard = ({
   const missingSecrets = needsWorkerDeploy && workerSecretsEnabled ? getMissingWorkerSecretsForDeploy() : [];
   const contextProblem = describeContextProblem(draft);
   const questionProblem = describeQuestionProblem(readSetupQuestions(draft));
-  const directoryActive = sessionModeRequirements.isWorkerCanonical && sessionDirectoryEnabled();
   const directoryCheck = useDirectoryCheck(
     toStr(draft.slug).trim(),
     draft.sessionDirectory,
