@@ -5,12 +5,12 @@
   "generator": "scripts/cloudflare-session-template.mjs",
   "files": {
     "worker.mjs": {
-      "bytes": 5693359,
-      "sha256": "54427017323e03f42e62e042977193a901a372b096743297cc5b61d2a637dadb"
+      "bytes": 5704775,
+      "sha256": "1e0cbcb9b1518bde35574a87ecec7084871a90110c9d91706179e8b761d4d9d4"
     },
     "wrangler.jsonc": {
       "bytes": 1171,
-      "sha256": "a9adc2739206132b629389572648276064c018b9424299fe01536a2cd2d2a106"
+      "sha256": "06cb25eaa79a9209d901ec2ad5f8321aa897a04b901f4e58d8a61cb614724b50"
     },
     "package.json": {
       "bytes": 1799,
@@ -33,5 +33,5 @@
       "sha256": "c42f8978b12334dff7d62f1767182b734be990ad9e5abb960b8e819306166330"
     }
   },
-  "packageSha256": "bdc63e35d594eb9fa9a717d7e12c559d1f09d1fedb6e5e58149cd1ba6b4ee74e"
+  "packageSha256": "2bcb51f3fc1894f93cd8191c8681eb7a75cb9873aff98361a4682bebd2bdaeff"
 }

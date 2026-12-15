@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## [0.9.64] - 2026-12-15
+
+### Site
+
+- **Set up by voice.** Follow the waveform and open the transcript to review each turn. Ask for named groups, questions, a local deadline, results visibility or a context link. Review the draft before creating the session.
+- **Review suggested questions.** Edit or dismiss suggestions, ask the selected Thinking provider to draft from supported context, or import questions with **Add questions from JSON**.
+- **Choose research settings separately.** New sessions leave research sharing unchecked. Interview settings separate private scores, hidden drafts and admin reporting. Existing sessions keep their choices.
+- **Sign-in and recovery.** Find the Google sign-in preference under **Access and identity** and download the recovery key after creation.
+- **New hosted sessions.** Setup chooses coordinator storage automatically for new compatible Cloudflare sessions. Existing answer stores stay in place.
+
+### Session Worker
+
+- **Agent results.** Public and full member totals include eligible website answers and respect visibility rules and opt-outs.
+- **Agent progress.** On coordinator sessions, a participant's agent can see their latest readable answers, including edits and clears from the website.
+
 ## [0.9.63] - 2026-12-15
 
 Session setup publishes drafted questions, adds OpenRouter and offers Google sign-in. Admins can review backups and update supported Workers. New sessions can use random question IDs and group agents. MCP 0.9.63 adds `create_group` and supports random question IDs.

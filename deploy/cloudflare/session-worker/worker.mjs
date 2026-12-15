@@ -10637,21 +10637,21 @@ function setify(items) {
   items.forEach((k) => result.add(k));
   return Object.freeze(result);
 }
-function lex(text12) {
+function lex(text13) {
   const tokens = [];
   const throwError2 = (message) => {
-    const token = offset < text12.length ? JSON.stringify(text12[offset]) : "$EOI";
+    const token = offset < text13.length ? JSON.stringify(text13[offset]) : "$EOI";
     throw new Error(`invalid token ${token} at ${offset}: ${message}`);
   };
   let brackets = [];
   let commas = [];
   let offset = 0;
-  while (offset < text12.length) {
-    let cur = text12.substring(offset);
+  while (offset < text13.length) {
+    let cur = text13.substring(offset);
     let match = cur.match(regexWhitespacePrefix);
     if (match) {
       offset += match[1].length;
-      cur = text12.substring(offset);
+      cur = text13.substring(offset);
     }
     const token = { depth: brackets.length, linkBack: -1, linkNext: -1, match: -1, type: "", text: "", offset, value: -1 };
     tokens.push(token);
@@ -12091,8 +12091,8 @@ var init_abi_coder = __esm({
 });
 
 // workers/sessionCorsWorker/node_modules/ethers/lib.esm/abi/bytes32.js
-function encodeBytes32String(text12) {
-  const bytes3 = toUtf8Bytes(text12);
+function encodeBytes32String(text13) {
+  const bytes3 = toUtf8Bytes(text13);
   if (bytes3.length > 31) {
     throw new Error("bytes32 string must be less than 32 bytes");
   }
@@ -25606,8 +25606,8 @@ var init_storageRefNormalization = __esm({
       return !!id2 && CLOUDFLARE_REF_ID_RE.test(id2) && !CLOUDFLARE_REF_FORBIDDEN_RE.test(id2);
     };
     assertNoCloudflarePrivateMaterial = (value) => {
-      const text12 = typeof value === "string" ? value : JSON.stringify(value || {});
-      if (/(r2:\/\/|d1:\/\/|kv:\/\/|bucket[-_\s]?name|account[-_\s]?id|api[-_\s]?token|worker[-_\s]?token|secret|private[-_\s]?key)/i.test(text12)) {
+      const text13 = typeof value === "string" ? value : JSON.stringify(value || {});
+      if (/(r2:\/\/|d1:\/\/|kv:\/\/|bucket[-_\s]?name|account[-_\s]?id|api[-_\s]?token|worker[-_\s]?token|secret|private[-_\s]?key)/i.test(text13)) {
         throw new Error("Cloudflare storage references must not expose private storage identifiers or credentials.");
       }
       return true;
@@ -25900,11 +25900,11 @@ var init_sessionSecretsEnvelope = __esm({
       return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
     };
     base64urlToBytes = (value) => {
-      const text12 = toTrimmedString3(value);
-      if (!/^[A-Za-z0-9_-]+$/.test(text12)) {
+      const text13 = toTrimmedString3(value);
+      if (!/^[A-Za-z0-9_-]+$/.test(text13)) {
         throw new Error("Invalid encrypted session secrets encoding.");
       }
-      const base64 = text12.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(text12.length / 4) * 4, "=");
+      const base64 = text13.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(text13.length / 4) * 4, "=");
       if (typeof Buffer !== "undefined") return new Uint8Array(Buffer.from(base64, "base64"));
       const binary = atob(base64);
       return Uint8Array.from(binary, (char) => char.charCodeAt(0));
@@ -27205,12 +27205,12 @@ var init_workerReleaseManifest = __esm({
         return { ok: false, error: "Worker release manifest URL must be an explicit HTTPS manifest asset URL." };
       }
       try {
-        const text12 = await fetchArtifactText(normalizedUrl, {
+        const text13 = await fetchArtifactText(normalizedUrl, {
           fetchImpl,
           maxBytes: MAX_MANIFEST_BYTES,
           accept: "application/json"
         });
-        const manifest = JSON.parse(text12);
+        const manifest = JSON.parse(text13);
         return readWorkerBundleDigestFromManifest(manifest, { artifactFile, artifactKind });
       } catch (error) {
         const status = Number(error?.status);
@@ -27393,13 +27393,13 @@ var init_deployHelperCore = __esm({
       return { ok: true, slug: canonicalSlug, error: "" };
     };
     readJsonOrText = async (resp) => {
-      let text12 = "";
+      let text13 = "";
       try {
-        text12 = await resp.text();
+        text13 = await resp.text();
       } catch {
         return {};
       }
-      const trimmed = toStr9(text12).trim();
+      const trimmed = toStr9(text13).trim();
       if (!trimmed) return {};
       try {
         return JSON.parse(trimmed);
@@ -30937,18 +30937,18 @@ expires:${Number(expires)}`;
       return hex(new Uint8Array(await globalThis.crypto.subtle.sign("HMAC", key, new TextEncoder().encode(statement))));
     };
     parseWorkerGroupReadInvite = (value) => {
-      const text12 = typeof value === "string" ? value.trim() : "";
-      if (text12.length > 300) return null;
-      const code = text12.match(READ_CODE_HEADER);
+      const text13 = typeof value === "string" ? value.trim() : "";
+      if (text13.length > 300) return null;
+      const code = text13.match(READ_CODE_HEADER);
       if (code) {
         const groupId2 = code[1].toLowerCase();
         return /^[a-z0-9][a-z0-9._-]*$/.test(groupId2) ? { groupId: groupId2, version: "code", hashPrefix: code[2].toLowerCase(), expires: Number(code[3]), mac: code[4].toLowerCase() } : null;
       }
-      const second = text12.match(READ_HEADER_V2);
-      const at = text12.lastIndexOf(":");
+      const second = text13.match(READ_HEADER_V2);
+      const at = text13.lastIndexOf(":");
       if (!second && at < 1) return null;
-      const groupId = (second ? second[1] : text12.slice(0, at)).toLowerCase();
-      const proof = second ? second[2] : text12.slice(at + 1);
+      const groupId = (second ? second[1] : text13.slice(0, at)).toLowerCase();
+      const proof = second ? second[2] : text13.slice(at + 1);
       return /^[a-z0-9][a-z0-9._-]*$/.test(groupId) && READ_PROOF.test(proof) ? { groupId, proof, version: second ? 2 : 1 } : null;
     };
   }
@@ -30978,8 +30978,8 @@ var init_secretText = __esm({
     HEX_KEY = /(?<![/\w])(?:0x)?[0-9a-f]{64,}\b/i;
     TOKEN_RUN = /(?<![\w/-])[\w-]{40}(?![\w-])/g;
     HEX_KEY_HINT = "has 64 hex digits, the shape of a private key. To cite a transaction, link to it in a block explorer instead.";
-    hasHexKey = (text12) => typeof text12 === "string" && HEX_KEY.test(text12);
-    looksSecret = (text12) => typeof text12 === "string" && (hasHexKey(text12) || SECRET_PATTERNS.some((pattern) => pattern.test(text12)) || (text12.match(TOKEN_RUN) || []).some((run2) => /[A-Z]/.test(run2) && /[a-z]/.test(run2) && /\d/.test(run2)));
+    hasHexKey = (text13) => typeof text13 === "string" && HEX_KEY.test(text13);
+    looksSecret = (text13) => typeof text13 === "string" && (hasHexKey(text13) || SECRET_PATTERNS.some((pattern) => pattern.test(text13)) || (text13.match(TOKEN_RUN) || []).some((run2) => /[A-Z]/.test(run2) && /[a-z]/.test(run2) && /\d/.test(run2)));
   }
 });
 
@@ -32038,7 +32038,7 @@ var init_questionId = __esm({
       const labels = validOptions(options).map((o) => o.trim().toLowerCase());
       return labels.length === 0 || labels.some((label) => label.includes(":") || label.includes(",")) || !singleSelect && labels.length === 1 && labels[0] === "single";
     };
-    v2Text = (text12) => (text12 || "").trim().toLowerCase().normalize("NFC");
+    v2Text = (text13) => (text13 || "").trim().toLowerCase().normalize("NFC");
     v2Preimage = (type, prompt, options, singleSelect) => JSON.stringify(["ce-question-id", 2, type, v2Text(prompt), validOptions(options).map(v2Text), !!singleSelect]);
     createQuestionIdDerivation = (ethers3) => {
       const { id: hash2 } = ethers3.utils;
@@ -35529,22 +35529,22 @@ function sanitizeSessionSlug(value = "") {
   return lower2(value).replace(/[^a-z0-9_-]/g, "").slice(0, 128);
 }
 function safeJsonParse(value, fallback = null) {
-  const text12 = safeString(value);
-  if (!text12) return fallback;
+  const text13 = safeString(value);
+  if (!text13) return fallback;
   try {
-    return JSON.parse(text12);
+    return JSON.parse(text13);
   } catch {
     return fallback;
   }
 }
 function safeEnvJsonParse(value, fallback = null) {
-  const text12 = safeString(value);
-  if (!text12) return fallback;
+  const text13 = safeString(value);
+  if (!text13) return fallback;
   const parseFailed = Symbol("parse-failed");
-  const parsed = safeJsonParse(text12, parseFailed);
+  const parsed = safeJsonParse(text13, parseFailed);
   if (parsed !== parseFailed) return parsed;
-  const dotenvEscaped = text12.includes('\\"') ? text12.replace(/\\"/g, '"').replace(/\\\\/g, "\\") : "";
-  return dotenvEscaped && dotenvEscaped !== text12 ? safeJsonParse(dotenvEscaped, fallback) : fallback;
+  const dotenvEscaped = text13.includes('\\"') ? text13.replace(/\\"/g, '"').replace(/\\\\/g, "\\") : "";
+  return dotenvEscaped && dotenvEscaped !== text13 ? safeJsonParse(dotenvEscaped, fallback) : fallback;
 }
 function nowIso2(now = null) {
   if (now instanceof Date) return now.toISOString();
@@ -35576,10 +35576,10 @@ function stableFingerprint(value = {}) {
   return (hash2 >>> 0).toString(36).padStart(10, "0");
 }
 function kvKeySafePart(value = "") {
-  const text12 = safeString(value);
-  if (!text12) return "";
-  const safe = text12.replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 56);
-  return `${safe || "ref"}_${stableFingerprint(text12)}`;
+  const text13 = safeString(value);
+  if (!text13) return "";
+  const safe = text13.replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 56);
+  return `${safe || "ref"}_${stableFingerprint(text13)}`;
 }
 function envFlagDisabled(value = "") {
   return ["0", "false", "no", "off"].includes(lower2(value));
@@ -48893,21 +48893,21 @@ var require_fragments = __commonJS({
       }));
     };
     var TokenString2 = _TokenString2;
-    function lex2(text12) {
+    function lex2(text13) {
       const tokens = [];
       const throwError2 = (message) => {
-        const token = offset < text12.length ? JSON.stringify(text12[offset]) : "$EOI";
+        const token = offset < text13.length ? JSON.stringify(text13[offset]) : "$EOI";
         throw new Error(`invalid token ${token} at ${offset}: ${message}`);
       };
       let brackets = [];
       let commas = [];
       let offset = 0;
-      while (offset < text12.length) {
-        let cur = text12.substring(offset);
+      while (offset < text13.length) {
+        let cur = text13.substring(offset);
         let match = cur.match(regexWhitespacePrefix2);
         if (match) {
           offset += match[1].length;
-          cur = text12.substring(offset);
+          cur = text13.substring(offset);
         }
         const token = { depth: brackets.length, linkBack: -1, linkNext: -1, match: -1, type: "", text: "", offset, value: -1 };
         tokens.push(token);
@@ -50229,8 +50229,8 @@ var require_bytes32 = __commonJS({
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.decodeBytes32String = exports.encodeBytes32String = void 0;
     var index_js_1 = require_utils();
-    function encodeBytes32String2(text12) {
-      const bytes3 = (0, index_js_1.toUtf8Bytes)(text12);
+    function encodeBytes32String2(text13) {
+      const bytes3 = (0, index_js_1.toUtf8Bytes)(text13);
       if (bytes3.length > 31) {
         throw new Error("bytes32 string must be less than 32 bytes");
       }
@@ -63972,16 +63972,16 @@ function questionId(question = {}) {
   return safeString(question.questionId || question.id);
 }
 function shortQuestionId(value = "") {
-  const text12 = safeString(value);
-  if (/^0x[0-9a-fA-F]{64}$/.test(text12)) return `${text12.slice(0, 10)}...${text12.slice(-6)}`;
-  return text12.length > 18 ? `${text12.slice(0, 10)}...${text12.slice(-6)}` : text12;
+  const text13 = safeString(value);
+  if (/^0x[0-9a-fA-F]{64}$/.test(text13)) return `${text13.slice(0, 10)}...${text13.slice(-6)}`;
+  return text13.length > 18 ? `${text13.slice(0, 10)}...${text13.slice(-6)}` : text13;
 }
 function questionIdKeyPart(value = "") {
   return safeString(value).toLowerCase().replace(/%|0x/g, (match) => match === "%" ? "%25" : "0%78");
 }
 function shortAddress(value = "") {
-  const text12 = safeString(value);
-  return ADDRESS_RE.test(text12) ? `${text12.slice(0, 6)}...${text12.slice(-4)}` : text12;
+  const text13 = safeString(value);
+  return ADDRESS_RE.test(text13) ? `${text13.slice(0, 6)}...${text13.slice(-4)}` : text13;
 }
 var ANSWER_DRAFT_KV_PREFIX, ANSWER_DRAFT_VIEW_KV_PREFIX, AGENT_SKILL_UPDATE_KV_KEY, DEFAULT_GROUP_SESSION_TTL_SECONDS, MAX_WORKER_QUESTION_LIST_PAGES, ADDRESS_RE, CANONICAL_ANSWER_KINDS;
 var init_runtimeCore = __esm({
@@ -64102,8 +64102,8 @@ function normalizeAnswerForMetric(answer = null, questionType = "") {
   if (type === "multichoice") {
     return { type, values: normalizeChoiceList(source), comments };
   }
-  const text12 = safeString2(firstValue(source.text, source.value, source.answer, source.label));
-  return { type: "freeform", text: text12, comments };
+  const text13 = safeString2(firstValue(source.text, source.value, source.answer, source.label));
+  return { type: "freeform", text: text13, comments };
 }
 function binaryTransition(from = "", to = "") {
   if (!from || !to) return "unknown";
@@ -64644,10 +64644,10 @@ var init_answerValue = __esm({
           return { ok: true, value: votes };
         }
         case "freeform": {
-          const text12 = trim6(value);
-          if (!text12) return fail3("Freeform answers must be non-empty text.");
-          if (text12.length > maxFreeformLength) return fail3(`Freeform answers must be ${maxFreeformLength} characters or fewer.`);
-          return { ok: true, value: text12 };
+          const text13 = trim6(value);
+          if (!text13) return fail3("Freeform answers must be non-empty text.");
+          if (text13.length > maxFreeformLength) return fail3(`Freeform answers must be ${maxFreeformLength} characters or fewer.`);
+          return { ok: true, value: text13 };
         }
         default:
           return fail3(`Unsupported question type "${trim6(question.type)}".`);
@@ -65021,11 +65021,11 @@ function decodeBase642(base64) {
   return Buffer.from(base64, "base64").toString("binary");
 }
 function base64urlToHex(value = "") {
-  const text12 = safeString(value);
-  if (!/^[a-zA-Z0-9_-]{43}$/.test(text12)) {
+  const text13 = safeString(value);
+  if (!/^[a-zA-Z0-9_-]{43}$/.test(text13)) {
     throw new Error("invalid_arweave_transaction_id");
   }
-  const base64 = text12.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(text12.length / 4) * 4, "=");
+  const base64 = text13.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(text13.length / 4) * 4, "=");
   const binary = decodeBase642(base64);
   const bytes3 = Array.from(binary, (char) => char.charCodeAt(0));
   if (bytes3.length !== 32) throw new Error("invalid_arweave_transaction_hash");
@@ -65838,13 +65838,13 @@ function canonicalDraftAnswerForm(record7 = {}) {
   const parsed = safeEnvJsonParse(raw, null);
   const source = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
   const type = CANONICAL_ANSWER_KINDS[lower2(safeString(source?.questionType))] || CANONICAL_ANSWER_KINDS[lower2(safeString(record7.controlType))] || "unknown";
-  const text12 = safeString(source ? source.text ?? source.value ?? "" : raw);
+  const text13 = safeString(source ? source.text ?? source.value ?? "" : raw);
   const comments = safeString(source?.comments);
   if (type === "binary") {
-    return { type, value: lower2(safeString(source?.value) || text12), comments };
+    return { type, value: lower2(safeString(source?.value) || text13), comments };
   }
   if (type === "rating") {
-    const candidate = source?.value ?? (text12 === "" ? null : text12);
+    const candidate = source?.value ?? (text13 === "" ? null : text13);
     const value = candidate === null || candidate === void 0 || candidate === "" ? NaN : Number(candidate);
     return { type, value: Number.isFinite(value) ? value : null, comments };
   }
@@ -65852,10 +65852,10 @@ function canonicalDraftAnswerForm(record7 = {}) {
     return { type, value: Array.isArray(source?.value) ? source.value : null, comments };
   }
   if (type === "multichoice") {
-    const values = Array.isArray(source?.values) ? source.values.map(safeString).filter(Boolean) : text12 ? [text12] : [];
+    const values = Array.isArray(source?.values) ? source.values.map(safeString).filter(Boolean) : text13 ? [text13] : [];
     return { type, values: [...new Set(values)].sort(), comments };
   }
-  return { type, text: text12, comments };
+  return { type, text: text13, comments };
 }
 function answerDraftSemanticFingerprint(record7 = {}) {
   return stableFingerprint(canonicalDraftAnswerForm(record7));
@@ -66304,10 +66304,10 @@ function questionTypeById(questions = []) {
 }
 function qualitativeTextFromResultRecord(record7 = {}, questionTypeLookup = /* @__PURE__ */ new Map()) {
   const type = lower2(record7.questionType || questionTypeLookup.get(record7.questionId));
-  const text12 = safeAnswerString(record7.text);
+  const text13 = safeAnswerString(record7.text);
   const comments = safeAnswerString(record7.comments);
   const parts = [];
-  if (type === "freeform" && text12) parts.push(text12);
+  if (type === "freeform" && text13) parts.push(text13);
   if (comments) parts.push(comments);
   return parts.join(" ").trim();
 }
@@ -66321,14 +66321,14 @@ function qualitativeResponsesForGroup({
 } = {}) {
   const responses = [];
   for (const record7 of records) {
-    const text12 = qualitativeTextFromResultRecord(record7, questionTypeLookup);
-    if (!text12) continue;
+    const text13 = qualitativeTextFromResultRecord(record7, questionTypeLookup);
+    if (!text13) continue;
     responses.push({
       participant: aliases.get(record7.telegramUserId) || "Participant",
       questionId: record7.questionId,
       questionLabel: questionIndex.get(record7.questionId) || "Q?",
       prompt: promptMap.get(record7.questionId) || shortQuestionId(record7.questionId),
-      text: text12.slice(0, 500)
+      text: text13.slice(0, 500)
     });
     if (responses.length >= limit) break;
   }
@@ -66602,12 +66602,12 @@ function questionPayloadTimeoutMs(env = {}) {
   return DEFAULT_PAYLOAD_FETCH_TIMEOUT_MS;
 }
 function normalizeHexAddress(value = "") {
-  const text12 = safeString(value);
-  return /^0x[0-9a-fA-F]{40}$/.test(text12) ? text12 : "";
+  const text13 = safeString(value);
+  return /^0x[0-9a-fA-F]{40}$/.test(text13) ? text13 : "";
 }
 function normalizeBytes32(value = "") {
-  const text12 = safeString(value);
-  return BYTES32_RE2.test(text12) ? text12.toLowerCase() : "";
+  const text13 = safeString(value);
+  return BYTES32_RE2.test(text13) ? text13.toLowerCase() : "";
 }
 function strip0x(value = "") {
   return safeString(value).replace(/^0x/i, "");
@@ -66770,11 +66770,11 @@ async function ethCall({
     timeoutMs
   });
   if (!result.ok) return result;
-  const text12 = safeString(result.result);
-  if (!/^0x[0-9a-fA-F]*$/.test(text12)) {
+  const text13 = safeString(result.result);
+  if (!/^0x[0-9a-fA-F]*$/.test(text13)) {
     return { ok: false, error: "RPC result was not hex" };
   }
-  return { ...result, result: text12 };
+  return { ...result, result: text13 };
 }
 function resolveSurveysAddress2(env = {}) {
   return resolveConfiguredSurveysAddress(env);
@@ -67800,10 +67800,10 @@ function scheduleIndexRefresh({
 }
 async function readKvQuestionIndex(env = {}, key = "") {
   if (!key || !env.AGENT_ACTION_KV || typeof env.AGENT_ACTION_KV.get !== "function") return null;
-  const text12 = await env.AGENT_ACTION_KV.get(key).catch(() => null);
-  if (!text12) return null;
+  const text13 = await env.AGENT_ACTION_KV.get(key).catch(() => null);
+  if (!text13) return null;
   try {
-    return normalizeQuestionIndex(JSON.parse(text12));
+    return normalizeQuestionIndex(JSON.parse(text13));
   } catch {
     return null;
   }
@@ -67943,8 +67943,8 @@ function sessionSourceTags(session = {}) {
     metadata.tags
   ];
 }
-function keywordTagsFromText(text12 = "") {
-  const raw = safeString(text12);
+function keywordTagsFromText(text13 = "") {
+  const raw = safeString(text13);
   const tags = [];
   TAG_RULES.forEach(([tag2, pattern]) => {
     if (pattern.test(raw)) tags.push(tag2);
@@ -67968,7 +67968,7 @@ function inferQuestionTags({
   addQuestionTags(tags, explicitTags);
   questionSourceTags(question).forEach((source) => addQuestionTags(tags, source));
   sessionSourceTags(session).forEach((source) => addQuestionTags(tags, source));
-  const text12 = [
+  const text13 = [
     prompt,
     question.prompt,
     question.questionText,
@@ -67980,7 +67980,7 @@ function inferQuestionTags({
     session.sessionName,
     session.sessionSlug
   ].map(safeString).filter(Boolean).join(" ");
-  addQuestionTags(tags, keywordTagsFromText(text12));
+  addQuestionTags(tags, keywordTagsFromText(text13));
   return tags.slice(0, MAX_QUESTION_TAGS);
 }
 function normalizeOptions2(value = []) {
@@ -67989,7 +67989,7 @@ function normalizeOptions2(value = []) {
 function normalizeRatingScale2(value = {}) {
   const question = { scale: value };
   const scale = normalizeRatingScale(question);
-  const label = (text12) => text12.replace(/\s+/g, " ").slice(0, 120);
+  const label = (text13) => text13.replace(/\s+/g, " ").slice(0, 120);
   return scale ? {
     min: scale.min,
     max: scale.max,
@@ -67999,10 +67999,10 @@ function normalizeRatingScale2(value = {}) {
   } : null;
 }
 function normalizeReferenceUrl(value = "") {
-  const text12 = safeString(value).slice(0, 2e3);
-  if (!text12) return "";
+  const text13 = safeString(value).slice(0, 2e3);
+  if (!text13) return "";
   try {
-    const url = new URL(text12);
+    const url = new URL(text13);
     if (!["http:", "https:"].includes(url.protocol)) return "";
     return url.toString();
   } catch {
@@ -71003,9 +71003,9 @@ function answerStatePrefix(sessionSlug = "") {
   return `${AGENT_ONLY_ANSWER_STATE_KV_PREFIX}${slug ? `${slug}:` : ""}`;
 }
 function principalPartFromAnswerStateKey(key = "") {
-  const text12 = safeString(key);
-  if (!text12.startsWith(AGENT_ONLY_ANSWER_STATE_KV_PREFIX)) return "";
-  const rest = text12.slice(AGENT_ONLY_ANSWER_STATE_KV_PREFIX.length);
+  const text13 = safeString(key);
+  if (!text13.startsWith(AGENT_ONLY_ANSWER_STATE_KV_PREFIX)) return "";
+  const rest = text13.slice(AGENT_ONLY_ANSWER_STATE_KV_PREFIX.length);
   const parts = rest.split(":");
   return safeString(parts[1]);
 }
@@ -71026,8 +71026,8 @@ function wrappedImagePrefix(sessionSlug = "", telegramUserId = "", mode = "") {
   return slug && user ? `${AGENT_ONLY_WRAPPED_IMAGE_KV_PREFIX}${slug}:${user}:${imageMode}:` : "";
 }
 function normalizeAgentOnlyRunId(value = "") {
-  const text12 = safeString(value).replace(/\s+/g, "-").replace(/[^A-Za-z0-9._:-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 96);
-  return text12.length >= 3 ? text12 : "";
+  const text13 = safeString(value).replace(/\s+/g, "-").replace(/[^A-Za-z0-9._:-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 96);
+  return text13.length >= 3 ? text13 : "";
 }
 function runIdFromBody(body = {}) {
   const source = body && typeof body === "object" && !Array.isArray(body) ? body : {};
@@ -71432,9 +71432,9 @@ var init_storageEnvelopeEncryption = __esm({
       return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
     };
     base64urlToBytes2 = (value) => {
-      const text12 = trim9(value);
-      if (!text12) return new Uint8Array();
-      const base64 = text12.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(text12.length / 4) * 4, "=");
+      const text13 = trim9(value);
+      if (!text13) return new Uint8Array();
+      const base64 = text13.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(text13.length / 4) * 4, "=");
       if (typeof Buffer !== "undefined") return new Uint8Array(Buffer.from(base64, "base64"));
       const binary = atob(base64);
       return Uint8Array.from(binary, (char) => char.charCodeAt(0));
@@ -71915,9 +71915,9 @@ var init_agentSignIn = __esm({
     ATTACH_PREFIX = "Attach this passkey to the Context Engine account ";
     ATTACH_SUFFIX = ", which my AI agent set up.";
     readAgentPasskeyAttachStatement = (statement) => {
-      const text12 = typeof statement === "string" ? statement : "";
-      if (!text12.startsWith(ATTACH_PREFIX) || !text12.endsWith(ATTACH_SUFFIX)) return "";
-      const account = text12.slice(ATTACH_PREFIX.length, text12.length - ATTACH_SUFFIX.length);
+      const text13 = typeof statement === "string" ? statement : "";
+      if (!text13.startsWith(ATTACH_PREFIX) || !text13.endsWith(ATTACH_SUFFIX)) return "";
+      const account = text13.slice(ATTACH_PREFIX.length, text13.length - ATTACH_SUFFIX.length);
       return ADDRESS_RE3.test(account) ? account : "";
     };
   }
@@ -72245,10 +72245,10 @@ var init_storageUploadValidation = __esm({
     MAX_ANSWER_DEPTH = 12;
     collectFieldKeyOwners = (value, owners, depth) => {
       if (typeof value === "string") {
-        const text12 = value.trim();
-        if (!text12.startsWith("{")) return;
+        const text13 = value.trim();
+        if (!text13.startsWith("{")) return;
         try {
-          value = JSON.parse(text12);
+          value = JSON.parse(text13);
         } catch {
           return;
         }
@@ -72858,9 +72858,9 @@ var init_responseFieldKeyRoute = __esm({
       if (Number(request.headers.get("content-length") || 0) > 8192) return response({ error: "Key request too large." }, 413, baseHeaders);
       let body;
       try {
-        const text12 = await request.text();
-        if (text12.length > 8192) return response({ error: "Key request too large." }, 413, baseHeaders);
-        body = JSON.parse(text12);
+        const text13 = await request.text();
+        if (text13.length > 8192) return response({ error: "Key request too large." }, 413, baseHeaders);
+        body = JSON.parse(text13);
       } catch {
         return response({ error: "Invalid key request." }, 400, baseHeaders);
       }
@@ -72948,9 +72948,9 @@ var init_draftTextRoute = __esm({
     readBody = async (request, maxChars) => {
       if (Number(request.headers.get("content-length") || 0) > maxChars) return { status: 413 };
       try {
-        const text12 = await request.text();
-        if (text12.length > maxChars) return { status: 413 };
-        const body = JSON.parse(text12);
+        const text13 = await request.text();
+        if (text13.length > maxChars) return { status: 413 };
+        const body = JSON.parse(text13);
         return isObj19(body) ? { body } : { status: 400 };
       } catch {
         return { status: 400 };
@@ -73699,9 +73699,9 @@ var init_contextCard = __esm({
     trim12 = (value) => typeof value === "string" ? value.trim() : "";
     encode3 = (value) => JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
     fail5 = (reason) => ({ ok: false, reason });
-    documentOf = ({ title, kind, text: text12 }) => {
+    documentOf = ({ title, kind, text: text13 }) => {
       const about = { title: trim12(title).slice(0, 200), kind: kind === "link" ? "link" : "file" };
-      let body = trim12(text12).slice(0, CONTEXT_CARD_LIMITS.sourceChars);
+      let body = trim12(text13).slice(0, CONTEXT_CARD_LIMITS.sourceChars);
       for (let pass = 0; pass < 6; pass += 1) {
         const size = encoder6.encode(encode3({ ...about, text: body })).length;
         if (size <= CONTEXT_CARD_LIMITS.documentBytes) break;
@@ -73718,9 +73718,9 @@ var init_contextCard = __esm({
       });
       return Promise.race([work2, late]).finally(() => clearTimeout(timer));
     };
-    makeContextCard = async ({ env, config, secrets, title = "", kind = "file", text: text12 = "", deps = {} } = {}) => {
+    makeContextCard = async ({ env, config, secrets, title = "", kind = "file", text: text13 = "", deps = {} } = {}) => {
       if (config?.scopes?.ai === false) return fail5("ai_disabled");
-      if (!trim12(text12)) return fail5("context_card_no_text");
+      if (!trim12(text13)) return fail5("context_card_no_text");
       const { provider, model } = resolveSessionAiModel(config, { taskType: CONTEXT_CARD_TASK });
       const proxy = {
         openai: deps.proxyOpenAI || proxyOpenAI,
@@ -73747,7 +73747,7 @@ var init_contextCard = __esm({
             service_tier: "default",
             messages: [{ role: "user", content: `${CONTEXT_CARD_PROMPT}
 <document>
-${documentOf({ title, kind, text: text12 })}
+${documentOf({ title, kind, text: text13 })}
 </document>` }]
           }
         })), deps.cardTimeoutMs || CARD_TIMEOUT_MS);
@@ -73792,16 +73792,16 @@ ${documentOf({ title, kind, text: text12 })}
       }
       const bytes3 = await readContextSourceBytes({ env, config, slug, metadata: textRow, maxBytes: MAX_READ_BYTES, principal, deps });
       if (!bytes3) return "";
-      const text12 = decoder6.decode(bytes3);
-      if (contextTagValue(row.tags, CONTEXT_TAGS.kind) !== "link") return text12;
+      const text13 = decoder6.decode(bytes3);
+      if (contextTagValue(row.tags, CONTEXT_TAGS.kind) !== "link") return text13;
       try {
-        const snapshot = JSON.parse(text12)?.snapshot?.text;
+        const snapshot = JSON.parse(text13)?.snapshot?.text;
         return typeof snapshot === "string" ? snapshot : "";
       } catch {
         return "";
       }
     };
-    cardAfterContextAdd = async ({ env, config, slug, id: id2, text: text12, carried = null, deps = {} }) => {
+    cardAfterContextAdd = async ({ env, config, slug, id: id2, text: text13, carried = null, deps = {} }) => {
       const on = contextCardsOn(config);
       if (!on && !(carried && carried.by !== "ai")) return;
       const work2 = (async () => {
@@ -73818,7 +73818,7 @@ ${documentOf({ title, kind, text: text12 })}
           config,
           secrets: await deps.getSessionSecrets?.(env, slug) || {},
           deps,
-          text: text12,
+          text: text13,
           title: contextTagValue(row.tags, CONTEXT_TAGS.name),
           kind: contextTagValue(row.tags, CONTEXT_TAGS.kind)
         });
@@ -73834,8 +73834,8 @@ ${documentOf({ title, kind, text: text12 })}
       if (!type || contextFileIsReadByAi(type)) return;
       const id2 = trim12((await response3.clone().json().catch(() => ({})))?.id);
       if (!id2 || !payload.bytes?.length) return;
-      const text12 = decoder6.decode(payload.bytes.subarray(0, CONTEXT_CARD_LIMITS.sourceChars * 4));
-      await cardAfterContextAdd({ env, config, slug, id: id2, text: text12, deps });
+      const text13 = decoder6.decode(payload.bytes.subarray(0, CONTEXT_CARD_LIMITS.sourceChars * 4));
+      await cardAfterContextAdd({ env, config, slug, id: id2, text: text13, deps });
     };
   }
 });
@@ -73942,8 +73942,8 @@ var init_contextDocumentRead = __esm({
     readReply = (provider, data) => {
       if (provider === "anthropic") {
         if (data?.stop_reason === "refusal") return { text: "", refused: true };
-        const text12 = (Array.isArray(data?.content) ? data.content : []).filter((block2) => block2?.type === "text").map((block2) => String(block2.text || "")).join("");
-        return { text: text12, truncated: data?.stop_reason === "max_tokens" };
+        const text13 = (Array.isArray(data?.content) ? data.content : []).filter((block2) => block2?.type === "text").map((block2) => String(block2.text || "")).join("");
+        return { text: text13, truncated: data?.stop_reason === "max_tokens" };
       }
       return {
         text: extractOpenAiCompletion(data, true),
@@ -74000,9 +74000,9 @@ var init_contextDocumentRead = __esm({
       }
       const reply6 = readReply(provider, data);
       if (reply6.refused) return fail6(422, `The session\u2019s AI declined to read this ${noun}.`, "context_pdf_refused");
-      const text12 = trim13(reply6.text);
-      if (!text12) return fail6(422, `The session\u2019s AI found no text in this ${noun}.`, "context_pdf_empty");
-      return { ok: true, text: text12, model: payload.model, provider, truncated: !!reply6.truncated };
+      const text13 = trim13(reply6.text);
+      if (!text13) return fail6(422, `The session\u2019s AI found no text in this ${noun}.`, "context_pdf_empty");
+      return { ok: true, text: text13, model: payload.model, provider, truncated: !!reply6.truncated };
     };
   }
 });
@@ -74168,16 +74168,16 @@ var init_fetchExecution = __esm({
       const source = String(html || "");
       const lower18 = source.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
       const missingClosers = /* @__PURE__ */ new Set();
-      const text12 = [];
+      const text13 = [];
       let cursor = 0;
       while (cursor < source.length) {
         const start = source.indexOf("<", cursor);
         const end = start < 0 ? -1 : source.indexOf(">", start + 1);
         if (end < 0) {
-          text12.push(source.slice(cursor));
+          text13.push(source.slice(cursor));
           break;
         }
-        text12.push(source.slice(cursor, start));
+        text13.push(source.slice(cursor, start));
         const hidden = /^<(script|style|head|nav|footer)\b/i.exec(source.slice(start, end + 1))?.[1].toLowerCase();
         if (hidden && !missingClosers.has(hidden)) {
           const closingEnd = findClosingTagEnd(lower18, hidden, end + 1);
@@ -74187,10 +74187,10 @@ var init_fetchExecution = __esm({
           }
           missingClosers.add(hidden);
         }
-        text12.push(end === start + 1 ? "<>" : " ");
+        text13.push(end === start + 1 ? "<>" : " ");
         cursor = end + 1;
       }
-      return text12.join("").replace(/\s+/g, " ").trim();
+      return text13.join("").replace(/\s+/g, " ").trim();
     };
     fetchImage = async ({
       url,
@@ -74247,17 +74247,17 @@ var init_fetchExecution = __esm({
       }
       if (!bytes3) return failure4("Response too large", 413);
       const raw = decodeText(bytes3, contentType);
-      let text12;
+      let text13;
       if (mediaType === "application/json") {
         try {
-          text12 = JSON.stringify(JSON.parse(raw));
+          text13 = JSON.stringify(JSON.parse(raw));
         } catch {
           return failure4("The link returned JSON that could not be read", 400);
         }
-      } else if (HTML_MEDIA_TYPES.has(mediaType)) text12 = stripHtml(raw);
-      else text12 = raw.replace(/\r\n?/g, "\n").trim();
+      } else if (HTML_MEDIA_TYPES.has(mediaType)) text13 = stripHtml(raw);
+      else text13 = raw.replace(/\r\n?/g, "\n").trim();
       const title = HTML_MEDIA_TYPES.has(mediaType) ? (/<title\b[^>]*>([^<]{1,500})<\/title>/i.exec(raw)?.[1] || "").replace(/\s+/g, " ").trim() : "";
-      return { ok: true, text: text12, title, contentType, mediaType };
+      return { ok: true, text: text13, title, contentType, mediaType };
     };
     fetchUrl = async ({
       url,
@@ -74360,15 +74360,15 @@ var init_contextAtprotoPosts = __esm({
       return { service, actor, rkey, url: `https://${service.web}/profile/${actor}/post/${rkey}` };
     };
     contextPostLinkOf = (value) => {
-      const text12 = str(value).trim();
-      if (/^at:\/\//i.test(text12)) {
-        const [, authority = "", collection = "", rkey2 = "", rest = ""] = /^at:\/\/([^/?#]*)\/([^/?#]*)\/([^/?#]*)([\s\S]*)$/i.exec(text12) || [];
+      const text13 = str(value).trim();
+      if (/^at:\/\//i.test(text13)) {
+        const [, authority = "", collection = "", rkey2 = "", rest = ""] = /^at:\/\/([^/?#]*)\/([^/?#]*)\/([^/?#]*)([\s\S]*)$/i.exec(text13) || [];
         const service2 = ATPROTO_POST_SERVICES.find((candidate) => candidate.collection === collection);
         return service2 && !rest ? postLink(service2, authority, rkey2) : { error: AT_LINK_ERROR };
       }
       let parsed;
       try {
-        parsed = new URL(text12);
+        parsed = new URL(text13);
       } catch {
         return null;
       }
@@ -74464,10 +74464,10 @@ ${replies.join("\n\n")}`] : [],
         return { ok: false, status: 502, error: `${service.name} answered with a different post` };
       }
       if (isLeftOut(thread.post)) return { ok: false, status: 403, error: "the post is labelled to be hidden from people who aren\u2019t signed in" };
-      const text12 = threadText(service, thread, whole);
+      const text13 = threadText(service, thread, whole);
       return {
         ok: true,
-        text: text12,
+        text: text13,
         title: `${who(thread.post.author)} on ${service.name}: ${oneLine(thread.post.record?.text, 120)}`,
         url: `https://${service.web}/profile/${did}/post/${rkey}`,
         contentType: "application/json",
@@ -74574,8 +74574,8 @@ var init_contextSourceRoute = __esm({
           fetched.status >= 500 ? 502 : 422
         );
       }
-      const text12 = fetched.text.slice(0, Math.min(snapshotChars, CONTEXT_SOURCE_LIMITS.snapshotChars));
-      if (!text12.trim()) return json13({ error: "The page has no text to read.", reason: "context_link_empty" }, 422);
+      const text13 = fetched.text.slice(0, Math.min(snapshotChars, CONTEXT_SOURCE_LIMITS.snapshotChars));
+      if (!text13.trim()) return json13({ error: "The page has no text to read.", reason: "context_link_empty" }, 422);
       const title = clip3((replaces ? contextTagValue(replaces.tags, CONTEXT_TAGS.name) : trim14(body.title)) || fetched.title || (post ? post.service.web : parsed.hostname), CONTEXT_SOURCE_LIMITS.titleChars);
       const fetchedAt = now();
       const record7 = {
@@ -74585,7 +74585,7 @@ var init_contextSourceRoute = __esm({
         url: fetched.url || address3,
         title,
         createdAt: fetchedAt,
-        snapshot: { text: text12, fetchedAt, contentType: fetched.mediaType, truncated: fetched.text.length > text12.length }
+        snapshot: { text: text13, fetchedAt, contentType: fetched.mediaType, truncated: fetched.text.length > text13.length }
       };
       const stored = await storeRecord(store, {
         bytes: encoder7.encode(JSON.stringify(record7)),
@@ -74611,7 +74611,7 @@ var init_contextSourceRoute = __esm({
         });
         return json13(old.body, old.status);
       }
-      await cardAfterContextAdd({ env, config, slug, id: stored.id, text: text12, carried: old?.body?.card || null, deps });
+      await cardAfterContextAdd({ env, config, slug, id: stored.id, text: text13, carried: old?.body?.card || null, deps });
       return json13({
         ok: true,
         source: {
@@ -74622,7 +74622,7 @@ var init_contextSourceRoute = __esm({
           fetchedAt,
           adminsOnly: isAdminsOnlyAccess(access2.accessConditions),
           lockedGroupIds: lockedGroupsOf(access2.accessConditions),
-          chars: text12.length,
+          chars: text13.length,
           truncated: record7.snapshot.truncated
         }
       });
@@ -74674,9 +74674,9 @@ var init_contextSourceRoute = __esm({
       });
       if (!read.ok) return { response: json13({ error: read.error, reason: read.reason }, read.status) };
       const readAt = now();
-      const text12 = read.text.slice(0, CONTEXT_SOURCE_LIMITS.readTextChars);
+      const text13 = read.text.slice(0, CONTEXT_SOURCE_LIMITS.readTextChars);
       const stored = await storeRecord(store, {
-        bytes: encoder7.encode(text12),
+        bytes: encoder7.encode(text13),
         contentType: "text/plain",
         // The file's own stored rule, so its text is never easier to read than it.
         accessConditions: pdf.accessConditions || null,
@@ -74692,7 +74692,7 @@ var init_contextSourceRoute = __esm({
         ]
       });
       if (stored.response) return stored;
-      return { id: stored.id, model: read.model, readAt, text: text12, chars: text12.length, truncated: read.truncated || read.text.length > text12.length };
+      return { id: stored.id, model: read.model, readAt, text: text13, chars: text13.length, truncated: read.truncated || read.text.length > text13.length };
     };
     readPdf = async ({ body, env, config, slug, admin, isAdmin, deps, store, json: json13, now, countAi }) => {
       const pdf = await readContextSourceRow({ env, slug, id: body.id });
@@ -74767,8 +74767,8 @@ var init_contextSourceRoute = __esm({
       const current = contextCardOf(row);
       if (current && current.by !== "ai") return json13({ ok: true, card: current, kept: true });
       if (config?.scopes?.ai === false) return json13({ error: "AI is turned off for this session.", reason: "ai_disabled" }, 403);
-      const text12 = await readContextCardText({ env, config, slug, row, principal: admin, deps });
-      if (!text12.trim()) {
+      const text13 = await readContextCardText({ env, config, slug, row, principal: admin, deps });
+      if (!text13.trim()) {
         return json13({ error: "This item has no text to describe. Have the session\u2019s AI read a PDF or image first.", reason: "context_card_no_text" }, 409);
       }
       const made = await makeContextCard({
@@ -74776,7 +74776,7 @@ var init_contextSourceRoute = __esm({
         config,
         secrets: await deps?.getSessionSecrets?.(env, slug) || {},
         deps,
-        text: text12,
+        text: text13,
         title: contextTagValue(row.tags, CONTEXT_TAGS.name),
         kind: contextTagValue(row.tags, CONTEXT_TAGS.kind)
       });
@@ -75100,8 +75100,8 @@ var init_answerTally = __esm({
       const sample = {};
       for (const key of (await storage.list({ prefix: QUESTION })).keys()) {
         const id2 = decodeURIComponent(key.slice(QUESTION.length));
-        const first = async (text12) => {
-          const prefix = `${ORDER}${part(id2)}	${text12}	`;
+        const first = async (text13) => {
+          const prefix = `${ORDER}${part(id2)}	${text13}	`;
           return [...await storage.list({ prefix, limit: perQuestion })].map(([orderKeyOf, answerId]) => {
             const [hash2, responder] = orderKeyOf.slice(prefix.length).split("	");
             return { hash: hash2, r: decodeURIComponent(responder), id: answerId };
@@ -75274,9 +75274,9 @@ var init_sessionAnswersRoute = __esm({
           if (!full) textChars += typeof item?.text === "string" ? item.text.length : 0;
         }
       }
-      const asksWanted = (text12) => {
+      const asksWanted = (text13) => {
         try {
-          const record7 = JSON.parse(text12);
+          const record7 = JSON.parse(text13);
           return wanted.has(questionKey(record7?.questionId || record7?.questionID));
         } catch {
           return false;
@@ -75320,10 +75320,10 @@ var init_researchFieldAccess = __esm({
       if (adminAddresses?.has?.(address3)) return true;
       return !!normalizeAddress(metadata?.responder) && normalizeAddress(metadata.responder) === address3;
     };
-    answerPayloadForReader = (text12, { reads }) => {
+    answerPayloadForReader = (text13, { reads }) => {
       let parsed;
       try {
-        parsed = JSON.parse(text12);
+        parsed = JSON.parse(text13);
       } catch {
         return null;
       }
@@ -75331,7 +75331,7 @@ var init_researchFieldAccess = __esm({
       const items = Array.isArray(parsed.responses) ? parsed.responses : null;
       const carries = items ? items.some((item) => isObj23(item) && "interviewProvenance" in item) : "interviewProvenance" in parsed;
       if (!carries) return null;
-      if (reads) return { text: text12, withheld: false, carries };
+      if (reads) return { text: text13, withheld: false, carries };
       const next = items ? { ...parsed, responses: items.map(withoutProvenance) } : withoutProvenance(parsed);
       return { text: JSON.stringify(next), withheld: true, carries };
     };
@@ -75560,12 +75560,12 @@ var init_storageRouteExecution = __esm({
         const entries = Array.isArray(raw) ? raw : [raw];
         const ids = entries.flatMap((entry2) => {
           if (typeof entry2 !== "string") return invalidUploadPolicy(field, "expected group ID text");
-          const text12 = entry2.trim();
-          if (!text12) return [];
-          let values = [text12];
-          if (text12.startsWith("[") || text12.startsWith("{")) {
+          const text13 = entry2.trim();
+          if (!text13) return [];
+          let values = [text13];
+          if (text13.startsWith("[") || text13.startsWith("{")) {
             try {
-              values = JSON.parse(text12);
+              values = JSON.parse(text13);
             } catch {
               return invalidUploadPolicy(field, "malformed group ID JSON");
             }
@@ -79433,10 +79433,10 @@ var init_sessionBackupGroupSnapshot = __esm({
           if (listed.list_complete === false && !next) fail9("Group backup list cursor is unavailable.");
         }
         if (next && next === state2.cursor) fail9("Group backup list cursor did not advance.");
-        const text13 = `${JSON.stringify({ durable: durable2, rows })}
+        const text14 = `${JSON.stringify({ durable: durable2, rows })}
 `;
-        for (let offset = 0, chunk2 = 0; offset < text13.length; offset += 16384, chunk2 += 1) {
-          await storage.put(`${root}:data:${pad(state2.batch)}:${pad(chunk2)}`, text13.slice(offset, offset + 16384));
+        for (let offset = 0, chunk2 = 0; offset < text14.length; offset += 16384, chunk2 += 1) {
+          await storage.put(`${root}:data:${pad(state2.batch)}:${pad(chunk2)}`, text14.slice(offset, offset + 16384));
         }
         state2.batch += 1;
         state2.cursor = next;
@@ -79444,17 +79444,17 @@ var init_sessionBackupGroupSnapshot = __esm({
         await storage.put(stateKey, state2);
       }
       if (state2.phase <= prefixes2.length) return { ok: true, preparing: true, snapshotId, operations: operations2 };
-      let text12 = "";
+      let text13 = "";
       let after = "";
       for (; ; ) {
         const part2 = await storage.list({ prefix: `${root}:data:`, startAfter: after, limit: 100 });
-        for (const [, value] of part2) text12 += value;
+        for (const [, value] of part2) text13 += value;
         if (part2.size < 100) break;
         after = [...part2.keys()].at(-1);
       }
       const durable = [];
       const records = [];
-      for (const line3 of text12.split("\n").filter(Boolean)) {
+      for (const line3 of text13.split("\n").filter(Boolean)) {
         const part2 = JSON.parse(line3);
         (part2.durable ? durable : records).push(...part2.rows);
       }
@@ -79973,8 +79973,8 @@ var init_agentSignInStore = __esm({
     SWEEP_LIMIT = 25;
     json7 = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
     addressOf3 = (value) => {
-      const text12 = String(value ?? "").trim().toLowerCase();
-      return ADDRESS_RE4.test(text12) ? text12 : "";
+      const text13 = String(value ?? "").trim().toLowerCase();
+      return ADDRESS_RE4.test(text13) ? text13 : "";
     };
     refused2 = (reason, status = 409) => ({ ok: false, reason, status });
     linkOf = (record7) => record7 && addressOf3(record7.passkey) ? {
@@ -81405,14 +81405,14 @@ var init_resultsAnalysisArtifactValidation = __esm({
     };
     compactWhitespace = (value) => toPrimitiveStr(value).replace(/\s+/g, " ").trim();
     cleanText = (value, maxLength = LIMITS.summaryChars) => {
-      const text12 = compactWhitespace(value).replace(WALLET_TEXT_RE, "[redacted-address]");
-      if (!text12) return "";
-      return text12.slice(0, Math.max(0, maxLength));
+      const text13 = compactWhitespace(value).replace(WALLET_TEXT_RE, "[redacted-address]");
+      if (!text13) return "";
+      return text13.slice(0, Math.max(0, maxLength));
     };
     cleanId = (value, fallback = "") => {
-      const text12 = compactWhitespace(value).slice(0, LIMITS.idChars);
-      if (!text12 || WALLET_ID_RE.test(text12)) return fallback;
-      return [...text12].filter((char) => {
+      const text13 = compactWhitespace(value).slice(0, LIMITS.idChars);
+      if (!text13 || WALLET_ID_RE.test(text13)) return fallback;
+      return [...text13].filter((char) => {
         const code = char.codePointAt(0);
         return code > 31 && code !== 127;
       }).join("") || fallback;
@@ -82254,31 +82254,31 @@ var init_contextSourceLoader = __esm({
           continue;
         }
         const kind = kindOf(row);
-        let text12 = decoder8.decode(bytes3);
+        let text13 = decoder8.decode(bytes3);
         let url = "";
         if (kind === "link") {
           try {
-            const record7 = JSON.parse(text12);
-            text12 = typeof record7?.snapshot?.text === "string" ? record7.snapshot.text : "";
+            const record7 = JSON.parse(text13);
+            text13 = typeof record7?.snapshot?.text === "string" ? record7.snapshot.text : "";
             url = typeof record7?.url === "string" ? record7.url : "";
           } catch {
             unreadable += 1;
             continue;
           }
         }
-        text12 = text12.trim().slice(0, itemChars + 1);
+        text13 = text13.trim().slice(0, itemChars + 1);
         sources.push({
           card: cardOf(row),
           title: contextTagValue(row.tags, CONTEXT_TAGS.name),
           kind,
           url,
-          text: text12,
+          text: text13,
           readByAi: isContextImage(row.contentType) ? "image" : isPdf,
           everyone: forEveryone(row, config),
           groupIds: groupLockedIds(row.accessConditions) || [],
           uploader: lower9(row.uploader)
         });
-        chars += Math.min(text12.length, itemChars);
+        chars += Math.min(text13.length, itemChars);
       }
       return {
         sources,
@@ -82787,9 +82787,9 @@ var init_resultsAnalysisGeneration = __esm({
     normalizeQuestionPrompt = (value) => trim19(value).replace(/\s+/g, " ").slice(0, 1200);
     clipRatingLabel = (label) => normalizeQuestionPrompt(label).slice(0, 120);
     normalizeSubmittedAt = (value) => {
-      const text12 = trim19(value);
-      if (!text12) return "";
-      const ms = Date.parse(text12);
+      const text13 = trim19(value);
+      if (!text13) return "";
+      const ms = Date.parse(text13);
       return Number.isFinite(ms) ? new Date(ms).toISOString() : "";
     };
     enabledSectionsFromSettings = (settings) => /* @__PURE__ */ new Set([
@@ -85821,8 +85821,8 @@ var init_chipotleClient = __esm({
       if (response3.status >= 300 && response3.status < 400) {
         throw new Error("Chipotle redirects are not allowed.");
       }
-      const text12 = await response3.text().catch(() => "");
-      const parsed = parseJsonIfPossible(text12);
+      const text13 = await response3.text().catch(() => "");
+      const parsed = parseJsonIfPossible(text13);
       if (!response3.ok) {
         throw Object.assign(
           new Error(extractChipotleErrorMessage(response3.status, parsed, "Chipotle request failed")),
@@ -86552,12 +86552,12 @@ var init_chipotleClient = __esm({
       };
       for (const [key, candidates] of Object.entries(supplied)) {
         const normalize = (value) => {
-          const text12 = toTrimmedString9(value);
-          if (key !== "litApiBase" || !text12) return text12;
+          const text13 = toTrimmedString9(value);
+          if (key !== "litApiBase" || !text13) return text13;
           try {
-            return normalizeLitChipotleApiBase(text12, { allowLocalApiBase: isLitChipotleLocalApiBaseAllowed(env) });
+            return normalizeLitChipotleApiBase(text13, { allowLocalApiBase: isLitChipotleLocalApiBaseAllowed(env) });
           } catch {
-            return text12;
+            return text13;
           }
         };
         const saved = normalize(progress[key]);
@@ -95540,10 +95540,10 @@ var createRpcContractProbeHelpersWithWorkerDeps = ({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
     });
-    const text12 = await res.text();
+    const text13 = await res.text();
     let payload = null;
     try {
-      payload = JSON.parse(text12);
+      payload = JSON.parse(text13);
     } catch {
       throw createSafeRpcError(
         { rpcStatus: res.status },
@@ -95588,10 +95588,10 @@ var createRpcContractProbeHelpersWithWorkerDeps = ({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] })
       });
-      const text12 = await res.text();
+      const text13 = await res.text();
       let parsed = null;
       try {
-        parsed = JSON.parse(text12);
+        parsed = JSON.parse(text13);
       } catch {
         parsed = null;
       }
@@ -96528,9 +96528,9 @@ var malformedSiwe = (detail) => ({
   error: `Malformed SIWE message: ${detail}.`
 });
 var parseSiweMessage = (message) => {
-  const text12 = toStr6(message);
-  if (text12.includes("\r")) return malformedSiwe("line breaks must be LF");
-  const lines = text12.split("\n");
+  const text13 = toStr6(message);
+  if (text13.includes("\r")) return malformedSiwe("line breaks must be LF");
+  const lines = text13.split("\n");
   const header = lines[0] || "";
   const domain = header.endsWith(SIWE_HEADER_SUFFIX) ? header.slice(0, -SIWE_HEADER_SUFFIX.length) : "";
   if (!SIWE_DOMAIN_RE.test(domain)) return malformedSiwe("missing or invalid header");
@@ -99681,9 +99681,9 @@ var BASE642 = /^[A-Za-z0-9+/]+={0,2}$/;
 var MAX_PROMPT_LENGTH = 500;
 var readTranscriptionPrompt = (form) => {
   const value = form.get("prompt");
-  const text12 = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
-  if (text12.length <= MAX_PROMPT_LENGTH) return text12;
-  const cut2 = text12.slice(0, MAX_PROMPT_LENGTH + 1);
+  const text13 = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+  if (text13.length <= MAX_PROMPT_LENGTH) return text13;
+  const cut2 = text13.slice(0, MAX_PROMPT_LENGTH + 1);
   const space = cut2.lastIndexOf(" ");
   return (space > 0 ? cut2.slice(0, space) : cut2.slice(0, MAX_PROMPT_LENGTH)).trim();
 };
@@ -99809,10 +99809,10 @@ init_outboundUrlSafetyBinding();
 var TRANSCRIPTION_NEEDS_OPENAI_KEY = "This session has no OpenAI key, which transcription needs.";
 var normalizeSpeakerSegments = (segments) => (Array.isArray(segments) ? segments : []).flatMap((segment) => {
   const speaker = typeof segment?.speaker === "string" ? segment.speaker.trim().slice(0, 128) : "";
-  const text12 = typeof segment?.text === "string" ? segment.text.trim() : "";
+  const text13 = typeof segment?.text === "string" ? segment.text.trim() : "";
   const { start, end } = segment || {};
-  if (!speaker || !text12 || !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start) return [];
-  return [{ speaker, start, end, text: text12 }];
+  if (!speaker || !text13 || !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start) return [];
+  return [{ speaker, start, end, text: text13 }];
 });
 var toTrimmedString14 = (value, deps) => deps?.toStr ? deps.toStr(value).trim() : (typeof value === "string" ? value : value == null ? "" : String(value)).trim();
 var transcribe = async ({
@@ -100354,6 +100354,8 @@ var evaluateAuthenticatedRoutePreflight = async ({
 
 // workers/sessionCorsWorker/agent/services.mjs
 init_aiRateLimitPolicy();
+init_resultsAnalysisGeneration();
+init_storageRouteExecution();
 init_storage();
 init_agentSubmitQueue();
 var activeAi = /* @__PURE__ */ new Map();
@@ -100390,6 +100392,12 @@ var createAgentServices = ({ env, agentEnv, deps }) => {
     const ok = !!ctx.address && !agentKey() && await deps.validateAdmin({ env, slug: ctx.slug, address: ctx.address, config: ctx.config });
     return { ok: !!ok, accountAddress: ctx.address };
   };
+  const resultsOptOuts = async () => {
+    await current();
+    const result = await callSessionConfigCoordinator({ env, slug: ctx.slug, path: "session-agent/list" });
+    if (!result.ok || !Array.isArray(result.body?.addresses)) throw authorityError("agent_results_unavailable", 503);
+    return result.body.addresses;
+  };
   const submitJournal = async (operation, record7) => {
     if (record7.sessionId !== ctx.sessionId || record7.sessionSlug !== ctx.slug || record7.workerOrigin !== ctx.origin) throw authorityError("submit_outcome_identity_mismatch");
     const result = await callSessionConfigCoordinator({
@@ -100404,6 +100412,35 @@ var createAgentServices = ({ env, agentEnv, deps }) => {
   };
   return Object.freeze({
     current,
+    resultsOptOuts,
+    async canonicalResultsReader() {
+      const { config } = await current();
+      const access2 = await authorizeCloudflareStorageResourceRead({
+        env,
+        config,
+        slug: ctx.slug,
+        resource: "responses",
+        requesterAddress: ctx.address,
+        authScopes: ctx.scopes,
+        deps: { ...deps, [STORAGE_AGENT_KEY]: agentKey() }
+      });
+      if (!access2.ok) throw authorityError("agent_results_unavailable", access2.response?.status || 403);
+      return async () => {
+        const source = await loadWorkerCanonicalResultsAnalysisSource({ env, slug: ctx.slug, config, sample: false });
+        if (!source.ok) {
+          const reason = source.reason === "results_analysis_snapshot_limit" ? source.reason : "agent_results_unavailable";
+          throw authorityError(reason, source.status || 503);
+        }
+        const optedOut = new Set(await resultsOptOuts());
+        return {
+          questions: source.snapshot.questions,
+          responses: source.snapshot.responses.filter(({ participantId }) => {
+            const address3 = source.participantAddresses.get(participantId);
+            return address3 && !optedOut.has(address3);
+          })
+        };
+      };
+    },
     async commitWrappedResearch(record7) {
       await current();
       const result = await callSessionConfigCoordinator({
@@ -101364,12 +101401,12 @@ function normalizeStatementQuestionType(questionType = "") {
 async function statementFromQuestion(question = {}) {
   if (question.answerable === false || question.locked || question.encrypted) return null;
   const questionId4 = normalizeQuestionId(question.questionId || question.id);
-  const text12 = String(question.prompt || question.questionText || question.title || "");
-  if (!questionId4 || !text12.trim()) return null;
+  const text13 = String(question.prompt || question.questionText || question.title || "");
+  if (!questionId4 || !text13.trim()) return null;
   const schema = buildAgentQuestionAnswerSchema(question);
   const statement = {
     statement_id: questionId4,
-    text: text12,
+    text: text13,
     question_type: normalizeStatementQuestionType(schema.questionType || question.questionType),
     answer_schema: schema.answerSchema
   };
@@ -101448,11 +101485,11 @@ function answerLabelForSchema(answer = {}, schema = {}) {
   if (schema.kind === "multichoice") return (Array.isArray(answer.values) ? answer.values : []).map(safeString).filter(Boolean).join(", ");
   if (schema.kind === "text") return safeString(answer.text);
   const value = answer.value;
-  const text12 = answerScalarString(value);
-  if (lower2(text12) === "agree") return "Agree";
-  if (lower2(text12) === "disagree") return "Disagree";
-  if (lower2(text12) === "unsure") return "Unsure";
-  return text12;
+  const text13 = answerScalarString(value);
+  if (lower2(text13) === "agree") return "Agree";
+  if (lower2(text13) === "disagree") return "Disagree";
+  if (lower2(text13) === "unsure") return "Unsure";
+  return text13;
 }
 async function reviewSemanticFingerprint(review = {}, schema = {}) {
   if (!review || typeof review !== "object") return "";
@@ -102016,10 +102053,10 @@ function predictionLine(row = {}, { questionChars = 240, answerChars = 80 } = {}
   return `Question: "${wrappedDisplayText(row.question, questionChars)}"; answer format: ${wrappedDisplayText(row.answerFormat || "answer", 40)}; prediction: ${wrappedDisplayText(row.answer || "N/A", answerChars)}; confidence: ${row.confidence}%`;
 }
 function wrappedAnswerIsUnavailable(value = "") {
-  const text12 = (value === void 0 || value === null ? "" : String(value)).trim().toLowerCase();
-  if (/(^|[^a-z0-9])n\s*\/?\s*a([^a-z0-9]|$)/i.test(text12)) return true;
-  if (/\bnot\s+applicable\b|\bnot\s+enough\b|\binsufficient\b|\bunsupported\b|\bunknown\b|\bunavailable\b/.test(text12)) return true;
-  const normalized = text12.replace(/[^a-z0-9]+/g, "");
+  const text13 = (value === void 0 || value === null ? "" : String(value)).trim().toLowerCase();
+  if (/(^|[^a-z0-9])n\s*\/?\s*a([^a-z0-9]|$)/i.test(text13)) return true;
+  if (/\bnot\s+applicable\b|\bnot\s+enough\b|\binsufficient\b|\bunsupported\b|\bunknown\b|\bunavailable\b/.test(text13)) return true;
+  const normalized = text13.replace(/[^a-z0-9]+/g, "");
   if (!normalized) return true;
   if ([
     "na",
@@ -102190,11 +102227,11 @@ function normalizeAnswerForSchema(answer = {}, schema = {}) {
     return { ok: true, answer: { values: unique2 } };
   }
   if (schema.kind === "text") {
-    const text12 = safeString(source.text ?? source.value ?? source.answer).replace(/\s+/g, " ");
+    const text13 = safeString(source.text ?? source.value ?? source.answer).replace(/\s+/g, " ");
     const maxChars = Math.max(1, Math.min(1e3, Number(schema.maxChars) || 280));
-    if (!text12) return { ok: false, reason: "answer_text_required" };
-    if (text12.length > maxChars) return { ok: false, reason: "answer_text_too_long" };
-    return { ok: true, answer: { text: text12 } };
+    if (!text13) return { ok: false, reason: "answer_text_required" };
+    if (text13.length > maxChars) return { ok: false, reason: "answer_text_too_long" };
+    return { ok: true, answer: { text: text13 } };
   }
   return { ok: false, reason: "answer_schema_unsupported" };
 }
@@ -103073,8 +103110,8 @@ async function requestOpenAiWrappedImage({
 }
 function shouldRetryWrappedImageWithSaferPrompt(result = {}) {
   const rawText = lower2(`${result.reason || ""} ${result.upstreamReason || ""} ${result.upstreamStatus || ""}`);
-  const text12 = rawText.replace(/[^a-z0-9]+/g, " ");
-  return /\bsafety\b|\bpolicy\b|\breject|\bmoderation\b|\bcontent\b|\bfiltered\b/.test(text12);
+  const text13 = rawText.replace(/[^a-z0-9]+/g, " ");
+  return /\bsafety\b|\bpolicy\b|\breject|\bmoderation\b|\bcontent\b|\bfiltered\b/.test(text13);
 }
 function escapeWrappedPosterXml(value = "") {
   return wrappedDisplayText(value, 180).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
@@ -103559,8 +103596,8 @@ async function buildAgentOnlyMetrics({
 var CSV_FORMULA_START = /^[=+\-@\t\r]/;
 var CSV_PLAIN_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
 var quoteCsvCell = (value) => {
-  const text12 = String(value !== void 0 && value !== null ? value : "");
-  const safeText = CSV_FORMULA_START.test(text12) && !CSV_PLAIN_NUMBER.test(text12) ? `'${text12}` : text12;
+  const text13 = String(value !== void 0 && value !== null ? value : "");
+  const safeText = CSV_FORMULA_START.test(text13) && !CSV_PLAIN_NUMBER.test(text13) ? `'${text13}` : text13;
   return `"${safeText.replace(/"/g, '""')}"`;
 };
 
@@ -103582,8 +103619,8 @@ function readExportRecords(env, entries, { summary = false, answerEvent = false 
   });
 }
 function csvEscape(value) {
-  const text12 = typeof value === "string" ? value : JSON.stringify(value ?? "");
-  return quoteCsvCell(text12);
+  const text13 = typeof value === "string" ? value : JSON.stringify(value ?? "");
+  return quoteCsvCell(text13);
 }
 function rowsToCsv(rows = []) {
   if (!rows.length) return "";
@@ -104471,6 +104508,142 @@ init_agentAnswerSchema();
 init_answerValue();
 init_ratingScale();
 init_submittedResults();
+
+// workers/sessionCorsWorker/agent/hostedQuestionProgress.mjs
+init_answerStoreBinding();
+init_answerVersionStamp();
+init_resultsAnalysisGeneration();
+init_answerValue();
+init_questionFields();
+init_authority();
+init_submittedResults();
+var text10 = (value) => typeof value === "string" ? value.trim() : "";
+var incomplete = () => authorityError("agent_progress_incomplete", 503);
+var MAX_OWN_LIST_PAGES = 10;
+var MAX_PAYLOAD_CHARS = 8 * 1024 * 1024;
+var firstStoredField = (record7, keys) => {
+  const key = keys.find((name) => Object.hasOwn(record7, name));
+  return key === void 0 ? void 0 : record7[key];
+};
+var isMask = (value) => value === "*" || value === "[encrypted]";
+var newer2 = (row, prior) => !prior || row.time > prior.time || row.time === prior.time && row.id > prior.id;
+function usesHostedQuestionProgress(env) {
+  const { config, address: address3, auth } = env.AGENT_CONTEXT || {};
+  return config?.sessionModeProfile?.authority?.mode === "worker_canonical" && usesCoordinatorAnswers(config) && !!text10(address3) && text10(auth?.delegation?.accountAddress).toLowerCase() === address3.toLowerCase();
+}
+async function ownAnswerRows(env, questionIds) {
+  const { address: address3, config, slug, sessionId } = env.AGENT_CONTEXT;
+  const reader = address3.toLowerCase();
+  const read = await env.AGENT_SERVICES.questionReader();
+  const get = async (path, body) => {
+    const response3 = await read(path, body);
+    if (!response3.ok) throw authorityError("agent_progress_incomplete", response3.status >= 500 ? 503 : response3.status);
+    const page = await response3.json().catch(() => null);
+    if (!page || !Array.isArray(page.items)) throw incomplete();
+    return page;
+  };
+  const latest = /* @__PURE__ */ new Map();
+  const unstamped = [];
+  const seen = /* @__PURE__ */ new Set();
+  let cursor = "";
+  for (; ; ) {
+    const query = new URLSearchParams({ resource: "responses", mine: "true", limit: "100", ...cursor ? { cursor } : {} });
+    const page = await get("/storage/list?" + query);
+    if (text10(page.responder).toLowerCase() !== reader || page.sessionId !== sessionId) throw incomplete();
+    for (const { metadata, storageRef } of page.items) {
+      const row = { id: text10(storageRef?.id), createdAt: text10(metadata?.createdAt), time: Date.parse(metadata?.createdAt) };
+      if (text10(metadata?.responder).toLowerCase() !== reader || !row.id || !Number.isFinite(row.time)) throw incomplete();
+      const key = text10(metadata.questionId).toLowerCase();
+      if (!key) unstamped.push(row);
+      else if (questionIds.has(key) && newer2(row, latest.get(key))) latest.set(key, row);
+    }
+    if (page.listComplete === true) break;
+    cursor = text10(page.cursor);
+    if (!cursor || seen.has(cursor) || seen.size + 1 >= MAX_OWN_LIST_PAGES) throw incomplete();
+    seen.add(cursor);
+  }
+  const wanted = [...latest.values(), ...unstamped];
+  latest.clear();
+  let charsRead = 0;
+  for (let start = 0; start < wanted.length; start += 50) {
+    const rows = wanted.slice(start, start + 50);
+    const batch = await get("/storage/read-batch", { ids: rows.map((row) => row.id) });
+    const byId = new Map(batch.items.map((item) => [item.id, item]));
+    for (const row of rows) {
+      const item = byId.get(row.id);
+      if (item?.status !== 200 || typeof item.text !== "string") throw incomplete();
+      charsRead += item.text.length;
+      if (charsRead > MAX_PAYLOAD_CHARS) throw incomplete();
+      let payload;
+      try {
+        payload = JSON.parse(item.text);
+      } catch {
+        throw incomplete();
+      }
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw incomplete();
+      if (!compareIdentity({ slug, config, suppliedSlug: payload.sessionSlug, suppliedSessionId: payload.sessionId || payload.sessionIdHex })) continue;
+      if (Array.isArray(payload.responses) && text10(payload.surveyID || payload.surveyId)) continue;
+      const key = text10(payload.questionId || payload.questionID || payload.id).toLowerCase();
+      if (!key) throw incomplete();
+      if (!questionIds.has(key) || !newer2(row, latest.get(key))) continue;
+      const field = firstStoredField(payload, ["answer", "value", "response"]);
+      const additional = firstStoredField(payload, ["additional", "additionalComments", "comments", "comment"]);
+      const locked7 = payload.encrypted === true || payload.payloadEncrypted === true || payload.locked === true || valueLooksEncrypted(field);
+      const value = field && typeof field === "object" && !Array.isArray(field) ? field.value : field;
+      const comments = valueLooksEncrypted(additional) ? "" : text10(additional?.value ?? additional);
+      latest.set(key, { ...row, type: normalizeQuestionType2(payload, ""), value: locked7 ? null : value, comments, locked: locked7 });
+    }
+  }
+  return latest;
+}
+function storedAnswer(row, questionType, normalized) {
+  const value = normalized.ok ? normalized.value : row.value;
+  const isScalar = ["string", "number", "boolean"].includes(typeof value);
+  if (!isScalar && !(Array.isArray(value) && value.every((v) => typeof v === "string" || typeof v === "number"))) return null;
+  const answer = { answeredAt: row.createdAt, status: "direct_submitted", questionType };
+  if (questionType === "freeform") answer.text = value;
+  else if (questionType === "multichoice") answer.values = Array.isArray(value) ? value : [value];
+  else answer.value = questionType === "binary" && normalized.ok ? value.toLowerCase() : value;
+  if (row.comments && !isMask(row.comments)) answer.comments = row.comments;
+  return answer;
+}
+async function hostedQuestionProgress({ env, questions, hydrate, records, receiptAnswer }) {
+  const slug = env.AGENT_CONTEXT.slug;
+  const byId = new Map(questions.filter((q) => q.sessionSlug === slug).map((q) => [q.questionId.toLowerCase(), q]));
+  const rows = byId.size ? await ownAnswerRows(env, byId) : /* @__PURE__ */ new Map();
+  if (hydrate) {
+    for (const q of await hydrate([...rows.keys()].map((id2) => byId.get(id2)))) byId.set(q.questionId.toLowerCase(), q);
+  }
+  const receipts = new Map(records.filter((record7) => record7.onChain?.storageId).map((record7) => [record7.onChain.storageId, record7]));
+  const answeredByRef = /* @__PURE__ */ new Map();
+  let answeredCount = 0;
+  for (const [id2, row] of rows) {
+    const question = byId.get(id2);
+    if (question.locked || question.payloadUnavailable) continue;
+    const ref = slug + ":" + question.questionId;
+    if (row.locked) {
+      answeredByRef.set(ref, { answeredByUser: false, answeredAt: row.createdAt, answerStatus: "needs_review" });
+      continue;
+    }
+    const value = row.value;
+    if (value == null || typeof value === "string" && (!value.trim() || isMask(value.trim())) || Array.isArray(value) && !value.length || isClearedQuadraticAnswer(question, value)) continue;
+    const questionType = row.type || question.questionType;
+    const normalized = normalizeAnswerValue({ ...question, type: questionType }, value);
+    const receipt = receipts.get(row.id);
+    const myAnswer = receipt ? receiptAnswer(receipt) : storedAnswer(row, questionType, normalized);
+    const needsReview = !myAnswer || !normalized.ok || answerNeedsReview(question, myAnswer, receipt?.answer?.controlType);
+    if (!needsReview) answeredCount++;
+    answeredByRef.set(ref, {
+      answeredByUser: !needsReview,
+      answeredAt: row.createdAt,
+      answerStatus: needsReview ? "needs_review" : "direct_submitted",
+      ...myAnswer ? { myAnswer } : {}
+    });
+  }
+  return { source: "session_storage", answeredByRef, answeredCount, unansweredCount: questions.length - answeredCount };
+}
+
+// workers/sessionCorsWorker/agent/questions.mjs
 init_authority();
 init_runtimePrimitives();
 init_agentSessionRuntime();
@@ -104626,6 +104799,9 @@ async function loadAgentQuestionAnswerState({ env = {}, context = {}, questions 
     }))
   );
   const records = selectCurrentSubmittedAnswers(indexedRecordGroups.flat().filter((record7) => safeString(record7.telegramUserId) === telegramUserId));
+  if (usesHostedQuestionProgress(env)) {
+    return hostedQuestionProgress({ env, questions: [...questionByRef.values()], hydrate, records, receiptAnswer: submitRecordAnswerForAgent });
+  }
   if (hydrate) {
     const needed = records.map((record7) => questionByRef.get(agentQuestionAnswerRef(record7.sessionSlug, record7.questionId))).filter(Boolean);
     for (const question of await hydrate(needed)) questionByRef.set(agentQuestionAnswerRef(question.sessionSlug, question.questionId), question);
@@ -104708,11 +104884,11 @@ function normalizePreferenceSessionHints(input = {}) {
   const names2 = /* @__PURE__ */ new Set();
   source.forEach((entry2) => {
     const raw = entry2 && typeof entry2 === "object" && !Array.isArray(entry2) ? firstValue2(entry2.sessionSlug, entry2.slug, entry2.id, entry2.sessionName, entry2.name, entry2.title) : entry2;
-    const text12 = safeString(raw);
-    if (!text12) return;
-    const slug = sanitizeSessionSlug(text12);
+    const text13 = safeString(raw);
+    if (!text13) return;
+    const slug = sanitizeSessionSlug(text13);
     if (slug) slugs.add(slug);
-    normalizeQuestionTags(text12).forEach((tag2) => names2.add(tag2));
+    normalizeQuestionTags(text13).forEach((tag2) => names2.add(tag2));
   });
   return { slugs: [...slugs], tags: [...names2] };
 }
@@ -104916,10 +105092,10 @@ function normalizeCreateQuestionBatch(input = {}) {
   );
 }
 function normalizeSourceUrl(value = "") {
-  const text12 = safeString(value).slice(0, 2e3);
-  if (!text12) return "";
+  const text13 = safeString(value).slice(0, 2e3);
+  if (!text13) return "";
   try {
-    const url = new URL(text12);
+    const url = new URL(text13);
     if (!["http:", "https:"].includes(url.protocol)) return "";
     return url.toString();
   } catch {
@@ -105328,11 +105504,11 @@ function resolveNaturalQuestionQueueRefs(input = {}, questions = []) {
   return { refs, ids, matches, skipped };
 }
 function topicFromInstruction(value = "") {
-  const text12 = safeString(value).replace(/\s+/g, " ");
-  if (!text12) return "";
-  const quoted = text12.match(/["“”']([^"“”']{4,160})["“”']/);
+  const text13 = safeString(value).replace(/\s+/g, " ");
+  if (!text13) return "";
+  const quoted = text13.match(/["“”']([^"“”']{4,160})["“”']/);
   if (quoted?.[1]) return safeString(quoted[1]);
-  const about = text12.match(/\babout\s+(.+?)(?:\s+(?:and|then)\s+(?:make|mark|sponsor)|$)/i);
+  const about = text13.match(/\babout\s+(.+?)(?:\s+(?:and|then)\s+(?:make|mark|sponsor)|$)/i);
   if (about?.[1]) {
     return safeString(about[1]).replace(/\b(as|a)?\s*sponsored\s+question\b.*$/i, "").replace(/\b(make|mark)\s+it\s+sponsored\b.*$/i, "").replace(/[.?!]+$/g, "");
   }
@@ -106402,8 +106578,8 @@ function membershipKey({ sessionSlug = "", telegramUserId = "" } = {}) {
   return slug && userId ? `${AGENT_LIGHTWEIGHT_GROUP_MEMBERSHIP_KV_PREFIX}${slug}:${userId}` : "";
 }
 function normalizeAddress3(value = "") {
-  const text12 = lower2(value);
-  return /^0x[0-9a-f]{40}$/.test(text12) ? text12 : "";
+  const text13 = lower2(value);
+  return /^0x[0-9a-f]{40}$/.test(text13) ? text13 : "";
 }
 function bucketMembershipKey({ sessionSlug = "", accountAddress = "" } = {}) {
   const slug = sanitizeSessionSlug(sessionSlug);
@@ -106885,9 +107061,9 @@ function normalizeApprovalMode(value = {}) {
   };
 }
 function normalizeIsoString(value = "") {
-  const text12 = safeString(value);
-  if (!text12) return "";
-  const parsed = Date.parse(text12);
+  const text13 = safeString(value);
+  if (!text13) return "";
+  const parsed = Date.parse(text13);
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : "";
 }
 function agentSettingsKey({
@@ -107107,8 +107283,8 @@ function plainObject(value = {}) {
 function collectProfileTextParts(value, depth = 0) {
   if (depth > 3 || value === void 0 || value === null) return [];
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-    const text12 = safeString(value);
-    return text12 ? [text12.slice(0, 500)] : [];
+    const text13 = safeString(value);
+    return text13 ? [text13.slice(0, 500)] : [];
   }
   if (Array.isArray(value)) {
     return value.flatMap((entry2) => collectProfileTextParts(entry2, depth + 1)).slice(0, 40);
@@ -107158,31 +107334,31 @@ function explicitProfileRoleText(input = {}) {
   return collectProfileTextParts(values).join(", ").slice(0, 80);
 }
 function inferAttendanceSelectionsFromProfile(input = {}) {
-  const text12 = onboardingProfileText(input);
+  const text13 = onboardingProfileText(input);
   const selected = [];
-  if (/\b(?:week|wk|w)[\s_-]*1\b|\bfirst\s+week\b/.test(text12)) selected.push("week_1");
-  if (/\b(?:week|wk|w)[\s_-]*2\b|\bsecond\s+week\b/.test(text12)) selected.push("week_2");
-  if (/\b(?:week|wk|w)[\s_-]*3\b|\bthird\s+week\b/.test(text12)) selected.push("week_3");
-  if (/\b(?:week|wk|w)[\s_-]*4\b|\bfourth\s+week\b/.test(text12)) selected.push("week_4");
-  if (/\b(?:entire|whole|full)\s+month\b|\ball\s+(?:month|four|4)\b|\bmonth[-\s]*long\b/.test(text12)) {
+  if (/\b(?:week|wk|w)[\s_-]*1\b|\bfirst\s+week\b/.test(text13)) selected.push("week_1");
+  if (/\b(?:week|wk|w)[\s_-]*2\b|\bsecond\s+week\b/.test(text13)) selected.push("week_2");
+  if (/\b(?:week|wk|w)[\s_-]*3\b|\bthird\s+week\b/.test(text13)) selected.push("week_3");
+  if (/\b(?:week|wk|w)[\s_-]*4\b|\bfourth\s+week\b/.test(text13)) selected.push("week_4");
+  if (/\b(?:entire|whole|full)\s+month\b|\ball\s+(?:month|four|4)\b|\bmonth[-\s]*long\b/.test(text13)) {
     selected.push("entire_month");
   }
   if (/\bprevious\s+edge\b|\bpast\s+edge\b|\battended\s+edge\s+(?:before|previously)\b|\battended\s+previous\s+edge\b/.test(
-    text12
+    text13
   )) {
     selected.push("attended_previous_edge_events");
   }
   return [...new Set(selected)];
 }
 function inferContributionRoleSelectionsFromProfile(input = {}) {
-  const text12 = onboardingProfileText(input);
+  const text13 = onboardingProfileText(input);
   const selected = [];
-  if (/\b(?:researcher|research|scientist|academic|scholar)\b/.test(text12)) selected.push("researcher");
-  if (/\b(?:builder|engineer|developer|hacker|protocol|infrastructure|infra)\b/.test(text12)) selected.push("builder");
-  if (/\b(?:founder|operator|startup|operations|product)\b/.test(text12)) selected.push("founder_operator");
-  if (/\b(?:investor|vc|venture|fund)\b/.test(text12)) selected.push("investor");
-  if (/\b(?:artist|designer|creative)\b/.test(text12)) selected.push("artist_designer");
-  if (/\b(?:community|host|organizer|organiser|facilitator|program\s+lead|event\s+lead)\b/.test(text12))
+  if (/\b(?:researcher|research|scientist|academic|scholar)\b/.test(text13)) selected.push("researcher");
+  if (/\b(?:builder|engineer|developer|hacker|protocol|infrastructure|infra)\b/.test(text13)) selected.push("builder");
+  if (/\b(?:founder|operator|startup|operations|product)\b/.test(text13)) selected.push("founder_operator");
+  if (/\b(?:investor|vc|venture|fund)\b/.test(text13)) selected.push("investor");
+  if (/\b(?:artist|designer|creative)\b/.test(text13)) selected.push("artist_designer");
+  if (/\b(?:community|host|organizer|organiser|facilitator|program\s+lead|event\s+lead)\b/.test(text13))
     selected.push("community_host");
   if (!selected.length) {
     const explicitRole = explicitProfileRoleText(input);
@@ -107695,9 +107871,9 @@ function strokeCircle(pixels, width, cx, cy, radius, color) {
 function normalizeText(value = "") {
   return String(value || "").normalize("NFKD").replace(/[^\x20-\x7e]/g, " ").replace(/[●•]/g, "*").toUpperCase();
 }
-function drawText(pixels, width, text12, x, y, scale = 3, color = TEXT) {
+function drawText(pixels, width, text13, x, y, scale = 3, color = TEXT) {
   let cursor = x;
-  for (const char of normalizeText(text12)) {
+  for (const char of normalizeText(text13)) {
     const glyph = FONT[char] || FONT["?"];
     glyph.forEach((row, rowIndex) => {
       for (let colIndex = 0; colIndex < row.length; colIndex += 1) {
@@ -107717,10 +107893,10 @@ function drawText(pixels, width, text12, x, y, scale = 3, color = TEXT) {
   }
   return cursor;
 }
-function textPixelWidth(text12 = "", scale = 3) {
-  return normalizeText(text12).length * 6 * scale;
+function textPixelWidth(text13 = "", scale = 3) {
+  return normalizeText(text13).length * 6 * scale;
 }
-function drawPill(pixels, width, text12, x, y, {
+function drawPill(pixels, width, text13, x, y, {
   scale = 2,
   color = BLACK,
   fill = PILL_BG,
@@ -107730,7 +107906,7 @@ function drawPill(pixels, width, text12, x, y, {
   h = 38
 } = {}) {
   const dotW = dot ? 24 : 0;
-  const pillW = padX * 2 + dotW + textPixelWidth(text12, scale);
+  const pillW = padX * 2 + dotW + textPixelWidth(text13, scale);
   fillRoundRect(pixels, width, x, y, pillW, h, 8, fill);
   strokeRect(pixels, width, x, y, pillW, h, border);
   let textX = x + padX;
@@ -107738,7 +107914,7 @@ function drawPill(pixels, width, text12, x, y, {
     fillCircle(pixels, width, x + padX + 7, y + Math.round(h / 2), 7, dot);
     textX += dotW;
   }
-  drawText(pixels, width, text12, textX, y + Math.round((h - 7 * scale) / 2), scale, color);
+  drawText(pixels, width, text13, textX, y + Math.round((h - 7 * scale) / 2), scale, color);
   return pillW;
 }
 function answerKind(label = "") {
@@ -108404,10 +108580,10 @@ var CONTENT_TOPIC_RULES = Object.freeze([
   }
 ]);
 function kvKeySafePart2(value = "") {
-  const text12 = safeString(value);
-  if (!text12) return "default";
-  const safe = text12.replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 48);
-  return `${safe || "ref"}_${stableFingerprint(text12)}`;
+  const text13 = safeString(value);
+  if (!text13) return "default";
+  const safe = text13.replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 48);
+  return `${safe || "ref"}_${stableFingerprint(text13)}`;
 }
 function questionId3(question = {}) {
   return safeString(question.questionId || question.id || question.key);
@@ -108434,17 +108610,17 @@ function tagIsMeaningful(tag2 = "") {
   return value && !LOW_SIGNAL_TOPIC_TAGS.has(value) && !STOP_WORDS.has(value);
 }
 function inferKeywordTags(question = {}, session = {}) {
-  const text12 = questionText2(question);
+  const text13 = questionText2(question);
   const counts = /* @__PURE__ */ new Map();
-  for (const word of lower2(text12).normalize("NFC").split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean)) {
+  for (const word of lower2(text13).normalize("NFC").split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean)) {
     if (word.length < 4 || STOP_WORDS.has(word)) continue;
     if (LOW_SIGNAL_TOPIC_TAGS.has(word)) continue;
     counts.set(word, (counts.get(word) || 0) + 1);
   }
   return Array.from(counts.entries()).sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0])).slice(0, 3).map(([word]) => word);
 }
-function contentRuleScore(text12 = "", rule = {}) {
-  const haystack = lower2(text12);
+function contentRuleScore(text13 = "", rule = {}) {
+  const haystack = lower2(text13);
   let score = 0;
   for (const term of rule.terms || []) {
     const needle = lower2(term);
@@ -108454,8 +108630,8 @@ function contentRuleScore(text12 = "", rule = {}) {
   return score;
 }
 function semanticTopicForQuestion(question = {}) {
-  const text12 = questionText2(question);
-  const matches = CONTENT_TOPIC_RULES.map((rule) => ({ ...rule, score: contentRuleScore(text12, rule) })).filter((rule) => rule.score > 0).sort((left, right) => right.score - left.score || left.label.localeCompare(right.label));
+  const text13 = questionText2(question);
+  const matches = CONTENT_TOPIC_RULES.map((rule) => ({ ...rule, score: contentRuleScore(text13, rule) })).filter((rule) => rule.score > 0).sort((left, right) => right.score - left.score || left.label.localeCompare(right.label));
   return matches[0] || null;
 }
 function topicForQuestion(question = {}, session = {}) {
@@ -108804,13 +108980,15 @@ function normalizeResultViewAnalysisValue(value = {}, viewType = "polis_clusters
   }
   return { clusters };
 }
+var resultsStorageBackend = (config) => config?.storageProfile?.backend || config?.sessionModeProfile?.storage?.backend;
+var usesCanonicalResults = (config) => config?.sessionModeProfile?.authority?.mode === "worker_canonical" && resultsStorageBackend(config) === "cloudflare" && ["public_full_if_storage_public", "session_member_full"].includes(config.sessionModeProfile.results?.visibility);
 async function currentResultSourceFingerprint(env, sessionSlug) {
   const policy = await loadSessionPolicy(env);
   const loaded = await loadPublicQuestionsForHandoff({ env, context: { session: policy.linkedSessions.find((session) => session.sessionSlug === sessionSlug) } });
   const questions = loaded.questions || [];
   if (questions.length > 200) throw new Error("result_cache_source_limit");
   const responses = [];
-  if (env.AGENT_CONTEXT.config.storageProfile?.backend === "cloudflare") {
+  if (resultsStorageBackend(env.AGENT_CONTEXT.config) === "cloudflare") {
     let cursor = "", complete = false;
     const seen = /* @__PURE__ */ new Set();
     for (let page = 0; page < 3 && !complete; page++) {
@@ -108818,7 +108996,8 @@ async function currentResultSourceFingerprint(env, sessionSlug) {
       const response3 = await env.AGENT_SERVICES.storage(`/storage/list?${query}`);
       if (!response3.ok) throw new Error("result_cache_source_denied");
       const body = await response3.json();
-      for (const item of body.items || []) {
+      if (!Array.isArray(body.items)) throw new Error("result_cache_source_incomplete");
+      for (const item of body.items) {
         const id2 = item.storageRef?.id || item.id;
         if (!id2 || responses.length >= 200) throw new Error("result_cache_source_limit");
         const payload = await env.AGENT_SERVICES.storage(`/storage/read?id=${encodeURIComponent(id2)}`);
@@ -108832,7 +109011,8 @@ async function currentResultSourceFingerprint(env, sessionSlug) {
     }
     if (!complete) throw new Error("result_cache_source_incomplete");
   }
-  return sha256Hex2(JSON.stringify({ questions, responses }));
+  const optOuts = usesCanonicalResults(env.AGENT_CONTEXT.config) ? (await env.AGENT_SERVICES.resultsOptOuts()).sort() : null;
+  return sha256Hex2(JSON.stringify({ questions, responses, ...optOuts ? { optOuts } : {} }));
 }
 async function loadResultViewCache(env = {}, { sessionSlug = "", viewType = "", dataVersionKey = "" } = {}) {
   const kv = env?.AGENT_ACTION_KV;
@@ -109066,9 +109246,28 @@ async function loadVisibleSubmittedAnswers(env, sessionSlug, questions) {
 }
 async function loadAgentResultsDataset({ env = {}, context = {}, input = {} } = {}) {
   const sessionSlug = sanitizeSessionSlug(context.session?.sessionSlug || input.sessionSlug);
+  const demo = agentBoolean(input.demo);
+  if (!demo && usesCanonicalResults(env.AGENT_CONTEXT?.config)) {
+    const readCanonicalResults = await env.AGENT_SERVICES.canonicalResultsReader();
+    const { questions: handoffQuestions } = await loadPublicQuestionsForHandoff({ env, context });
+    const visible = new Set(handoffQuestions.filter((q) => q.answerable !== false && !q.locked && !q.encrypted).map((q) => q.questionId));
+    const { questions: questions2, responses } = await readCanonicalResults();
+    const sourceQuestions2 = questions2.filter((q) => visible.has(q.id)).map((q) => ({ ...q, questionId: q.id }));
+    const byId = new Map(sourceQuestions2.map((question) => [question.id, question]));
+    const sourceRecords2 = responses.filter((row) => byId.has(row.questionId) && row.answer.length).map(({ questionId: questionId4, participantId, answer, submittedAt }) => {
+      const { type } = byId.get(questionId4);
+      return {
+        questionId: questionId4,
+        telegramUserId: participantId,
+        createdAt: submittedAt,
+        label: type === "binary" ? answer : "Response",
+        ...type === "rating" ? { value: answer } : {}
+      };
+    });
+    return { sessionSlug, questions: sourceQuestions2, sourceQuestions: sourceQuestions2, sourceRecords: sourceRecords2, demo };
+  }
   const loaded = await loadPublicQuestionsForHandoff({ env, context });
   const questions = loaded.questions.filter((q) => q.answerable !== false && !q.locked && !q.encrypted);
-  const demo = agentBoolean(input.demo);
   const sourceQuestions = demo ? demoAgentResultsQuestions(questions) : questions;
   const sourceRecords = demo ? demoAgentResultsRecords(sourceQuestions) : await loadVisibleSubmittedAnswers(env, sessionSlug, questions);
   return {
@@ -109156,8 +109355,9 @@ function beeswarmRowsFromAgentQuestionRows(rows = []) {
 async function buildAgentTopicMap2({ env = {}, context = {}, input = {} } = {}) {
   const sessionSlug = sanitizeSessionSlug(context.session?.sessionSlug || input.sessionSlug);
   const demo = agentBoolean(input.demo);
-  const questions = demo ? [] : (await loadPublicQuestionsForHandoff({ env, context })).questions.filter((q) => q.answerable !== false && !q.locked && !q.encrypted);
-  const records = demo ? [] : await loadVisibleSubmittedAnswers(env, sessionSlug, questions);
+  const dataset = demo ? null : await loadAgentResultsDataset({ env, context, input });
+  const questions = dataset?.sourceQuestions || [];
+  const records = dataset?.sourceRecords || [];
   const sourceQuestions = demo ? [
     {
       questionId: "demo-topic-q-1",
@@ -109885,25 +110085,25 @@ function explicitApprovalValue(value) {
   return null;
 }
 function approvalFromNaturalLanguage(approvalText = "", questionId4 = "") {
-  const text12 = lower2(approvalText);
-  if (!text12) return null;
+  const text13 = lower2(approvalText);
+  if (!text13) return null;
   const qid = lower2(questionId4);
-  if (qid && text12.includes(qid)) {
-    const index = text12.indexOf(qid);
-    const local = text12.slice(Math.max(0, index - 48), Math.min(text12.length, index + qid.length + 48));
+  if (qid && text13.includes(qid)) {
+    const index = text13.indexOf(qid);
+    const local = text13.slice(Math.max(0, index - 48), Math.min(text13.length, index + qid.length + 48));
     if (/\b(reject|rejected|disapprove|decline|skip|do not|don't|no)\b/.test(local)) return false;
     if (/\b(approve|approved|accept|accepted|yes|use|looks good)\b/.test(local)) return true;
   }
-  if (/\b(approve all|accept all|use all|looks good|yes,? apply|apply all)\b/.test(text12)) return true;
-  if (/\b(reject all|decline all|do not apply|don't apply|no,? do not)\b/.test(text12)) return false;
+  if (/\b(approve all|accept all|use all|looks good|yes,? apply|apply all)\b/.test(text13)) return true;
+  if (/\b(reject all|decline all|do not apply|don't apply|no,? do not)\b/.test(text13)) return false;
   return null;
 }
 function finalVoteFromNaturalLanguage(approvalText = "", questionId4 = "") {
-  const text12 = lower2(approvalText);
+  const text13 = lower2(approvalText);
   const qid = lower2(questionId4);
-  if (!text12 || !qid || !text12.includes(qid)) return "";
-  const index = text12.indexOf(qid);
-  const local = text12.slice(Math.max(0, index - 48), Math.min(text12.length, index + qid.length + 48));
+  if (!text13 || !qid || !text13.includes(qid)) return "";
+  const index = text13.indexOf(qid);
+  const local = text13.slice(Math.max(0, index - 48), Math.min(text13.length, index + qid.length + 48));
   if (/\b(up|upvote|\+1)\b/.test(local)) return "up";
   if (/\b(down|downvote|-1)\b/.test(local)) return "down";
   return "";
@@ -110266,11 +110466,11 @@ function normalizeDraftForQuestion(answer = {}, question = {}) {
       controlType: "multi_select_toggle"
     };
   }
-  const text12 = safeString(firstValue2(source.text, source.value, source.answer, source.label));
-  if (!text12) return null;
+  const text13 = safeString(firstValue2(source.text, source.value, source.answer, source.label));
+  if (!text13) return null;
   return {
-    label: text12.slice(0, 80),
-    value: { questionType: "freeform", text: text12, comments },
+    label: text13.slice(0, 80),
+    value: { questionType: "freeform", text: text13, comments },
     controlType: "freeform_text"
   };
 }
@@ -111238,7 +111438,7 @@ var MAX_LOG_CHUNKS = MAX_SCAN_BLOCKS / RPC_CHUNK_SIZE;
 var MAX_POINTER_READS = 200;
 var READ_BATCH_IDS = 100;
 var MAX_CANDIDATES = 2e3;
-var catalog = (questions = [], incomplete = false, refused3 = false) => ({ questions, incomplete, refused: refused3 });
+var catalog = (questions = [], incomplete2 = false, refused3 = false) => ({ questions, incomplete: incomplete2, refused: refused3 });
 var retryableReadStatus = (status) => !status || status === 408 || status === 429 || status >= 500;
 var trim26 = (value) => String(value == null ? "" : value).trim();
 var lower13 = (value) => trim26(value).toLowerCase();
@@ -111307,7 +111507,7 @@ var loadCloudflareQuestions = async ({ env, config, slug, storageRoute: storageR
   });
   const listing = await listQuestionRows(callStorage);
   const { items } = listing;
-  let incomplete = listing.incomplete;
+  let incomplete2 = listing.incomplete;
   const hiddenIds = /* @__PURE__ */ new Set([...blockedQuestionIds(config), ...items.filter((item) => item?.hidden === true || item?.metadata?.hidden === true).map((item) => lower13(item?.metadata?.resourceId)).filter(Boolean)]);
   const readPayload = async (storageRefId) => {
     try {
@@ -111354,7 +111554,7 @@ var loadCloudflareQuestions = async ({ env, config, slug, storageRoute: storageR
     return reads;
   };
   const use = (read) => {
-    if (read?.retryable) incomplete = true;
+    if (read?.retryable) incomplete2 = true;
     return read?.payload || null;
   };
   const versions = [];
@@ -111394,7 +111594,7 @@ var loadCloudflareQuestions = async ({ env, config, slug, storageRoute: storageR
   }
   return catalog(
     dedupeQuestions(questions),
-    incomplete || legacyVersions.length > legacyReads.length || candidates.length > chosen.length,
+    incomplete2 || legacyVersions.length > legacyReads.length || candidates.length > chosen.length,
     listing.refused
   );
 };
@@ -111509,7 +111709,7 @@ var loadOnChainQuestions = async ({ config, slug, fetchImpl }) => {
   const scanEnd = Math.min(end, start + MAX_SCAN_BLOCKS - 1);
   const questions = [];
   const seen = new Set(blockedQuestionIds(config));
-  let incomplete = false;
+  let incomplete2 = false;
   let pointerReads = 0;
   let candidates = 0;
   let chunks = 0;
@@ -111542,24 +111742,24 @@ var loadOnChainQuestions = async ({ config, slug, fetchImpl }) => {
             "latest"
           ], fetchImpl });
         } catch {
-          incomplete = true;
+          incomplete2 = true;
           continue;
         }
         const pointer = base64urlFromHex(result);
         if (!pointer || result === ZERO_BYTES322) continue;
         const { payload, retryable } = await fetchArweaveQuestion(pointer, fetchImpl);
         if (!payload) {
-          incomplete || (incomplete = retryable);
+          incomplete2 || (incomplete2 = retryable);
           continue;
         }
         if (payloadSessionSlug(payload) !== lower13(slug)) continue;
         const question = normalizeQuestion({ ...payload, id: id2 });
         if (question) questions.push(question);
-        if (questions.length >= MAX_QUESTIONS) return catalog(questions, incomplete);
+        if (questions.length >= MAX_QUESTIONS) return catalog(questions, incomplete2);
       }
     }
   }
-  return catalog(questions, incomplete || scanEnd < end);
+  return catalog(questions, incomplete2 || scanEnd < end);
 };
 var loadPublicInterviewQuestions = async ({
   env = {},
@@ -111610,14 +111810,14 @@ var resolveInterviewStarter = async ({ env, slug, config, deps = {}, refresh = f
   const blockedQuestionIds2 = await readHiddenQuestionIds({ env, slug, config });
   const cached = (stored?.blockedQuestionIds || "[]") === blockedQuestionIds2 ? stored : null;
   if (cached?.openingPrompt && !settings.autoRegenerate && !refresh) return withSteeringPrompt(cached);
-  const { questions, incomplete } = await (deps.loadPublicInterviewQuestions || loadPublicInterviewQuestions)({
+  const { questions, incomplete: incomplete2 } = await (deps.loadPublicInterviewQuestions || loadPublicInterviewQuestions)({
     env,
     slug,
     config,
     storageRoute: deps.storageRoute,
     fetch: deps.fetch
   });
-  if (!questions.length) return withSteeringPrompt(cached || { openingPrompt: "", source: incomplete ? "discovery-incomplete" : "waiting-for-questions" });
+  if (!questions.length) return withSteeringPrompt(cached || { openingPrompt: "", source: incomplete2 ? "discovery-incomplete" : "waiting-for-questions" });
   if (cached?.openingPrompt && !refresh && !hasInterviewQuestionGrowth(cached.questionCount, questions.length, settings.questionGrowthPercent))
     return withSteeringPrompt(cached);
   let pending2 = inFlight2.get(env.GROUP_KV);
@@ -111789,8 +111989,8 @@ var isName = (name) => NAME_RE.test(name) && name.split(" ").length <= NAME_WORD
 var YEAR = String.raw`(?:(?:c|ca|fl|b|d)\.\s*)?\d{1,4}\??(?:\s*(?:BCE|BC|CE|AD))?`;
 var YEARS_RE = new RegExp(`^${YEAR}(?:\\s*[\u2013\u2014-]\\s*${YEAR})?$`, "i");
 var parseAnalysisCardFigure = (value) => {
-  const text12 = String(value ?? "").normalize("NFC").replace(/\s+/g, " ").trim();
-  const match = text12.match(/^([^()]+?)\s*\(([^()]+)\)$/);
+  const text13 = String(value ?? "").normalize("NFC").replace(/\s+/g, " ").trim();
+  const match = text13.match(/^([^()]+?)\s*\(([^()]+)\)$/);
   if (!match) return null;
   const name = match[1].trim();
   const years = match[2].trim();
@@ -111904,9 +112104,9 @@ var record6 = (value) => value && typeof value === "object" && !Array.isArray(va
 var flat = (value) => typeof value === "string" || typeof value === "number" ? String(value).normalize("NFC").replace(/\s+/g, " ").trim() : "";
 var capped = (value, max) => [...flat(value)].slice(0, max).join("").trim();
 var atWord = (value, max) => {
-  const text12 = flat(value);
-  const letters = [...text12];
-  if (letters.length <= max) return text12;
+  const text13 = flat(value);
+  const letters = [...text13];
+  if (letters.length <= max) return text13;
   const cut2 = letters.slice(0, max - 1).join("");
   const space = cut2.lastIndexOf(" ");
   return `${(space > max / 2 ? cut2.slice(0, space) : cut2).trim()}\u2026`;
@@ -111919,14 +112119,14 @@ var work = (value) => {
 var yesNoOf = (value) => {
   const answer = record6(value);
   const prompt = atWord(answer.prompt, PROMPT_MAX);
-  const text12 = capped(answer.text, STANCE_MAX);
-  return prompt && text12 ? { prompt, text: text12 } : null;
+  const text13 = capped(answer.text, STANCE_MAX);
+  return prompt && text13 ? { prompt, text: text13 } : null;
 };
 var ownWordsOf = (value) => {
   const answer = record6(value);
   const prompt = atWord(answer.prompt, PROMPT_MAX);
-  const text12 = atWord(answer.text, ANSWER_MAX);
-  return prompt && text12 ? { prompt, text: text12, stance: capped(answer.stance, STANCE_MAX), trimmed: answer.trimmed === true } : null;
+  const text13 = atWord(answer.text, ANSWER_MAX);
+  return prompt && text13 ? { prompt, text: text13, stance: capped(answer.stance, STANCE_MAX), trimmed: answer.trimmed === true } : null;
 };
 var voteOf = (value) => {
   const answer = record6(value);
@@ -112081,7 +112281,7 @@ var FEATURES = Object.freeze([
   "worker_self_update_v1"
 ]);
 var WORKERS_AI_FEATURE = "workers_ai_v1";
-var workerRelease = () => "0.9.63" ? "0.9.63" : null;
+var workerRelease = () => "0.9.64" ? "0.9.64" : null;
 var dispatchWorkerCapabilities = async ({ request, env = {}, headers: headers2 = {} }) => {
   const deployed = FEATURES.filter((feature) => feature !== WORKER_GROUP_READ_CODE_FEATURE || workerGroupCodeReadsOn(env));
   const body = {
@@ -112168,9 +112368,9 @@ var byteLength3 = (value) => new TextEncoder().encode(value).length;
 var normalizeFeedback = (body, { address: address3 = "" } = {}) => {
   if (!body || typeof body !== "object" || Array.isArray(body)) return invalid3("Send the feedback as a JSON object.");
   if (byteLength3(JSON.stringify(body)) > FEEDBACK_LIMITS.bodyBytes) return invalid3("That feedback is too long to send.");
-  const text12 = plain(body.text);
-  if (!text12) return invalid3("Write some feedback first.");
-  if (text12.length > FEEDBACK_LIMITS.textChars) return invalid3(`Feedback can be at most ${FEEDBACK_LIMITS.textChars} characters.`);
+  const text13 = plain(body.text);
+  if (!text13) return invalid3("Write some feedback first.");
+  if (text13.length > FEEDBACK_LIMITS.textChars) return invalid3(`Feedback can be at most ${FEEDBACK_LIMITS.textChars} characters.`);
   if (typeof body.view !== "string" || !VIEW.test(body.view)) return invalid3("view must name a section, such as results or answering.");
   if (typeof body.theme !== "string" || !THEME.test(body.theme)) return invalid3("theme must be a theme id.");
   if (!SCREENS.has(body.screen)) return invalid3("screen must be phone, tablet or desktop.");
@@ -112180,7 +112380,7 @@ var normalizeFeedback = (body, { address: address3 = "" } = {}) => {
   return {
     ok: true,
     record: {
-      text: text12,
+      text: text13,
       view: body.view,
       theme: body.theme,
       screen: body.screen,
@@ -112282,7 +112482,7 @@ var sessionAgentExportFilename = (slug) => `${slug}.session-agent.json`;
 var L5 = SESSION_AGENT_LIMITS;
 var ID_PREFIX = { question: "q", context: "c", results: "r", counts: "n", written: "w", asked: "a" };
 var isRecord8 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
-var text10 = (value) => typeof value === "string" ? value.trim() : "";
+var text11 = (value) => typeof value === "string" ? value.trim() : "";
 var clip4 = (value, max) => value.length <= max ? value : `${value.slice(0, Math.max(0, max - 1)).trimEnd()}\u2026`;
 var byCodePoint = (a, b2) => a < b2 ? -1 : a > b2 ? 1 : 0;
 var OPEN_RULE = { match: "any", conditions: [] };
@@ -112300,9 +112500,9 @@ var sha256Hex3 = async (value) => {
   return [...new Uint8Array(digest2)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 var questionText3 = ({ type, options, scale }) => {
-  const kind = text10(type) || "text";
-  const choices = (Array.isArray(options) ? options : []).map(text10).filter(Boolean);
-  if (text10(scale)) return `type: ${kind}, ${clip4(text10(scale), L5.scaleChars)}`;
+  const kind = text11(type) || "text";
+  const choices = (Array.isArray(options) ? options : []).map(text11).filter(Boolean);
+  if (text11(scale)) return `type: ${kind}, ${clip4(text11(scale), L5.scaleChars)}`;
   return choices.length ? `type: ${kind}; options: ${choices.join(" | ")}` : `type: ${kind}`;
 };
 var countsText = (rows) => {
@@ -112331,31 +112531,31 @@ var buildSessionAgentExport = async ({
   let patternMatches = 0;
   let withoutText = 0;
   const add2 = (kind, tier, fields2) => found.push({ kind, tier, ...fields2 });
-  const withoutAddress = new Set([...unattributed].map((address3) => text10(address3).toLowerCase()));
+  const withoutAddress = new Set([...unattributed].map((address3) => text11(address3).toLowerCase()));
   const by = (writer) => {
-    const address3 = text10(writer).toLowerCase();
+    const address3 = text11(writer).toLowerCase();
     return ADDRESS_ON_ITEMS && ADDRESS8.test(address3) && !withoutAddress.has(address3) ? { by: address3 } : {};
   };
   questions.filter(isRecord8).forEach((question) => {
-    const prompt = text10(question.prompt);
+    const prompt = text11(question.prompt);
     if (prompt) add2("question", "general", { question: prompt, text: questionText3(question) });
   });
   const notes = sessionContextNotes(sessionContext);
   notes.notes.forEach((note) => add2("context", "general", { source: "note", text: clip4(note, SESSION_CONTEXT_TEXT_LIMITS.itemChars) }));
   notes.links.forEach(
-    (link) => add2("context", "general", { source: "link", ...text10(link.label) ? { title: text10(link.label) } : {}, url: text10(link.url), text: text10(link.url) })
+    (link) => add2("context", "general", { source: "link", ...text11(link.label) ? { title: text11(link.label) } : {}, url: text11(link.url), text: text11(link.url) })
   );
   sources.filter(isRecord8).forEach((source) => {
-    const body = clip4(text10(source.text), SESSION_CONTEXT_TEXT_LIMITS.itemChars);
+    const body = clip4(text11(source.text), SESSION_CONTEXT_TEXT_LIMITS.itemChars);
     if (!body) {
       withoutText += 1;
       return;
     }
-    const lockedTo = [...new Set((Array.isArray(source.groupIds) ? source.groupIds : []).map(text10).filter(Boolean))].sort(byCodePoint);
+    const lockedTo = [...new Set((Array.isArray(source.groupIds) ? source.groupIds : []).map(text11).filter(Boolean))].sort(byCodePoint);
     add2("context", source.everyone === true ? "general" : "detailed", {
       source: source.kind === "link" ? "link" : "file",
-      title: clip4(text10(source.title), 200) || "Untitled",
-      ...text10(source.url) ? { url: text10(source.url) } : {},
+      title: clip4(text11(source.title), 200) || "Untitled",
+      ...text11(source.url) ? { url: text11(source.url) } : {},
       ...source.readByAi ? { readByAi: true } : {},
       ...source.everyone === true || !lockedTo.length ? {} : { groups: lockedTo },
       text: body,
@@ -112363,16 +112563,16 @@ var buildSessionAgentExport = async ({
     });
   });
   if (resultsForEveryone) {
-    text10(results).split("\n").map(text10).filter(Boolean).forEach((line3) => add2("results", "general", { text: line3 }));
+    text11(results).split("\n").map(text11).filter(Boolean).forEach((line3) => add2("results", "general", { text: line3 }));
   }
   answers.filter(isRecord8).forEach((group) => {
-    const question = text10(group.question);
+    const question = text11(group.question);
     const rows = (Array.isArray(group.answers) ? group.answers : []).filter(isRecord8);
     if (!question || !rows.length) return;
     const counts = countsText(rows);
     if (counts) add2("counts", "detailed", { question, text: counts });
     rows.forEach((row) => {
-      const written = text10(row.text);
+      const written = text11(row.text);
       if (!written) return;
       if (namesSomeone(written)) patternMatches += 1;
       else add2("written", "detailed", { question, text: clip4(written, L5.answerItemChars), ...by(row.from) });
@@ -112380,20 +112580,20 @@ var buildSessionAgentExport = async ({
   });
   let adminChats = 0;
   asked.filter(isRecord8).forEach((chat) => {
-    const question = text10(chat.question);
-    const answer = text10(chat.answer);
+    const question = text11(chat.question);
+    const answer = text11(chat.answer);
     if (!question || !answer || !["general", "detailed"].includes(chat.answers)) return;
     if (chat.scope !== void 0) {
       adminChats += 1;
       return;
     }
-    const lockedTo = [...new Set((Array.isArray(chat.groups) ? chat.groups : []).map(text10).filter(Boolean))].sort(byCodePoint);
+    const lockedTo = [...new Set((Array.isArray(chat.groups) ? chat.groups : []).map(text11).filter(Boolean))].sort(byCodePoint);
     add2("asked", chat.answers, {
       question,
       text: answer,
-      ...text10(chat.day) ? { day: text10(chat.day) } : {},
+      ...text11(chat.day) ? { day: text11(chat.day) } : {},
       ...lockedTo.length ? { groups: lockedTo } : {},
-      ...text10(chat.name) ? { name: text10(chat.name) } : {},
+      ...text11(chat.name) ? { name: text11(chat.name) } : {},
       ...by(chat.by)
     });
   });
@@ -112412,9 +112612,9 @@ var buildSessionAgentExport = async ({
   items.forEach((item) => {
     byKind[item.kind] = (byKind[item.kind] || 0) + 1;
   });
-  const groupBlocks = groups.filter((group) => isRecord8(group) && text10(group.groupId)).map((group) => ({
-    groupId: text10(group.groupId),
-    members: [...new Set((Array.isArray(group.members) ? group.members : []).map((address3) => text10(address3).toLowerCase()).filter(Boolean))].sort(byCodePoint),
+  const groupBlocks = groups.filter((group) => isRecord8(group) && text11(group.groupId)).map((group) => ({
+    groupId: text11(group.groupId),
+    members: [...new Set((Array.isArray(group.members) ? group.members : []).map((address3) => text11(address3).toLowerCase()).filter(Boolean))].sort(byCodePoint),
     // Not every member could be listed: a reader must not take the list as whole.
     ...group.complete === false ? { complete: false } : {}
   })).sort((a, b2) => byCodePoint(a.groupId, b2.groupId));
@@ -112432,7 +112632,7 @@ var buildSessionAgentExport = async ({
   return {
     format: SESSION_AGENT_EXPORT_FORMAT,
     version: SESSION_AGENT_EXPORT_VERSION,
-    session: { slug: text10(slug), title: text10(title), gate: { signIn: rules.signIn, read: rules.read, groups: groupBlocks } },
+    session: { slug: text11(slug), title: text11(title), gate: { signIn: rules.signIn, read: rules.read, groups: groupBlocks } },
     agent: {
       instructions: { general: sessionAgentInstructions(setting, "general"), detailed: sessionAgentInstructions(setting, "detailed") },
       rules: [...SESSION_AGENT_RULES],
@@ -112613,7 +112813,7 @@ var readVisibleResults = async ({ env, slug, config, address: address3, scopes, 
       deps
     });
     if (!published?.ok) return NO_RESULTS;
-    const text12 = resultsText(published.artifact);
+    const text13 = resultsText(published.artifact);
     let questions = [];
     try {
       const index = getStorageIndexBinding(env);
@@ -112622,7 +112822,7 @@ var readVisibleResults = async ({ env, slug, config, address: address3, scopes, 
     } catch {
       questions = [];
     }
-    return { text: text12, questions };
+    return { text: text13, questions };
   } catch {
     return NO_RESULTS;
   }
@@ -113396,8 +113596,8 @@ var passkeyHasOwnAccount = async ({ env, slug, config, address: address3, deps }
 var lower15 = (value) => String(value ?? "").trim().toLowerCase();
 var isWorkerCanonical = (config) => lower15(config?.sessionModeProfile?.authority?.mode) === "worker_canonical";
 var nowMs = (deps) => Number(deps?.now?.() ?? Date.now());
-var sha256Hex4 = async (text12) => {
-  const digest2 = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text12));
+var sha256Hex4 = async (text13) => {
+  const digest2 = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text13));
   return [...new Uint8Array(digest2)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 var originOf = (value) => {
@@ -113909,25 +114109,25 @@ var keepAliveAiResponse = (call, baseHeaders, { intervalMs = AI_KEEP_ALIVE_INTER
   const encoder12 = new TextEncoder();
   const { readable, writable } = new TransformStream();
   const writer = writable.getWriter();
-  const write = (text12) => writer.write(encoder12.encode(text12)).catch(() => {
+  const write = (text13) => writer.write(encoder12.encode(text13)).catch(() => {
   });
   const run2 = async () => {
     void write(" ");
     const timer = setInterval(() => void write(" "), intervalMs);
-    let text12;
+    let text13;
     try {
       const response3 = await call();
       const data = await response3.json().catch(() => null);
-      text12 = JSON.stringify(
+      text13 = JSON.stringify(
         response3.ok && data && typeof data === "object" ? data : failureBody(data, response3.status, response3.headers?.get?.("retry-after") || "")
       );
     } catch (error) {
       console.error("[ai] provider call failed", error?.message);
-      text12 = JSON.stringify(failureBody({ error: error?.message }, 500));
+      text13 = JSON.stringify(failureBody({ error: error?.message }, 500));
     } finally {
       clearInterval(timer);
     }
-    await write(text12);
+    await write(text13);
     await writer.close().catch(() => {
     });
   };
@@ -114046,15 +114246,15 @@ var proxyOpenAiRealtimeCall = async ({
     },
     body: live ? JSON.stringify({ session, transport: { type: "webrtc", sdp: payload.sdp } }) : multipart.body
   });
-  const text12 = await response3.text();
+  const text13 = await response3.text();
   if (!response3.ok) {
     const message = response3.status === 401 || response3.status === 403 ? "OpenAI denied the interview. Ask the session owner to check the Worker key and model access." : response3.status === 429 ? "OpenAI is at its usage limit. Try again later or contact the session owner." : "OpenAI could not connect the interview. Try again or contact the session owner.";
     return deps?.json?.({ error: message }, response3.status, baseHeaders);
   }
-  let answerSdp = text12;
+  let answerSdp = text13;
   if (live) {
     try {
-      answerSdp = JSON.parse(text12)?.transport?.sdp;
+      answerSdp = JSON.parse(text13)?.transport?.sdp;
     } catch {
       answerSdp = "";
     }
@@ -114394,9 +114594,9 @@ var CACHE_TTL_SECONDS = 30 * 24 * 60 * 60;
 var REFUSAL_TTL_SECONDS = 24 * 60 * 60;
 var SESSION_LIMIT_KEY = "session-limit";
 var SESSION_LIMIT_TTL_SECONDS = 60 * 60;
-var parseJson2 = (text12) => {
+var parseJson2 = (text13) => {
   try {
-    return JSON.parse(text12);
+    return JSON.parse(text13);
   } catch {
     return null;
   }
@@ -114624,9 +114824,9 @@ var DRAWING_KEY_PREFIX = "analysis-card-drawing:v1:";
 var SAVED_TTL_SECONDS = 365 * 24 * 60 * 60;
 var ANALYSIS_CARD_DRAWINGS_PER_DAY = ANALYSIS_CARD_SAVES_PER_DAY;
 var ACCOUNT_RE = /^0x[0-9a-f]{40}$/;
-var parseJson3 = (text12) => {
+var parseJson3 = (text13) => {
   try {
-    return JSON.parse(text12);
+    return JSON.parse(text13);
   } catch {
     return null;
   }
@@ -115346,14 +115546,14 @@ var releaseAsset = (url) => {
   const [, repository = "", commit = "", file = ""] = RELEASE_ASSET.exec(url) || [];
   return { repository, commit, file };
 };
-var workerReleaseRepository = (env = {}) => releaseAsset(text11(env.WORKER_BUNDLE_URL)).repository || CANONICAL_REPOSITORY;
+var workerReleaseRepository = (env = {}) => releaseAsset(text12(env.WORKER_BUNDLE_URL)).repository || CANONICAL_REPOSITORY;
 var CONFIRM_DELAYS_MS = Object.freeze([500, 1e3, 2e3, 3e3]);
 var ACCEPTED_CONFIRM_DELAYS_MS = Object.freeze([...CONFIRM_DELAYS_MS, 4e3, 5e3, 5e3]);
-var text11 = (value) => typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim();
+var text12 = (value) => typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim();
 var refuse4 = (status, reason, error, extra = {}) => ({ ok: false, status, body: { error, reason, ...extra } });
 var bindingsOf = (settings) => Array.isArray(settings?.data?.result?.bindings) ? settings.data.result.bindings : [];
-var plainValue = (bindings, name) => text11(bindings.find((binding) => binding?.name === name && binding?.type === "plain_text")?.text);
-var bindingKey = (binding) => `${text11(binding?.name)}:${text11(binding?.type)}`;
+var plainValue = (bindings, name) => text12(bindings.find((binding) => binding?.name === name && binding?.type === "plain_text")?.text);
+var bindingKey = (binding) => `${text12(binding?.name)}:${text12(binding?.type)}`;
 var tokenRefused = (result) => [401, 403].includes(Number(result?.status || 0));
 var uncertain = (result) => {
   const status = Number(result?.status || 0);
@@ -115376,7 +115576,7 @@ var readReleaseBundleDigest = async ({ bundleManifestUrl, manifestSha256, releas
   try {
     manifestText = await fetchArtifactText(bundleManifestUrl, { fetchImpl, maxBytes: MAX_MANIFEST_BYTES, accept: "application/json", allowedHosts: RELEASE_HOSTS });
   } catch (error) {
-    return refuse4(502, "update_manifest_unread", `Could not fetch the release manifest: ${text11(error?.message || error)}`);
+    return refuse4(502, "update_manifest_unread", `Could not fetch the release manifest: ${text12(error?.message || error)}`);
   }
   if (manifestSha256 && await sha256OfText(manifestText) !== manifestSha256) {
     return refuse4(409, "update_manifest_mismatch", "The release manifest is not the one this site names.");
@@ -115384,7 +115584,7 @@ var readReleaseBundleDigest = async ({ bundleManifestUrl, manifestSha256, releas
   let read = { ok: false, error: "The release manifest is not JSON." };
   try {
     const manifest = JSON.parse(manifestText);
-    if (text11(manifest?.source?.repository) !== release.repository || text11(manifest?.source?.commit) !== release.commit) {
+    if (text12(manifest?.source?.repository) !== release.repository || text12(manifest?.source?.commit) !== release.commit) {
       return refuse4(409, "update_release_not_allowed", "The release manifest was not built from the release its address names.");
     }
     read = readWorkerBundleDigestFromManifest(manifest, { artifactFile: "sessionCorsWorker.bundle.js", artifactKind: "session-cors-worker" });
@@ -115395,7 +115595,7 @@ var readReleaseBundleDigest = async ({ bundleManifestUrl, manifestSha256, releas
 var activeVersionId = (deployments) => {
   const versions = deployments?.data?.result?.deployments?.[0]?.versions;
   if (!Array.isArray(versions) || versions.length !== 1 || Number(versions[0]?.percentage) !== 100) return "";
-  return text11(versions[0]?.version_id);
+  return text12(versions[0]?.version_id);
 };
 var executeWorkerSelfUpdate = async ({
   apiToken,
@@ -115405,13 +115605,13 @@ var executeWorkerSelfUpdate = async ({
   fetchImpl = globalThis.fetch,
   wait: wait2 = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 } = {}) => {
-  const token = text11(apiToken);
+  const token = text12(apiToken);
   if (!token) return refuse4(400, "update_token_missing", "Enter a Cloudflare API token for the account that hosts this session.");
   if (!/^[\x21-\x7e]+$/.test(token)) return refuse4(400, "update_token_rejected", "That is not a Cloudflare API token: it has spaces, line breaks or other characters a token never has.");
   const manifestSha256 = normalizeWorkerBundleSha256(body.manifestSha256);
   const askedBundle = normalizeWorkerBundleSha256(body.targetBundleSha256);
-  const bundleUrl = text11(body.bundleUrl);
-  const bundleManifestUrl = text11(body.bundleManifestUrl);
+  const bundleUrl = text12(body.bundleUrl);
+  const bundleManifestUrl = text12(body.bundleManifestUrl);
   if (!bundleUrl || !bundleManifestUrl || deriveWorkerReleaseManifestUrl(bundleUrl) !== bundleManifestUrl) {
     return refuse4(400, "update_release_missing", "Name the release to update to: its bundle address and the manifest address beside it.");
   }
@@ -115419,18 +115619,18 @@ var executeWorkerSelfUpdate = async ({
   if (release.file !== "sessionCorsWorker.bundle.js" || release.repository !== workerReleaseRepository(env)) {
     return refuse4(400, "update_release_not_allowed", `An update must be a published release of ${workerReleaseRepository(env)} on GitHub.`);
   }
-  const workerName = workerNameFromUrl(requestUrl) || text11(body.workerName);
+  const workerName = workerNameFromUrl(requestUrl) || text12(body.workerName);
   if (!/^[a-z0-9][a-z0-9_-]{0,62}$/i.test(workerName)) {
     return refuse4(400, "update_worker_name_unknown", "This Worker is not on a workers.dev address, so its name must be given.");
   }
-  const ownDeploymentId = text11(env.CE_DEPLOYMENT_ID);
-  const ownSlug = text11(env.DEFAULT_SESSION_SLUG);
+  const ownDeploymentId = text12(env.CE_DEPLOYMENT_ID);
+  const ownSlug = text12(env.DEFAULT_SESSION_SLUG);
   if (!ownDeploymentId && !ownSlug) {
     return refuse4(409, "update_identity_missing", "This Worker has no deployment id or session name to recognise itself by, so it cannot update itself.");
   }
   const cf = { fetchImpl, env };
   const call = (path, options = {}) => cfFetch(token, path, options, cf);
-  let accountId = text11(body.accountId).toLowerCase();
+  let accountId = text12(body.accountId).toLowerCase();
   if (!/^[a-f0-9]{32}$/.test(accountId)) {
     const account = await lookupCloudflareAccount({ apiToken: token, fetchImpl, env });
     if (!account.ok) {
@@ -115464,7 +115664,7 @@ var executeWorkerSelfUpdate = async ({
   if (fromExpected && running !== fromExpected) {
     return refuse4(409, "update_worker_changed", "This Worker no longer runs the release the update started from. Reload and try again.", { bundle: running });
   }
-  const unkept = bindings.filter((binding) => !KEPT_BINDING_TYPES.includes(text11(binding?.type))).map(bindingKey);
+  const unkept = bindings.filter((binding) => !KEPT_BINDING_TYPES.includes(text12(binding?.type))).map(bindingKey);
   if (unkept.length) {
     return refuse4(409, "update_unkept_bindings", `This Worker has bindings an update would drop: ${unkept.join(", ")}.`, { bindings: unkept });
   }
@@ -115483,7 +115683,7 @@ var executeWorkerSelfUpdate = async ({
   try {
     bundleSource = await fetchArtifactText(bundleUrl, { fetchImpl, allowedHosts: RELEASE_HOSTS });
   } catch (error) {
-    return refuse4(502, "update_bundle_unread", `Could not fetch the release bundle: ${text11(error?.message || error)}`);
+    return refuse4(502, "update_bundle_unread", `Could not fetch the release bundle: ${text12(error?.message || error)}`);
   }
   const diagnostics = await buildBundleDiagnostics(bundleSource, "bundleUrl");
   if (diagnostics.sha256 !== target) return refuse4(409, "update_bundle_mismatch", "The release bundle does not match its manifest.");
@@ -115495,7 +115695,7 @@ var executeWorkerSelfUpdate = async ({
   const recordsRelease = bindings.some((binding) => binding?.name === BUNDLE_URL_BINDING || binding?.name === BUNDLE_MANIFEST_URL_BINDING);
   const metadata = {
     main_module: "worker.mjs",
-    compatibility_date: text11(live.compatibility_date) || DEFAULT_COMPATIBILITY_DATE,
+    compatibility_date: text12(live.compatibility_date) || DEFAULT_COMPATIBILITY_DATE,
     // The live flags, plus the one every release since the outbound checks is
     // deployed with: a Worker from before them gains it with the new code.
     compatibility_flags: Array.isArray(live.compatibility_flags) && live.compatibility_flags.length ? [.../* @__PURE__ */ new Set([...live.compatibility_flags, STRICT_FETCH_FLAG])] : [...DEFAULT_COMPATIBILITY_FLAGS],
@@ -118433,7 +118633,7 @@ var dispatchInterviewBriefRequest = async ({
   });
   if (!access2.ok) return privateSessionRefusal({ access: access2, json: deps?.json, headers: headers2 });
   const loadPublicInterviewQuestions2 = deps?.loadPublicInterviewQuestions || loadPublicInterviewQuestions;
-  const { questions, incomplete, refused: refused3 } = await loadPublicInterviewQuestions2({
+  const { questions, incomplete: incomplete2, refused: refused3 } = await loadPublicInterviewQuestions2({
     env,
     config,
     slug,
@@ -118449,7 +118649,7 @@ var dispatchInterviewBriefRequest = async ({
       reason: "sign_in_required"
     }, 401, headers2);
   }
-  if (!questions.length && incomplete) {
+  if (!questions.length && incomplete2) {
     headers2.set("retry-after", "5");
     return deps?.json?.({ error: "Interview question discovery is incomplete. Retry shortly." }, 503, headers2);
   }
@@ -119907,14 +120107,14 @@ var dispatchAuthenticatedSecretPathRoute = async ({
   }
   if (isAgentQuestionsRoute) {
     const loadPublicInterviewQuestions2 = deps?.loadPublicInterviewQuestions || loadPublicInterviewQuestions;
-    const { questions, incomplete } = await loadPublicInterviewQuestions2({
+    const { questions, incomplete: incomplete2 } = await loadPublicInterviewQuestions2({
       env,
       config,
       slug,
       storageRoute: deps?.storageRoute,
       fetch: deps?.fetch
     });
-    if (!questions.length && incomplete) {
+    if (!questions.length && incomplete2) {
       return { handled: true, response: deps?.json?.({ error: "Interview question discovery is incomplete. Retry shortly." }, 503, headers2) };
     }
     const url = new URL(request.url);
