@@ -399,7 +399,8 @@ describe('workerCanonicalAuthoringPort in a session with random question IDs', (
   const storedAs = (id: string) => ({ storageRef: { backend: 'cloudflare', id, resource: 'questions' } });
   const refusal = (reason: string, more: Record<string, unknown> = {}) =>
     Object.assign(new Error('refused'), { status: 409, reason, ...more });
-  const publish = (questions: unknown[], uploadData: jest.Mock, sessionConfig = randomIdsConfig()) =>
+  type Deps = NonNullable<Parameters<typeof publishWorkerCanonicalQuestions>[1]>;
+  const publish = (questions: unknown[], uploadData: Deps['uploadData'], sessionConfig = randomIdsConfig()) =>
     publishWorkerCanonicalQuestions({ questions, sessionConfig, sessionSlug: 'worker-session' }, { uploadData });
 
   it('sends a readable question with its content hash and a locked one with none', async () => {
