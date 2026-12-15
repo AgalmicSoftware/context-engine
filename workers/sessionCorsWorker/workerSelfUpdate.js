@@ -34,6 +34,9 @@ const CARRIED_SETTINGS = Object.freeze(['observability', 'placement', 'limits', 
 const DEFAULT_COMPATIBILITY_DATE = '2024-09-02';
 const DEFAULT_COMPATIBILITY_FLAGS = Object.freeze(['nodejs_compat', 'global_fetch_strictly_public']);
 const CONFIRM_DELAYS_MS = Object.freeze([500, 1000, 2000, 3000]);
+// An upload Cloudflare accepted is live; its settings can take longer to show
+// it, and the check for lost bindings needs them.
+const ACCEPTED_CONFIRM_DELAYS_MS = Object.freeze([...CONFIRM_DELAYS_MS, 4000, 5000, 5000]);
 
 const text = (value) => (typeof value === 'string' ? value.trim() : value == null ? '' : String(value).trim());
 const refuse = (status, reason, error, extra = {}) => ({ ok: false, status, body: { error, reason, ...extra } });
@@ -99,6 +102,9 @@ export const executeWorkerSelfUpdate = async ({
 } = {}) => {
   const token = text(apiToken);
   if (!token) return refuse(400, 'update_token_missing', 'Enter a Cloudflare API token for the account that hosts this session.');
+  // A token goes into a request header. A value that cannot would make the
+  // runtime's own error quote it, so it is refused here, unquoted.
+  if (!/^[\x21-\x7e]+$/.test(token)) return refuse(400, 'update_token_rejected', 'That is not a Cloudflare API token: it has spaces, line breaks or other characters a token never has.');
   const manifestSha256 = normalizeWorkerBundleSha256(body.manifestSha256);
   const askedBundle = normalizeWorkerBundleSha256(body.targetBundleSha256);
   const bundleUrl = text(body.bundleUrl);
@@ -223,7 +229,7 @@ export const executeWorkerSelfUpdate = async ({
 
   // Settings can lag an accepted upload, and a lost reply may still have applied it.
   let after = null;
-  for (const delay of [0, ...CONFIRM_DELAYS_MS]) {
+  for (const delay of [0, ...(upload.ok ? ACCEPTED_CONFIRM_DELAYS_MS : CONFIRM_DELAYS_MS)]) {
     if (delay) await wait(delay);
     after = await call(`${scriptPath}/settings`);
     if (after.ok && plainValue(bindingsOf(after), BUNDLE_SHA256_BINDING) === target) break;

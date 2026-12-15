@@ -39,6 +39,8 @@ globalThis.fetch = (input, init) => outbound(input, init);
 let dir;
 let oldBundle;
 let newBundle;
+// The site's own check of a backup, as the update dialog runs it.
+let siteCheck;
 const bundle = async (release) => {
   const built = await build({
     absWorkingDir: ROOT, entryPoints: ['workers/sessionCorsWorker/worker.js'], bundle: true, write: false,
@@ -54,6 +56,12 @@ before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'ce-self-update-rehearsal-'));
   oldBundle = await bundle('1.0.0');
   newBundle = await bundle('1.0.1');
+  const site = await build({
+    absWorkingDir: ROOT, entryPoints: ['client/src/utilities/worker/sessionBackupArchive.ts'], bundle: true, write: false,
+    platform: 'node', format: 'esm', logLevel: 'silent', alias: { '@ce-shared': join(ROOT, 'shared') },
+  });
+  writeFileSync(join(dir, 'siteCheck.mjs'), site.outputFiles[0].text);
+  siteCheck = await import(pathToFileURL(join(dir, 'siteCheck.mjs')).href);
 });
 after(() => {
   globalThis.fetch = realFetch;
@@ -72,8 +80,10 @@ const manifestFor = (digest) => JSON.stringify({
 // One deployment: its storage, the bundle it runs, and Cloudflare's view of its script.
 const deploy = ({ uploadStatus = 0 } = {}) => {
   const admin = Wallet.createRandom();
+  const resultsAdmin = Wallet.createRandom();
   const base = buildPublicSessionConfig({ admin: admin.address, overrides: {
     sessionName: 'Rehearsal session',
+    resultsAdminAddresses: [resultsAdmin.address],
   } });
   // A full config, as the new-session page first saves it.
   const config = {
@@ -127,6 +137,7 @@ const deploy = ({ uploadStatus = 0 } = {}) => {
     ],
     versions: [{ version_id: 'version-old', percentage: 100 }],
     uploads: 0,
+    apiCalls: 0,
   };
   const reply = (result, status = 200) => new Response(JSON.stringify({
     success: status < 400, result, errors: status < 400 ? [] : [{ code: status, message: `refused ${status}` }],
@@ -137,6 +148,7 @@ const deploy = ({ uploadStatus = 0 } = {}) => {
     if (url === MANIFEST_URL) return new Response(manifestFor(newBundle.sha256));
     if (url === BUNDLE_URL) return new Response(newBundle.text);
     if (!url.startsWith(API)) return new Response('offline', { status: 599 });
+    script.apiCalls += 1;
     if (new Headers(init.headers).get('Authorization') !== `Bearer ${TOKEN}`) return reply(null, 403);
     if (url.startsWith(`${API}/accounts?`)) return reply([{ id: ACCOUNT, name: 'Organiser' }]);
     if (url === `${SCRIPT}/settings`) return reply({ compatibility_date: '2024-09-02', compatibility_flags: ['nodejs_compat'], bindings: script.bindings });
@@ -182,13 +194,14 @@ const deploy = ({ uploadStatus = 0 } = {}) => {
     assert.equal(result.status, 200, JSON.stringify(result.body));
     return result.body.token;
   };
-  const asAdmin = async (action, body = {}) => {
-    const unsigned = { address: admin.address, sessionSlug: SLUG, sessionId: SESSION_ID, ...body };
+  // A correctly signed admin request; `wallet` is whoever signs it.
+  const asAdmin = async (action, body = {}, wallet = admin) => {
+    const unsigned = { address: wallet.address, sessionSlug: SLUG, sessionId: SESSION_ID, ...body };
     const typedData = buildAdminActionTypedData({
-      action, slug: SLUG, bodyHash: buildAdminActionBodyHash(unsigned), nonce: await nonce(admin.address, true),
+      action, slug: SLUG, bodyHash: buildAdminActionBodyHash(unsigned), nonce: await nonce(wallet.address, true),
       audience: APP_ORIGIN, expiration: Math.floor(Date.now() / 1000) + 300,
     });
-    const signature = await admin.signTypedData(typedData.domain, ADMIN_ACTION_TYPES, typedData.message);
+    const signature = await wallet.signTypedData(typedData.domain, ADMIN_ACTION_TYPES, typedData.message);
     return call(`/admin/${action}`, { method: 'POST', body: { ...unsigned, ...typedData.message, signature } });
   };
   const upload = async (token, resource, data) => {
@@ -199,18 +212,22 @@ const deploy = ({ uploadStatus = 0 } = {}) => {
   // The whole session as a backup holds it: what each kind of record counts, and the digest of settings and groups.
   const backup = async () => {
     const records = {};
-    let digest = '';
+    const pages = [];
     for (let cursor = ''; ;) {
       const { status, body } = await asAdmin('export-session-backup', { cursor });
       assert.equal(status, 200, JSON.stringify(body));
       cursor = body.nextCursor;
       if (body.preparing) continue;
+      pages.push(body);
       for (const entry of body.entries) if (entry.kind === 'record') records[entry.resource] = (records[entry.resource] || 0) + 1;
-      digest = body.snapshotDigest;
-      if (body.manifest.complete) return { records, counts: body.manifest.counts, digest, workerBundle: body.manifest.workerBundle };
+      if (!body.manifest.complete) continue;
+      // The pages pass the site's check, which rebuilds every stored item and the settings from them.
+      const summary = await siteCheck.checkBackup(pages, SLUG);
+      assert.deepEqual(summary.records, records);
+      return { records, counts: body.manifest.counts, digest: body.snapshotDigest, summary };
     }
   };
-  return { admin, config, env, script, call, login, asAdmin, upload, backup, running: () => running };
+  return { admin, resultsAdmin, config, env, script, call, login, asAdmin, upload, backup, running: () => running };
 };
 
 const session = { sessionId: SESSION_ID, sessionSlug: SLUG };
@@ -254,7 +271,7 @@ const read = async (s, { adminToken, context, people }) => {
   }
   return seen;
 };
-const update = (s, more = {}) => s.asAdmin('update-worker', { cloudflareApiToken: TOKEN, bundleUrl: BUNDLE_URL, bundleManifestUrl: MANIFEST_URL, ...more });
+const update = (s, more = {}, wallet) => s.asAdmin('update-worker', { cloudflareApiToken: TOKEN, bundleUrl: BUNDLE_URL, bundleManifestUrl: MANIFEST_URL, ...more }, wallet);
 
 test('a Worker updates itself and the session reads the same through the new code', async () => {
   const s = deploy();
@@ -286,6 +303,7 @@ test('a Worker updates itself and the session reads the same through the new cod
   // Sign-ins made before the update still work, and so do the answers, context, groups and settings they read.
   assert.deepEqual(await read(s, made), before.seen);
   const after = await s.backup();
+  assert.deepEqual(siteCheck.compareBackupSummaries(before.backup.summary, after.summary), []);
   assert.deepEqual({ records: after.records, counts: after.counts, digest: after.digest },
     { records: before.backup.records, counts: before.backup.counts, digest: before.backup.digest });
   // New sign-ins and new answers work, and the group still takes members.
@@ -293,7 +311,9 @@ test('a Worker updates itself and the session reads the same through the new cod
   const lateToken = await s.login(late);
   await s.upload(lateToken, 'responses', { questionID: 'q-0', answer: { value: 'Agree', encrypted: false }, ...session });
   assert.equal((await s.call('/groups/join', { method: 'POST', token: lateToken, body: { sessionId: SESSION_ID, groupId: 'table-1' } })).status, 200);
-  assert.equal((await s.backup()).records.responses, 7);
+  const later = await s.backup();
+  assert.equal(later.records.responses, 7);
+  assert.equal(siteCheck.compareBackupSummaries(before.backup.summary, later.summary).some((line) => line.startsWith('responses: 6 before, 7 after')), true);
   // A second update to the same release is refused.
   const again = await update(s);
   assert.deepEqual([again.status, again.body.reason, s.script.uploads], [409, 'update_already_current', 1]);
@@ -307,9 +327,17 @@ test('a failed upload, a wrong token and a visitor who is not the admin all leav
   assert.deepEqual([failed.status, failed.body.reason, failed.body.oldWorkerRunning], [502, 'update_upload_failed', true], JSON.stringify(failed.body));
   const wrongToken = await update(s, { cloudflareApiToken: 'not-the-token' });
   assert.deepEqual([wrongToken.status, wrongToken.body.reason, s.script.uploads], [403, 'update_token_rejected', 1], JSON.stringify(wrongToken.body));
-  // A signed-in participant is not an admin: the request never reaches Cloudflare.
-  const stranger = await s.call('/admin/update-worker', { method: 'POST', token: made.people[0].token, body: { sessionSlug: SLUG, cloudflareApiToken: TOKEN, bundleUrl: BUNDLE_URL, bundleManifestUrl: MANIFEST_URL } });
-  assert.equal(stranger.status >= 400 && stranger.status < 500, true, JSON.stringify(stranger.body));
+  // Only a full admin may update. A participant and a results admin sign the request correctly, with the right
+  // token, and it never reaches Cloudflare; nor does one sent with a sign-in instead of a signature.
+  const reached = s.script.apiCalls;
+  for (const wallet of [made.people[0].wallet, s.resultsAdmin]) {
+    const refused = await update(s, {}, wallet);
+    assert.equal([401, 403].includes(refused.status), true, JSON.stringify(refused.body));
+    assert.equal(refused.body.reason?.startsWith('update_') ?? false, false, JSON.stringify(refused.body));
+  }
+  const unsigned = await s.call('/admin/update-worker', { method: 'POST', token: made.people[0].token, body: { sessionSlug: SLUG, cloudflareApiToken: TOKEN, bundleUrl: BUNDLE_URL, bundleManifestUrl: MANIFEST_URL } });
+  assert.equal(unsigned.status >= 400 && unsigned.status < 500, true, JSON.stringify(unsigned.body));
+  assert.equal(s.script.apiCalls, reached);
   assert.equal(s.script.uploads, 1);
   assert.equal(s.running(), oldBundle);
   assert.equal((await s.call(`/capabilities?slug=${SLUG}`)).body.release, '1.0.0');

@@ -62,6 +62,11 @@ const cloudflare = (options = {}) => {
     if (url.startsWith(`${API}/accounts?`)) return reply([{ id: ACCOUNT, name: 'Organiser' }]);
     if (url === `${SCRIPT}/settings`) {
       if (options.settingsStatus) return reply(null, options.settingsStatus);
+      // After an upload, Cloudflare's settings may show the earlier script for some reads.
+      if (state.staleBindings && state.staleReads > 0) {
+        state.staleReads -= 1;
+        return reply({ ...state.settings, bindings: state.staleBindings });
+      }
       return reply({ ...state.settings, bindings: state.bindings });
     }
     if (url === `${SCRIPT}/deployments` && method === 'GET') return reply({ deployments: [{ versions: state.versions }] });
@@ -77,6 +82,7 @@ const cloudflare = (options = {}) => {
       if (options.uploadStatus && !options.uploadAppliesAnyway) return reply(null, options.uploadStatus);
       const sent = new Map(metadata.bindings.map((binding) => [binding.name, binding]));
       const keptTypes = options.cloudflareKeeps || metadata.keep_bindings;
+      if (options.settingsLagReads) Object.assign(state, { staleBindings: state.bindings, staleReads: options.settingsLagReads });
       state.bindings = [
         ...state.bindings.filter((binding) => !sent.has(binding.name) && keptTypes.includes(binding.type)),
         ...sent.values(),
@@ -279,6 +285,26 @@ test('a failed way back says which version to restore by hand', async () => {
   assert.equal(result.body.reason, 'update_bindings_lost');
   assert.equal(result.body.previousVersionId, 'version-old');
   assert.match(result.body.error, /version-old/);
+});
+
+test('a value that could not be a token is refused before any request, and never quoted', async () => {
+  for (const apiToken of ['secret-part1\nsecret-part2', 'secret part', 'secret-\u00e9', 'secret\u0000']) {
+    const cf = cloudflare();
+    const result = await run(cf, { apiToken });
+    assert.deepEqual([result.status, result.body.reason], [400, 'update_token_rejected']);
+    assert.doesNotMatch(JSON.stringify(result.body), /secret/);
+    assert.deepEqual(cf.state.calls, []);
+  }
+});
+
+test('an accepted upload whose settings lag is still checked for lost bindings', async () => {
+  // Cloudflare takes the upload and drops the secrets, but its settings show the old script for a while.
+  const cf = cloudflare({ cloudflareKeeps: ['kv_namespace', 'durable_object_namespace', 'plain_text', 'ai'], settingsLagReads: 6 });
+  const waits = [];
+  const result = await run(cf, { wait: async (ms) => { waits.push(ms); } });
+  assert.equal(result.body.reason, 'update_rolled_back');
+  assert.equal(cf.state.rollbacks.length, 1);
+  assert.equal(waits.length > 4, true);
 });
 
 test('the token never appears in a reply', async () => {
