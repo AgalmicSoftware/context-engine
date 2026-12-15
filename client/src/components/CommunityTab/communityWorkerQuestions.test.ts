@@ -68,7 +68,8 @@ describe('loadCommunityWorkerQuestions', () => {
       reader: '',
     });
     expect(peekCacheSync).toHaveBeenCalledWith('questionsCache', 'wk', { clone: false });
-    expect(mergeWorkerCanonicalQuestionMetadata).toHaveBeenCalledWith(held, listing, mockIdentity);
+    // The session's settings go along: they say how a question's content is checked.
+    expect(mergeWorkerCanonicalQuestionMetadata).toHaveBeenCalledWith(held, listing, mockIdentity, publicAnswers);
     expect(jest.mocked(loadWorkerResponses).mock.calls[0][0]).toMatchObject({ account: '', sessionSlug: 'wk' });
     expect(mergeWorkerQuestionResponses).toHaveBeenCalledWith(withQuestions, [], 'wk', mockIdentity);
     expect(result).toEqual({ questionsCache: withAnswers.worker, answersPublic: true });
