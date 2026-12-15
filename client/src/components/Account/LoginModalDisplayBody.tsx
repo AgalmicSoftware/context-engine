@@ -244,6 +244,7 @@ type AccountUserPageProps = {
   sessionConfig?: unknown;
   networkChainId?: unknown;
   accountMenuRows?: React.ReactNode;
+  accountNote?: React.ReactNode;
   onAnalyzeLinkOpened?: () => void;
 };
 
@@ -607,6 +608,13 @@ const LoginModalDisplayBody = ({
       if (unsent > 0 && !window.confirm(question)) return;
       handleLogout();
     };
+    // Which Google account this is, beneath the address. Only this browser knows it.
+    const googleNote = googleEmail ? (
+      <p className={styles.accountGoogleEmail} data-testid="ce-account-window-google-email">
+        <GoogleMark />
+        <span>{googleEmail}</span>
+      </p>
+    ) : null;
     const menuRows = (agentRow: React.ReactNode) => (
       <>
         <AccountMenuRow icon={faBookmark} onClick={openBookmarks}>
@@ -627,13 +635,6 @@ const LoginModalDisplayBody = ({
       <CardBody id={styles.accountModalCard}>
         <div id={styles.accountModalPanel}>
           <div className={styles.accountModalBody}>
-            {googleEmail ? (
-              // Which Google account this is. Only this browser knows it; the profile below shows what others see.
-              <p className={styles.accountGoogleEmail} data-testid="ce-account-window-google-email">
-                <GoogleMark />
-                <span>{googleEmail}</span>
-              </p>
-            ) : null}
             {account ? (
               <div className={styles.accountModalProfileShell}>
                 <Suspense
@@ -653,12 +654,16 @@ const LoginModalDisplayBody = ({
                     sessionConfig={activeSessionConfig}
                     networkChainId={activeSessionNetworkChainId || undefined}
                     accountMenuRows={menuRows(renderAgentHandoffPanel())}
+                    accountNote={googleNote}
                     onAnalyzeLinkOpened={closeAccountDialog}
                   />
                 </Suspense>
               </div>
             ) : (
-              <AccountMenu>{menuRows(renderAgentHandoffPanel())}</AccountMenu>
+              <>
+                {googleNote}
+                <AccountMenu>{menuRows(renderAgentHandoffPanel())}</AccountMenu>
+              </>
             )}
             <div className={styles.accountModalControls}>
               <Suspense fallback={null}>

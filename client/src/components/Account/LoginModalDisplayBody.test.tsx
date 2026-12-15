@@ -5,8 +5,11 @@ import LoginModalDisplayBody, { SlowFallback, isLoginIssue, isPasskeyProblem } f
 // The profile, as the dialog's lazy chunk: it puts the dialog's rows in its own list.
 jest.mock('components/UserPage/UserPage', () => ({
   __esModule: true,
-  default: ({ accountMenuRows }: { accountMenuRows?: React.ReactNode }) => (
-    <ul data-testid="profile-menu">{accountMenuRows}</ul>
+  default: ({ accountMenuRows, accountNote }: { accountMenuRows?: React.ReactNode; accountNote?: React.ReactNode }) => (
+    <>
+      <div data-testid="profile-address">{accountNote}</div>
+      <ul data-testid="profile-menu">{accountMenuRows}</ul>
+    </>
   ),
 }));
 
@@ -515,9 +518,17 @@ describe('Continue with Google', () => {
     expect(handleGoogleFileDownload).toHaveBeenCalledTimes(1);
   });
 
-  it('names the Google account in the account window, and only for an account kept with Google', () => {
+  it('names the Google account in the account window, and only for an account kept with Google', async () => {
     renderBody({ loginComplete: true, googleEmail: '[redacted-email]' });
     expect(screen.getByTestId('ce-account-window-google-email')).toHaveTextContent('[redacted-email]');
+    cleanup();
+    // With the profile, the email goes to it, to stand beneath the address.
+    renderBody({
+      loginComplete: true,
+      account: '0x00000000000000000000000000000000000000aa',
+      googleEmail: '[redacted-email]',
+    });
+    expect(await screen.findByTestId('profile-address')).toHaveTextContent('[redacted-email]');
     cleanup();
     renderBody({ loginComplete: true });
     expect(screen.queryByTestId('ce-account-window-google-email')).not.toBeInTheDocument();

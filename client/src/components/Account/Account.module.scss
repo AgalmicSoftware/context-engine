@@ -2641,15 +2641,16 @@ button.passkeyButtonOutline:is(:hover, :focus, :active):not(:disabled) {
   color: var(--ce-status-danger-text);
 }
 
-// Signed in with Google: which Google account, above the profile.
+// Signed in with Google: which Google account, beneath the address.
 .accountGoogleEmail {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  margin: 0 0 10px;
+  margin: 6px 0 0;
   color: var(--ce-panel-text);
-  font-size: 0.95rem;
+  font-size: 0.9rem;
+  font-weight: 400;
   overflow-wrap: anywhere;
 
   svg {
