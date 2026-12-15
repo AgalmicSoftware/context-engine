@@ -368,6 +368,14 @@ test('set-config keeps ai.serviceTier to the known tiers and signs no one out', 
   for (const tier of ['turbo', 'Priority', 2, true]) {
     assert.deepEqual(save(tier), { ok: false, status: 400, error: 'ai.serviceTier must be one of default, priority, fast.' });
   }
+  // The OpenRouter privacy filter takes its two modes, or null for the default.
+  const saveZdr = (openrouterZdr) => applySessionConfigMutation({
+    existingConfig: initialized.config, mutation: { kind: 'set-config', incomingConfig: { ai: { openrouterZdr } } }, slug: 'session-a',
+  });
+  for (const mode of ['only', 'off', null]) assert.equal(saveZdr(mode).config?.ai.openrouterZdr, mode, String(mode));
+  for (const mode of ['prefer', true, '']) {
+    assert.deepEqual(saveZdr(mode), { ok: false, status: 400, error: 'ai.openrouterZdr must be one of only, off.' });
+  }
 });
 
 test('set-config accepts only the two context addition policies', () => {

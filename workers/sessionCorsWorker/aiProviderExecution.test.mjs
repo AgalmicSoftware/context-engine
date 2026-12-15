@@ -536,6 +536,39 @@ test('proxyOpenRouter gives an open thinking model room to think and sends no te
   assert.deepEqual(sent.provider, { zdr: true, data_collection: 'deny', require_parameters: true });
 });
 
+test('proxyOpenRouter follows the session’s zero-data-retention setting, on a caller’s own key too', async () => {
+  const ask = async (config, status = 200) => {
+    let sent = null;
+    const result = await proxyOpenRouter({
+      payload: { apiKey: 'sk-request', model: 'z-ai/glm-5.3', prompt: 'hello' },
+      config,
+      deps: {
+        json: createJsonStub(),
+        fetch: async (_url, init) => {
+          sent = JSON.parse(init.body);
+          return status === 200
+            ? Response.json({ choices: [{ message: { content: '{}' } }] })
+            : Response.json({ error: { message: 'No endpoints found.' } }, { status });
+        },
+      },
+    });
+    return { sent, result };
+  };
+  const strict = { zdr: true, data_collection: 'deny', require_parameters: true };
+  for (const ai of [undefined, {}, { openrouterZdr: 'only' }, { openrouterZdr: null }, { openrouterZdr: 'prefer' }]) {
+    assert.deepEqual((await ask({ ai })).sent.provider, strict, JSON.stringify(ai));
+  }
+  // Off drops the privacy filter and keeps the format one.
+  assert.deepEqual((await ask({ ai: { openrouterZdr: 'off' } })).sent.provider, { require_parameters: true });
+  // With the filter on, a no-route refusal names the model and the likely reason; without it, or on another error, it doesn't.
+  const refused = await ask({ ai: {} }, 404);
+  assert.equal(refused.result.status, 404);
+  assert.equal(refused.result.body.error,
+    'No endpoints found. This session only uses providers with zero data retention, and z-ai/glm-5.3 may have none.');
+  assert.equal((await ask({ ai: { openrouterZdr: 'off' } }, 404)).result.body.error, 'No endpoints found.');
+  assert.equal((await ask({ ai: {} }, 429)).result.body.error, 'No endpoints found.');
+});
+
 test('proxyOpenRouter preserves upstream error fallback to OpenRouter error', async () => {
   const result = await proxyOpenRouter({
     payload: {

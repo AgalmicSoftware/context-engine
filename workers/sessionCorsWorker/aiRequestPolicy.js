@@ -11,6 +11,8 @@ const taskName = (payload) => tasks.has(payload?.taskType) ? payload.taskType : 
 // picks one for a session's OpenAI text calls, and anything else is 'default'.
 export const OPENAI_FAST_SERVICE_TIERS = Object.freeze(['priority', 'fast']);
 export const SESSION_AI_SERVICE_TIERS = Object.freeze(['default', ...OPENAI_FAST_SERVICE_TIERS]);
+// `ai.openrouterZdr`: whether OpenRouter may route only to providers with zero data retention.
+export const OPENROUTER_ZDR_MODES = Object.freeze(['only', 'off']);
 const modelEntry = (entry, provider, fallback = DEFAULT_AI_MODEL) => {
   const obj = record(entry);
   return {

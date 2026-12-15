@@ -27,7 +27,7 @@ import { validateSessionContext } from '../../shared/sessionContext.mjs';
 import { validateGroupAgents, validateSessionAgent } from '../../shared/sessionAgent.mjs';
 import { validateAtlasQuestionSummaries } from '../../shared/atlasQuestionSummaries.mjs';
 import { validateSessionLinkReading } from '../../shared/sessionLinkReading.mjs';
-import { SESSION_AI_SERVICE_TIERS } from './aiRequestPolicy.js';
+import { OPENROUTER_ZDR_MODES, SESSION_AI_SERVICE_TIERS } from './aiRequestPolicy.js';
 import { ANSWER_STORE_COORDINATOR } from './answerStoreBinding.js';
 import { AI_DAILY_LIMIT_MAX, validAiDailyLimit } from './aiRateLimitPolicy.js';
 import {
@@ -423,6 +423,11 @@ export const applySessionConfigMutation = ({ existingConfig, mutation, slug } = 
     const serviceTier = incomingConfig.ai && typeof incomingConfig.ai === 'object' ? incomingConfig.ai.serviceTier : undefined;
     if (serviceTier !== undefined && serviceTier !== null && !SESSION_AI_SERVICE_TIERS.includes(serviceTier)) {
       return { ok: false, status: 400, error: `ai.serviceTier must be one of ${SESSION_AI_SERVICE_TIERS.join(', ')}.` };
+    }
+    // Whether OpenRouter may route only to providers with zero data retention; null is the default, only.
+    const zdr = incomingConfig.ai && typeof incomingConfig.ai === 'object' ? incomingConfig.ai.openrouterZdr : undefined;
+    if (zdr !== undefined && zdr !== null && !OPENROUTER_ZDR_MODES.includes(zdr)) {
+      return { ok: false, status: 400, error: `ai.openrouterZdr must be one of ${OPENROUTER_ZDR_MODES.join(', ')}.` };
     }
     if (hasOwn(incomingConfig, 'sessionAgent')) {
       const sessionAgent = validateSessionAgent(incomingConfig.sessionAgent);

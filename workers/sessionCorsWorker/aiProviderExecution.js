@@ -20,7 +20,11 @@ const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
 const OPENROUTER_CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
 // Route only to providers that keep no prompts or replies (zero data retention), never to ones that
 // may store them, and only to ones that take every parameter sent, so a JSON schema is never ignored.
-const OPENROUTER_PROVIDER_PREFERENCES = Object.freeze({ zdr: true, data_collection: 'deny', require_parameters: true });
+// A session's `ai.openrouterZdr`: 'off' lets OpenRouter route to any provider; anything else, a config that says
+// nothing included, asks only for providers with zero data retention. Calls on a caller's own key follow it too.
+// `require_parameters` is about the reply's format, not privacy, so it is always sent.
+const OPENROUTER_ZDR_ONLY = Object.freeze({ zdr: true, data_collection: 'deny' });
+const openRouterZdrOnly = (config) => config?.ai?.openrouterZdr !== 'off';
 
 export const CUSTOM_RPC_URL_OVERRIDE_REQUIRES_REQUEST_KEY_ERROR =
   'Custom provider rpcUrl override requires a request apiKey/rpcKey.';
@@ -338,10 +342,11 @@ export const proxyOpenRouter = async ({
   } = payload || {};
   const isReasoning = isChatReasoningModel({ model, thinking: payload?.thinking === true, provider: 'openrouter' });
 
+  const zdrOnly = openRouterZdrOnly(config);
   const body = {
     model: model || 'openrouter/auto',
     messages: messages || [{ role: 'user', content: String(prompt || '') }],
-    provider: { ...OPENROUTER_PROVIDER_PREFERENCES },
+    provider: { ...(zdrOnly ? OPENROUTER_ZDR_ONLY : {}), require_parameters: true },
   };
   if (response_format) body.response_format = response_format;
   if (payload?.tools) body.tools = payload.tools;
@@ -380,7 +385,11 @@ export const proxyOpenRouter = async ({
     const retryAfter = response.headers?.get?.('retry-after');
     const responseHeaders = new Headers(baseHeaders);
     if (retryAfter) responseHeaders.set('retry-after', retryAfter);
-    return json({ error: data?.error?.message || 'OpenRouter error', details: data }, response.status,
+    // OpenRouter answers 404 when no provider fits what was asked, which under this setting is most likely the filter.
+    const noRoute = zdrOnly && response.status === 404
+      ? ` This session only uses providers with zero data retention, and ${body.model} may have none.`
+      : '';
+    return json({ error: `${data?.error?.message || 'OpenRouter error'}${noRoute}`, details: data }, response.status,
       retryAfter ? responseHeaders : baseHeaders);
   }
 
