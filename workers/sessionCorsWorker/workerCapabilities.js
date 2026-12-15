@@ -63,6 +63,9 @@ export const FEATURES = Object.freeze([
   // manualInputEnabled, POST /manual-input/grant and the check on uploads marked as an admin's manual input; an
   // older Worker refuses the key on save and stores such a record unchecked.
   MANUAL_INPUT_FEATURE,
+  // ai.openrouterZdr: whether OpenRouter may route only to providers with zero data retention. An older Worker
+  // ignores the key, so a site checks before it saves 'only'.
+  'openrouter_zdr_v1',
   'participant_context_links_v1',
   'participant_context_v1',
   'recovery_key_export',

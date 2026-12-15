@@ -200,15 +200,18 @@ const withoutWidenings = (before, after) => {
   }));
 };
 
+const AI_FIELDS_OUTSIDE_AUTHORITY = new Set(['serviceTier', 'openrouterZdr']);
+
 const authorityView = (config, additiveInvites) => {
   const result = without(config, CONTENT_FIELDS);
   if (record(result.agentHttp) && additiveInvites) {
     result.agentHttp = without(result.agentHttp, new Set(['invites']));
     if (!Object.keys(result.agentHttp).length) delete result.agentHttp;
   }
-  // The AI provider's processing tier changes speed and price, not who may do what.
-  if (record(result.ai) && Object.hasOwn(result.ai, 'serviceTier')) {
-    result.ai = without(result.ai, new Set(['serviceTier']));
+  // The AI provider's processing tier changes speed and price, and OpenRouter's zero-data-retention choice which
+  // providers a request may reach; the Worker reads both on each call, and neither changes who may do what.
+  if (record(result.ai)) {
+    result.ai = without(result.ai, AI_FIELDS_OUTSIDE_AUTHORITY);
     if (!Object.keys(result.ai).length) delete result.ai;
   }
   return result;

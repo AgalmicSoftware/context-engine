@@ -372,7 +372,13 @@ test('set-config keeps ai.serviceTier to the known tiers and signs no one out', 
   const saveZdr = (openrouterZdr) => applySessionConfigMutation({
     existingConfig: initialized.config, mutation: { kind: 'set-config', incomingConfig: { ai: { openrouterZdr } } }, slug: 'session-a',
   });
-  for (const mode of ['only', 'off', null]) assert.equal(saveZdr(mode).config?.ai.openrouterZdr, mode, String(mode));
+  for (const mode of ['only', 'off', null]) {
+    const saved = saveZdr(mode);
+    assert.equal(saved.config?.ai.openrouterZdr, mode, String(mode));
+    // The Worker reads it on each call and it changes nobody's rights, so it signs no one out.
+    assert.equal(saved.config.authzEpoch, initialized.config.authzEpoch, String(mode));
+  }
+  assert.ok(FEATURES.includes('openrouter_zdr_v1'));
   for (const mode of ['prefer', true, '']) {
     assert.deepEqual(saveZdr(mode), { ok: false, status: 400, error: 'ai.openrouterZdr must be one of only, off.' });
   }
