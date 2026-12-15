@@ -104,7 +104,7 @@ import {
 } from './workerGroups.js';
 import { WORKER_GROUP_ADMINS_MAX, readWorkerGroupAdminAddresses } from '../../shared/workerGroupAdmins.mjs';
 import { QUESTION_IDS_FIELD } from '../../shared/questions/questionId.mjs';
-import { QUESTION_CONTENT_EXISTS, recentQuestionContentClaims } from './questionContent.js';
+import { QUESTION_CONTENT_CHANGED, QUESTION_CONTENT_EXISTS, recentQuestionContentClaims } from './questionContent.js';
 
 const SPONSORED_DEPLOY_RECORD_KEY = 'sponsored-deploy';
 const STORAGE_LEGACY_SCAN_KEY_PREFIX = 'storage-legacy-scan:';
@@ -3028,6 +3028,7 @@ export class SessionWriteCoordinator {
         return jsonResponse({
           error: error.message || 'Storage publication failed.',
           ...(error.reason === QUESTION_CONTENT_EXISTS ? { reason: error.reason, questionId: error.questionId, hidden: error.hidden === true } : {}),
+          ...(error.reason === QUESTION_CONTENT_CHANGED ? { reason: error.reason } : {}),
         }, error.status || 503);
       }
     });

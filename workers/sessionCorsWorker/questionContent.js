@@ -22,6 +22,8 @@ export const questionContentExists = (questionId, hidden = false) => ({
 const refused = (error, reason = 'question_content_hash_invalid') => ({ ok: false, status: 400, error, reason });
 /** A stored question uploaded again with other wording: it would have to be a new question. */
 export const QUESTION_CONTENT_CHANGED = 'question_content_changed';
+export const questionContentChanged = () =>
+  refused('The content hash does not match this question as it was first published.', QUESTION_CONTENT_CHANGED);
 
 // What an uploaded question's content hashes to: '' for a locked one, which
 // carries no hash so its wording cannot be guessed from one. A `contentHash`
@@ -39,9 +41,7 @@ export const checkQuestionContent = ({ question, resourceId, firstContentHash })
   } catch { /* content that cannot be hashed carries no hash */ }
   const expected = isQuestionHash(firstContentHash) ? firstContentHash : contentHash;
   if (supplied !== undefined && (!expected || supplied !== expected)) {
-    return isQuestionHash(firstContentHash)
-      ? refused('The content hash does not match this question as it was first published.', QUESTION_CONTENT_CHANGED)
-      : refused('The content hash does not match this question.');
+    return isQuestionHash(firstContentHash) ? questionContentChanged() : refused('The content hash does not match this question.');
   }
   return { ok: true, contentHash };
 };
@@ -56,6 +56,12 @@ export const recentQuestionContentClaims = (storage, now = Date.now) => ({
   async read(contentHash) {
     const entry = (await storage.get(RECENT_KEY))?.[contentHash];
     return Array.isArray(entry) && now() - entry[1] < RECENT_MS ? entry[0] : '';
+  },
+  // The content a question just claimed: its owner record, where that is kept, can be as late as the claim.
+  async claimOf(questionId) {
+    const found = Object.entries((await storage.get(RECENT_KEY)) || {})
+      .find(([, entry]) => Array.isArray(entry) && entry[0] === questionId && now() - entry[1] < RECENT_MS);
+    return found ? found[0] : '';
   },
   async write(contentHash, questionId) {
     const at = now();

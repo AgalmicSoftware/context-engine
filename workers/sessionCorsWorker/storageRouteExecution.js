@@ -77,7 +77,7 @@ import {
   writeStorageResourceHidden,
   writeStorageResourceOwner,
 } from './storageResourceOwnership.js';
-import { checkQuestionContent, questionContentExists } from './questionContent.js';
+import { checkQuestionContent, questionContentChanged, questionContentExists } from './questionContent.js';
 import { isQuestionHash, usesRandomQuestionIds } from '../../shared/questions/questionId.mjs';
 import { checkCoordinatedAuthRateLimit, checkCoordinatedLegacyStorageOwner, coordinateResponseUploadReceipt, settleCoordinatedAuthRateKey } from './sessionWriteCoordinator.js';
 import { callSessionConfigCoordinator, executeCoordinatedStoragePublication, noteSessionAnswerStore, SUPERSEDED_AUTHORITY_ERROR } from './sessionConfigAuthority.js';
@@ -1589,6 +1589,10 @@ export const publishCloudflareOwnedStorageMetadata = async ({ env, config, slug,
   // a second question that says the same is refused here, one publication at a time.
   const claimsContent = createOwner && !owner && resource === 'questions' && isQuestionHash(questionContent) && usesRandomQuestionIds(config);
   if (claimsContent) {
+    // An id that claimed other content moments ago is a stored question being
+    // reworded, though its owner record does not show yet.
+    const justClaimed = await recentClaims?.claimOf(metadata.resourceId);
+    if (justClaimed && justClaimed !== questionContent) throw Object.assign(new Error(questionContentChanged().error), questionContentChanged());
     const claimedBy = (await recentClaims?.read(questionContent)) || await readQuestionContentClaim({ index, slug, contentHash: questionContent });
     if (claimedBy && claimedBy !== metadata.resourceId) {
       const exists = await repeatedQuestion({ index, slug, questionId: claimedBy });
@@ -2080,6 +2084,7 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
       return responseJson(deps, {
         error: result.body?.error || 'Storage publication is unavailable; retry.',
         ...(result.body?.reason === questionContentExists('').reason ? questionContentExists(result.body.questionId, result.body.hidden === true) : {}),
+        ...(result.body?.reason === questionContentChanged().reason ? { reason: result.body.reason } : {}),
       }, result.status || 503, baseHeaders);
     }
     // Unsettled, the same bytes stay free to add again for an hour.

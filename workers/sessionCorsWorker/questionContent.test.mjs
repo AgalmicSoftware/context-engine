@@ -105,6 +105,18 @@ test('a session with random question IDs refuses a second readable question that
   assert.deepEqual([raced.status, raced.body.reason, raced.body.questionId], [409, 'question_content_exists', first.id]);
   s.env.CE_STORAGE_INDEX_KV.get = read;
   assert.equal(await s.listed(), 1);
+  // The same lag on a new question's owner record: reworded and sent again at once, it is still
+  // told as a stored question whose wording changed, and its first wording stays claimed.
+  const fresh = question('Just published.');
+  assert.equal((await author.add(fresh)).status, 200);
+  s.env.CE_STORAGE_INDEX_KV.get = async (key, ...rest) => (String(key) === `${OWNER_KEYS}${fresh.id}` ? null : read.call(s.env.CE_STORAGE_INDEX_KV, key, ...rest));
+  const rewordedAtOnce = await author.add({ ...fresh, prompt: 'Just reworded.' });
+  assert.deepEqual([rewordedAtOnce.status, rewordedAtOnce.body.reason], [400, 'question_content_changed'], JSON.stringify(rewordedAtOnce.body));
+  assert.equal((await author.add(fresh)).status, 200, 'the same wording may be sent again');
+  s.env.CE_STORAGE_INDEX_KV.get = read;
+  assert.equal(JSON.parse(s.kv.get(`${OWNER_KEYS}${fresh.id}`)).contentHash, questionContentHash(fresh));
+  // Two stored versions of the new question, none of them the reworded one.
+  assert.equal(await s.listed(), 3);
 
   // Its author may store the same question again, and other content is free.
   assert.equal((await author.add({ ...first, contentHash })).status, 200);

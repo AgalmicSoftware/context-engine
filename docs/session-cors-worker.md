@@ -4322,7 +4322,8 @@ In such a session:
   When a session admin has hidden that question the reply also carries
   `hidden: true`, and the question still cannot be added again. The session's
   coordinator remembers its last claims for ten minutes, since KV can answer
-  "not there" just after a write.
+  "not there" just after a write; by the same record it tells a question
+  published moments ago that is sent again with other wording.
 - A locked question carries no content hash, so its wording cannot be guessed
   from one, and is never checked for a repeat. One that carries a hash is
   refused.
