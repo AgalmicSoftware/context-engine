@@ -1,6 +1,13 @@
 import { validInterviewSettings } from '../../../../shared/interviewSettings.mjs';
 import { tr } from '../../utilities/i18n/translate';
 
+// A missing sharing preference means "on" in saved sessions. Only Create supplies
+// the new default, leaving invalid inputs intact for the existing validation.
+export const withNewSessionInterviewDefaults = (value: unknown) =>
+  value === undefined || (value && typeof value === 'object' && !Array.isArray(value))
+    ? { shareDraftChangesByDefault: false, ...value }
+    : value;
+
 export const getSessionWizardInterviewValidationError = (value: unknown): string => {
   if (value === undefined) return '';
   if (!value || typeof value !== 'object' || Array.isArray(value)) return tr('Check the interview settings.');

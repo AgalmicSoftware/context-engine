@@ -141,6 +141,7 @@ describe('session setup option compatibility across publication boundaries', () 
       export: { scope: entry.scope },
     });
     expect(written.config.interviewMode.openingPrompt).toBe('What should change?');
+    expect(written.config.interviewMode.shareDraftChangesByDefault).toBe(false);
     const replay = applySessionConfigMutation({
       existingConfig: written.config,
       mutation: { kind: 'set-config', incomingConfig: config },

@@ -196,7 +196,9 @@ export const normalizeSessionWizardDraftShape = (draftIn: AnyRecord = {}): AnyRe
     draft.interviewModeEnabled = typeof interviewMode.enabled === 'boolean' ? interviewMode.enabled : true;
   }
   draft.interviewMode = {
-    ...normalizeInterviewSettings(draft.interviewMode),
+    ...normalizeInterviewSettings(interviewMode),
+    // Old or invalid cache entries must never opt a new draft into sharing.
+    shareDraftChangesByDefault: interviewMode.shareDraftChangesByDefault === true,
     enabled: draft.interviewModeEnabled !== false,
     provider: REALTIME_INTERVIEW_PROVIDER,
     realtimeModel: normalizeRealtimeInterviewModel(interviewMode.realtimeModel),
@@ -257,6 +259,7 @@ export const buildSessionWizardDefaultTemplate = (): AnyRecord => {
   draft.interviewModeEnabled = true;
   draft.interviewMode = {
     ...normalizeInterviewSettings(draft.interviewMode),
+    shareDraftChangesByDefault: false,
     enabled: true,
     provider: REALTIME_INTERVIEW_PROVIDER,
     realtimeModel: DEFAULT_REALTIME_INTERVIEW_MODEL,

@@ -333,12 +333,16 @@ describe('Talk it through on the page', () => {
     expect(h.props.onApply).not.toHaveBeenCalled();
   });
 
-  it('keeps the interview settings a change leaves out, for the next call before the page re-renders', async () => {
+  it.each([undefined, true])('keeps interview settings through a partial voice edit (sharing %s)', async (sharing) => {
     const h = setup({
       draft: draftOf({
         sessionName: 'Library hours',
         interviewModeEnabled: true,
-        interviewMode: { openingMode: 'auto', steeringPrompt: 'Ask about weekends.' },
+        interviewMode: {
+          openingMode: 'auto',
+          steeringPrompt: 'Ask about weekends.',
+          ...(sharing === undefined ? {} : { shareDraftChangesByDefault: sharing }),
+        },
       }),
     });
     await h.connected();
@@ -358,6 +362,7 @@ describe('Talk it through on the page', () => {
     const read = JSON.parse((send.mock.calls[1] as unknown as [{ item: { output: string } }])[0].item.output);
     expect(read.interviewMode).toEqual({
       ...DRAFT.interviewMode,
+      shareDraftChangesByDefault: sharing ?? false,
       openingMode: 'owner',
       openingPrompt: 'Which hours suit you?',
       steeringPrompt: 'Ask about weekends.',

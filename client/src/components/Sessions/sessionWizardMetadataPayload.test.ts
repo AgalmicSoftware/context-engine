@@ -23,6 +23,13 @@ describe('normalizeSessionWizardDefaultFeaturedSbtMetadata', () => {
 });
 
 describe('resolveSessionWizardMetadataPayloadBase', () => {
+  it('publishes opt-in research for new registry drafts, including partial interview settings', () => {
+    for (const interviewMode of [undefined, { steeringPrompt: 'Be brief' }, { shareDraftChangesByDefault: true }]) {
+      const metadata = resolveSessionWizardMetadataPayloadBase({ draft: { interviewMode } });
+      expect(metadata.interviewMode).toEqual({ shareDraftChangesByDefault: false, ...interviewMode });
+    }
+  });
+
   it('describes base metadata identity without mutating the draft or owning upload effects', () => {
     const draft = {
       sessionName: ' Writers Room ',
