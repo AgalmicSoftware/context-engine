@@ -17,9 +17,12 @@ export const readSetupAddressChoices = (search: string = currentSearch()): Setup
   };
 };
 
-/** The set-up page's own address with the choices this one asks for, for links that come back to it. */
-export const setupPageUrl = (): string => {
-  if (typeof window === 'undefined') return '/new';
+/** The choices this address asks for, as the query of an address that leads back to the set-up page. */
+export const setupAddressQuery = (): string => {
   const query = new URLSearchParams(readSetupAddressChoices()).toString();
-  return `${window.location.origin}/new${query ? `?${query}` : ''}`;
+  return query ? `?${query}` : '';
 };
+
+/** The set-up page's own address with the choices this one asks for, for links that come back to it. */
+export const setupPageUrl = (): string =>
+  typeof window === 'undefined' ? '/new' : `${window.location.origin}/new${setupAddressQuery()}`;

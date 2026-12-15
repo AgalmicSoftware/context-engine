@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { createLogger } from '../../utilities/logging';
 import { buildPublicRoute } from '../../utilities/ui/publicUrl.js';
+import { setupAddressQuery } from './setup/setupAddressChoices';
 import {
   clearSessionWizardDraftCache,
   readSessionWizardDraftCache,
@@ -174,6 +175,7 @@ export const startFreshSessionWizard = ({
   if (!clearResult.ok) return clearResult;
   const settlementClearResult = clearWorkerSettlement(settlement || {});
   if (!settlementClearResult.ok) return settlementClearResult;
-  navigate(buildPublicRoute('/new'));
+  // The next session is asked for the same way as this one.
+  navigate(`${buildPublicRoute('/new')}${setupAddressQuery()}`);
   return clearResult;
 };
