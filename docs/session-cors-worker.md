@@ -3886,7 +3886,10 @@ Signed login/bootstrap requests:
     a member no audience admits gets `session_agent_not_admitted`. A missing
     or invalid `groupId` answers `400` (`group_agent_group_required`); a group
     record that can't be read answers `503`; the other refusals keep the
-    Session Agent's reasons.
+    Session Agent's reasons. In an ended session, or one with AI turned off,
+    `status` still reads `on: true` for the group's members and session
+    admins, with `closed` saying why (`session_ended`, `ai_disabled`), and
+    `on: false` for everyone else; `ask` refuses everyone alike.
   - What it reads, for every asker, a session admin included: the session's
     context; files and links open to everyone and those locked to this group
     that the asker may read; and, for Detailed answers, members' answers from

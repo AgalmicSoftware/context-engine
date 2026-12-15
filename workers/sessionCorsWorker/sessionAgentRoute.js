@@ -581,10 +581,11 @@ export const dispatchSessionAgentRoute = async ({ path, body, config, slug, addr
   // scopes; each question checks them afresh before anything is read.
   if (isStatus) {
     const closed = ended ? 'session_ended' : aiOff ? 'ai_disabled' : '';
-    // A group's status is worked out even when closed, to tell its members from everyone else.
+    // A group's status is worked out even when closed, to tell its members from everyone else. With the
+    // session's AI off no sign-in holds the AI scope, so there it is the rest that tells them apart.
     const [resolved, own] = await Promise.all([
       (closed && !ofGroup) || !openToThem ? { ok: false } : resolveAsker({
-        setting, config, address, groupId, aiScope: scopes?.ai === true, access: accessFor({ env, config, slug, address, scopes, deps }),
+        setting, config, address, groupId, aiScope: scopes?.ai === true || (ofGroup && aiOff), access: accessFor({ env, config, slug, address, scopes, deps }),
       }).then((admitted) => requireAnswered({ env, slug, setting, config, groupId, asker: admitted, address, deps })),
       canOptOut(address) ? store(env, slug, 'read', { address }) : { ok: true, body: {} },
     ]);

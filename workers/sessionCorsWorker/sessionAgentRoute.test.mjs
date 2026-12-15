@@ -1277,6 +1277,24 @@ test('only a group’s members and admins may ask its agent, whatever its audien
   assert.deepEqual([closed.on, closed.answers, closed.closed], [true, null, 'session_ended']);
   for (const groupId of ['circle', 'no-such-group']) assert.equal((await askGroup(h, groupId, { address: OTHER })).status, (await askGroup(h, 'circle', { address: MEMBER })).status);
   h.state.config.sessionEndsAt = endsAt;
+  // And in one with AI turned off, where no sign-in holds the AI scope: a member and a session admin are told
+  // why the agent answers no one, as the Session Agent's status tells them, and everyone else nothing.
+  h.state.config.scopes = { ai: false };
+  const noAi = { scopes: { ai: false, storage: true }, current: { ai: false } };
+  for (const address of [MEMBER, ADMIN]) {
+    const off = (await askGroup(h, 'circle', { path: '/group-agent/status', address, ...noAi })).body;
+    assert.deepEqual(off, { on: true, answers: null, audience: null, optedOut: false, unattributed: false, recording: false, closed: 'ai_disabled' }, address);
+  }
+  for (const groupId of ['circle', 'no-such-group']) {
+    assert.deepEqual((await askGroup(h, groupId, { path: '/group-agent/status', address: OTHER, ...noAi })).body, offStatus, groupId);
+    assert.deepEqual((await askGroup(h, groupId, { path: '/group-agent/status', address: ADMIN, ...noAi })).body.on, groupId === 'circle', groupId);
+    // A question is refused for the same reason whoever asks and whatever group they name.
+    for (const address of [MEMBER, OTHER]) {
+      const refused = await askGroup(h, groupId, { address, ...noAi });
+      assert.deepEqual([refused.status, refused.body.reason, refused.calls.ai], [403, 'ai_disabled', []], `${address} ${groupId}`);
+    }
+  }
+  h.state.config.scopes = {};
   // A session admin is told the same of a group with no agent.
   const none = await askGroup(h, 'no-such-group', { address: ADMIN });
   assert.deepEqual([none.status, none.body, none.calls.ai], noAgent);
