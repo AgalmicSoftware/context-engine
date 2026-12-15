@@ -2031,10 +2031,32 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
     await enqueueResponseAnalysis(storageRef.id, publishedMetadata, publishedBytes);
     return responseJson(deps, { id: storageRef.id, storageRef, ...(replayed ? { replayed: true } : {}) }, 200, baseHeaders);
   };
+  // This session's answers, and no other session's, go to its coordinator.
+  const answersInCoordinator = resource === 'responses' && !!index.keepsAnswers?.(slug);
+  // This attempt is over, so its request id need not wait the lease out
+  // (`remove`: nothing was stored, and the id is free again). After a busy
+  // reply the write may still have landed; the retry keeps this attempt's id,
+  // and the answer store holds one row for an id. With a bucket the payload is
+  // written apart from its row, so there the lease stays.
+  const releaseUploadReceipt = async (remove = false) => {
+    if (!uploadReceipt || (canWriteR2 && !remove)) return;
+    await coordinateResponseUploadReceipt({ env, slug, responder: uploader, operation: 'release',
+      payload: { requestId, attemptId: uploadReceipt.attemptId, ...(remove ? { remove } : {}) } });
+  };
+  const answerStoreBusy = async (error) => {
+    await releaseUploadReceipt();
+    return responseJson(deps, { error: error.message, reason: 'answer_store_unavailable' }, 503, baseHeaders);
+  };
   // An earlier attempt may still be writing its own target, so a retry only
   // adopts a target whose row was already published and otherwise writes its own.
   for (const priorId of uploadReceipt?.resumed ? uploadReceipt.priorStorageIds || [] : []) {
-    const stored = await index.get(buildIndexKey({ slug, resource, id: priorId }));
+    let stored;
+    try {
+      stored = await index.get(buildIndexKey({ slug, resource, id: priorId }));
+    } catch (error) {
+      if (!answersInCoordinator || error?.status !== 503) throw error;
+      return answerStoreBusy(error);
+    }
     if (stored == null) continue;
     let published;
     try { published = typeof stored === 'string' ? JSON.parse(stored) : stored; } catch { /* fail closed below */ }
@@ -2044,8 +2066,6 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
     return finishUpload(storageRef, undefined, undefined, true);
   }
 
-  // This session's answers, and no other session's, go to its coordinator.
-  const answersInCoordinator = resource === 'responses' && !!index.keepsAnswers?.(slug);
   if (canWriteR2) {
     await r2.put(objectKey, bytesToStore, {
       httpMetadata: { contentType: metadata.contentType },
@@ -2068,10 +2088,12 @@ const handleCloudflareUpload = async ({ env, config, slug, uploaderAddress, auth
       await index.putAnswer({ slug, id, metadata: serializedMetadata, listMetadata: storageIndexPutOptions(metadata)?.metadata,
         payload: canWriteR2 ? '' : serializedKvPayload });
     } catch (error) {
-      if (error?.status === 413) return responseJson(deps, { error: error.message }, 413, baseHeaders);
+      if (error?.status === 413) {
+        await releaseUploadReceipt(true);
+        return responseJson(deps, { error: error.message }, 413, baseHeaders);
+      }
       if (error?.status !== 503) throw error;
-      // The receipt's lease lets the same request id store it on a retry.
-      return responseJson(deps, { error: error.message, reason: 'answer_store_unavailable' }, 503, baseHeaders);
+      return answerStoreBusy(error);
     }
   } else if (owned || metadata.contextSource) {
     const publish = deps?.executeCoordinatedStoragePublication || executeCoordinatedStoragePublication;

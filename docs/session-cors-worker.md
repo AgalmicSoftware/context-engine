@@ -2680,6 +2680,14 @@ R2 / Durable Objects:
   reservation. A superseded attempt may still be writing, so a retry never writes
   an earlier attempt's storage ID: it adopts an earlier target whose index entry
   is already published, without writing, or else writes its own storage ID.
+  On a session that keeps its answers in its coordinator (`answerStore:
+  'coordinator-v1'`), an attempt whose call to the answer store got no answer
+  (`503 answer_store_unavailable`) gives its lease up, so the retry runs at once.
+  That retry keeps the attempt's storage ID: it adopts the row if the write did
+  land, and otherwise writes it again, and the store holds one row for an ID, so a
+  write that lands late cannot make a second. With an R2 bucket the payload is
+  written apart from its row, and the lease is kept. An answer the store refuses
+  as too large (`413`) gives its request id back, since nothing was stored.
   Settlement accepts only the current or an earlier target. A superseded attempt
   that publishes late asks the coordinator to withdraw its target, then deletes
   its own index entry and payload; the coordinator refuses once a retry has

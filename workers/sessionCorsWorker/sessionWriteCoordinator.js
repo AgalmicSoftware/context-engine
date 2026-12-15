@@ -609,6 +609,7 @@ export class SessionWriteCoordinator {
     const reserve = operation === 'reserve';
     const settle = operation === 'settle';
     const withdraw = operation === 'withdraw';
+    const release = operation === 'release';
     const checkWithdrawn = operation === 'withdrawn';
     const storageId = toTrimmedString(payload?.storageId);
     if (checkWithdrawn) {
@@ -634,7 +635,8 @@ export class SessionWriteCoordinator {
     }
     const createdAt = toTrimmedString(payload?.createdAt);
     if ((reserve && (!isSafeCloudflareStorageRefId(storageId) || !Number.isFinite(Date.parse(createdAt)))) ||
-        (withdraw && (!isSafeCloudflareStorageRefId(storageId) || !toTrimmedString(payload?.attemptId)))) {
+        (withdraw && (!isSafeCloudflareStorageRefId(storageId) || !toTrimmedString(payload?.attemptId))) ||
+        (release && !toTrimmedString(payload?.attemptId))) {
       return jsonResponse({ error: 'Invalid upload receipt target.' }, 400);
     }
     let storageRef;
@@ -670,6 +672,20 @@ export class SessionWriteCoordinator {
           await transaction.put(key, { ...record, priorStorageIds: record.priorStorageIds.filter(id => id !== storageId) });
         }
         await transaction.put(`upload-withdrawn:${storageId}`, { expiresAt: nowMs + 300_000 });
+        return { status: 200, ok: true };
+      }
+      if (release) {
+        // The attempt that holds the lease says its write was refused, so its
+        // request id need not wait the lease out. `remove` says nothing was
+        // written: the id is then free again, unless an earlier attempt's
+        // write may still land. Otherwise the next attempt writes this same
+        // target, which the answer store keeps as one row even if the refused
+        // write did land.
+        if (record?.state !== 'pending' || record.attemptId !== payload.attemptId) {
+          return { status: 409, error: 'Upload attempt no longer owns this receipt.', reason: 'upload_attempt_superseded' };
+        }
+        if (payload.remove === true && !record.priorStorageIds?.length && !record.retried) await transaction.delete(key);
+        else await transaction.put(key, { ...record, leaseUntil: nowMs, released: true });
         return { status: 200, ok: true };
       }
       if (settle) {
@@ -721,17 +737,24 @@ export class SessionWriteCoordinator {
       // A superseded attempt may still be writing its target, so a retry never
       // writes that target again. It keeps the first timestamp and may adopt an
       // earlier target only after that target's row was published.
-      const target = resumed ? { storageId, createdAt: record.createdAt, reservedAt: record.reservedAt,
-        priorStorageIds: [...(record.priorStorageIds || []), record.storageId].slice(-MAX_PRIOR_UPLOAD_TARGETS) }
-        : { storageId, createdAt, reservedAt: nowMs };
+      // A released attempt is over and its one write was a single call to the
+      // answer store, so its retry keeps the target; `retried` records that a
+      // write to it may have landed.
+      const sameTarget = resumed && record.released === true;
+      const target = sameTarget ? { storageId: record.storageId, createdAt: record.createdAt, reservedAt: record.reservedAt,
+        priorStorageIds: record.priorStorageIds || [], retried: true }
+        : resumed ? { storageId, createdAt: record.createdAt, reservedAt: record.reservedAt,
+          priorStorageIds: [...(record.priorStorageIds || []), record.storageId].slice(-MAX_PRIOR_UPLOAD_TARGETS) }
+          : { storageId, createdAt, reservedAt: nowMs };
       const attemptId = createAttemptId(this.crypto);
       // A bundle is refused when one of its answers is at its limit, but adds
       // to no answer's count: each answer is stored, and counted, on its own.
       await transaction.put(key, { state: 'pending', attemptId, payloadDigest, leaseUntil: nowMs + UPLOAD_RECEIPT_LEASE_MS, person,
         ...(bundle ? { bundle, questionKeys: [] } : { questionKeys }), ...target });
       await this.pruneUploadReceipts(transaction, nowMs);
+      // The route adopts a listed target whose row is already published, the kept one included.
       return { status: 200, kind: 'execute', attemptId, storageId: target.storageId, createdAt: target.createdAt,
-        priorStorageIds: target.priorStorageIds || [], resumed };
+        priorStorageIds: [...(target.priorStorageIds || []), ...(sameTarget ? [target.storageId] : [])], resumed };
     });
     await this.scheduleUploadReceiptCleanup();
     const { status, ...body } = result;
@@ -3890,6 +3913,7 @@ export class SessionWriteCoordinator {
       if (url.pathname === '/upload-receipts/reserve') return this.executeUploadReceipt(payload);
       if (url.pathname === '/upload-receipts/settle') return this.executeUploadReceipt(payload, 'settle');
       if (url.pathname === '/upload-receipts/withdraw') return this.executeUploadReceipt(payload, 'withdraw');
+      if (url.pathname === '/upload-receipts/release') return this.executeUploadReceipt(payload, 'release');
       if (url.pathname === '/upload-receipts/withdrawn') return this.executeUploadReceipt(payload, 'withdrawn');
     }
     if (url.pathname.startsWith('/session-config/') && url.hostname !== 'session-coordinator.internal') {
@@ -4216,7 +4240,7 @@ export const coordinateResponseUploadReceipt = async ({ env, slug, responder, op
     const normalizedSlug = resolveCoordinatorSessionSlugStorageKey(slug);
     const owner = await sha256Hex(`upload-receipts:${normalizedSlug}:${toTrimmedString(responder).toLowerCase()}`);
     const stub = env.CE_SESSION_COORDINATOR.get(env.CE_SESSION_COORDINATOR.idFromName(owner));
-    if (!stub?.fetch || !['reserve', 'settle', 'withdraw', 'withdrawn'].includes(operation)) return unavailable;
+    if (!stub?.fetch || !['reserve', 'settle', 'withdraw', 'withdrawn', 'release'].includes(operation)) return unavailable;
     const response = await stub.fetch(`https://session-coordinator.internal/upload-receipts/${operation}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...payload, responder: toTrimmedString(responder).toLowerCase(), diagnostics: { slug: normalizedSlug, owner } }),
