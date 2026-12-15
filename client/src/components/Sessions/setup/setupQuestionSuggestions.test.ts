@@ -91,7 +91,7 @@ describe('setup question suggestions', () => {
     expect(before).toContain('Write for residents, not experts.');
     expect(before).toContain('- The library should open on Sundays.');
     expect(prompt).toContain(
-      'Write at most 5 questions, using only these types: binary,freeform,rating,multichoice,quadratic.',
+      'Write at most 10 questions, using only these types: binary,freeform,rating,multichoice,quadratic.',
     );
     expect(prompt).toContain('Suggested tags: budget, library.');
   });
@@ -275,9 +275,30 @@ describe('setup question suggestions', () => {
       { ...existing },
     ];
     const data = reply([binary(''), binary('OPEN LATE. '), binary('New hours.'), binary('NEW HOURS.')]);
-    expect(readSuggestedQuestions(data, 5, current)).toEqual([
-      { type: 'binary', prompt: 'New hours.', tags: ['budget'] },
-    ]);
+    expect(readSuggestedQuestions(data, current)).toEqual([{ type: 'binary', prompt: 'New hours.', tags: ['budget'] }]);
+  });
+
+  it('keeps the valid drafts after the fifth row without paying for another request', async () => {
+    const questions = Array.from({ length: 12 }, (_, index) => binary('Change ' + (index + 1)));
+    const fetchImpl = fetchReply(reply([binary(''), ...questions, ...questions]));
+    const result = await suggestSetupQuestions({
+      draft: draftOf(),
+      pending: pendingOf(),
+      apiKey: KEY,
+      count: 12,
+      fetchImpl,
+    });
+    expect(result.questions.map((item) => item.prompt)).toEqual(questions.map((item) => item.prompt));
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('can grow past 200 and counts only valid new questions against the requested number', async () => {
+    const questions = Array.from({ length: 201 }, (_, index) => ({ type: 'binary', prompt: 'Topic ' + index }));
+    const draft = draftOf({ questions });
+    expect(buildSuggestionPrompt(draft, 'Library', [], [], 2)).toContain('Write at most 2 questions');
+    const fetchImpl = fetchReply(reply([binary('Topic 1'), binary(''), binary('One'), binary('Two'), binary('Three')]));
+    const result = await suggestSetupQuestions({ draft, pending: pendingOf(), apiKey: KEY, count: 2, fetchImpl });
+    expect(result.questions.map((item) => item.prompt)).toEqual(['One', 'Two']);
   });
 
   it('counts only unique IDs across both the existing draft and the response', async () => {
@@ -288,16 +309,16 @@ describe('setup question suggestions', () => {
     expect(result.questions).toEqual([{ type: 'binary', prompt: 'Open late.', tags: ['budget'] }]);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const full = draftOf({
-      questions: Array.from({ length: 200 }, (_, i) => ({ type: 'binary', prompt: 'Topic ' + i })),
+      questions: Array.from({ length: 140 }, (_, i) => ({ type: 'binary', prompt: 'x'.repeat(1900) + i })),
     });
     await expect(suggestSetupQuestions({ draft: full, pending: pendingOf(), apiKey: KEY, fetchImpl })).rejects.toThrow(
-      'The combined draft exceeds the question or size limit.',
+      'Question JSON must fit within 256 KB.',
     );
-    // A malformed cached row still occupies a place, even if the schema stops checking its fields.
+    // A malformed cached row must not disable the size check.
     const malformed = draftOf({ questions: [null, ...full.questions.slice(1)] });
     await expect(
       suggestSetupQuestions({ draft: malformed, pending: pendingOf(), apiKey: KEY, fetchImpl }),
-    ).rejects.toThrow('The combined draft exceeds the question or size limit.');
+    ).rejects.toThrow('Question JSON must fit within 256 KB.');
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 

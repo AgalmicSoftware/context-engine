@@ -1,7 +1,7 @@
 /** @file sessionSetupKickoff.ts: the "Set up with your AI" prompt, whose answer fills in /new. */
 // i18n-ignore-file: a prompt sent to an AI model and its example session content; both stay English
 import { SESSION_CONTEXT_LIMITS } from '@ce-shared/sessionContext.mjs';
-import { SESSION_TEMPLATE_FORMAT } from '@ce-shared/sessionTemplate.mjs';
+import { SESSION_TEMPLATE_FORMAT, SESSION_TEMPLATE_MAX_BYTES } from '@ce-shared/sessionTemplate.mjs';
 import {
   SESSION_SETUP_FIELD_NOTES as NOTE,
   SESSION_SETUP_NO_SECRETS,
@@ -58,7 +58,7 @@ export const buildSessionSetupKickoff = ({ setupUrl }: { setupUrl: string }): st
     `"sessionEndsAt": "${NOTE.sessionEndsAt}",`,
     `"sessionContext": {"title": "up to ${titleChars} characters", "paragraphs": ["up to ${paragraphs}, each up to ${count(paragraphChars)} characters"], "links": [{"label": "up to ${labelChars} characters", "url": "https:// only, up to ${links} links"}]},`,
     `"questionsGenPrompt": "${NOTE.questionsGenPrompt}",`,
-    '"questions": [up to 200 questions, described below],',
+    '"questions": [questions as described below],',
     `"groupCreationPolicy": ${NOTE.groupCreationPolicy},`,
     `"defaultGroupTags": "${NOTE.defaultGroupTags}",`,
     `"contextCardsEnabled": ${NOTE.contextCardsEnabled},`,
@@ -73,6 +73,7 @@ export const buildSessionSetupKickoff = ({ setupUrl }: { setupUrl: string }): st
     '',
     `Example: ${JSON.stringify(SESSION_SETUP_EXAMPLE)}`,
     '',
+    `Keep the complete template within ${SESSION_TEMPLATE_MAX_BYTES / 1024} KB of UTF-8 JSON.`,
     'To return it:',
     `- If you can run code and the compact JSON (no spaces outside text) is at most ${count(SESSION_SETUP_LINK_JSON_LIMIT)} characters, encode its UTF-8 bytes as base64url without padding, in code, never by hand. Give one Markdown link labeled "Open the prefilled setup page" with target ${setupUrl}#setup=ENCODED. If Markdown is unsupported, give the raw URL.`,
     '- Otherwise, give the JSON in one code block, and tell me to paste it on the setup page under Import → Or paste it, then press Check.',

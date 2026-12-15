@@ -148,7 +148,7 @@ const SessionWizardShell = ({
     <SessionColorSchemeScope active sessionConfig={draft}>
       <SetupJustChanged.Provider value={justChanged}>
         <div className={styles.groupWizard}>
-          <div className={`${setupStyles.page} ${setupStyles.newPage} ${setupStyles.sessionColored}`}>
+          <div className={`${setupStyles.page} ${setupStyles.newPage}`}>
             {recoveryKeyDialog}
             <header className={setupStyles.pageHeader}>
               <h1 className={setupStyles.pageTitle}>{tr('New session')}</h1>

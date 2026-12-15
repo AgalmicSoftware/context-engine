@@ -38,7 +38,7 @@ export type SessionTemplate = {
   /** Whether the new session starts with Context cards on; off by default. */
   contextCardsEnabled: boolean;
   questionsGenPrompt: string;
-  /** Added to the session after it is created; at most 200. */
+  /** Added to the session after it is created. */
   questions: SessionTemplateQuestion[];
   defaultTags: string;
   defaultGroupTags: string;

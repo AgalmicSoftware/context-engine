@@ -46,6 +46,10 @@ export function repeatsField(json: string) {
 
 type JsonResult = { ok: true; questions: SetupQuestion[] } | { ok: false; error: string };
 const fail = (error: string): JsonResult => ({ ok: false, error });
+const exceedsSizeLimit = (text: string) =>
+  text.length > SESSION_TEMPLATE_MAX_BYTES || new Blob([text]).size > SESSION_TEMPLATE_MAX_BYTES;
+const sizeError = () =>
+  fail(tr('Question JSON must fit within {size} KB.', { size: SESSION_TEMPLATE_MAX_BYTES / 1024 }));
 
 // Accept one whole Markdown code block from a model, never commentary or trailing JSON.
 export const stripQuestionJsonFence = (text: string): string => {
@@ -54,9 +58,7 @@ export const stripQuestionJsonFence = (text: string): string => {
 };
 
 export function readQuestionJson(text: string, current: SetupQuestion[]): JsonResult {
-  if (text.length > SESSION_TEMPLATE_MAX_BYTES || new Blob([text]).size > SESSION_TEMPLATE_MAX_BYTES) {
-    return fail(tr('Question JSON must fit within {size} KB.', { size: SESSION_TEMPLATE_MAX_BYTES / 1024 }));
-  }
+  if (exceedsSizeLimit(text)) return sizeError();
   const json = stripQuestionJsonFence(text);
   let input: unknown;
   try {
@@ -84,7 +86,7 @@ function validateQuestionAdditions(current: unknown[], incoming: unknown[]): Jso
   const checked = validateSessionTemplate({ format: SESSION_TEMPLATE_FORMAT, questions: [...current, ...incoming] });
   if (!checked.ok) {
     const path = /^questions\.(\d+)(?:\.(.*))?$/.exec(checked.errors[0].path);
-    if (!path) return fail(tr('The combined draft exceeds the question or size limit.'));
+    if (!path) return sizeError();
     const index = Number(path[1]);
     const field = path[2] || 'prompt, type';
     return fail(
@@ -144,13 +146,10 @@ export function readQuestionCandidate(value: unknown) {
 // Before calling the provider, check that at least a minimal draft could fit.
 const shortestQuestion: SetupQuestion = { type: 'binary', prompt: '?' };
 export function canFitSuggestion(current: unknown[], candidate = shortestQuestion): boolean {
-  const questions = [...current, candidate];
-  const checked = validateSessionTemplate({ format: SESSION_TEMPLATE_FORMAT, questions });
-  if (checked.ok) return true;
-  if (checked.errors.some(({ path }) => !path || path === 'questions')) return false;
-  // A malformed cached row can short-circuit the template's count check. Count every place it occupies.
-  return validateSessionTemplate({
-    format: SESSION_TEMPLATE_FORMAT,
-    questions: questions.map(() => shortestQuestion),
-  }).ok;
+  const draft = { format: SESSION_TEMPLATE_FORMAT, questions: [...current, candidate] };
+  // Count even malformed cached fields that validation drops. A row being edited
+  // can still have a local problem without blocking suggestions for other rows.
+  if (exceedsSizeLimit(JSON.stringify(draft))) return false;
+  const checked = validateSessionTemplate(draft);
+  return checked.ok || !checked.errors.some(({ path }) => !path || path === 'questions');
 }

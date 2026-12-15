@@ -10,6 +10,7 @@ import {
   resolveContextFileType,
 } from '@ce-shared/sessionContextSources.mjs';
 import { buildSessionContextPrompt } from '@ce-shared/sessionContextText.mjs';
+import { SESSION_TEMPLATE_MAX_BYTES } from '@ce-shared/sessionTemplate.mjs';
 import { looksSecret } from '@ce-shared/secretText.mjs';
 import { SETUP_QUESTIONS_RESPONSE_FORMAT, seedGenPrompt } from '../../../prompts/seedGenPrompt.js';
 import { buildSingleGenerationPrompt } from '../../SurveyTool/SurveyGenerator/surveyGeneratorHelpers';
@@ -26,7 +27,9 @@ const ENDPOINTS = {
   anthropic: 'https://api.anthropic.com/v1/messages',
 };
 type SuggestionProvider = keyof typeof ENDPOINTS;
-export const SUGGESTED_QUESTION_COUNT = 5;
+export const DEFAULT_SUGGESTION_COUNT = 10;
+export const validSuggestionCount = (count: number): boolean => Number.isSafeInteger(count) && count > 0;
+export const SUGGESTION_COUNT_ERROR = tr('Enter a whole number of 1 or more.');
 // The PDFs one request carries, within what OpenAI and Anthropic take.
 const MAX_PDF_BYTES = 32 * 1024 * 1024;
 const MAX_OUTPUT_TOKENS = 16000;
@@ -174,7 +177,7 @@ export const buildSuggestionPrompt = (
   contextBlock: string,
   pdfNames: string[] = [],
   links: string[] = [],
-  count: number = SUGGESTED_QUESTION_COUNT,
+  count = DEFAULT_SUGGESTION_COUNT,
 ): string => {
   const drafted = (Array.isArray(draft.questions) ? draft.questions : [])
     .map((question) => safeText(asRecord(question).prompt))
@@ -327,8 +330,8 @@ const outputText = (data: Record<string, unknown>): string => {
 /** Drafts as the Questions section lists them: only the session's types, with usable options. */
 export const readSuggestedQuestions = (
   data: Record<string, unknown>,
-  count: number = SUGGESTED_QUESTION_COUNT,
   current: unknown[] = [],
+  count = DEFAULT_SUGGESTION_COUNT,
 ): SetupQuestion[] => {
   const json = stripQuestionJsonFence(outputText(data));
   let incoming: unknown;
@@ -342,7 +345,8 @@ export const readSuggestedQuestions = (
   if (!Array.isArray(incoming)) throw new Error(tr('The AI sent no questions. Try again.'));
   const seen = new Set(current.map((row) => readQuestionCandidate(row)?.hash));
   const questions: SetupQuestion[] = [];
-  for (const value of incoming.slice(0, count)) {
+  for (const value of incoming) {
+    if (questions.length >= count) break;
     // Remove only the strict schema's empty placeholders. The template validator checks all supplied values
     // and rejects unknown fields, such as a model-supplied ID, before deriving IDs from the actual questions.
     const { questionType, options, singleSelect, scale, voiceCredits, tags = [], ...fields } = asRecord(value);
@@ -376,6 +380,7 @@ export type SuggestionResult = { questions: SetupQuestion[]; skipped: string[] }
 // The matching key goes directly to the chosen provider, never into the body or a displayed error.
 export const suggestSetupQuestions = async ({
   draft,
+  count = DEFAULT_SUGGESTION_COUNT,
   getCurrentQuestions = () => asList(draft.questions),
   pending,
   apiKey,
@@ -383,6 +388,7 @@ export const suggestSetupQuestions = async ({
   fetchImpl = globalThis.fetch,
 }: {
   draft: SetupDraft;
+  count?: number;
   getCurrentQuestions?: () => unknown[];
   pending: PendingContextFiles;
   apiKey: string;
@@ -390,6 +396,7 @@ export const suggestSetupQuestions = async ({
   links?: string[];
   fetchImpl?: typeof fetch;
 }): Promise<SuggestionResult> => {
+  if (!validSuggestionCount(count)) throw new Error(SUGGESTION_COUNT_ERROR);
   const { provider } = requireSelection(draft, links);
   const label = AI_PROVIDER_OPTIONS.find((entry) => entry.value === provider)?.label || provider;
   const key = apiKey.trim();
@@ -397,7 +404,7 @@ export const suggestSetupQuestions = async ({
   const pages = readSuggestionLinks(links.join(' '));
   if (pages.error) throw new Error(pages.error);
   if (!canFitSuggestion(getCurrentQuestions())) {
-    throw new Error(tr('The combined draft exceeds the question or size limit.'));
+    throw new Error(tr('Question JSON must fit within {size} KB.', { size: SESSION_TEMPLATE_MAX_BYTES / 1024 }));
   }
   const { texts, pdfs, skipped } = await readPendingFiles(pending, provider);
   const { text: contextBlock, items } = buildSessionContextPrompt({
@@ -423,6 +430,7 @@ export const suggestSetupQuestions = async ({
     contextBlock,
     pdfs.map((pdf) => pdf.name),
     pages.links,
+    count,
   );
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (provider === 'anthropic') {
@@ -448,5 +456,5 @@ export const suggestSetupQuestions = async ({
     );
   }
   const data = asRecord(await response.json().catch(() => ({})));
-  return { questions: readSuggestedQuestions(data, SUGGESTED_QUESTION_COUNT, getCurrentQuestions()), skipped };
+  return { questions: readSuggestedQuestions(data, getCurrentQuestions(), count), skipped };
 };

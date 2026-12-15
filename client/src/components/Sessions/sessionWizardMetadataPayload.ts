@@ -93,6 +93,8 @@ export const resolveSessionWizardMetadataPayloadBase = ({
   delete metadata.manualInputEnabled;
   // And the Google sign-in choice.
   delete metadata.googleSignInEnabled;
+  // A draft switched to on-chain hosting must not carry a Session Worker directory choice.
+  delete metadata.sessionDirectory;
   // Which kind of ID the session's questions have is chosen as the session is made, and this page only ever
   // makes new ones: its questions get random IDs, whatever a draft or template brought. A Worker-hosted
   // session's choice is its Worker's to keep (buildSessionWizardWorkerConfigPayload asks for it).

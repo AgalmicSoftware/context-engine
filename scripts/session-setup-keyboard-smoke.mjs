@@ -50,15 +50,39 @@ try {
     const context = await browser.newContext({ viewport });
     const page = await context.newPage();
     await page.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (route) => route.abort());
+    await page.route('**/session-directory/v1/sessions/*', (route) => route.fulfill({ status: 404 }));
     await page.goto(`${baseUrl}/new`, { waitUntil: 'domcontentloaded' });
     const name = page.getByTestId('ce-wizard-session-name');
     await name.waitFor({ timeout: 30000 });
     await assertNoHorizontalOverflow(page, `${label} setup page`);
+    const heading = page.getByRole('heading', { level: 1, name: 'New session' });
+    const neutralBorder = await heading.evaluate((title) => {
+      const style = getComputedStyle(title.closest('header').parentElement);
+      return style.borderTop === style.borderBottom;
+    });
+    assert(neutralBorder, `${label} the setup page has no accent strip`);
 
     await tabTo(page, name, `${label} session name`);
     await assertVisibleFocus(name, `${label} session name`);
     await page.keyboard.type('Keyboard session');
     assert.equal(await name.inputValue(), 'Keyboard session', `${label} the name takes typed text`);
+
+    // The directory is optional on self-hosted sites.
+    const link = page.getByRole('checkbox', { name: 'Public link' });
+    assert.equal(await page.getByRole('checkbox', { name: 'List publicly' }).count(), 0);
+    if (await link.count()) {
+      assert(await link.isChecked(), `${label} the public link starts on`);
+      const row = page.getByRole('paragraph').filter({ has: page.getByTestId('ce-wizard-slug') });
+      const check = row.getByTestId('ce-wizard-slug-available');
+      await check.waitFor({ state: 'visible' });
+      assert.equal(await check.getAttribute('aria-label'), 'Available');
+      await tabTo(page, link, `${label} public link`);
+      await page.keyboard.press('Space');
+      assert.equal(await page.getByTestId('ce-wizard-slug').count(), 0);
+      await page.keyboard.press('Space');
+      await check.waitFor({ state: 'visible' });
+      await assertNoHorizontalOverflow(page, `${label} public link`);
+    }
 
     const hosting = page.getByTestId('ce-setup-more-hosting');
     await tabTo(page, hosting, `${label} hosting caret`);

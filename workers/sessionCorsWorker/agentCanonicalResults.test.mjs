@@ -45,16 +45,19 @@ async function setup({
   const agentEnv = createAgentEnvironment({ env, config, revision: 1, slug: SLUG, origin: WORKER_ORIGIN });
   const alice = Wallet.createRandom();
   const aliceToken = await login({ env, wallet: alice });
-  const agent = await issueAgentCredential({
-    env: agentEnv, principal: { principalId: 'results-fixture', kind: 'user', adapter: 'http' },
-    sessionSlug: SLUG, accountAddress: alice.address,
-    scopes: ['read_questions', 'draft_answers', 'pose_questions'], credentialKind: 'user',
-  });
-  assert.equal(agent.ok, true);
-  const request = (route, body) => fetchWorker(makeRequest(
-    '/api/agent/' + route + (route.includes('?') ? '&' : '?') + 'sessionSlug=' + SLUG,
-    { token: agent.token, ...(body ? { method: 'POST', body: { ...body, sessionSlug: SLUG } } : {}) },
-  ), env);
+  const agentFor = async (accountAddress, principalId) => {
+    const agent = await issueAgentCredential({
+      env: agentEnv, principal: { principalId, kind: 'user', adapter: 'http' },
+      sessionSlug: SLUG, accountAddress,
+      scopes: ['read_questions', 'draft_answers', 'pose_questions'], credentialKind: 'user',
+    });
+    assert.equal(agent.ok, true);
+    return (route, body) => fetchWorker(makeRequest(
+      '/api/agent/' + route + (route.includes('?') ? '&' : '?') + 'sessionSlug=' + SLUG,
+      { token: agent.token, ...(body ? { method: 'POST', body: { ...body, sessionSlug: SLUG } } : {}) },
+    ), env);
+  };
+  const request = await agentFor(alice.address, 'results-fixture');
   const upload = (token, value, id = questionID, extra = {}) => uploadJson({
     env, token, resource: 'responses', data: { questionID: id, answer: { value, encrypted: false, ...extra }, ...session },
   });
@@ -64,7 +67,7 @@ async function setup({
     assert.equal(saved.status, 200);
   };
   await addQuestion();
-  return { env, admin, alice, aliceToken, request, upload, addQuestion };
+  return { env, admin, alice, aliceToken, request, upload, addQuestion, agentFor };
 }
 const tally = async (request, view = 'consensus') => {
   const response = await request('results?view=' + view);
@@ -126,21 +129,72 @@ test('hosted public aggregate excludes opted-out votes and superseded locked vot
   assert.equal((await request('results?view=polis')).status, 403);
 });
 
-test('own-answers and group-gated aggregate modes do not expose canonical participant votes', async () => {
-  for (const visibility of ['participant_aggregate', 'session_member_aggregate']) {
-    const { aliceToken, request, upload } = await setup({ visibility });
-    assert.equal((await upload(aliceToken, 'Agree')).status, 200);
-    if (visibility === 'session_member_aggregate') {
-      for (const route of ['results?view=consensus', 'results-image?view=consensus']) {
-        assert.equal((await request(route)).status, 403);
-      }
-    } else {
-      assert.equal((await tally(request)).responseCount, 0);
-      assert.equal((await request('results-image?view=consensus')).status, 409);
-    }
+const resultRoutes = [
+  ...['consensus', 'difference', 'topic-map', 'groups', 'polis'].map(view => 'results?view=' + view),
+  ...['consensus', 'topic-map', 'groups'].map(view => 'results-image?view=' + view),
+];
+
+test('own answers never grants an agent room results, including edited and withdrawn agent votes', async () => {
+  const { env, request, upload, agentFor } = await setup({ visibility: 'participant_aggregate', groups: true });
+  const other = Wallet.createRandom();
+  const token = await login({ env, wallet: other });
+  const submit = await agentFor(other.address, 'other-participant');
+  const submitted = await submit('preferences', {
+    preferences: [{ questionId: questionID, value: 'Disagree' }], submit: true, approved: true,
+  });
+  assert.equal((await submitted.json()).submittedCount, 1);
+  const optedOut = await callSessionConfigCoordinator({ env, slug: SLUG, path: 'session-agent/set', address: other.address, optedOut: true });
+  assert.equal(optedOut.ok, true);
+  assert.equal((await upload(token, 'Agree')).status, 200);
+  for (const route of resultRoutes) {
+    const response = await request(route);
+    assert.equal(response.status, 403, route);
+    assert.equal((await response.json()).reason, 'agent_results_hidden');
   }
+  assert.equal((await request('questions')).status, 200);
 });
 
+test('group-gated results require membership and count current, eligible web and agent answers', async () => {
+  const { env, admin, aliceToken, request, upload, addQuestion } = await setup({ visibility: 'session_member_aggregate' });
+  const other = Wallet.createRandom();
+  const token = await login({ env, wallet: other });
+  const group = await signedAdminRequest({ env, wallet: admin, action: 'groups/create',
+    body: { group: { label: 'Library group', joinMode: 'open', listed: true } } });
+  assert.equal(group.status, 200);
+  const join = async token => {
+    const joined = await fetchWorker(makeRequest('/groups/join', { method: 'POST', token,
+      body: { ...session, groupId: group.body.group.groupId } }), env);
+    assert.equal(joined.status, 200);
+  };
+  await join(aliceToken);
+  for (const route of ['results?view=consensus', 'results-image?view=consensus']) {
+    assert.equal((await request(route)).status, 403);
+  }
+  await join(token);
+  assert.equal((await upload(aliceToken, 'Agree')).status, 200);
+  assert.equal((await upload(token, 'Agree')).status, 200);
+  // An aggregate read must not give this member the other participant's individual response.
+  const personal = await fetchWorker(makeRequest('/storage/list?resource=responses&limit=100', { token: aliceToken }), env);
+  assert.equal(personal.status, 200);
+  assert.equal((await personal.json()).items.length, 1);
+  assert.deepEqual(voteCounts(await tally(request)), [{ label: 'Agree', count: 2 }]);
+  assert.equal((await request('results-image?view=consensus')).status, 200);
+  const submitted = await request('preferences', {
+    preferences: [{ questionId: questionID, value: 'Disagree' }], submit: true, approved: true,
+  });
+  assert.equal((await submitted.json()).submittedCount, 1);
+  assert.equal((await upload(aliceToken, 'Unsure')).status, 200);
+  await addQuestion('second');
+  assert.equal((await upload(aliceToken, 'Agree', 'second')).status, 200);
+  const edited = await tally(request, 'difference');
+  assert.equal(edited.responseCount, 2);
+  assert.deepEqual(voteCounts(edited), [{ label: 'Agree', count: 1 }, { label: 'Unsure', count: 1 }]);
+  assert.equal((await tally(request, 'topic-map')).counts.responses, 2);
+  const optedOut = await callSessionConfigCoordinator({ env, slug: SLUG, path: 'session-agent/set', address: other.address, optedOut: true });
+  assert.equal(optedOut.ok, true);
+  assert.equal((await tally(request)).responseCount, 0);
+  assert.equal((await request('results-image?view=consensus')).status, 409);
+});
 
 test('hosted aggregates count visible proposals and exclude a hidden question in every view', async () => {
   const { env, admin, aliceToken, request, upload } = await setup({ groups: true });

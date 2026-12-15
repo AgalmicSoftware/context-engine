@@ -1,4 +1,6 @@
 import React from 'react';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCheck } from '@fortawesome/free-solid-svg-icons';
 
 import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import styles from './SessionSetup.module.scss';
@@ -28,16 +30,23 @@ const SetupSlugPreview = ({
           {/* i18n-ignore: the session's address */}
           {`${origin()}/session/${slug}`}
         </span>
+        <span role="status">
+          {!error && availability === 'available' ? (
+            <FontAwesomeIcon
+              icon={faCheck}
+              className={styles.linkAvailable}
+              role="img"
+              aria-hidden={false}
+              aria-label={tr('Available')}
+              data-testid={E2E_TESTIDS.WIZARD_SLUG_AVAILABLE}
+            />
+          ) : null}
+        </span>
       </p>
       {error ? <p className={styles.errorText}>{error}</p> : null}
       {!error && availability === 'taken' ? (
         <p className={styles.errorText} data-testid={E2E_TESTIDS.WIZARD_SLUG_TAKEN}>
           {tr('That link is taken. Change the name.')}
-        </p>
-      ) : null}
-      {!error && availability === 'available' ? (
-        <p className={styles.hint} data-testid={E2E_TESTIDS.WIZARD_SLUG_AVAILABLE}>
-          {tr('The link is free.')}
         </p>
       ) : null}
     </div>

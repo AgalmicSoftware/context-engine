@@ -79,7 +79,6 @@ const QUESTION = {
   voiceCredits: NUMBER,
 };
 const QUESTION_TYPES = ['binary', 'freeform', 'rating', 'multichoice', 'quadratic'];
-const MAX_QUESTIONS = 200;
 const MAX_QUESTION_TEXT = 2000;
 
 // Equal to a fresh setup draft (checked by the client's template tests).
@@ -210,9 +209,6 @@ const checkInterviewMode = (value, errors) => {
 // Each question's fields must suit its type: options for multiple choice and
 // quadratic votes, a scale for ratings, voice credits for quadratic votes.
 const checkQuestions = (questions, errors) => {
-  if (questions.length > MAX_QUESTIONS) {
-    errors.push({ path: 'questions', message: `A template holds at most ${MAX_QUESTIONS} questions.` });
-  }
   questions.forEach((question, index) => {
     const path = `questions.${index}`;
     const fail = (field, message) => errors.push({ path: `${path}.${field}`, message: `${path}.${field} ${message}` });

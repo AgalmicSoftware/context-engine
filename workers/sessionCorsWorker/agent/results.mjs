@@ -90,7 +90,7 @@ const resultsStorageBackend = (config) => config?.storageProfile?.backend || con
 const usesCanonicalResults = (config) => (
   config?.sessionModeProfile?.authority?.mode === 'worker_canonical' &&
   resultsStorageBackend(config) === 'cloudflare' &&
-  ['public_full_if_storage_public', 'session_member_full'].includes(config.sessionModeProfile.results?.visibility)
+  ['public_full_if_storage_public', 'session_member_full', 'session_member_aggregate'].includes(config.sessionModeProfile.results?.visibility)
 );
 
 // Prepared prose can contain source plaintext. Share it only with callers who
@@ -401,19 +401,34 @@ async function loadVisibleSubmittedAnswers(env, sessionSlug, questions) {
     .filter(row => !row.needsReview && !isClearedQuadraticAnswer(visible.get(row.questionId), row.answer?.value));
 }
 
-export async function loadAgentResultsDataset({ env = {}, context = {}, input = {} } = {}) {
+export async function loadAgentResultsDataset({ env = {}, context = {}, input = {}, countsOnly = false } = {}) {
   const sessionSlug = sanitizeSessionSlug(context.session?.sessionSlug || input.sessionSlug);
   const demo = agentBoolean(input.demo);
   if (!demo && usesCanonicalResults(env.AGENT_CONTEXT?.config)) {
     const readCanonicalResults = await env.AGENT_SERVICES.canonicalResultsReader();
     const { questions: handoffQuestions } = await loadPublicQuestionsForHandoff({ env, context });
     const visible = new Set(handoffQuestions.filter(q => q.answerable !== false && !q.locked && !q.encrypted).map(q => q.questionId));
-    const { questions, responses } = await readCanonicalResults();
+    const { questions, responses, counts } = await readCanonicalResults({ countsOnly });
     const sourceQuestions = questions.filter(q => visible.has(q.id)).map(q => ({ ...q, questionId: q.id }));
+    const minimum = requiresSessionMemberAggregateResults(context) ? agentResultsMinGroupSize(context.session) : 0;
+    if (counts) {
+      const totals = new Map([...counts].filter(([id, row]) => visible.has(id) && row.n >= minimum));
+      return { sessionSlug, sourceQuestions, totals, demo };
+    }
     const byId = new Map(sourceQuestions.map(question => [question.id, question]));
     // Reuse snapshot pseudonyms internally. Text counts in these views, but
     // only binary choices and ratings are needed to make the group scores.
-    const sourceRecords = responses.filter(row => byId.has(row.questionId) && row.answer.length)
+    const eligible = responses.filter(row => byId.has(row.questionId) && row.answer.length);
+    // Membership alone doesn't make a lone vote safe to show. Count current, opted-in
+    // contributors per question before building any summary, map, graph or image.
+    const contributors = new Map();
+    if (minimum) {
+      for (const { questionId, participantId } of eligible) {
+        if (!contributors.has(questionId)) contributors.set(questionId, new Set());
+        contributors.get(questionId).add(participantId);
+      }
+    }
+    const sourceRecords = eligible.filter(row => !minimum || contributors.get(row.questionId).size >= minimum)
       .map(({ questionId, participantId, answer, submittedAt }) => {
         const { type } = byId.get(questionId);
         return {
@@ -492,13 +507,19 @@ export function buildAgentPolisDataset({ sessionSlug = '', sourceRecords = [], s
   };
 }
 
-export function aggregateQuestionRows(records = [], questions = [], view = 'consensus') {
+export function aggregateQuestionRows(records = [], questions = [], view = 'consensus', totals) {
   const consensusQuestions = consensusQuestionsForResults(questions);
   const consensusQuestionIds = new Set(
     consensusQuestions.map((question) => safeString(question.questionId || question.id)).filter(Boolean),
   );
   const consensusRecords = records.filter((record) => consensusQuestionIds.has(safeString(record.questionId)));
-  const rows = summarizeQuestionResults(consensusRecords, consensusQuestions)
+  const summaries = totals ? consensusQuestions.flatMap(({ questionId, prompt }) => {
+    const row = totals.get(questionId);
+    if (!row?.n) return [];
+    const counts = Object.entries(row.v).filter(([, n]) => n > 0).sort(([a], [b]) => a.localeCompare(b));
+    return [{ questionId, prompt, participants: row.n, total: row.n, counts }];
+  }) : summarizeQuestionResults(consensusRecords, consensusQuestions);
+  const rows = summaries
     .map((summary) => {
       const counts = summary.counts.map(([label, count]) => ({ label, count }));
       const maxCount = counts.reduce((max, item) => Math.max(max, Number(item.count || 0)), 0);
@@ -510,8 +531,8 @@ export function aggregateQuestionRows(records = [], questions = [], view = 'cons
         participants: Number(summary.participants || 0),
         counts,
         agreementScore: Number(agreementScore.toFixed(3)),
-        differenceScore: Number(Number(summary.differenceScore || 0).toFixed(3)),
-        hasDifference: summary.hasDifference === true,
+        differenceScore: Number((1 - agreementScore).toFixed(3)),
+        hasDifference: counts.length > 1,
       };
     })
     .filter((row) => row.total > 0);
@@ -524,6 +545,15 @@ export function aggregateQuestionRows(records = [], questions = [], view = 'cons
         right.total - left.total ||
         left.prompt.localeCompare(right.prompt),
   );
+}
+
+async function loadQuestionTotals({ env, context, input, view }) {
+  const loaded = await loadAgentResultsDataset({ env, context, input, countsOnly: true });
+  const rows = aggregateQuestionRows(loaded.sourceRecords, loaded.sourceQuestions, view, loaded.totals);
+  const responseCount = loaded.totals
+    ? [...loaded.totals.values()].reduce((sum, row) => sum + row.n, 0)
+    : loaded.sourceRecords.length;
+  return { sessionSlug: loaded.sessionSlug, rows, responseCount };
 }
 
 export function beeswarmRowsFromAgentQuestionRows(rows = []) {
@@ -655,15 +685,14 @@ export async function handleResultsRequest({
       fetchImpl,
     });
     if (!memberAccess.ok) return sessionMemberAggregateDenial(memberAccess);
-    const loaded = await loadAgentResultsDataset({ env, context, input });
-    const rows = aggregateQuestionRows(loaded.sourceRecords, loaded.sourceQuestions, view);
+    const { rows, responseCount, sessionSlug } = await loadQuestionTotals({ env, context, input, view });
     const body = {
       ok: true,
-      sessionSlug: loaded.sessionSlug,
+      sessionSlug,
       view,
-      demo: loaded.demo,
+      demo,
       questionCount: rows.length,
-      responseCount: loaded.sourceRecords.length,
+      responseCount,
       questions: rows,
     };
     assertNoSecretShape(body, "Agent aggregate results response must not serialize secrets.");
@@ -807,13 +836,12 @@ export async function handleResultsImageRequest({
       fetchImpl,
     });
     if (!memberAccess.ok) return sessionMemberAggregateDenial(memberAccess);
-    const loaded = await loadAgentResultsDataset({ env, context, input });
-    const rows = aggregateQuestionRows(loaded.sourceRecords, loaded.sourceQuestions, 'consensus');
-    if (!loaded.demo && (!loaded.sourceRecords.length || !rows.length)) {
+    const { rows, responseCount, sessionSlug } = await loadQuestionTotals({ env, context, input, view });
+    if (!demo && !rows.length) {
       const body = {
         ok: false,
         reason: 'not_enough_data_for_view',
-        sessionSlug: loaded.sessionSlug,
+        sessionSlug,
         view: 'consensus',
       };
       assertNoSecretShape(body, "Agent consensus image unavailable response must not serialize secrets.");
@@ -822,8 +850,8 @@ export async function handleResultsImageRequest({
     const image = buildResultsImage({
       mode: 'consensus',
       sessionTitle: context.session.sessionName || context.session.sessionSlug,
-      responseCount: loaded.sourceRecords.length,
-      demo: loaded.demo,
+      responseCount,
+      demo,
       beeswarmRows: beeswarmRowsFromAgentQuestionRows(rows),
     });
     return new Response(image.bytes, {

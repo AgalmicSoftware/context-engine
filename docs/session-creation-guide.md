@@ -636,20 +636,21 @@ The core session metadata:
   returned JSON array into **Question JSON** and choose **Add to draft**.
   Existing questions stay in place. If validation fails, correct the paste
   and try again. Use **Import** for a whole session template.
-- **Suggest questions** uses the **Thinking** model under **AI**. **From
-  context above** appears when the page has readable context and a key for
-  that provider. The browser contacts the provider only when you ask for
-  suggestions. It keeps your choice of provider if a request fails.
+- **Suggest questions** starts at 10. Enter how many new drafts you want.
+  The **From context** button uses the **Thinking** model under **AI**.
+  Add readable context and a key for that provider to enable it. The browser
+  contacts the provider only when you ask for suggestions. Large requests
+  may return fewer questions. The provider stays the same if a request fails.
 - The request includes the session name, description, context, link labels
   and addresses, readable files (including restricted files), existing
-  questions, question-generation prompt and tags. It can draft up to five
-  questions. Text, Word and PowerPoint work across providers. Readable PDFs
+  questions, question-generation prompt and tags. The whole template must
+  fit within 256 KiB. Text, Word and PowerPoint work across providers. Readable PDFs
   with analysis enabled can go to OpenAI or Anthropic. The page names
   skipped files.
 - **From a file** adds sources just for this request. With OpenAI,
   **From a link** can also read up to three HTTPS pages using paid web
   search. **Generate questions** combines these extra sources with the
-  session context. **From context above** leaves out those extras.
+  session context. **From context** leaves out those extras.
 - **Suggested questions** holds all your drafts, including those you typed,
   imported or added by voice. Collapse the list to hide the previews without
   removing any questions. Use the pen to edit the wording or options, one per line.
@@ -774,6 +775,12 @@ Access and identity.) Queued Group drafts collapse independently while preservin
 their edits. Each draft supports a name, description, image URL or local image
 file, tags, public HTTPS reference URLs, member limit, self-join deadline,
 group-admin address, join mode, and member visibility.
+
+When you set up groups by voice, the assistant asks who can join. Choose
+any signed-in participant, one-use invitations, a shared password or members
+added by an admin. You can use the same rule for all groups or choose separately.
+You manage each group by default. After Create, open **Admin → Groups** to
+generate invitations or set a password. Keep passwords out of the call.
 
 Durable text and URL metadata stays in the recoverable browser wizard state. A
 selected local image file stays only in the current tab; after the canonical
@@ -1592,11 +1599,10 @@ numbered alternative if the name is taken. Anyone who knows the link can
 find the session. Access rules still apply. Clear the box to use a full
 link with `worker=` instead.
 
-**List publicly** is a separate choice and starts off. Turn it on to show
-the name in the public session picker. After Create verifies the settings,
-the directory records the slug, Worker origin, session ID and listing
-choice. If registration fails, share the full link. A different session
-cannot replace an existing entry.
+A green check means the name is available. Create registers the name,
+Worker origin and session ID after verifying the settings. This does not
+add the session to the public picker. If registration fails, share the
+full link. A different session cannot replace an existing entry.
 
 Sites can [deploy their own directory](../deploy/cloudflare/session-directory/README.md).
 The repo’s `known-sessions.json` takes precedence for existing entries, which look like this

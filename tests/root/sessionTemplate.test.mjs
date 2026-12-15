@@ -542,12 +542,21 @@ test('questions keep their portable fields and are checked by type', () => {
     ['questions.0.voiceCredits'],
   );
   assert.deepEqual(invalid({ prompt: 'A', type: 'binary', tags: [''] }), ['questions.0.tags.0']);
-  assert.deepEqual(
-    errorsOf({ format, questions: Array.from({ length: 201 }, () => ({ prompt: 'A', type: 'binary' })) }).map(
-      (error) => error.path,
-    ),
-    ['questions'],
-  );
+});
+
+test('templates round-trip more than 200 questions within the UTF-8 size and per-question limits', () => {
+  const questions = Array.from({ length: 201 }, (_, index) => ({ prompt: `Statement ${index}`, type: 'binary' }));
+  const exported = sessionTemplateFromDraft({ questions });
+  assert.equal(exported.ok, true, JSON.stringify(exported.errors));
+  const imported = parseSessionTemplateJson(JSON.stringify(exported.template));
+  assert.equal(imported.ok, true, JSON.stringify(imported.errors));
+  assert.deepEqual(imported.template.questions, questions);
+
+  const invalid = [...questions, { prompt: 'x'.repeat(2001), type: 'freeform' }];
+  assert.deepEqual(errorsOf({ format, questions: invalid }).map(({ path }) => path), ['questions.201.prompt']);
+  const large = questions.map((row) => ({ ...row, prompt: row.prompt + '界'.repeat(500) }));
+  assert.ok(JSON.stringify(large).length < SESSION_TEMPLATE_MAX_BYTES);
+  assert.deepEqual(errorsOf({ format, questions: large }).map(({ path }) => path), ['']);
 });
 
 test('question text is scanned for secrets like every other field', () => {

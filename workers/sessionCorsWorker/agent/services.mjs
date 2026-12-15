@@ -14,6 +14,7 @@ import { loadAgentCredentialHash } from './agentCredentials.mjs';
 import { buildSessionEndedResponse } from '../../shared/sessionLifecycle.mjs';
 import { evaluateAuthenticatedRoutePreflight } from '../authenticatedRoutePreflight.js';
 import { resolveAiDailyLimit } from '../aiRateLimitPolicy.js';
+import { eligibleTallyCounts } from '../resultsTally.js';
 import { loadWorkerCanonicalResultsAnalysisSource } from '../resultsAnalysisGeneration.js';
 import { authorizeCloudflareStorageResourceRead, STORAGE_AGENT_KEY } from '../storageRouteExecution.js';
 import { createAgentStorage } from './storage.mjs';
@@ -78,17 +79,25 @@ export const createAgentServices = ({ env, agentEnv, deps }) => {
     async canonicalResultsReader() {
       const { config } = await current();
       const access = await authorizeCloudflareStorageResourceRead({
-        env, config, slug: ctx.slug, resource: 'responses', requesterAddress: ctx.address, authScopes: ctx.scopes,
+        env, config, slug: ctx.slug, resource: 'responses', aggregateOnly: true, requesterAddress: ctx.address, authScopes: ctx.scopes,
         deps: { ...deps, [STORAGE_AGENT_KEY]: agentKey() },
       });
       if (!access.ok) throw authorityError('agent_results_unavailable', access.response?.status || 403);
-      return async () => {
-        const source = await loadWorkerCanonicalResultsAnalysisSource({ env, slug: ctx.slug, config, sample: false });
+      return async ({ countsOnly = false } = {}) => {
+        // Topics and participant graphs need complete records. Never treat a sample as the whole room.
+        const source = await loadWorkerCanonicalResultsAnalysisSource({
+          env, slug: ctx.slug, config, sample: countsOnly ? 'counts' : false,
+        });
         if (!source.ok) {
-          const reason = source.reason === 'results_analysis_snapshot_limit' ? source.reason : 'agent_results_unavailable';
+          const reason = ['results_analysis_snapshot_limit', 'results_tally_preparing'].includes(source.reason) ? source.reason : 'agent_results_unavailable';
           throw authorityError(reason, source.status || 503);
         }
         const optedOut = new Set(await resultsOptOuts());
+        if (source.tally) {
+          const eligible = await eligibleTallyCounts({ env, slug: ctx.slug, source, optedOut, answersOnly: true });
+          if (!eligible) throw authorityError('results_analysis_snapshot_limit', 503);
+          return { questions: source.snapshot.questions, counts: eligible.counts };
+        }
         return {
           questions: source.snapshot.questions,
           responses: source.snapshot.responses.filter(({ participantId }) => {

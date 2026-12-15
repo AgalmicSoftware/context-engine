@@ -52,9 +52,32 @@ describe('Suggest questions on /new', () => {
     rerender(<SetupSuggestQuestions draft={DRAFT} pending={NO_FILES} apiKey="sk-test" onAdd={jest.fn()} />);
     expect(button).toBeEnabled();
     expect(button).toHaveAccessibleDescription(/OpenAI · gpt-6\.1-sol/);
-    expect(button).toHaveAccessibleDescription(/Drafts up to 5 questions with your Thinking provider and key/);
+    expect(button).toHaveAccessibleDescription(/Review.*before Create/);
+    expect(button).not.toHaveAccessibleDescription(/up to 5 questions/);
     expect(screen.queryByTestId('ce-setup-suggest-status')).not.toBeInTheDocument();
     expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it('asks for the chosen number of questions and prevents a paid request for an invalid number', async () => {
+    const fetchMock = answer(200, draftsReply);
+    globalThis.fetch = fetchMock;
+    const onAdd = jest.fn();
+    render(<SetupSuggestQuestions draft={DRAFT} pending={NO_FILES} apiKey="test" onAdd={onAdd} />);
+    const count = screen.getByRole('spinbutton', { name: 'Number of questions' });
+    const button = screen.getByRole('button', { name: 'From context' });
+    expect(count).toHaveValue(10);
+    for (const value of ['', '0', '-1', '1.5']) {
+      fireEvent.change(count, { target: { value } });
+      expect(count).toHaveAttribute('aria-invalid', 'true');
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.change(count, { target: { value: '12' } });
+    fireEvent.click(button);
+    await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][1]?.body)).toContain('Write at most 12 questions');
   });
 
   it('puts the selected provider and model in help and sends text only on request with AI analyze off', async () => {

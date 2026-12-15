@@ -1,7 +1,7 @@
 /** Draft-only voice edits. The model never receives credentials, group identifiers or the full form. */
 // i18n-ignore-file: English voice tool definitions and replies
 import { looksSecret } from '@ce-shared/secretText.mjs';
-import { WORKER_GROUP_MEMBER_CEILING_MAX } from '@ce-shared/workerGroupJoin.mjs';
+import { WORKER_GROUP_JOIN_MODES, WORKER_GROUP_MEMBER_CEILING_MAX } from '@ce-shared/workerGroupJoin.mjs';
 import type { DirectVoiceTool } from '../../../utilities/audio/openAiDirectVoice';
 import { validateSessionModeProfile, type SessionModeExportScope } from '../../../utilities/session/sessionModeProfile';
 import { SESSION_COLOR_SCHEME_REGISTRY } from '../../../utilities/ui/sessionColorSchemes';
@@ -101,11 +101,11 @@ const groupFields = {
   tags: { type: 'array', items: { type: 'string' } },
   memberLimit: { type: 'integer', minimum: 0 },
   joinEndsAt: { type: 'string', description: 'Future browser-local YYYY-MM-DDTHH:mm, or empty to clear.' },
-  joinMode: choices(['open', 'admin_add']),
+  joinMode: choices(WORKER_GROUP_JOIN_MODES),
   memberVisibility: choices(['session', 'members', 'admin_only']),
   removalAuth: choices(WORKER_GROUP_REMOVAL_AUTHS),
 };
-const names = { names: { type: 'array', items: { type: 'string' } } };
+const addGroupFields = { names: { type: 'array', items: { type: 'string' } }, joinMode: groupFields.joinMode };
 const params = (properties: Fields, required: string[] = []) => ({
   type: 'object',
   properties,
@@ -122,8 +122,8 @@ export const VOICE_FORM_TOOLS: DirectVoiceTool[] = [
   {
     name: 'add_groups',
     description:
-      'Queue the named groups in Groups to create. Preserve existing groups. The groups will be created only on Create.',
-    parameters: params(names, ['names']),
+      'Queue groups with the same join mode for Create. Ask how people join if unspecified. Existing groups stay unchanged.',
+    parameters: params(addGroupFields, ['names', 'joinMode']),
   },
   {
     name: 'change_group',
@@ -132,7 +132,10 @@ export const VOICE_FORM_TOOLS: DirectVoiceTool[] = [
   },
 ];
 
-const safe = (value: unknown) => typeof value === 'string' && !looksSecret(value) && !/\b0x[\da-f]{40}\b/i.test(value);
+// Group links and short claim codes can otherwise pass the general credential check.
+const groupInvite = /[?#&]groupInvite=|(?:^|\s)(?:(?:gp|inv):\S|[\da-f]{32}\b)/i;
+const safe = (value: unknown) =>
+  typeof value === 'string' && !looksSecret(value) && !/\b0x[\da-f]{40}\b/i.test(value) && !groupInvite.test(value);
 function check(input: Fields, schema: Fields) {
   if (!Object.keys(input).length) throw new Error('No settings were supplied.');
   for (const [key, value] of Object.entries(input)) {
@@ -226,14 +229,16 @@ export function updateVoiceGroups(form: VoiceForm, tool: 'add_groups' | 'change_
     return raw.trim();
   };
   if (tool === 'add_groups') {
-    check(input, names);
+    check(input, addGroupFields);
     if (!Array.isArray(input.names) || !input.names.length || input.names.length > MAX_PENDING_WORKER_GROUP_DRAFTS)
       throw new Error('Give a list of 1 to 100 group names.');
+    // Calls from older briefs supplied names alone and use the draft's default.
+    const joinMode = WORKER_GROUP_JOIN_MODES.find((mode) => mode === input.joinMode);
     for (const raw of input.names) {
       const label = labelOf(raw);
       if (unique.has(label.toLowerCase())) continue;
       unique.add(label.toLowerCase());
-      drafts.push(createPendingWorkerGroupDraft(label));
+      drafts.push(createPendingWorkerGroupDraft(label, { joinMode }));
     }
   } else {
     check(input, groupFields);

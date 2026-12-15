@@ -50,6 +50,7 @@ describe('sessionWizardWriteNormalization', () => {
       'Cloudflare/custom draft switched to decentralized',
       () => ({
         sessionEndsAt: '2099-01-02T03:04:00Z',
+        sessionDirectory: 'listed',
         defaultGroupTags: 'worker-only-group-defaults',
         defaultSbtTags: 'on-chain-group-defaults',
         defaultFeaturedSBTs: ['0x0000000000000000000000000000000000000001'],
@@ -132,6 +133,7 @@ describe('sessionWizardWriteNormalization', () => {
     });
 
     expect(outboundArweaveMetadata).not.toHaveProperty('sessionEndsAt');
+    expect(outboundArweaveMetadata).not.toHaveProperty('sessionDirectory');
     expect(outboundArweaveMetadata).not.toHaveProperty('defaultGroupTags');
     expect(outboundArweaveMetadata).not.toHaveProperty('agentSessionWrapped');
     expect(outboundArweaveMetadata).not.toHaveProperty('workerAuthority');
@@ -149,6 +151,7 @@ describe('sessionWizardWriteNormalization', () => {
       }),
     );
     expect(outboundWorkerConfig).not.toHaveProperty('sessionEndsAt');
+    expect(outboundWorkerConfig).not.toHaveProperty('sessionDirectory');
     expect(outboundWorkerConfig).not.toHaveProperty('defaultGroupTags');
     expect(outboundWorkerConfig).not.toHaveProperty('agentSessionWrapped');
     expect(outboundWorkerConfig).not.toHaveProperty('workerAuthority');
@@ -743,6 +746,23 @@ describe('sessionWizardWriteNormalization', () => {
     expect(payload.ai.models.transcription).toEqual({ provider: 'openai', model: 'whisper-1' });
     expect(payload.ai.models.transcription).not.toHaveProperty('rpcUrl');
     expect(JSON.stringify(payload)).not.toMatch(/must-never-persist|0xRegistry|rpc\.example|faucet\.example/i);
+  });
+
+  test('new Worker sessions use only link or off, including restored drafts that once requested listing', () => {
+    jest.replaceProperty(process, 'env', { ...process.env, REACT_APP_CE_SESSION_DIRECTORY: '1' });
+    const build = (sessionDirectory?: string) =>
+      buildSessionWizardWorkerConfigPayload({
+        slug: 'library-hours',
+        draft: {
+          sessionDirectory,
+          sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+        },
+      });
+
+    expect(build()).toHaveProperty('sessionDirectory', 'link');
+    expect(build('off')).toHaveProperty('sessionDirectory', 'off');
+    expect(build('link')).toHaveProperty('sessionDirectory', 'link');
+    expect(build('listed')).toHaveProperty('sessionDirectory', 'link');
   });
 
   test('buildSessionWizardWorkerConfigPayload sends a blank worker-canonical end time as an explicit clear', () => {

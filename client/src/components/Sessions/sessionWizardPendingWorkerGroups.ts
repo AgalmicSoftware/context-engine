@@ -62,7 +62,8 @@ const normalizeDocumentURLs = (value: unknown): string[] => {
     .slice(0, 10);
 };
 
-const normalizeJoinMode = (value: unknown): WorkerGroupJoinMode => (value === 'admin_add' ? 'admin_add' : 'open');
+const normalizeJoinMode = (value: unknown): WorkerGroupJoinMode =>
+  value === 'admin_add' || value === 'one_use' || value === 'group_password' ? value : 'open';
 
 const normalizeMemberVisibility = (value: unknown, joinMode: WorkerGroupJoinMode): WorkerGroupMemberVisibility => {
   if (joinMode === 'open' && value === 'admin_only') return 'session';

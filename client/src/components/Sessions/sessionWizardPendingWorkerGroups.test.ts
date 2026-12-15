@@ -3,10 +3,24 @@ import {
   createPendingWorkerGroupDraft,
   normalizePendingWorkerGroupDrafts,
   resolveDraftGroupMemberCeiling,
+  serializePendingWorkerGroupDrafts,
   validatePendingWorkerGroupDrafts,
 } from './sessionWizardPendingWorkerGroups';
 
 describe('sessionWizardPendingWorkerGroups', () => {
+  it.each(['one_use', 'group_password', 'open', 'admin_add'] as const)(
+    'keeps %s on draft recovery and assigns the organiser on publish',
+    (joinMode) => {
+      const admin = `0x${'78'.repeat(20)}`;
+      const group = createPendingWorkerGroupDraft('Neighbourhood', { joinMode });
+      const [draft] = normalizePendingWorkerGroupDrafts(serializePendingWorkerGroupDrafts([group]));
+      expect(buildPendingWorkerGroupInput({ defaultTags: [], draft, defaultAdminAddress: admin })).toMatchObject({
+        joinMode,
+        adminAddress: admin,
+      });
+    },
+  );
+
   it('creates a stable Worker-compatible draft and normalizes open-group visibility', () => {
     const draft = createPendingWorkerGroupDraft(' Research team ', {
       groupId: 'Draft-1',

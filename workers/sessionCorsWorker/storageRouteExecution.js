@@ -1358,6 +1358,7 @@ export const authorizeCloudflareStorageResourceRead = async ({
   config,
   slug,
   resource = 'generatedArtifacts',
+  aggregateOnly = false,
   requesterAddress = '',
   authScopes,
   baseHeaders,
@@ -1369,6 +1370,10 @@ export const authorizeCloudflareStorageResourceRead = async ({
   resource,
   requesterAddress,
   authScopes,
+  // Group summaries use the same session and response gates as listing. Individual
+  // payload reads still require ownership and never take this path.
+  operation: aggregateOnly && resource === 'responses' &&
+    config?.sessionModeProfile?.results?.visibility === 'session_member_aggregate' ? 'list' : 'read',
   metadata: { resource },
   baseHeaders,
   deps: createStorageRouteGateDeps({ config, env, slug, deps }),

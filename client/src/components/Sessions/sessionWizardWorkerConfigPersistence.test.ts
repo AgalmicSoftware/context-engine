@@ -5,6 +5,7 @@ import {
   withStoredConfigKept,
 } from './sessionWizardWorkerConfigPersistence';
 import { buildSessionWizardWorkerConfigPayload } from './sessionWizardWriteNormalization';
+import { createSessionWizardEnsureWorkerSessionConfig } from './sessionWizardWorkerDeployLitRuntime';
 import { buildSessionWizardDefaultTemplate } from './sessionWizardDraftState';
 import { SESSION_MODE_PRESET_IDS, cloneSessionModePreset } from '../../utilities/session/sessionModeProfile';
 
@@ -640,6 +641,119 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
     } finally {
       window.history.pushState({}, '', '/');
     }
+  });
+
+  describe('resuming an unfinished helper deployment', () => {
+    const seedRevision = 'revision:helper-seed';
+    const fixed = 'answerStore can only be set when the session is created.';
+    const setup = ({
+      held = verifiedConfig(seedRevision),
+      refusal = fixed,
+      status = 409,
+      suppliedStore = false,
+      secondRefusal = false,
+    } = {}) => {
+      const writes: Record<string, unknown>[] = [];
+      let accepted: Record<string, unknown> | undefined;
+      const signAdminAction = jest.fn(async ({ body }: SessionWizardWorkerConfigSignInput) => ({
+        address: body.adminAddress,
+        signature: 'signature-' + (writes.length + 1),
+      }));
+      const fetchImpl: SessionWizardWorkerConfigFetchPort = async (url, init) => {
+        if (String(url).includes('/capabilities')) {
+          return jsonResponse(200, { features: ['answer_store_coordinator_v1'] });
+        }
+        if (init?.method === 'POST') {
+          const write = JSON.parse(String(init.body));
+          writes.push(write.config);
+          expect(write.signature).toBe('signature-' + writes.length);
+          expect(write.config).toEqual(signAdminAction.mock.calls[writes.length - 1][0].body.config);
+          if (status !== 200 && (writes.length === 1 || secondRefusal)) return jsonResponse(status, { error: refusal });
+          accepted = write.config;
+          return jsonResponse(200, { ok: true });
+        }
+        const config = writes.length === 0 ? verifiedConfig(seedRevision) : { ...held, ...accepted };
+        return jsonResponse(200, { config });
+      };
+      const input = {
+        workerUrl: WORKER_ORIGIN,
+        slug: 'worker-session',
+        sessionId: SESSION_ID,
+        adminAddress: ADMIN_ADDRESS,
+        config: { ...baseConfig(), ...(suppliedStore ? { answerStore: 'coordinator-v1' } : {}) },
+        newWorkerConfig: { seedRevision },
+        signAdminAction,
+        fetchImpl,
+        finalizePublication: false,
+        retryDelaysMs: [],
+      };
+      return { input, writes };
+    };
+
+    beforeEach(() => window.history.pushState({}, '', '/new'));
+    afterEach(() => window.history.pushState({}, '', '/'));
+
+    it('keeps the coordinator choice on the first accepted save', async () => {
+      const { input, writes } = setup({ status: 200 });
+      const result = await persistAndVerifySessionWizardWorkerConfig(input);
+      expect(writes).toHaveLength(1);
+      expect(result.publicConfig.answerStore).toBe('coordinator-v1');
+    });
+
+    it('signs again without the automatic choice and verifies the unchanged KV session', async () => {
+      const { input, writes } = setup();
+      const result = await persistAndVerifySessionWizardWorkerConfig(input);
+      expect(writes).toHaveLength(2);
+      expect(writes[0]).toEqual({ ...writes[1], answerStore: 'coordinator-v1' });
+      expect(writes[1]).not.toHaveProperty('answerStore');
+      expect(result.publicConfig).toEqual(verifiedConfig(seedRevision));
+    });
+
+    it('can also resume the earlier partial-deploy sync over the same stored revision', async () => {
+      const { input, writes } = setup();
+      const ensure = createSessionWizardEnsureWorkerSessionConfig({
+        getWorkerConfig: () => ({ ...input.config, sessionId: SESSION_ID }),
+        getAdminAddress: () => ADMIN_ADDRESS,
+        signTypedAdminAction: (request) => input.signAdminAction(request as SessionWizardWorkerConfigSignInput),
+        fetchImpl: input.fetchImpl,
+        newWorkerConfig: input.newWorkerConfig,
+      });
+      await ensure({ workerUrl: WORKER_ORIGIN, slug: input.slug });
+      expect(writes).toHaveLength(2);
+      expect(writes[0].answerStore).toBe('coordinator-v1');
+      expect(writes[1]).not.toHaveProperty('answerStore');
+    });
+
+    it.each([
+      ['an unrelated conflict', { refusal: 'Worker-canonical publication is already finalized.' }],
+      ['a different status', { status: 503 }],
+      ['a supplied store', { suppliedStore: true }],
+      ['a published revision', { held: verifiedConfig('published') }],
+      ['a different admin', { held: verifiedConfig(seedRevision, { adminAddress: '0x' + 'ef'.repeat(20) }) }],
+      ['a different session', { held: verifiedConfig(seedRevision, { sessionId: '0x' + 'ef'.repeat(16) }) }],
+      ['an existing store', { held: verifiedConfig(seedRevision, { answerStore: 'coordinator-v1' }) }],
+    ] as const)('does not retry %s', async (_name, options) => {
+      const { input, writes } = setup(options);
+      await expect(persistAndVerifySessionWizardWorkerConfig(input)).rejects.toThrow('Worker config write failed');
+      expect(writes).toHaveLength(1);
+    });
+
+    it('never falls back for a storage choice in the setup URL or for the final publication', async () => {
+      for (const finalizePublication of [false, true]) {
+        window.history.pushState({}, '', finalizePublication ? '/new' : '/new?answerStore=coordinator-v1');
+        const { input, writes } = setup();
+        await expect(persistAndVerifySessionWizardWorkerConfig({ ...input, finalizePublication })).rejects.toThrow(
+          fixed,
+        );
+        expect(writes).toHaveLength(1);
+      }
+    });
+
+    it('stops after one retry', async () => {
+      const { input, writes } = setup({ secondRefusal: true });
+      await expect(persistAndVerifySessionWizardWorkerConfig(input)).rejects.toThrow(fixed);
+      expect(writes).toHaveLength(2);
+    });
   });
 
   test('random question IDs are asked only of a Worker that keeps the choice, and never stop a save', async () => {
