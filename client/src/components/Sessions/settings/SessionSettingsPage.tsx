@@ -40,6 +40,7 @@ import { upsertWorkerCanonicalSessionBootstrap } from '../../../utilities/sessio
 import { describeWorkerModeError, listSessionModeConflicts } from '../../../utilities/session/sessionModeRuleMessages';
 import {
   applyTemplateToSessionSettingsDraft,
+  keepSettingsWorkerRefuses,
   buildSessionSettingsDraft,
   buildSessionSettingsSave,
   describeSessionSettingsPath,
@@ -419,7 +420,9 @@ const SessionSettingsPage = ({
   };
 
   const buildImportedSettingsDraft = (template: Record<string, unknown>, named: string[] = []) => {
-    const { draft: next, keptHosting } = applyTemplateToSessionSettingsDraft(draft, template);
+    const applied = applyTemplateToSessionSettingsDraft(draft, template);
+    const { keptHosting } = applied;
+    const next = keepSettingsWorkerRefuses(applied.draft, draft, { ...support.participation, ...support.results });
     // An on-chain session's questions are published from its session page.
     if (onChain) next.questions = draft.questions;
     // Context cards and the analysis card follow a template only where this page offers the setting, and only

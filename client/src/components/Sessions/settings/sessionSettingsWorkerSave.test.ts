@@ -23,6 +23,7 @@ import {
 } from '@ce-shared/sessionAgent.mjs';
 import {
   applyTemplateToSessionSettingsDraft,
+  keepSettingsWorkerRefuses,
   buildSessionSettingsDraft,
   buildSessionSettingsSave,
   describeSessionSettingsPath,
@@ -404,6 +405,78 @@ describe('saving the edit page through the Session Worker', () => {
       before.sessionModeProfile.surfaces.agentHttp,
     );
     expect(buildSessionSettingsSave(before, draft).patch).not.toHaveProperty('sessionModeProfile');
+  });
+
+  it('keeps the session’s own value where its Worker does not take a setting an imported template brings', () => {
+    const before = projectPublicWorkerSessionConfig(publishedSession());
+    const own = buildSessionSettingsDraft(before);
+    const made = sessionTemplateFromDraft(own);
+    if (!made.ok) throw new Error('Expected the session to export as a template');
+    const memberProfile = structuredClone(before.sessionModeProfile);
+    expect(memberProfile.results.visibility).not.toBe('session_member_full');
+    memberProfile.results.visibility = 'session_member_full';
+    // A template from a newer release: settings an older Worker refuses, with the whole save.
+    const template = {
+      ...made.template,
+      interviewMode: {
+        ...made.template.interviewMode,
+        dataNote: 'Kept by the research team.',
+        keepDraftTextForAdmins: true,
+        voiceSessionContext: true,
+        questionOrder: 'arranged',
+        openingPrompt: 'What brought you here?',
+      },
+      sessionModeProfile: memberProfile,
+    };
+    const imported = applyTemplateToSessionSettingsDraft(own, template).draft;
+    const everything = {
+      dataNoteSupported: true,
+      draftTextSupported: true,
+      voiceContextSupported: true,
+      questionOrderSupported: true,
+      memberResultsSupported: true,
+    };
+
+    // A Worker that takes them all gets them all.
+    expect(keepSettingsWorkerRefuses(imported, own, everything)).toEqual(imported);
+    expect(readCacheFixture(imported, ['sessionModeProfile', 'results', 'visibility'])).toBe('session_member_full');
+
+    const older = keepSettingsWorkerRefuses(imported, own, {
+      dataNoteSupported: false,
+      draftTextSupported: false,
+      voiceContextSupported: false,
+      questionOrderSupported: false,
+      memberResultsSupported: false,
+    });
+    const interview = spreadFixture(older.interviewMode);
+    const ownInterview = spreadFixture(own.interviewMode);
+    for (const key of ['dataNote', 'keepDraftTextForAdmins', 'voiceSessionContext', 'questionOrder']) {
+      expect(interview[key]).toEqual(ownInterview[key]);
+    }
+    // What every supported Worker takes still follows the template.
+    expect(interview.openingPrompt).toBe('What brought you here?');
+    expect(readCacheFixture(older, ['sessionModeProfile', 'results', 'visibility'])).toBe(
+      before.sessionModeProfile.results.visibility,
+    );
+    const { patch } = buildSessionSettingsSave(before, older);
+    for (const key of ['dataNote', 'keepDraftTextForAdmins', 'voiceSessionContext', 'questionOrder']) {
+      expect(patch.interviewMode).not.toHaveProperty(key);
+    }
+    expect(patch.interviewMode).toMatchObject({ openingPrompt: 'What brought you here?' });
+    expect(patch).not.toHaveProperty('sessionModeProfile');
+    // Without the fix the same import sends them, and such a Worker answers 400.
+    expect(buildSessionSettingsSave(before, imported).patch.interviewMode).toMatchObject({
+      dataNote: 'Kept by the research team.',
+      voiceSessionContext: true,
+    });
+
+    // Not yet known is not a refusal: the page shows those two settings while they are on.
+    const unknown = keepSettingsWorkerRefuses(imported, own, {
+      ...everything,
+      voiceContextSupported: null,
+      questionOrderSupported: null,
+    });
+    expect(readCacheFixture(unknown, ['interviewMode', 'voiceSessionContext'])).toBe(true);
   });
 
   it('leaves who can add context alone when a template is imported, and saves a change without signing anyone out', () => {

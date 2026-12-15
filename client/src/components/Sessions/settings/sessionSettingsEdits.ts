@@ -40,6 +40,7 @@ import { canonicalizeSessionWizardJson } from '../sessionWizardCanonicalJson';
 import { resolveSessionCapabilityProjection } from '../../../utilities/session/sessionCapabilityProjection';
 import { resolveSessionWizardAutoFeatureBySessionSlug } from '../sessionWizardAiConfig';
 import { normalizeSessionWizardContext } from '../sessionWizardWriteNormalization';
+import { MEMBER_RESULTS } from '../setup/sessionSetupProfile';
 import { asRecord, text, type SetupDraft } from '../setup/setupSectionTypes';
 import { AI_DAILY_LIMIT_LABEL, formatAiDailyLimit, getAiDailyLimitInputError } from '../aiDailyLimit';
 import { buildSessionSettingsChainDraft, editedChainValues } from './sessionSettingsChain';
@@ -539,6 +540,49 @@ export const applyTemplateToSessionSettingsDraft = (
     next.sessionModeProfile = kept;
   }
   return { draft: next, keptHosting: !!profile && !sameHosting };
+};
+
+/** Which of the settings a template can bring this session's Worker takes; null is not yet known. */
+export type TemplateSettingsSupport = {
+  dataNoteSupported: boolean;
+  draftTextSupported: boolean;
+  voiceContextSupported: boolean | null;
+  questionOrderSupported: boolean | null;
+  memberResultsSupported: boolean;
+};
+
+/**
+ * An imported draft with the session's own value wherever its Worker doesn't take the template's setting. A
+ * template from a newer release can set those; the Worker would then refuse every save, and for some the page
+ * shows no control to undo it.
+ */
+export const keepSettingsWorkerRefuses = (
+  imported: SetupDraft,
+  own: SetupDraft,
+  support: TemplateSettingsSupport,
+): SetupDraft => {
+  const next: SetupDraft = { ...imported };
+  const refused = [
+    !support.dataNoteSupported && 'dataNote',
+    !support.draftTextSupported && 'keepDraftTextForAdmins',
+    support.voiceContextSupported === false && 'voiceSessionContext',
+    support.questionOrderSupported === false && 'questionOrder',
+  ].filter((key): key is string => !!key);
+  if (refused.length) {
+    const interview = { ...asRecord(imported.interviewMode) };
+    const ownInterview = asRecord(own.interviewMode);
+    refused.forEach((key) => {
+      if (key in ownInterview) interview[key] = clone(ownInterview[key]);
+      else delete interview[key];
+    });
+    next.interviewMode = interview;
+  }
+  const profile = asRecord(imported.sessionModeProfile);
+  const ownVisibility = asRecord(asRecord(own.sessionModeProfile).results).visibility;
+  if (!support.memberResultsSupported && asRecord(profile.results).visibility === MEMBER_RESULTS && ownVisibility) {
+    next.sessionModeProfile = { ...profile, results: { ...asRecord(profile.results), visibility: ownVisibility } };
+  }
+  return next;
 };
 
 // Plain names of the edited fields, shown to the admin only; the keys are config paths.
