@@ -470,7 +470,8 @@ const withGoogleSignInKept = <T extends UnknownRecord>(config: T, held: boolean 
   const { googleSignInEnabled: _none, ...rest } = config;
   if (held === undefined) return rest as T;
   // A box never moved says nothing, so what an admin set in Settings stays.
-  return { ...rest, googleSignInEnabled: said === true ? true : held } as unknown as T;
+  const kept: UnknownRecord = { ...rest, googleSignInEnabled: said === true ? true : held };
+  return kept as T;
 };
 
 // A session made from `/new?answerStore=coordinator-v1` keeps its answers in
