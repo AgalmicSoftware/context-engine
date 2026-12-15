@@ -42,7 +42,7 @@ const OpenRouterZdrChoice = ({ draft, onChange }: Pick<SetupSectionProps, 'draft
     label={tr('Only zero-data-retention providers')}
     testId="ce-setup-ai-openrouter-zdr"
     help={tr(
-      'OpenRouter passes each request to a provider that runs the model. Ticked, it uses only providers that keep no prompts or replies, and a request fails when the model has none. Unticked, it may use any provider. People who use their own OpenRouter key in this session are held to the same choice.',
+      'OpenRouter passes each request to a provider that runs the model. Ticked, it uses only providers that keep no prompts or replies, and a request fails when the model has none. Unticked, it may use any provider. People who use their own OpenRouter key in this session are held to the same choice. Create stops if the session’s Worker is too old to apply it.',
     )}
     checked={asRecord(draft.ai).openrouterZdr !== 'off'}
     onChange={(on) => onChange(['ai', 'openrouterZdr'], on ? 'only' : 'off')}

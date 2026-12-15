@@ -416,7 +416,10 @@ only for providers with zero data retention (`zdr: true, data_collection:
 falling back, and the error names the model. It is saved as
 `ai.openrouterZdr`, `"only"` or `"off"`; a config without it means `"only"`.
 People who use their own OpenRouter key in the session are held to the same
-choice. Unticked, OpenRouter may pass a request to any provider. Reading context PDFs and images still needs
+choice. Changing it signs no one out. A Worker that applies it lists
+`openrouter_zdr_v1`; Create stops, and says so, where the box is ticked and
+the session's Worker is older, and the choice is not saved at all while no
+use is on OpenRouter. Unticked, OpenRouter may pass a request to any provider. Reading context PDFs and images still needs
 Claude or OpenAI.
 
 Each key is AES-GCM encrypted in the per-session

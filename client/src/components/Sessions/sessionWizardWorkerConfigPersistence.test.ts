@@ -563,6 +563,53 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
     );
   });
 
+  it('settles OpenRouter’s zero-data-retention choice against the uses and the Worker', async () => {
+    const router = { provider: 'openrouter', model: 'z-ai/glm-5.3' };
+    const openai = { provider: 'openai', model: 'gpt-6.1-sol' };
+    const zdr = (ai: Record<string, unknown>, features: string[] | null = ['openrouter_zdr_v1']) =>
+      withStoredConfigKept({
+        config: {
+          sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+          googleSignInEnabled: true,
+          ai,
+        } as Record<string, unknown>,
+        workerOrigin: WORKER_ORIGIN,
+        slug: 'worker-session',
+        fetchImpl: async (url: RequestInfo | URL) =>
+          String(url).includes('/capabilities')
+            ? features
+              ? jsonResponse(200, { features })
+              : jsonResponse(503, {})
+            : jsonResponse(404, { error: 'Session not found.' }),
+      }).then(
+        (config: Record<string, unknown>) => {
+          const sent = config.ai as Record<string, unknown>;
+          return 'openrouterZdr' in sent ? sent.openrouterZdr : 'no key';
+        },
+        (error: Error) => error.message,
+      );
+    // No use on OpenRouter: the choice is left out, so an unseen "off" can't outlive a change of provider.
+    expect(await zdr({ models: { fast: openai, thinking: openai }, openrouterZdr: 'off' })).toBe('no key');
+    expect(await zdr({ models: { fast: openai, thinking: openai }, openrouterZdr: 'only' }, null)).toBe('no key');
+    // On OpenRouter, the Session Agent's own model included, it is sent to a Worker that applies it.
+    expect(await zdr({ models: { fast: router, thinking: openai }, openrouterZdr: 'only' })).toBe('only');
+    expect(
+      await zdr({ models: { fast: openai, thinking: openai, 'session-agent': router }, openrouterZdr: 'off' }),
+    ).toBe('off');
+    // "only" is a promise: a Worker too old to keep it, or one that can't be asked, stops the save.
+    expect(await zdr({ models: { fast: router, thinking: router }, openrouterZdr: 'only' }, ['worker_groups'])).toMatch(
+      /too old to keep OpenRouter to zero-data-retention providers/,
+    );
+    expect(await zdr({ models: { fast: router, thinking: router }, openrouterZdr: 'only' }, null)).toMatch(
+      /couldn't be checked for the zero-data-retention choice/,
+    );
+    // "off" promises nothing, and a page that states nothing leaves the Worker's own default.
+    expect(await zdr({ models: { fast: router, thinking: router }, openrouterZdr: 'off' }, ['worker_groups'])).toBe(
+      'off',
+    );
+    expect(await zdr({ models: { fast: router, thinking: router } }, ['worker_groups'])).toBe('no key');
+  });
+
   it('sends the Google sign-in choice where the page states one, and keeps what a session holds', async () => {
     const google = (
       page: Record<string, unknown>,

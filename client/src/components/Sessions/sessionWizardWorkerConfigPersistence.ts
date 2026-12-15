@@ -535,9 +535,49 @@ export const withStoredConfigKept = async <T extends UnknownRecord>(input: Store
   );
   const asked = await withAnswersPullAsked(kept, input.workerOrigin, input.slug, input.fetchImpl);
   // Only the page's own off is checked: an off the session already holds, its Worker already keeps.
-  return input.config.googleSignInEnabled === false
-    ? withGoogleSignInOffChecked(asked, input.workerOrigin, input.slug, input.fetchImpl)
-    : asked;
+  const google =
+    input.config.googleSignInEnabled === false
+      ? await withGoogleSignInOffChecked(asked, input.workerOrigin, input.slug, input.fetchImpl)
+      : asked;
+  return withOpenRouterZdrSettled(google, input.workerOrigin, input.slug, input.fetchImpl);
+};
+
+// OpenRouter's zero-data-retention choice. With no use on OpenRouter it is left out, so an unseen "off" can't
+// outlive a change of provider. Stated as "only", it is a promise the session's Worker must be able to keep: a
+// Worker from before the choice sends OpenRouter no such filter, so the save stops and says so.
+const withOpenRouterZdrSettled = async <T extends UnknownRecord>(
+  config: T,
+  workerOrigin: string,
+  slug: string,
+  fetchImpl: SessionWizardWorkerConfigFetchPort,
+): Promise<T> => {
+  const ai = config.ai && typeof config.ai === 'object' ? (config.ai as UnknownRecord) : null;
+  if (!ai || !Object.prototype.hasOwnProperty.call(ai, 'openrouterZdr')) return config;
+  const models = ai.models && typeof ai.models === 'object' ? (ai.models as UnknownRecord) : {};
+  const onOpenRouter = ['fast', 'thinking', 'session-agent'].some(
+    (use) => String((models[use] as UnknownRecord | undefined)?.provider || '').toLowerCase() === 'openrouter',
+  );
+  if (!onOpenRouter) {
+    const { openrouterZdr: _unused, ...rest } = ai;
+    return { ...config, ai: rest };
+  }
+  if (ai.openrouterZdr !== 'only') return config;
+  const features = await readWorkerFeatures(workerOrigin, slug, fetchImpl);
+  if (!features) {
+    throw new Error(
+      tr(
+        "The Session Worker couldn't be checked for the zero-data-retention choice, so the settings weren't saved. Try again.",
+      ),
+    );
+  }
+  if (!features.includes('openrouter_zdr_v1')) {
+    throw new Error(
+      tr(
+        'This Session Worker is too old to keep OpenRouter to zero-data-retention providers. Untick Only zero-data-retention providers under AI, or update the Worker, then try again.',
+      ),
+    );
+  }
+  return config;
 };
 
 const storedConfigKept = async <T extends UnknownRecord>({
