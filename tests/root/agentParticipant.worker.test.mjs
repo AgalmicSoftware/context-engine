@@ -10,6 +10,7 @@ import sessionCorsWorker from '../../workers/sessionCorsWorker/worker.js';
 import { installSessionCoordinatorBinding } from '../helpers/sessionCorsWorkerTestUtils.mjs';
 import { loadParticipantContextSources } from '../../workers/sessionCorsWorker/contextSourceLoader.js';
 import { callSessionConfigCoordinator } from '../../workers/sessionCorsWorker/sessionConfigAuthority.js';
+import { writeStorageResourceHidden } from '../../workers/sessionCorsWorker/storageResourceOwnership.js';
 import { createParticipant, submitInBatches } from '../../mcp/lib/participant.mjs';
 import { buildTools } from '../../mcp/lib/tools.mjs';
 import { AGENT_NAME_ADVICE } from '../../shared/agentParticipationGuide.mjs';
@@ -637,7 +638,15 @@ test('results count only participants with a valid answer, and cleared answers d
 test('in a session with random question ids a statement gets an id of its own, and a repeat is told by its wording', async () => {
   const env = createEnv([{ ...sessionConfig(), questionIds: 'random' }]);
   const { participant: author } = await createAgent(env, 'author', []);
-  const { participant: other } = await createAgent(env, 'other', []);
+  // For one call the session's list of questions lags, as a live Worker's can just after a statement is added.
+  let lagging = false;
+  const worker = workerFetch(env);
+  const { participant: other } = await createAgent(env, 'other', [], async (url, init = {}) => {
+    const response = await worker(url, init);
+    const at = new URL(url);
+    if (!lagging || at.pathname !== '/storage/list' || at.searchParams.get('resource') !== 'questions') return response;
+    return editJson(response, (body) => ({ ...body, items: [] }));
+  });
   await author.joinSession({ link: LINK });
   await other.joinSession({ link: LINK });
   const derived = ethers.utils.id('binary:same words, new ids.');
@@ -658,11 +667,17 @@ test('in a session with random question ids a statement gets an id of its own, a
   }
   assert.equal((await other.listQuestions({ filter: 'all' })).total, 1);
   assert.equal((await other.addStatement({ prompt: 'Other words.' })).created, true);
+  // The Worker names the statement before the list shows it: it is still reported as existing.
+  lagging = true;
+  const early = await other.addStatement({ prompt: 'Same words, new ids.' });
+  lagging = false;
+  assert.deepEqual([early.created, early.alreadyExists, early.questionId], [false, true, created.questionId]);
+  assert.match(early.next, /can take about a minute/);
 
   // A statement an admin hid keeps its wording: it is not reported as existing, and not added again.
-  const [indexKey, rawMeta] = [...store.entries()].find(([key, value]) => key.startsWith(`ce-storage:${SLUG}:questions:`) && value.includes(created.questionId));
-  store.set(indexKey, JSON.stringify({ ...JSON.parse(rawMeta), hidden: true }));
-  await assert.rejects(other.addStatement({ prompt: 'Same words, new ids.' }), /not available to participants/);
+  await writeStorageResourceHidden({ index: env.CE_STORAGE_INDEX_KV, slug: SLUG, resource: 'questions', resourceId: created.questionId, hidden: true, actor: `0x${'1'.repeat(40)}` });
+  await assert.rejects(other.addStatement({ prompt: 'Same words, new ids.' }), /session admin removed this statement/);
+  assert.equal((await other.listQuestions({ filter: 'all' })).questions.some((question) => question.id === created.questionId), false);
 });
 
 test('a statement an admin hid is not reported as already existing', async () => {

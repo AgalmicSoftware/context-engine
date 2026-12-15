@@ -1201,6 +1201,7 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
     const rows = items.filter((item) => item.hidden !== true &&
       !hidden.has(text(item.metadata?.resourceId).toLowerCase()) && !blocked.has(text(item.metadata?.resourceId).toLowerCase()));
     const { payloads, complete: readComplete, unread } = await readMany(ctx, rows.map((item) => text(item.storageRef?.id)));
+    const withheldIds = new Set([...hidden, ...blocked]);
     const highlighted = idList(sessionConfig.HIGHLIGHTED_QUESTION_IDS);
     // An unread revision may supersede a readable question. Only an incomplete
     // listing or a missing resource id makes every question uncertain.
@@ -1249,6 +1250,7 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
     const questions = all.filter((question) => !isLockedQuestion(question));
     questions.locked = all.length - questions.length;
     questions.lockedIds = new Set(all.filter((question) => isLockedQuestion(question)).map((question) => question.id));
+    questions.withheldIds = withheldIds;
     questions.complete = complete && readComplete && !unavailable.size;
     if (!complete || unavailable.has('')) {
       questions.versionError = stopped === 'max'
@@ -2043,6 +2045,10 @@ export const createParticipant = ({ config, wallet, fetchImpl = globalThis.fetch
           const existing = current.find((question) => question.id === existingId);
           if (!existing && current.lockedIds.has(existingId)) {
             throw new Error('A statement with this wording already exists, locked to certain members.');
+          }
+          // The Worker named a statement no admin has hidden or blocked: the list has not caught up with it yet.
+          if (!existing && existingId !== built.id && !current.withheldIds?.has(existingId)) {
+            return { session: ctx.info.slug, questionId: existingId, created: false, alreadyExists: true, prompt: built.record.prompt, next: NEW_STATEMENT_NOTE };
           }
           if (!existing) {
             throw new Error('A statement with this wording exists but is not available to participants (an admin may have removed it).');
