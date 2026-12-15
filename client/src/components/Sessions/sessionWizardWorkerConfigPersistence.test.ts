@@ -613,7 +613,7 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
       features: string[] | null = supported,
       configAuthority = config ? 'ok' : 'seeding',
     ) =>
-      withStoredConfigKept({
+      withStoredConfigKept<ReturnType<typeof baseConfig> & { answerStore?: string }>({
         config: baseConfig(),
         workerOrigin: WORKER_ORIGIN,
         slug: 'worker-session',
