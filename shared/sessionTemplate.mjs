@@ -105,6 +105,8 @@ const DEFAULTS = Object.freeze({
   resultsAnalysis: DEFAULT_RESULTS_ANALYSIS_SETTINGS,
   ai: {
     reasoningEffort: 'low',
+    // OpenRouter may use only providers with zero data retention, unless a template says otherwise.
+    openrouterZdr: 'only',
     models: {
       fast: { provider: 'openai', model: DEFAULT_AI_MODELS.fast },
       thinking: { provider: 'openai', model: DEFAULT_AI_MODELS.thinking },
@@ -116,8 +118,29 @@ const DEFAULTS = Object.freeze({
   // On unless a template turns the personal analysis card off for the session it sets up.
   analysisCardEnabled: true,
 });
+// The Session Agent's own model is kept only where a template states it: otherwise it follows the fast model.
+const SESSION_AGENT_MODEL = 'session-agent';
+const OPENROUTER_ZDR_MODES = ['only', 'off'];
+const AI_SHAPE = {
+  ...shapeOf(DEFAULTS.ai),
+  models: { ...shapeOf(DEFAULTS.ai.models), [SESSION_AGENT_MODEL]: { provider: TEXT, model: TEXT } },
+};
+const withStatedAiChoices = (ai, checked, errors) => {
+  if (!isRecord(checked)) return ai;
+  const next = { ...ai, models: { ...ai.models } };
+  const agent = isRecord(checked.models) ? checked.models[SESSION_AGENT_MODEL] : undefined;
+  if (agent !== undefined) {
+    if (isRecord(agent) && agent.provider && agent.model) next.models[SESSION_AGENT_MODEL] = { provider: agent.provider, model: agent.model };
+    else errors.push({ path: `ai.models.${SESSION_AGENT_MODEL}`, message: `ai.models.${SESSION_AGENT_MODEL} needs a provider and a model.` });
+  }
+  if (!OPENROUTER_ZDR_MODES.includes(next.openrouterZdr)) {
+    errors.push({ path: 'ai.openrouterZdr', message: `ai.openrouterZdr must be one of ${OPENROUTER_ZDR_MODES.join(', ')}.` });
+  }
+  return next;
+};
 const SHAPE = {
   ...shapeOf(DEFAULTS),
+  ai: AI_SHAPE,
   interviewMode: { ...shapeOf(DEFAULTS.interviewMode), groupSuggestionData: [TEXT] },
   sessionContext: { title: TEXT, paragraphs: [TEXT], links: [{ label: TEXT, url: TEXT }], html: TEXT },
   // A file's name and privacy; its bytes never travel, so it is attached again.
@@ -272,6 +295,7 @@ const WHOLE = new Set([
   'ai.models.fast',
   'ai.models.thinking',
   'ai.models.transcription',
+  'ai.models.session-agent',
 ]);
 
 // The validated values at the fields the input itself gave; null for the mode
@@ -317,10 +341,12 @@ export const validateSessionTemplate = (input) => {
   for (const key of Object.keys(SHAPE).filter((name) => name !== 'format')) {
     const value = hasOwn(input, key) ? input[key] : undefined;
     const before = errors.length;
-    template[key] =
+    const checked =
       value === undefined || (key === 'sessionModeProfile' && value === null)
-        ? clone(DEFAULTS[key])
-        : withDefaults(check(value, SHAPE[key], key, errors), DEFAULTS[key]);
+        ? undefined
+        : check(value, SHAPE[key], key, errors);
+    template[key] = checked === undefined ? clone(DEFAULTS[key]) : withDefaults(checked, DEFAULTS[key]);
+    if (key === 'ai') template.ai = withStatedAiChoices(template.ai, checked, errors);
     if (errors.length === before) FIELD_RULES[key]?.(template[key], errors, template);
   }
   textLeaves(template)
