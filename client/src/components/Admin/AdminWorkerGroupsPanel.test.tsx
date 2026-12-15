@@ -205,7 +205,6 @@ describe('AdminWorkerGroupsPanel', () => {
     render(
       <AdminWorkerGroupsPanel
         canAdminWorker={true}
-        adminAddress={ADDRESS}
         autoLoad
         createFolded
         sessionId={SESSION_ID}
