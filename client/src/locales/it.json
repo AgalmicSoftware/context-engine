@@ -3336,6 +3336,11 @@
   "One or more queued Groups have an invalid or duplicate draft ID.": "Uno o più gruppi in coda hanno un ID di bozza non valido o duplicato.",
   "One plan covers every session on the Cloudflare account. The free plan is enough to try the app with a few people; a real session runs out of its daily storage writes.": "Un solo piano copre tutte le sessioni dell’account Cloudflare. Il piano gratuito basta per provare l’app con poche persone; una sessione reale esaurisce la sua quota giornaliera di scritture di archiviazione.",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "Una risposta per partecipante e per domanda, per tutti i tipi di domanda. Più selezioni contano come una sola risposta; le modifiche sostituiscono le risposte precedenti. Le risposte binarie comprendono D’accordo, Non so e In disaccordo.",
+  "One saved answer belongs to another session and was left out. | {count} saved answers belong to another session and were left out.": {
+    "one": "Una risposta salvata appartiene a un’altra sessione ed è stata tralasciata.",
+    "many": "{count} risposte salvate appartengono a un’altra sessione e sono state tralasciate.",
+    "other": "{count} risposte salvate appartengono a un’altra sessione e sono state tralasciate."
+  },
   "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "Un’affermazione o una domanda, in parole semplici. “Aggiungi domanda” la inserisce nell’elenco qui sotto, dove puoi ancora modificarla; arriva alla sessione dopo la creazione.",
   "One-use URLs": "URL monouso",
   "Online communities rarely own the preference data, membership boundaries, or AI systems built from what they collectively know.": "Le comunità online raramente possiedono i dati sulle preferenze, i confini di appartenenza o i sistemi di IA costruiti a partire da ciò che sanno collettivamente.",

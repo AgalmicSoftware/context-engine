@@ -51,3 +51,24 @@ it('keeps the legacy fallback separate from an empty saved slice and invalidates
   rerender({ contextKey: 'b', active: false });
   expect(result.current.legacy).toBe(false);
 });
+
+it('counts the saved answers a load left out, for that load only', async () => {
+  const load = jest
+    .fn<ReturnType<InterviewSavedAnswerLoader>, Parameters<InterviewSavedAnswerLoader>>()
+    .mockImplementationOnce(async (_ids, _signal, onOtherSession) => {
+      onOtherSession?.();
+      onOtherSession?.();
+      return empty;
+    })
+    .mockResolvedValueOnce(empty);
+  const { result } = renderHook(() =>
+    useInterviewSavedAnswers({ load, active: true, contextKey: 'a', questionIds: ['q1'], onLoaded: jest.fn() }),
+  );
+  expect(result.current.leftOutNotice).toBe('');
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  expect(result.current.leftOutNotice).toBe('2 saved answers belong to another session and were left out.');
+  act(() => result.current.retry());
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  expect(result.current.leftOutNotice).toBe('');
+});

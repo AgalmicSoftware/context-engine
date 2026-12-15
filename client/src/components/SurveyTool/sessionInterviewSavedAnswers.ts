@@ -29,6 +29,7 @@ export const loadSessionInterviewSavedAnswers = async ({
   sessionSlug,
   sessionConfig,
   signal,
+  onOtherSession,
 }: {
   questionIds: string[];
   account: string;
@@ -36,6 +37,8 @@ export const loadSessionInterviewSavedAnswers = async ({
   sessionSlug: string;
   sessionConfig: RecordValue;
   signal: AbortSignal;
+  /** Called for each saved answer left out because it names another session. */
+  onOtherSession?: () => void;
 }): Promise<RecordValue[] | null> => {
   if (!account) throw new Error(tr('Sign in to load your saved answers.'));
   const ids = [...new Set(questionIds.map((id) => id.toLowerCase()))];
@@ -47,6 +50,7 @@ export const loadSessionInterviewSavedAnswers = async ({
       sessionSlug,
       sessionConfig,
       ownResponses: true,
+      onOtherSession,
       signal,
     }).catch((error: unknown) => {
       if (error instanceof LegacyOwnResponseListingError) return null;

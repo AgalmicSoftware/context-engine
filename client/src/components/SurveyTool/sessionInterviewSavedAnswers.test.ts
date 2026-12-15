@@ -107,9 +107,11 @@ it('loads saved answers when one of them was stored under this link for another 
       readSessionStorageBlob: async ({ storageRef }: any) => new Response(JSON.stringify(payloads[storageRef.id])),
     }),
   );
-  const saved = await loadSessionInterviewSavedAnswers({ ...base, sessionConfig });
+  const onOtherSession = jest.fn();
+  const saved = await loadSessionInterviewSavedAnswers({ ...base, sessionConfig, onOtherSession });
   // Only this session's answer: q2 stays unanswered here, so its draft is kept, shown and submitted as new.
   expect(saved?.map((row) => [row.questionID, row.answer])).toEqual([['q1', 'Agree']]);
+  expect(onOtherSession).toHaveBeenCalledTimes(1);
 });
 const field = (value: unknown, policy: Record<string, unknown> = {}) => ({
   value,

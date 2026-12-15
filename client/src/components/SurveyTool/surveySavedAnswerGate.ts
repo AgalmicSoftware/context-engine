@@ -201,11 +201,13 @@ export const loadSessionInterviewOwnAnswers = async (
   engine: SurveyQuestionsRuntimeEngine,
   questionIds: string[],
   signal: AbortSignal,
+  onOtherSession?: () => void,
 ): Promise<InterviewSavedSlice | null> => {
   const props = engine.props;
   const token = readActiveSubmitContextToken(engine);
   const isCurrent = () => !signal.aborted && token === readActiveSubmitContextToken(engine);
   const responses = await loadSessionInterviewSavedAnswers({
+    onOtherSession,
     questionIds,
     account: String(props.account || '')
       .trim()

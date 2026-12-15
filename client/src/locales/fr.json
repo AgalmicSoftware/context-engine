@@ -3336,6 +3336,11 @@
   "One or more queued Groups have an invalid or duplicate draft ID.": "Un ou plusieurs groupes en file d’attente ont un ID de brouillon non valide ou en double.",
   "One plan covers every session on the Cloudflare account. The free plan is enough to try the app with a few people; a real session runs out of its daily storage writes.": "Un seul forfait couvre toutes les sessions du compte Cloudflare. Le forfait gratuit suffit pour essayer l’application avec quelques personnes ; une vraie session épuise son quota quotidien d’écritures de stockage.",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "Une réponse par participant et par question, tous types de questions confondus. Plusieurs sélections comptent pour une seule réponse ; une modification remplace la réponse précédente. Le binaire comprend D’accord, Ne sait pas et Pas d’accord.",
+  "One saved answer belongs to another session and was left out. | {count} saved answers belong to another session and were left out.": {
+    "one": "Une réponse enregistrée appartient à une autre session et a été laissée de côté.",
+    "many": "{count} réponses enregistrées appartiennent à une autre session et ont été laissées de côté.",
+    "other": "{count} réponses enregistrées appartiennent à une autre session et ont été laissées de côté."
+  },
   "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "Une affirmation ou une question, en mots simples. « Ajouter la question » la place dans la liste ci-dessous, où vous pouvez encore la modifier ; elle rejoint la session après la création.",
   "One-use URLs": "URL à usage unique",
   "Online communities rarely own the preference data, membership boundaries, or AI systems built from what they collectively know.": "Les communautés en ligne possèdent rarement les données de préférences, les frontières d’appartenance ou les systèmes d’IA construits à partir de leur savoir collectif.",

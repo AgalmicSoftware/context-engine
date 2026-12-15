@@ -93,6 +93,7 @@ export const loadWorkerResponses = async (
     onListed,
     onRows,
     ownResponses = false,
+    onOtherSession,
     prompt,
     signal,
   }: {
@@ -111,6 +112,8 @@ export const loadWorkerResponses = async (
     // Receives each batch's rows as they land, with how many listed answers are in hand (read or reused).
     onRows?: (rows: WorkerCanonicalResponseRow[], progress: WorkerResponseLoadProgress) => void;
     ownResponses?: boolean;
+    // Called for each of one's own answers left out because it names another session.
+    onOtherSession?: () => void;
     // false: the page's own load, which signs in only if that asks nothing; it never asks for the passkey.
     prompt?: false;
     signal?: AbortSignal;
@@ -149,6 +152,7 @@ export const loadWorkerResponses = async (
     ) {
       // Not this session's answer, even in one's own list: one stored under this link while it named another
       // session is left out, as Results leave it out, rather than failing the load and with it every submit.
+      if (ownResponses) onOtherSession?.();
       return null;
     }
     const questionId = readString(payload.questionID || payload.questionId).toLowerCase();

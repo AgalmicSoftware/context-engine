@@ -3364,6 +3364,12 @@
   "One or more queued Groups have an invalid or duplicate draft ID.": "Jedna nebo více skupin ve frontě má neplatné nebo duplicitní ID konceptu.",
   "One plan covers every session on the Cloudflare account. The free plan is enough to try the app with a few people; a real session runs out of its daily storage writes.": "Jeden plán pokrývá všechny relace na účtu Cloudflare. Bezplatný plán stačí k vyzkoušení aplikace s několika lidmi; skutečná relace vyčerpá jeho denní limit zápisů do úložiště.",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "Jedna odpověď na účastníka a otázku, včetně všech typů otázek. Více vybraných možností se počítá jako jedna odpověď; úpravy nahrazují dřívější odpovědi. Binární zahrnuje Souhlasím, Nevím a Nesouhlasím.",
+  "One saved answer belongs to another session and was left out. | {count} saved answers belong to another session and were left out.": {
+    "one": "Jedna uložená odpověď patří do jiné relace a byla vynechána.",
+    "few": "{count} uložené odpovědi patří do jiné relace a byly vynechány.",
+    "many": "{count} uložené odpovědi patří do jiné relace a bylo vynecháno.",
+    "other": "{count} uložených odpovědí patří do jiné relace a bylo vynecháno."
+  },
   "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "Jedno tvrzení nebo otázka, jednoduchými slovy. „Přidat otázku“ ji vloží do seznamu níže, kde ji ještě můžete upravit; do relace se dostane po stisknutí Vytvořit.",
   "One-use URLs": "Jednorázové odkazy",
   "Online communities rarely own the preference data, membership boundaries, or AI systems built from what they collectively know.": "Online komunity jen zřídka vlastní data o preferencích, hranice členství nebo systémy AI postavené na tom, co společně vědí.",

@@ -3308,6 +3308,10 @@
   "One or more queued Groups have an invalid or duplicate draft ID.": "En eller flera köade grupper har ett ogiltigt eller dubblerat utkast-ID.",
   "One plan covers every session on the Cloudflare account. The free plan is enough to try the app with a few people; a real session runs out of its daily storage writes.": "En plan täcker alla sessioner på Cloudflare-kontot. Den kostnadsfria planen räcker för att prova appen med några få personer; en riktig session förbrukar dess dagliga gräns för lagringsskrivningar.",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "Ett svar per deltagare och fråga, för alla frågetyper. Flera val räknas som ett svar; ändringar ersätter tidigare svar. Binärt omfattar Håller med, Osäker och Håller inte med.",
+  "One saved answer belongs to another session and was left out. | {count} saved answers belong to another session and were left out.": {
+    "one": "Ett sparat svar hör till en annan session och utelämnades.",
+    "other": "{count} sparade svar hör till en annan session och utelämnades."
+  },
   "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "Ett påstående eller en fråga, med enkla ord. Lägg till fråga placerar den i listan nedan, där du fortfarande kan redigera den; den når sessionen efter Skapa.",
   "One-use URLs": "Engångs-URL:er",
   "Online communities rarely own the preference data, membership boundaries, or AI systems built from what they collectively know.": "Onlinegemenskaper äger sällan sina preferensdata, gränserna för sitt medlemskap eller de AI-system som byggs på det de vet tillsammans.",

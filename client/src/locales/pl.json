@@ -3364,6 +3364,12 @@
   "One or more queued Groups have an invalid or duplicate draft ID.": "Co najmniej jedna grupa w kolejce ma nieprawidłowy lub zduplikowany identyfikator szkicu.",
   "One plan covers every session on the Cloudflare account. The free plan is enough to try the app with a few people; a real session runs out of its daily storage writes.": "Jeden plan obejmuje wszystkie sesje na koncie Cloudflare. Plan bezpłatny wystarcza, by wypróbować aplikację z kilkoma osobami; prawdziwa sesja wyczerpuje jego dzienny limit zapisów do magazynu.",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "Jedna odpowiedź na uczestnika i pytanie, we wszystkich typach pytań. Wiele wyborów liczy się jako jedna odpowiedź; zmiany zastępują wcześniejsze odpowiedzi. Binarne obejmują Zgadzam się, Trudno powiedzieć i Nie zgadzam się.",
+  "One saved answer belongs to another session and was left out. | {count} saved answers belong to another session and were left out.": {
+    "one": "Jedna zapisana odpowiedź należy do innej sesji i została pominięta.",
+    "few": "{count} zapisane odpowiedzi należą do innej sesji i zostały pominięte.",
+    "many": "{count} zapisanych odpowiedzi należy do innej sesji i zostało pominiętych.",
+    "other": "{count} zapisanej odpowiedzi należy do innej sesji i zostało pominięte."
+  },
   "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "Jedno stwierdzenie lub pytanie, prostymi słowami. „Dodaj pytanie” umieszcza je na liście poniżej, gdzie nadal można je edytować; do sesji trafia po kliknięciu Utwórz.",
   "One-use URLs": "Jednorazowe linki",
   "Online communities rarely own the preference data, membership boundaries, or AI systems built from what they collectively know.": "Społeczności internetowe rzadko są właścicielami danych o preferencjach, granic członkostwa czy systemów AI zbudowanych na ich wspólnej wiedzy.",

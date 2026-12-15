@@ -4126,8 +4126,8 @@ const renderPileViewMode = (engine: PileViewModeEngine) => {
                 }
                 onRecordProvenance={engine.recordInterviewProvenance}
                 onCaptureResponses={(questionIds: string[]) => captureSessionInterviewResponses(engine, questionIds)}
-                onLoadSavedResponses={(questionIds, signal) =>
-                  loadSessionInterviewOwnAnswers(engine, questionIds, signal)
+                onLoadSavedResponses={(questionIds, signal, onOtherSession) =>
+                  loadSessionInterviewOwnAnswers(engine, questionIds, signal, onOtherSession)
                 }
                 onSubmitResponses={(questionIds) => submitSessionInterviewResponses(engine, questionIds)}
                 onViewResults={engine.viewResultsFromSessionVoiceModeModal}

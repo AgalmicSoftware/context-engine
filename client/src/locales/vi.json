@@ -3280,6 +3280,9 @@
   "One or more queued Groups have an invalid or duplicate draft ID.": "Một hoặc nhiều Nhóm đang chờ có ID bản nháp không hợp lệ hoặc bị trùng.",
   "One plan covers every session on the Cloudflare account. The free plan is enough to try the app with a few people; a real session runs out of its daily storage writes.": "Một gói bao phủ mọi phiên trên tài khoản Cloudflare. Gói miễn phí đủ để dùng thử ứng dụng với vài người; một phiên thật sẽ dùng hết hạn mức ghi lưu trữ hằng ngày của gói miễn phí.",
   "One response per participant and question, including all question types. Multiple selections count as one response; edits replace earlier answers. Binary includes Agree, Unsure, and Disagree.": "Một câu trả lời cho mỗi người tham gia và mỗi câu hỏi, ở mọi loại câu hỏi. Chọn nhiều phương án vẫn tính là một câu trả lời; bản chỉnh sửa thay thế câu trả lời trước. Nhị phân gồm Đồng ý, Không chắc và Không đồng ý.",
+  "One saved answer belongs to another session and was left out. | {count} saved answers belong to another session and were left out.": {
+    "other": "{count} câu trả lời đã lưu thuộc về một phiên khác nên đã được bỏ qua."
+  },
   "One statement or question, in plain words. Add question puts it in the list below, where you can still edit it; it reaches the session after Create.": "Một nhận định hoặc câu hỏi, bằng lời lẽ đơn giản. “Thêm câu hỏi” đưa nó vào danh sách ở dưới, nơi bạn vẫn có thể chỉnh sửa; câu hỏi được đưa vào phiên sau khi Tạo.",
   "One-use URLs": "URL dùng một lần",
   "Online communities rarely own the preference data, membership boundaries, or AI systems built from what they collectively know.": "Cộng đồng trực tuyến hiếm khi sở hữu dữ liệu ưu tiên, ranh giới thành viên hay hệ thống AI được xây dựng từ những gì họ cùng biết.",
