@@ -88,6 +88,58 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
     );
   });
 
+  it('keeps a setting the page has no control for: whether groups may have agents', async () => {
+    const publish = (config: Record<string, unknown>, held: Record<string, unknown>) =>
+      persistAndVerifySessionWizardWorkerConfig({
+        workerUrl: WORKER_ORIGIN,
+        slug: 'worker-session',
+        sessionId: SESSION_ID,
+        adminAddress: ADMIN_ADDRESS,
+        config,
+        signAdminAction: async () => ({
+          address: ADMIN_ADDRESS,
+          message: 'signed set-config message',
+          signature: '0xsigned',
+        }),
+        // set-config merges, so the Worker shows what was sent over what it held.
+        fetchImpl: jest.fn(async (_url, init) =>
+          init?.method === 'POST'
+            ? jsonResponse(200, { ok: true })
+            : jsonResponse(200, {
+                config: { ...held, ...verifiedConfig('unused'), ...config, configRevision: undefined },
+              }),
+        ),
+        retryDelaysMs: [],
+        finalizePublication: false,
+      });
+    const groupAgents = { answers: 'detailed' };
+    // A save that says nothing of the setting leaves the Worker's own, and is not failed for it.
+    await expect(publish(baseConfig(), { groupAgents })).resolves.toMatchObject({ workerOrigin: WORKER_ORIGIN });
+    await expect(publish(baseConfig(), {})).resolves.toMatchObject({ workerOrigin: WORKER_ORIGIN });
+    // One that states it is checked like every other field.
+    await expect(publish({ ...baseConfig(), groupAgents }, {})).resolves.toMatchObject({ workerOrigin: WORKER_ORIGIN });
+    const dropped = persistAndVerifySessionWizardWorkerConfig({
+      workerUrl: WORKER_ORIGIN,
+      slug: 'worker-session',
+      sessionId: SESSION_ID,
+      adminAddress: ADMIN_ADDRESS,
+      config: { ...baseConfig(), groupAgents },
+      signAdminAction: async () => ({
+        address: ADMIN_ADDRESS,
+        message: 'signed set-config message',
+        signature: '0xsigned',
+      }),
+      fetchImpl: jest.fn(async (_url, init) =>
+        init?.method === 'POST'
+          ? jsonResponse(200, { ok: true })
+          : jsonResponse(200, { config: { ...verifiedConfig('unused'), configRevision: undefined } }),
+      ),
+      retryDelaysMs: [],
+      finalizePublication: false,
+    });
+    await expect(dropped).rejects.toThrow('missing groupAgents');
+  });
+
   it('signs and writes non-secret config, then returns only an exactly verified public config', async () => {
     let signedConfig: Record<string, unknown> | null = null;
     const signAdminAction = jest.fn(async (_input: SessionWizardWorkerConfigSignInput) => ({

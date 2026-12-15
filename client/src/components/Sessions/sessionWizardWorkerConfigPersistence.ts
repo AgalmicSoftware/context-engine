@@ -82,10 +82,14 @@ const WORKER_MANAGED_PUBLIC_CONFIG_FIELDS = Object.freeze([
 ]);
 // Only a finalizing write claims a revision. Before that, a stored revision
 // (such as one the deploy helper staged) is not part of the checked config.
-const resolveIgnoredPublicConfigFields = (finalizePublication: boolean): readonly string[] =>
-  finalizePublication
-    ? WORKER_MANAGED_PUBLIC_CONFIG_FIELDS
-    : [...WORKER_MANAGED_PUBLIC_CONFIG_FIELDS, 'configRevision'];
+// Whether groups may have agents has no control on the page. set-config merges, so a save that leaves the
+// setting out keeps what the Worker holds, and the readback skips it; a save that states it is checked.
+const KEPT_WHEN_LEFT_OUT = Object.freeze(['groupAgents']);
+const resolveIgnoredPublicConfigFields = (finalizePublication: boolean, config: UnknownRecord): readonly string[] => [
+  ...WORKER_MANAGED_PUBLIC_CONFIG_FIELDS,
+  ...KEPT_WHEN_LEFT_OUT.filter((field) => !Object.prototype.hasOwnProperty.call(config, field)),
+  ...(finalizePublication ? [] : ['configRevision']),
+];
 const ADDRESS_PATTERN = /^0x[0-9a-f]{40}$/;
 const REVISION_PATTERN = /^[a-z0-9._:-]{1,128}$/i;
 const LIT_CREDENTIAL_DESCRIPTOR_FIELDS = new Set<string>(CHIPOTLE_LIT_CONFIG_FIELDS);
@@ -850,7 +854,7 @@ export const persistAndVerifySessionWizardWorkerConfig = async ({
     corsWorkerUrl: workerOrigin,
     ...(finalizePublication ? { configRevision: revision } : {}),
   };
-  const ignoredPublicConfigFields = resolveIgnoredPublicConfigFields(finalizePublication);
+  const ignoredPublicConfigFields = resolveIgnoredPublicConfigFields(finalizePublication, configToPersist);
   const expectedPublicConfig = buildExpectedPublicConfig(configToPersist, ignoredPublicConfigFields);
   const requestBody: SessionWizardWorkerConfigWriteBody = {
     sessionSlug: normalizedSlug,
