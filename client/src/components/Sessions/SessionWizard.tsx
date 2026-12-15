@@ -115,6 +115,7 @@ import { decodeSessionTemplateLink, hasSessionTemplateLink } from '@ce-shared/se
 import type { SetupCreateStage } from './setup/SetupCreatePanel';
 import SetupCreateQuestions from './setup/SetupCreateQuestions';
 import { keepPendingSetupQuestions } from './setup/setupPendingQuestions';
+import { setupPageUrl } from './setup/setupAddressChoices';
 import useSetupQuestionsAtCreate from './hooks/useSetupQuestionsAtCreate';
 import { defaultSessionSetupProfile, editSessionSetupProfile } from './setup/sessionSetupProfile';
 import SetupSlugPreview from './setup/SetupSlugPreview';
@@ -2841,12 +2842,12 @@ const SessionWizard = ({
           keepsUnnamed
           fromLink={draftFromLink}
           fileName={toStr(draft.slug || draft.sessionName)}
-          linkBase={`${typeof window === 'undefined' ? '' : window.location.origin}/new`}
+          linkBase={setupPageUrl()}
         />
       }
       aiSetup={
         <SetupWithAi
-          setupUrl={`${typeof window === 'undefined' ? '' : window.location.origin}/new`}
+          setupUrl={setupPageUrl()}
           // The key field under AI, offered in the dialog too: one key, in this page's memory only.
           openaiKey={
             openaiKeyField

@@ -14,6 +14,7 @@ import {
 import { classifySessionModeProfileSupport, type SessionModeProfile } from '../../utilities/session/sessionModeProfile';
 import { CHIPOTLE_LIT_CONFIG_FIELDS } from './sessionWizardWorkerSecretSupport';
 import { fingerprintSessionWizardJson } from './sessionWizardCanonicalJson';
+import { readSetupAddressChoices } from './setup/setupAddressChoices';
 import { sanitizeSessionSlug as normalizeSlug } from '../../utilities/session/sessionSlug';
 import { tr } from '../../utilities/i18n/translate';
 import { QUESTION_IDS_FEATURE, QUESTION_IDS_FIELD, QUESTION_IDS_RANDOM } from '@ce-shared/questions/questionId.mjs';
@@ -485,21 +486,20 @@ const withGoogleSignInKept = <T extends UnknownRecord>(config: T, held: boolean 
 // its coordinator. The Worker accepts the key only as the session is made and
 // never lets it change, so it is sent only when the address asks, and a Worker
 // that cannot keep answers there stops the save rather than quietly using KV.
-const ANSWER_STORE = 'coordinator-v1';
 const withAnswerStoreAsked = async <T extends UnknownRecord>(
   config: T,
   workerOrigin: string,
   slug: string,
   fetchImpl: SessionWizardWorkerConfigFetchPort,
 ): Promise<T> => {
-  if (typeof window === 'undefined') return config;
-  if (new URLSearchParams(window.location.search).get('answerStore') !== ANSWER_STORE) return config;
+  const { answerStore } = readSetupAddressChoices();
+  if (!answerStore) return config;
   const features = await readWorkerFeatures(workerOrigin, slug, fetchImpl);
   if (!features) {
     throw new Error(tr("The Session Worker couldn't be reached, so the settings weren't saved. Try again."));
   }
   if (!features.includes('answer_store_coordinator_v1')) throw new Error(tr('Worker update required'));
-  return { ...config, answerStore: ANSWER_STORE };
+  return { ...config, answerStore };
 };
 
 // Whether people's own software may read the session's answers as data
@@ -513,9 +513,8 @@ const withAnswersPullAsked = async <T extends UnknownRecord>(
   slug: string,
   fetchImpl: SessionWizardWorkerConfigFetchPort,
 ): Promise<T> => {
-  if (typeof window === 'undefined') return config;
-  const asked = new URLSearchParams(window.location.search).get('answersPull');
-  if (asked !== 'on' && asked !== 'off') return config;
+  const asked = readSetupAddressChoices().answersPull;
+  if (!asked) return config;
   const features = await readWorkerFeatures(workerOrigin, slug, fetchImpl);
   if (!features) {
     throw new Error(tr("The Session Worker couldn't be reached, so the settings weren't saved. Try again."));
