@@ -88,6 +88,11 @@ const withAccess = (entry: ContextFileEntry, access: ContextFileAccess): Context
 
 // A PDF or an image: a file the session's AI reads to give its text.
 const isAiRead = (file: File) => contextFileIsReadByAi(resolveContextFileType(file));
+// The Session Worker reads a PDF or picture with the everyday model, and only on OpenAI or Claude.
+const aiReadsFiles = (draft: SetupDraft) =>
+  ['openai', 'anthropic'].includes(
+    text(asRecord(asRecord(asRecord(draft.ai).models).fast).provider).toLowerCase() || 'openai',
+  );
 
 type FilesProps = {
   draft: SetupDraft;
@@ -163,7 +168,12 @@ export const SetupContextFiles = ({ draft, onChange, pending, groups = [], sessi
                   }
                 />
               </SetupField>
-              {chosen && isAiRead(chosen.file) ? (
+              {chosen && isAiRead(chosen.file) && !aiReadsFiles(draft) ? (
+                <p className={styles.hint} data-testid={`ce-setup-context-file-unread-${index}`}>
+                  {tr('The session’s AI reads PDFs and pictures only with OpenAI or Claude as its everyday model.')}
+                </p>
+              ) : null}
+              {chosen && isAiRead(chosen.file) && aiReadsFiles(draft) ? (
                 <SetupCheck
                   id={`ce-setup-context-file-analyze-${index}`}
                   label={tr('Analyze with the session’s AI')}
@@ -335,7 +345,7 @@ export const SetupContextPublisher = ({
           added.add(entry.name);
           pending.set(entry.name, null);
         }
-        if (chosen.analyze && isAiRead(chosen.file)) {
+        if (chosen.analyze && isAiRead(chosen.file) && aiReadsFiles(draft)) {
           setStatus(tr('The session’s AI is reading {name}…', { name: entry.name }));
           await readContextPdf(id, options).catch((error: unknown) =>
             problems.push(

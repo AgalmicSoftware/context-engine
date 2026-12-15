@@ -241,6 +241,20 @@ describe('setup context files', () => {
     expect(screen.queryByTestId('ce-setup-context-publish')).not.toBeInTheDocument();
   });
 
+  it('offers no AI reading of a PDF where the everyday model is not on OpenAI or Claude, and asks for none', async () => {
+    const ai = { models: { fast: { provider: 'openrouter', model: 'z-ai/glm-5.3' } } };
+    const { rerender } = render(<Harness initial={{ contextFiles: [], ai }} />);
+    const deck = new File(['%PDF'], 'deck.pdf', { type: 'application/pdf' });
+    fireEvent.change(screen.getByTestId('ce-setup-context-file-input'), { target: { files: [deck] } });
+    // The Worker would refuse the reading, so the tick is not offered and the file is added unread.
+    expect(screen.queryByLabelText('Analyze with the session’s AI')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ce-setup-context-file-unread-0')).toHaveTextContent('only with OpenAI or Claude');
+    rerender(<Harness initial={{}} created />);
+    await act(async () => fireEvent.click(await screen.findByTestId('ce-setup-context-publish')));
+    expect(uploadContextFile).toHaveBeenCalledTimes(1);
+    expect(readContextPdf).not.toHaveBeenCalled();
+  });
+
   it('leaves the links to a Worker that reads them by itself: no tick, and no second read from here', async () => {
     jest.mocked(workerReadsSessionLinks).mockResolvedValue(true);
     const initial = {
