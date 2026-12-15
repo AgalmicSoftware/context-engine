@@ -153,8 +153,12 @@ const resolveAsker = async ({ setting, config, address, aiScope, access, groupId
 // with: on the page, through the MCP or as an agent alike. Admins may always
 // ask, to try the agent out. Whether they have answered is read from their own
 // receipt store, one read; one that can't be read refuses, to be tried again.
-const requireAnswered = async ({ env, slug, setting, asker, address, deps }) => {
-  if (!asker.ok || asker.audience === 'admin' || !sessionAgentAskersMustHaveAnswered(setting)) return asker;
+// A group's agent obeys the session's setting as well as its own: a group may
+// ask this of its members where the session doesn't, never waive it.
+const requireAnswered = async ({ env, slug, setting, config, groupId, asker, address, deps }) => {
+  const must = sessionAgentAskersMustHaveAnswered(setting) ||
+    (!!groupId && sessionAgentAskersMustHaveAnswered(sessionAgentSettingOf(config?.sessionAgent)));
+  if (!asker.ok || asker.audience === 'admin' || !must) return asker;
   const answered = await (deps.readResponderHasAnswered || readResponderHasAnswered)({ env, slug, responder: address });
   if (answered === null) return UNCHECKED;
   return answered ? asker : ANSWER_FIRST;
@@ -581,7 +585,7 @@ export const dispatchSessionAgentRoute = async ({ path, body, config, slug, addr
     const [resolved, own] = await Promise.all([
       (closed && !ofGroup) || !openToThem ? { ok: false } : resolveAsker({
         setting, config, address, groupId, aiScope: scopes?.ai === true, access: accessFor({ env, config, slug, address, scopes, deps }),
-      }).then((admitted) => requireAnswered({ env, slug, setting, asker: admitted, address, deps })),
+      }).then((admitted) => requireAnswered({ env, slug, setting, config, groupId, asker: admitted, address, deps })),
       canOptOut(address) ? store(env, slug, 'read', { address }) : { ok: true, body: {} },
     ]);
     if (!resolved.ok && resolved.status === 503) return json({ error: resolved.error }, 503);
@@ -636,7 +640,7 @@ export const dispatchSessionAgentRoute = async ({ path, body, config, slug, addr
     if (!preflight?.ok) return preflight?.response || json({ error: 'Current authorization check failed.' }, 403);
     currentScopes = { ...scopes, ai: preflight.tokenHasScope === true };
     asker = await requireAnswered({
-      env, slug, setting, address, deps,
+      env, slug, setting, config, groupId, address, deps,
       asker: await resolveAsker({
         setting, config, address, groupId, aiScope: preflight.tokenHasScope === true,
         access: accessFor({ env, config, slug, address, scopes: currentScopes, deps }),

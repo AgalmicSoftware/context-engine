@@ -3910,9 +3910,12 @@ Signed login/bootstrap requests:
     members' answers; a sample is drawn from the whole session, not from one
     group, so a group's agent never reads one. It answers from the context and
     files it may read, with a note that members' answers weren't read.
-  - A person's opt-out and the `askersMustHaveAnswered` rule are the session's:
-    one switch keeps their answers and files from every agent, and an answer
-    anywhere in the session counts.
+  - A person's opt-out is the session's: one switch keeps their answers and
+    files from every agent. So is the `askersMustHaveAnswered` rule: where
+    `sessionAgent.askersMustHaveAnswered` is `true`, a group's member must have
+    answered before asking that group's agent, whatever the group's setting
+    says. A group's own setting can ask it where the session doesn't. An
+    answer anywhere in the session counts, and session admins always ask.
   - Chats. Where a group's setting has `history: true`, `ask` can store a chat
     under that group: Durable Object keys `group-agent-history-v1:<groupId>:<id>`,
     with the count in `group-agent-history-meta-v1:<groupId>`, apart from the

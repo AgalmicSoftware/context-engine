@@ -1342,6 +1342,41 @@ test('a group’s agent reads every answer or none: a large session’s sample i
   assert.match(sampled.body.note, /weren’t read/);
 });
 
+// Who must have answered before asking is the session's to say, for every group's agent with its own.
+test('a group’s agent asks members to answer first where the session does, or where the group does', async () => {
+  const open = groupAgent('circle');
+  const strict = groupAgent('circle', { audiences: [{ who: everyone, answers: 'detailed' }], askersMustHaveAnswered: true });
+  const GROUP_ANSWER_FIRST = { on: true, answers: null, audience: null, optedOut: false, unattributed: false, recording: false, answerFirst: true };
+  for (const [name, agent, sessionAgent] of [
+    ['the session’s rule', open, answeredOnly],
+    ['the group’s rule', strict, twoAudiences],
+    ['the group’s rule, with no Session Agent', strict, undefined],
+    ['both', strict, answeredOnly],
+  ]) {
+    const h = await groupSeeded([agent]);
+    h.state.config.sessionAgent = sessionAgent;
+    const seen = answeredBy();
+    const refused = await askGroup(h, 'circle', { address: MEMBER, deps: seen.deps });
+    assert.deepEqual([refused.status, refused.body, refused.calls.ai], [403, ANSWER_FIRST, []], name);
+    assert.deepEqual(seen.read, [[h.state.config.slug, MEMBER]], name);
+    assert.deepEqual((await askGroup(h, 'circle', { path: '/group-agent/status', address: MEMBER, deps: seen.deps })).body, GROUP_ANSWER_FIRST, name);
+    // An answer anywhere in the session counts, and an admin tries the agent out without one.
+    const answered = answeredBy(MEMBER);
+    assert.equal((await askGroup(h, 'circle', { address: MEMBER, deps: answered.deps })).status, 200, name);
+    assert.equal((await askGroup(h, 'circle', { path: '/group-agent/status', address: MEMBER, deps: answered.deps })).body.answers, 'detailed', name);
+    assert.equal((await askGroup(h, 'circle', { address: ADMIN, deps: seen.deps })).status, 200, name);
+    // Someone outside the group learns nothing of it, answered or not.
+    const outside = await askGroup(h, 'circle', { address: OTHER, deps: answeredBy(OTHER).deps });
+    assert.deepEqual([outside.status, outside.body.reason], [403, 'session_agent_off'], name);
+  }
+  // Where neither asks it, nobody's answers are looked up.
+  const free = await groupSeeded([open]);
+  free.state.config.sessionAgent = twoAudiences;
+  const seen = answeredBy();
+  assert.equal((await askGroup(free, 'circle', { address: MEMBER, deps: seen.deps })).status, 200);
+  assert.deepEqual(seen.read, ['payment']);
+});
+
 test('a group’s agent reads its own members’ answers and never anyone else’s', async () => {
   const h = await groupSeeded();
   const listed = [];
