@@ -1160,6 +1160,15 @@ describe('LoginAndSettingsModal cache clearing performance guards', () => {
     expect(subject.state.signInMethod).toBe('');
   });
 
+  it('stops a login-file download that is waiting on Google when the account signs out', () => {
+    const subject = mountClassSubject(new LoginAndSettingsModalSubject(buildProps()));
+    const waiting = new AbortController();
+    subject._googleDownload = waiting;
+    subject._lastAuthResetGeneration = -1;
+    subject.resetClientAuthState();
+    expect(waiting.signal.aborted).toBe(true);
+  });
+
   it('signs in from a login file as a passkey account does, and says so when the file is not one', async () => {
     const subject = mountClassSubject(new LoginAndSettingsModalSubject(buildProps()));
     const view = render(subject.getModalDisplay());

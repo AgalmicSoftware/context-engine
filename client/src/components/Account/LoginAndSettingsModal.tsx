@@ -1013,6 +1013,8 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     this._passkeyWalletActionId += 1;
     this._passkeyWalletRestoreReqId += 1;
     this._purposefulPasskeyActionId = null;
+    // A download of the login file still waiting on Google was the signed-out account's: it stops, unsaid.
+    this._googleDownload?.abort();
     // The passkey step's mode goes too: a later sign-in of another kind would otherwise show its hint and Cancel,
     // and closing the dialog on that sign-in's spinner would stop it.
     this.setStateIfMounted({

@@ -479,7 +479,7 @@ describe('Continue with Google', () => {
   it('is not offered on a site with no Google client', () => {
     renderBody({});
     expect(screen.queryByRole('button', { name: 'Continue with Google' })).toBeNull();
-    expect(screen.queryByTestId('ce-google-signin')).toBeNull();
+    expect(screen.queryByTestId('ce-google-signin-button')).toBeNull();
   });
 
   it('stays in view beside a sign-in that failed', () => {
