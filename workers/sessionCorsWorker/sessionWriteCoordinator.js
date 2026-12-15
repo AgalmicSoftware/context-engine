@@ -418,6 +418,8 @@ const DEFINITELY_PREWRITE_WORKER_GROUP_CREATE_FAILURES = new Set([
   'invalid_group_join_end',
   'invalid_group_admin_address',
   'too_many_group_admins',
+  'invalid_group_agent',
+  'group_treasury_unavailable',
   'invalid_worker_group_id',
 ]);
 

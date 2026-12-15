@@ -444,3 +444,29 @@ test('a group’s admins set its agent, as the session’s admins may; no one el
   const removed = await as(admin)('groups/update', { group: { agent: null } });
   assert.deepEqual([removed.status, 'agent' in removed.body.group], [200, false], JSON.stringify(removed.body));
 });
+
+// A create the Worker refuses for what it was asked to hold wrote nothing, so the slot the coordinator kept
+// for it is given back: left pending, it would refuse every later list and backup. Only a session's admin
+// can name an agent as a group is made; a participant's new group takes none.
+test('a group refused for its agent or a treasury leaves the session’s groups as they were', async () => {
+  const { env, admin, creator, groupId, as } = await setup();
+  const creatorToken = await login({ env, wallet: creator });
+  const lists = async () => {
+    const [signed, own] = [await as(admin)('groups/list'), await send(env, '/groups/list', { token: creatorToken, body: { sessionId: SESSION_ID } })];
+    assert.deepEqual([signed.status, own.status], [200, 200], JSON.stringify([signed.body, own.body]));
+    return signed.body.groups.map((group) => group.groupId);
+  };
+  for (const [refusal, group] of [
+    ['invalid_group_agent', { label: 'Bad agent', agent: 'on' }],
+    ['invalid_group_agent', { label: 'Bad agent', agent: { audiences: 'everyone' } }],
+    ['group_treasury_unavailable', { label: 'Treasury', treasury: {} }],
+  ]) {
+    const refused = await as(admin)('groups/create', { group });
+    assert.deepEqual([refused.status, refused.body.reason], [400, refusal], JSON.stringify(refused.body));
+    assert.deepEqual(await lists(), [groupId]);
+  }
+  // The next group is made as usual, and its id is free to it.
+  const made = await as(admin)('groups/create', { group: { groupId: 'second-table', label: 'Second table' } });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  assert.deepEqual((await lists()).sort(), [groupId, 'second-table'].sort());
+});
