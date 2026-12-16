@@ -17,7 +17,12 @@ const ADMIN_ADDRESS = '0x00000000000000000000000000000000000000aa';
 // so Settings lists it only where the Worker says it takes it.
 describe('Session settings interview voice model', () => {
   // `features: null` makes the capability read fail.
-  const renderPage = (workerOrigin: string, features: string[] | null, realtimeModel?: string) => {
+  const renderPage = (
+    workerOrigin: string,
+    features: string[] | null,
+    realtimeModel?: string,
+    setConfigMergesAi = false,
+  ) => {
     const fetchImpl = jest.fn(async (url: unknown) =>
       String(url).startsWith(`${workerOrigin}/capabilities`)
         ? features
@@ -38,6 +43,7 @@ describe('Session settings interview voice model', () => {
           adminAddress: ADMIN_ADDRESS,
           corsWorkerUrl: workerOrigin,
           sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+          setConfigMergesAi,
           interviewModeEnabled: true,
           interviewMode: { enabled: true, provider: 'openai', ...(realtimeModel ? { realtimeModel } : {}) },
         }}
@@ -56,6 +62,18 @@ describe('Session settings interview voice model', () => {
     Array.from((screen.getByLabelText('Interview voice model') as HTMLSelectElement).options).map(
       (option) => option.value,
     );
+
+  it('moves the only selector to AI on editable Workers while respecting their supported models', async () => {
+    renderPage('https://voice-editable.example.workers.dev', ['worker_groups'], 'gpt-live-1', true);
+    await openParticipation();
+    expect(screen.queryByLabelText('Interview voice model')).toBeNull();
+    fireEvent.click(screen.getByTestId('ce-setup-more-ai'));
+    const voice = await screen.findByLabelText('Interview voice model');
+    expect(screen.getByTestId('ce-setup-section-ai')).toContainElement(voice);
+    expect(options()).not.toContain('gpt-live-1.1');
+    fireEvent.change(voice, { target: { value: 'gpt-realtime-2.1' } });
+    expect(voice).toHaveValue('gpt-realtime-2.1');
+  });
 
   it('lists gpt-live-1.1 as the default where the Worker takes it, and keeps a session on gpt-live-1 there', async () => {
     renderPage(

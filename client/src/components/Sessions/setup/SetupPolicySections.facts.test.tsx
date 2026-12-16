@@ -103,9 +103,7 @@ describe('settings Runs on decides', () => {
     render(<Harness initial={defaultSessionSetupProfile()} googleSignInSupported onChange={onChange} />);
     const checkbox = screen.getByRole('checkbox', { name: 'Offer Google sign-in' });
     expect(checkbox).toBeChecked();
-    expect(checkbox).toHaveAccessibleDescription(
-      'Shows “Continue with Google” in this session’s log-in window. Unticked, the button is left out there; accounts already made with Google keep working. Changing it signs nobody out.',
-    );
+    expect(checkbox).toHaveAccessibleDescription('Let participants sign in with Google.');
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.click(checkbox);
     expect(onChange).toHaveBeenCalledWith(['googleSignInEnabled'], false);
@@ -165,7 +163,7 @@ describe('Hide small groups in summaries', () => {
       'Leaves a group out of group summaries when it has fewer members than a size you set.',
     );
     expect(screen.getByLabelText('Who sees results')).toHaveAccessibleDescription(
-      /a group of at least 2 people, or of the size set with Hide small groups in summaries\./,
+      /groups need at least two people or the minimum you set\./,
     );
     fireEvent.click(box);
     expect(screen.getByLabelText('Smallest group shown')).toHaveValue(2);

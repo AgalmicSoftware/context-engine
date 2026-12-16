@@ -245,7 +245,7 @@ describe('Suggest questions on /new', () => {
     const EMPTY: SetupDraft = { ...DRAFT, sessionContext: { title: '', paragraphs: [], links: [] } };
     const PAGE = 'https://library.example.org/budget';
 
-    it('shows only while there is a key, and says in its "?" who reads the page and who pays', () => {
+    it('shows who reads the pages and what is saved, without a price list', () => {
       const { rerender } = render(
         <SetupSuggestQuestions draft={EMPTY} pending={NO_FILES} apiKey="" onAdd={jest.fn()} />,
       );
@@ -256,9 +256,8 @@ describe('Suggest questions on /new', () => {
       fireEvent.click(toggle);
       expect(toggle).toHaveAttribute('aria-expanded', 'true');
       const field = screen.getByLabelText('Links to read');
-      expect(field).toHaveAccessibleDescription(
-        /OpenAI opens these pages with its web search .* charged to your key.* joins the session’s context only if you add it there/,
-      );
+      expect(field).toHaveAccessibleDescription(/OpenAI.*add.*context/i);
+      expect(field).not.toHaveAccessibleDescription(/\$|tokens?|prices?/i);
       expect(screen.getByRole('button', { name: 'About Links to read' })).toBeInTheDocument();
       rerender(<SetupSuggestQuestions draft={EMPTY} pending={NO_FILES} apiKey=" " onAdd={jest.fn()} />);
       expect(screen.queryByLabelText('Links to read')).not.toBeInTheDocument();

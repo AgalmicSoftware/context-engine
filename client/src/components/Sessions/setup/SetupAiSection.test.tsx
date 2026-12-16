@@ -119,7 +119,7 @@ describe('SetupAiSection', () => {
     const onChange = renderCard({ analysisCardEnabled: true }, true);
     const box = screen.getByLabelText('Analysis card');
     expect(box).toBeChecked();
-    expect(box).toHaveAccessibleDescription(/two-page picture card .* turned back on\.$/);
+    expect(box).toHaveAccessibleDescription(/two-page picture card.*OpenAI key.*Existing cards are hidden/);
     fireEvent.click(box);
     expect(onChange).toHaveBeenCalledWith(['analysisCardEnabled'], false);
     renderCard({ analysisCardEnabled: false }, true);

@@ -71,7 +71,10 @@ describe('session templates and the setup draft', () => {
     expect(applySessionTemplateToDraft(partial).interviewMode.shareDraftChangesByDefault).toBe(false);
     for (const shareDraftChangesByDefault of [true, false]) {
       const imported = applySessionTemplateToDraft(
-        given({ format: SESSION_TEMPLATE_FORMAT, interviewMode: { shareDraftChangesByDefault } }),
+        given({
+          format: SESSION_TEMPLATE_FORMAT,
+          interviewMode: { researchEnabled: true, shareDraftChangesByDefault },
+        }),
       );
       const updated = applySessionTemplateToDraft(partial, reload(imported));
       expect(exportDraft(updated).interviewMode).toMatchObject({

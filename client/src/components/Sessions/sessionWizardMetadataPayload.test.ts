@@ -26,7 +26,11 @@ describe('resolveSessionWizardMetadataPayloadBase', () => {
   it('publishes opt-in research for new registry drafts, including partial interview settings', () => {
     for (const interviewMode of [undefined, { steeringPrompt: 'Be brief' }, { shareDraftChangesByDefault: true }]) {
       const metadata = resolveSessionWizardMetadataPayloadBase({ draft: { interviewMode } });
-      expect(metadata.interviewMode).toEqual({ shareDraftChangesByDefault: false, ...interviewMode });
+      expect(metadata.interviewMode).toEqual({
+        ...interviewMode,
+        researchEnabled: false,
+        shareDraftChangesByDefault: false,
+      });
     }
   });
 

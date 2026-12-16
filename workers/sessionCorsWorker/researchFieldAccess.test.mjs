@@ -157,3 +157,23 @@ test('a shared interview transcript reaches only the readers of research materia
   // The answer's author and the session's admins get the stored bytes.
   assert.equal(answerPayloadForReader(stored, { reads: true }).text, stored);
 });
+
+test('research off refuses stale comparisons in answers and bundles, allowing ordinary answers and AI attribution', async () => {
+  const { env, admin } = createSessionEnv({ configOverrides: { interviewMode: { researchEnabled: false } } });
+  const token = await login({ env, wallet: admin });
+  assert.equal((await uploadJson({ env, token, resource: 'questions', data: { id: 'q-1', type: 'binary', prompt: 'Proceed?', ...session } })).status, 200);
+  const upload = data => uploadJson({ env, token, resource: 'responses', data });
+  const one = answer('q-1');
+  for (const data of [
+    one, { surveyID: 'survey-1', responses: [one], ...session },
+    { ...one, interviewProvenance: { transcript: 'Old transcript' } },
+    { ...one, interviewProvenance: { source: { ...provenance.source, researchCoverage: {} } } },
+  ]) {
+    const result = await upload(data);
+    assert.equal(result.status, 422);
+    assert.equal(result.body.reason, 'interview_research_disabled');
+  }
+  const { interviewProvenance, ...plain } = one;
+  assert.equal((await upload(plain)).status, 200);
+  assert.equal((await upload({ ...plain, interviewProvenance: { version: 1, source: interviewProvenance.source, appliedAt: 1 } })).status, 200);
+});

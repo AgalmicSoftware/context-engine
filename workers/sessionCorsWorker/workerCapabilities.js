@@ -8,6 +8,7 @@ import { workerGroupCodeReadsOn } from './workerGroupInvites.js';
 import {
   GPT_LIVE_1_1_FEATURE,
   INTERVIEW_QUESTION_ORDER_FEATURE,
+  INTERVIEW_RESEARCH_FEATURE,
   INTERVIEW_VOICE_CONTEXT_FEATURE,
 } from '../../shared/realtimeInterviewConfig.mjs';
 import { ANALYSIS_CARD_DRAWING_FEATURE } from '../../shared/analysisCardSaved.mjs';
@@ -59,6 +60,7 @@ export const FEATURES = Object.freeze([
   GPT_LIVE_1_1_FEATURE,
   // interviewMode.questionOrder sets the order interviews take questions in; older Workers reject the key.
   INTERVIEW_QUESTION_ORDER_FEATURE,
+  INTERVIEW_RESEARCH_FEATURE,
   // interviewMode.voiceSessionContext gives the voice interviewer the session's context; older Workers reject the key.
   INTERVIEW_VOICE_CONTEXT_FEATURE,
   // manualInputEnabled, POST /manual-input/grant and the check on uploads marked as an admin's manual input; an

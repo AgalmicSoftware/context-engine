@@ -116,6 +116,8 @@ const parseFilterState = (value: unknown): unknown => {
 /** The session's config in the shape the setup sections edit. */
 export const buildSessionSettingsDraft = (config: unknown): SetupDraft => {
   const source = asRecord(config);
+  const storedInterview = clone(asRecord(source.interviewMode));
+  const normalized = normalizeInterviewSettings(source.interviewMode);
   return {
     sessionName: text(source.sessionName),
     sessionInfo: text(source.sessionInfo),
@@ -135,7 +137,9 @@ export const buildSessionSettingsDraft = (config: unknown): SetupDraft => {
     interviewModeEnabled: source.interviewModeEnabled !== false,
     analysisCardEnabled: source.analysisCardEnabled === true,
     // Every setting, as an edit writes them, so a setting left alone takes a fresh copy's value.
-    interviewMode: { ...normalizeInterviewSettings(source.interviewMode), ...clone(asRecord(source.interviewMode)) },
+    interviewMode: normalized.researchEnabled
+      ? { ...normalized, ...storedInterview }
+      : { ...storedInterview, ...normalized },
     resultsAnalysis: normalizeResultsAnalysisSettings(source.resultsAnalysis),
     ai: clone(asRecord(source.ai)),
     sessionModeProfile: clone(source.sessionModeProfile ?? null),
@@ -181,6 +185,24 @@ const nextInterviewMode = (before: unknown, edited: unknown, enabled: boolean): 
   const changed: Config = Object.fromEntries(
     Object.entries(now).filter(([key, value]) => !same(value, (was as Config)[key])),
   );
+  // With the master switch off, inactive research values were normalized out.
+  // Save the choices the organiser sees when turning it on, even if a missing
+  // legacy field would otherwise restore sharing or a hidden report.
+  if (!was.researchEnabled && now.researchEnabled) {
+    for (const key of [
+      'researchDetail',
+      'hiddenDraftShare',
+      'keepDraftTextForAdmins',
+      'showFidelityScore',
+      'showFidelityResults',
+      'fidelityMinimumPeople',
+      'dataNote',
+    ] as const)
+      changed[key] = now[key];
+  }
+  if (now.researchEnabled && (!was.researchEnabled || stored.researchEnabled === true)) {
+    changed.shareDraftChangesByDefault = now.shareDraftChangesByDefault;
+  }
   // The voice model sits outside those settings; only a supported one is saved.
   const model = trimmed(asRecord(edited).realtimeModel);
   if (isRealtimeInterviewModel(model) && model !== trimmed(stored.realtimeModel)) changed.realtimeModel = model;
@@ -548,6 +570,7 @@ export type TemplateSettingsSupport = {
   draftTextSupported: boolean;
   voiceContextSupported: boolean | null;
   questionOrderSupported: boolean | null;
+  researchSupported?: boolean | null;
   memberResultsSupported: boolean;
 };
 
@@ -567,6 +590,7 @@ export const keepSettingsWorkerRefuses = (
     !support.draftTextSupported && 'keepDraftTextForAdmins',
     support.voiceContextSupported === false && 'voiceSessionContext',
     support.questionOrderSupported === false && 'questionOrder',
+    !support.researchSupported && 'researchEnabled',
   ].filter((key): key is string => !!key);
   if (refused.length) {
     const interview = { ...asRecord(imported.interviewMode) };

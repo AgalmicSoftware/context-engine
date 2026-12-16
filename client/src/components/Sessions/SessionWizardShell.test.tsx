@@ -264,7 +264,7 @@ describe('SessionWizardShell', () => {
     const basics = screen.getByTestId('ce-setup-section-basics');
     const runsOn = within(basics).getByRole('radiogroup', { name: 'Runs on' });
     expect(runsOn).toHaveAttribute('data-testid', E2E_TESTIDS.SETUP_AUTHORITY);
-    expect(runsOn).toHaveAccessibleDescription(/^Centralized: a Session Worker in your own Cloudflare account/);
+    expect(runsOn).toHaveAccessibleDescription(/Centralized uses your Cloudflare account.*permanent.*public/);
     expect(within(basics).getByRole('button', { name: 'About Runs on' })).toBeInTheDocument();
     expect(isAfter(runsOn, within(basics).getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME))).toBe(true);
     expect(within(runsOn).getByRole('radio', { name: 'Centralized' })).toBeChecked();
@@ -351,9 +351,7 @@ describe('SessionWizardShell', () => {
     const members = () => within(select()).getByRole('option', { name: 'Session members see all answers' });
     expect(select()).toHaveValue('session_member_full');
     expect(members()).toBeEnabled();
-    expect(
-      screen.getByText(/Session members: everyone signed in to the session sees every answer/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Session members are people signed in to this session/)).toBeInTheDocument();
 
     const onChain = editSessionSetupProfile(defaultSessionSetupProfile(), (draft) =>
       setHosting(draft, 'evm_registry_canonical', 84532),

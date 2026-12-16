@@ -132,6 +132,9 @@ export const createSurveyQuestionsJsonRuntime = (context: SurveyQuestionsLegacyR
       surveyIndex,
       surveyResponseState,
       savedInterviewProvenance: stateRef.current.editBaseline?.interviewProvenance,
+      researchEnabled:
+        (propsRef.current.sessionConfig as { interviewMode?: { researchEnabled?: boolean } } | undefined)?.interviewMode
+          ?.researchEnabled !== false,
       refuseWithheldConsent: forUpload,
       questionPool: Array.isArray(stateRef.current.questionPool) ? stateRef.current.questionPool : [],
       pileQuestions: resolveEditableQuestionList(stateRef.current),

@@ -8,6 +8,25 @@ import {
 } from './sessionWizardPendingWorkerGroups';
 
 describe('sessionWizardPendingWorkerGroups', () => {
+  it('keeps the category through recovery and sends it first, before tags supplied by the session', () => {
+    const draft = createPendingWorkerGroupDraft('Europe', {
+      category: ' Region ',
+      tags: ['Places', 'region'],
+      joinMode: 'one_use',
+    });
+    const [restored] = normalizePendingWorkerGroupDrafts(serializePendingWorkerGroupDrafts([draft]));
+    expect(restored.category).toBe('Region');
+    expect(buildPendingWorkerGroupInput({ draft: restored, defaultTags: ['Host', 'places'] })).toMatchObject({
+      label: 'Europe',
+      joinMode: 'one_use',
+      tags: ['Region', 'Places', 'Host'],
+    });
+    expect(validatePendingWorkerGroupDrafts([{ ...draft, category: 'x'.repeat(65) }], 10)).not.toEqual([]);
+    expect(
+      validatePendingWorkerGroupDrafts([{ ...draft, tags: Array.from({ length: 20 }, (_, i) => String(i)) }], 10),
+    ).not.toEqual([]);
+  });
+
   it.each(['one_use', 'group_password', 'open', 'admin_add'] as const)(
     'keeps %s on draft recovery and assigns the organiser on publish',
     (joinMode) => {

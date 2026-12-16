@@ -100,15 +100,31 @@ try {
     await tabTo(page, tip, `${label} token help`);
     const bubble = page.locator('#ce-setup-cloudflare-token-tip-content');
     await bubble.waitFor({ state: 'visible', timeout: 10000 });
-    assert.match(await bubble.innerText(), /never saved/i, `${label} the token help opens on focus`);
+    assert.match(await bubble.innerText(), /token isn’t saved/i, `${label} the token help opens on focus`);
     await page.keyboard.press('Escape');
     await bubble.waitFor({ state: 'hidden', timeout: 10000 });
     const helpId = await page.getByTestId('ce-wizard-cloudflare-api-token').getAttribute('aria-describedby');
     assert.match(
       await page.locator(`[id="${helpId}"]`).textContent(),
-      /never saved/i,
+      /token isn’t saved/i,
       `${label} screen readers get the same help`,
     );
+    const shortcut = page.getByTestId('ce-setup-jump-to-keys');
+    await shortcut.focus();
+    await page.keyboard.press('Enter');
+    const token = page.getByTestId('ce-wizard-cloudflare-api-token');
+    assert(await token.evaluate((el) => el === document.activeElement), `${label} shortcut focuses Cloudflare`);
+    await assertVisibleFocus(token, `${label} Cloudflare field`);
+    const router = page.getByTestId('ce-setup-openrouter-text');
+    await tabTo(page, router, `${label} OpenRouter shortcut`);
+    await page.keyboard.press('Space');
+    const provider = page.getByTestId('ce-setup-ai-provider');
+    assert(await provider.evaluate((el) => el === document.activeElement), `${label} moves focus to the updated provider`);
+    assert.equal(await provider.inputValue(), 'openrouter');
+    assert.equal(await page.getByTestId('ce-setup-ai-thinking-provider').inputValue(), 'openrouter');
+    assert.equal(await page.getByTestId('ce-wizard-secret-openrouter-key').isVisible(), true);
+    assert.equal(await page.getByTestId('ce-wizard-secret-openai-key').isVisible(), true);
+    await assertNoHorizontalOverflow(page, `${label} both providers`);
     await context.close();
   }
 } finally {

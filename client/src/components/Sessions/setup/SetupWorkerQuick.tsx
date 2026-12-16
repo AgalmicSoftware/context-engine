@@ -46,9 +46,7 @@ const SetupWorkerQuick = ({
           inline
           id="ce-setup-cloudflare-token"
           label={tr('Cloudflare API token')}
-          help={tr(
-            'Create deploys your Session Worker with it. It goes only to the deploy helper, once, and is never saved.',
-          )}
+          help={tr('Create uses this token to set up hosting in your Cloudflare account. The token isn’t saved.')}
         >
           <Input
             id="ce-setup-cloudflare-token"
@@ -61,21 +59,18 @@ const SetupWorkerQuick = ({
           />
         </SetupField>
         <p className={styles.hint}>
-          {trRich(
-            '<link>Create a token in Cloudflare</link> (sign in first). Choose one account. Check that Workers Scripts and Workers KV Storage both have Edit access.',
-            {
-              link: (words: string) => (
-                <a
-                  href={buildCloudflareTokenTemplateUrl({ slug })}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-testid={E2E_TESTIDS.WIZARD_CLOUDFLARE_TOKEN_CREATE_LINK}
-                >
-                  {words}
-                </a>
-              ),
-            },
-          )}
+          {trRich('<link>Create Cloudflare token from this link</link> (sign in first).', {
+            link: (words: string) => (
+              <a
+                href={buildCloudflareTokenTemplateUrl({ slug })}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid={E2E_TESTIDS.WIZARD_CLOUDFLARE_TOKEN_CREATE_LINK}
+              >
+                {words}
+              </a>
+            ),
+          })}
         </p>
         <div className={styles.buttonRow}>
           <button
@@ -85,7 +80,7 @@ const SetupWorkerQuick = ({
             data-testid={E2E_TESTIDS.WIZARD_DEPLOY_WORKER}
             onClick={onDeploy}
           >
-            {tr('Deploy the Worker now')}
+            {tr('Deploy early (optional)')}
           </button>
         </div>
       </>

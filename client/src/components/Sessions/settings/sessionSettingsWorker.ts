@@ -20,6 +20,7 @@ import {
   readWorkerTakesGptLive11,
   readWorkerTakesManualInput,
   readWorkerTakesQuestionOrder,
+  readWorkerTakesResearchSwitch,
   readWorkerTakesVoiceContext,
 } from '../../../domains/worker/workerRelease';
 import { googleClientId } from '../../../utilities/session/googleSignIn';
@@ -64,6 +65,7 @@ export type SessionSettingsWorker = {
   takesVoiceContext: boolean | null;
   /** Whether it takes the interview's question order setting; null while unknown. */
   takesQuestionOrder: boolean | null;
+  takesResearchSwitch: boolean | null;
   /** Whether it takes gpt-live-1.1 for interviews; null while unknown. */
   takesGptLive11: boolean | null;
   /** Which Session Agent options it accepts. */
@@ -87,6 +89,7 @@ const UNKNOWN: SessionSettingsWorker = {
   takesDataNote: false,
   takesVoiceContext: null,
   takesQuestionOrder: null,
+  takesResearchSwitch: null,
   takesGptLive11: null,
   agentOptions: { recordChats: false, anyoneCanAsk: false, answeredOnly: false },
 };
@@ -123,6 +126,7 @@ export const useSessionSettingsWorker = (
     read('takesDataNote', readWorkerTakesDataNote);
     read('takesVoiceContext', readWorkerTakesVoiceContext);
     read('takesQuestionOrder', readWorkerTakesQuestionOrder);
+    read('takesResearchSwitch', readWorkerTakesResearchSwitch);
     read('takesGptLive11', readWorkerTakesGptLive11);
     read('agentOptions', readWorkerSessionAgentOptions);
     return () => {
@@ -159,6 +163,7 @@ export const settingsSectionSupport = ({
       dataNoteSupported: onChain || worker.takesDataNote,
       voiceContextSupported: registryOnly ? true : worker.takesVoiceContext,
       questionOrderSupported: registryOnly ? true : worker.takesQuestionOrder,
+      researchSupported: registryOnly ? true : worker.takesResearchSwitch,
       gptLive11Supported: onChain ? null : worker.takesGptLive11,
     },
     access: { googleSignInSupported: !onChain && worker.hasGoogleSwitch && !!googleClientId() },

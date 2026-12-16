@@ -19,6 +19,8 @@ export const DEFAULT_INTERVIEW_SETTINGS = Object.freeze({
   followNewQuestions: false,
   suggestQuestions: false,
   allowManualRefresh: true,
+  // Existing sessions have no master switch. /new writes both switches off.
+  researchEnabled: true,
   shareDraftChangesByDefault: true,
   researchDetail: 'minimal',
   keepDraftTextForAdmins: false,
@@ -46,7 +48,9 @@ const RECORDING_QUESTION_TIMINGS = ['chunk', 'end'];
 export const MAX_DATA_NOTE_CHARS = 300;
 export const normalizeInterviewSettings = (value = {}) => {
   const source = value && typeof value === 'object' ? value : {};
+  const researchEnabled = source.researchEnabled === undefined || source.researchEnabled === true;
   return {
+    researchEnabled,
     openingMode: source.openingMode === 'owner' ? 'owner' : 'auto',
     openingPrompt: String(source.openingPrompt || '')
       .trim()
@@ -61,21 +65,18 @@ export const normalizeInterviewSettings = (value = {}) => {
     followNewQuestions: source.followNewQuestions === true,
     suggestQuestions: source.suggestQuestions === true,
     allowManualRefresh: source.allowManualRefresh !== false,
-    // Research sharing starts ticked unless the session turns it off; each person can untick it.
-    shareDraftChangesByDefault:
-      typeof source.shareDraftChangesByDefault === 'boolean'
-        ? source.shareDraftChangesByDefault
-        : DEFAULT_INTERVIEW_SETTINGS.shareDraftChangesByDefault,
+    shareDraftChangesByDefault: researchEnabled && (typeof source.shareDraftChangesByDefault === 'boolean'
+      ? source.shareDraftChangesByDefault : source.researchEnabled === undefined),
     // How much an AI draft comparison saves: 'minimal' keeps no AI notes or drafted text.
-    researchDetail: source.researchDetail === 'full' ? 'full' : 'minimal',
+    researchDetail: researchEnabled && source.researchDetail === 'full' ? 'full' : 'minimal',
     // At minimal detail, also keep the AI's drafted text where only config admins can read it.
-    keepDraftTextForAdmins: source.keepDraftTextForAdmins === true,
+    keepDraftTextForAdmins: researchEnabled && source.keepDraftTextForAdmins === true,
     // Share of a person's AI prefill drafts hidden until they answer, which measures anchoring.
-    hiddenDraftShare: Number.isFinite(source.hiddenDraftShare)
+    hiddenDraftShare: researchEnabled && Number.isFinite(source.hiddenDraftShare)
       ? Math.max(0, Math.min(MAX_HIDDEN_DRAFT_SHARE, source.hiddenDraftShare))
       : 0,
     // After submitting, show the person how well their AI predicted them (private, in the browser).
-    showFidelityScore: source.showFidelityScore === true,
+    showFidelityScore: researchEnabled && source.showFidelityScore === true,
     // No longer read: group matching follows joinMatchingGroups. Still accepted, so configs that carry it save.
     suggestGroups: source.suggestGroups === true,
     // After an interview or AI prefill, suggest open groups that fit the person; the ones
@@ -90,9 +91,9 @@ export const normalizeInterviewSettings = (value = {}) => {
             (kind) => Array.isArray(source.groupSuggestionData) && source.groupSuggestionData.includes(kind),
           ),
     // Add "How well AIs predicted people" to Results, scoring everyone's AI-prefill drafts together.
-    showFidelityResults: source.showFidelityResults === true,
+    showFidelityResults: researchEnabled && source.showFidelityResults === true,
     // That section hides figures from fewer people than this; 1 shows all.
-    fidelityMinimumPeople: Number.isInteger(source.fidelityMinimumPeople)
+    fidelityMinimumPeople: researchEnabled && Number.isInteger(source.fidelityMinimumPeople)
       ? Math.max(1, Math.min(MAX_FIDELITY_MINIMUM_PEOPLE, source.fidelityMinimumPeople))
       : DEFAULT_INTERVIEW_SETTINGS.fidelityMinimumPeople,
     // The most questions a group recording drafts each time: once when the recording stops, or after every chunk.
@@ -100,7 +101,7 @@ export const normalizeInterviewSettings = (value = {}) => {
       ? Math.max(1, Math.min(MAX_RECORDING_QUESTION_COUNT, source.recordingQuestionCount))
       : DEFAULT_INTERVIEW_SETTINGS.recordingQuestionCount,
     recordingQuestionTiming: source.recordingQuestionTiming === 'chunk' ? 'chunk' : 'end',
-    dataNote: typeof source.dataNote === 'string' ? source.dataNote.trim().slice(0, MAX_DATA_NOTE_CHARS) : '',
+    dataNote: researchEnabled && typeof source.dataNote === 'string' ? source.dataNote.trim().slice(0, MAX_DATA_NOTE_CHARS) : '',
     // Whether the voice interviewer is given the session's context (notes, links, sources). Off until
     // set; summaries for the voice come later.
     voiceSessionContext: source.voiceSessionContext === true,
@@ -170,6 +171,7 @@ export const validInterviewSettings = (value = {}) => {
     'followNewQuestions',
     'suggestQuestions',
     'allowManualRefresh',
+    'researchEnabled',
     'shareDraftChangesByDefault',
     'keepDraftTextForAdmins',
     'showFidelityScore',

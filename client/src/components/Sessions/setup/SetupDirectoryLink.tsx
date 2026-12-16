@@ -48,7 +48,7 @@ export function useDirectoryCheck(slug: string, choice: unknown, active: boolean
       : status === 'taken'
         ? tr('That link is taken. Change the name.')
         : status === 'error'
-          ? tr('Could not check the session. Try again.')
+          ? tr('Could not check this name. Retry or turn off Public link to use the full link.')
           : '';
   return {
     status,

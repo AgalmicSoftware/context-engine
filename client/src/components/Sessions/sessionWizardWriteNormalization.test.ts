@@ -4,6 +4,7 @@ import { withoutNewInterviewDefaults } from '../../utilities/session/interviewMo
 // Interview defaults as saved: newer keys are left out at their defaults.
 const SAVED_INTERVIEW_DEFAULTS = withoutNewInterviewDefaults({
   ...DEFAULT_INTERVIEW_SETTINGS,
+  researchEnabled: false,
   shareDraftChangesByDefault: false,
 });
 import { DEFAULT_RESULTS_ANALYSIS_SETTINGS } from '../../../../shared/resultsAnalysisSettings.mjs';
@@ -1069,7 +1070,7 @@ describe('sessionWizardWriteNormalization', () => {
       slug: 'research-default',
       draft: {
         sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
-        interviewMode: { shareDraftChangesByDefault },
+        interviewMode: { researchEnabled: true, shareDraftChangesByDefault },
       },
       account: '0x00000000000000000000000000000000000000aa',
       sessionId: '123e4567-e89b-12d3-a456-426614174000',
@@ -1085,7 +1086,7 @@ describe('sessionWizardWriteNormalization', () => {
       slug: 'research-detail',
       draft: {
         sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
-        interviewMode: { researchDetail },
+        interviewMode: { researchEnabled: true, researchDetail },
       },
       account: '0x00000000000000000000000000000000000000aa',
       sessionId: '123e4567-e89b-12d3-a456-426614174000',
@@ -1100,7 +1101,7 @@ describe('sessionWizardWriteNormalization', () => {
       slug: 'hidden-drafts',
       draft: {
         sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
-        interviewMode: { hiddenDraftShare: 0.2 },
+        interviewMode: { researchEnabled: true, hiddenDraftShare: 0.2 },
       },
       account: '0x00000000000000000000000000000000000000aa',
       sessionId: '123e4567-e89b-12d3-a456-426614174000',
@@ -1177,7 +1178,7 @@ describe('sessionWizardWriteNormalization', () => {
       slug: 'fidelity-results',
       draft: {
         sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
-        interviewMode: { showFidelityResults },
+        interviewMode: { researchEnabled: true, showFidelityResults },
       },
       account: '0x00000000000000000000000000000000000000aa',
       sessionId: '123e4567-e89b-12d3-a456-426614174000',
@@ -1194,7 +1195,7 @@ describe('sessionWizardWriteNormalization', () => {
         slug: 'fidelity-minimum',
         draft: {
           sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
-          interviewMode: { fidelityMinimumPeople },
+          interviewMode: { researchEnabled: true, fidelityMinimumPeople },
         },
         account: '0x00000000000000000000000000000000000000aa',
         sessionId: '123e4567-e89b-12d3-a456-426614174000',

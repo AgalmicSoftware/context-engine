@@ -197,6 +197,7 @@ export interface BuildResponsePayloadOptions {
   // State slices
   surveyResponseState: ResponseSlice | null;
   savedInterviewProvenance?: Record<string, unknown> | null;
+  researchEnabled?: boolean;
   // An upload refuses an answer whose saved research choices came from a copy without them; a preview shows it without.
   refuseWithheldConsent?: boolean;
   questionPool: unknown[];
@@ -305,10 +306,16 @@ export const buildResponsePayload = (opts: BuildResponsePayloadOptions): Respons
     if (opts.refuseWithheldConsent && isWithheldConsent(interviewProvenanceRecord))
       throw new Error(tr('Your research choices need a sign-in to load: submit again and approve it.'));
     const interviewSource = asRecord(interviewProvenanceRecord.source);
-    const researchCoverage = buildSubmittedResearchCoverage(interviewSource.researchCoverage);
+    // A draft can outlive the organiser's decision to stop research. Keep AI attribution independent.
+    const researchEnabled = opts.researchEnabled !== false;
+    const researchCoverage = researchEnabled && buildSubmittedResearchCoverage(interviewSource.researchCoverage);
     // A saved name or timestamp alone is not consent to AI attribution.
-    const { includeAiProvenance, includePredictionComparison, includeDraftText } =
-      resolveConsentFlags(interviewProvenanceRecord);
+    const {
+      includeAiProvenance,
+      includePredictionComparison: consent,
+      includeDraftText,
+    } = resolveConsentFlags(interviewProvenanceRecord);
+    const includePredictionComparison = researchEnabled && consent;
     const originalPrediction = asRecord(interviewProvenanceRecord.originalPrediction);
     const submissionValueSnapshot = asRecord(interviewProvenanceRecord.submissionValueSnapshot);
     const responderName = String(interviewProvenanceRecord.responderName || '')

@@ -432,6 +432,12 @@ const setCloudflareApiToken = (value: string) => {
   fireEvent.change(input, { target: { value } });
   return input;
 };
+export const workerCapabilitiesReply = () => ({
+  ok: true,
+  status: 200,
+  json: async () => ({ features: ['interview_research_v1'] }),
+});
+
 const createPublicWorkerVerificationResponder = () => {
   type PublicWorkerVerificationConfig = {
     ai?: {
@@ -443,6 +449,7 @@ const createPublicWorkerVerificationResponder = () => {
   let publicConfig: PublicWorkerVerificationConfig = {};
   return (url: unknown, options: RequestInit = {}) => {
     const normalizedUrl = String(url);
+    if (normalizedUrl.includes('/capabilities?')) return workerCapabilitiesReply();
     if (normalizedUrl.endsWith('/admin/set-config')) {
       const payload = JSON.parse(String(options.body || '{}'));
       publicConfig = payload.config || publicConfig;

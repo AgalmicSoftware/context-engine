@@ -97,6 +97,17 @@ describe('AiUseTable', () => {
     });
   });
 
+  it('edits only the participant voice model in AI and identifies the default', () => {
+    const onChange = renderTable({ ai: { models }, interviewMode: { openingMode: 'owner' } });
+    const picker = screen.getByRole('combobox', { name: 'Interview voice model' });
+    expect(picker).toHaveValue('gpt-live-1.1');
+    expect(picker).toHaveAccessibleDescription(/participant/i);
+    expect(picker).toHaveDisplayValue('gpt-live-1.1 (default)');
+    fireEvent.change(picker, { target: { value: 'gpt-realtime-2.1' } });
+    expect(onChange).toHaveBeenCalledWith(['interviewMode', 'realtimeModel'], 'gpt-realtime-2.1');
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
   it('names the voice interview model, and drops the row when interviews are off', () => {
     const { unmount } = render(
       <AiUseTable

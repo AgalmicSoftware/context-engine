@@ -9,6 +9,37 @@ const form = (): VoiceForm => ({
   manualInputSupported: true,
 });
 describe('voice editing the new session draft', () => {
+  it('reads and edits a group category without changing join rules, membership or ownership', () => {
+    const groups = updateVoiceGroups(form(), 'add_groups', {
+      names: ['Asia', 'Europe'],
+      category: ' Region ',
+      joinMode: 'one_use',
+    });
+    expect(readVoiceOptions({ ...form(), groups }).groups?.map((g) => g.category)).toEqual(['Region', 'Region']);
+    const moved = updateVoiceGroups({ ...form(), groups }, 'change_group', { number: 2, category: 'Area' });
+    expect(moved[1]).toEqual({ ...groups[1], category: 'Area' });
+    expect(moved[0]).toEqual(groups[0]);
+    expect(() =>
+      updateVoiceGroups(form(), 'add_groups', { names: ['A'], category: 'x'.repeat(65), joinMode: 'open' }),
+    ).toThrow();
+    expect(() =>
+      updateVoiceGroups(form(), 'add_groups', { names: ['A'], category: 'gp:sample', joinMode: 'open' }),
+    ).toThrow();
+  });
+  it('toggles the public link without listing a session or changing who sees answers', () => {
+    const state = { ...form(), directoryAvailable: true };
+    expect(readVoiceOptions(state).publicLink).toBe(true);
+    const off = applyVoiceOptions(state, { publicLink: false });
+    expect(off.draft.sessionDirectory).toBe('off');
+    expect(readVoiceOptions({ ...state, draft: off.draft }).publicLink).toBe(false);
+    expect(off.sections).toContain('basics');
+    const on = applyVoiceOptions({ ...state, draft: off.draft }, { publicLink: true });
+    expect(on.draft.sessionDirectory).toBe('link');
+    expect(on.draft.sessionModeProfile).toEqual(state.draft.sessionModeProfile);
+    expect(() => applyVoiceOptions(form(), { publicLink: true })).toThrow(/link/i);
+    expect(() => applyVoiceOptions(state, { publicLink: 'listed' })).toThrow();
+  });
+
   it('adds both requested groups in one step and does not duplicate them on retry', () => {
     const state = form();
     const input = { names: ['Slide', 'Handlebars'] };

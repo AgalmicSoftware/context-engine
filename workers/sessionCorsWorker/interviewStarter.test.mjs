@@ -8,6 +8,9 @@ import { buildQuestionRecord } from '../../mcp/lib/records.mjs';
 import { DEFAULT_AI_MODEL } from '../../shared/aiDefaults.mjs';
 import { resolveInterviewStarter, dispatchInterviewStarterRequest as boundary } from './interviewStarter.js';
 import { writeStorageResourceHidden } from './storageResourceOwnership.js';
+import { callSessionConfigCoordinator } from './sessionConfigAuthority.js';
+import { PARTICIPANT, harness, idOf } from './contextSourceTestFixture.mjs';
+import { groupLockedAccess } from '../../shared/sessionContextSources.mjs';
 
 const dispatchInterviewStarterRequest = (args) => boundary({
   ...args, deps: { ...args.deps, readCurrentSessionConfig: args.deps?.readCurrentSessionConfig || (async ({ env, slug }) => ({
@@ -182,8 +185,143 @@ test('waits for questions then generates once without an admin step', async () =
   assert.equal(f.calls(), 1);
   assert.equal(f.records.has('session:demo:config'), false);
 });
+const contextFixture = () => {
+  const f = fixture();
+  const h = harness({ ai: { mode: 'openai', model: DEFAULT_AI_MODEL } });
+  const prompts = [];
+  const proxy = f.args.deps.proxyOpenAI;
+  Object.assign(f.args.env, h.env);
+  Object.assign(f.args.config, h.state.config);
+  f.args.slug = 'salon';
+  f.args.deps.proxyOpenAI = async (request) => {
+    prompts.push(request.payload.messages[0].content);
+    return proxy(request);
+  };
+  const upload = async (name, body, options) =>
+    idOf(await h.uploadFile({ name, type: 'text/plain', bytes: new TextEncoder().encode(body), ...options }));
+  const optOut = async () => {
+    const result = await callSessionConfigCoordinator({
+      env: f.args.env, slug: f.args.slug, path: 'session-agent/set', address: PARTICIPANT, optedOut: true,
+    });
+    assert.equal(result.ok, true);
+  };
+  return { ...f, h, prompts, upload, optOut };
+};
+
+test('a public context file can ground an opening when the public catalog has no questions', async () => {
+  const f = contextFixture();
+  f.setCount(0);
+  await f.upload('admin.txt', 'restricted board minutes', { adminsOnly: true });
+  await f.upload('group.txt', 'restricted meeting notes', {
+    extra: { accessConditions: JSON.stringify(groupLockedAccess(['readers'])) },
+  });
+  await idOf(await f.h.uploadFile({ name: 'unread.pdf' }));
+  assert.equal((await resolveInterviewStarter(f.args)).source, 'waiting-for-questions');
+  assert.equal(f.calls(), 0);
+  await f.upload('agenda.txt', 'Evening bus routes. ' + 'x'.repeat(6000) + 'beyond-limit');
+  const first = await resolveInterviewStarter(f.args);
+  assert.equal(first.source, 'generated');
+  assert.equal(first.questionCount, 0);
+  assert.match(f.prompts[0], /<session_context>[\s\S]*Evening bus routes[\s\S]*<\/session_context>/);
+  assert.doesNotMatch(f.prompts[0], /admin.txt|group.txt|restricted|unread.pdf|beyond-limit/);
+  assert.equal(f.h.providerCalls.length, 0, 'an opening never asks the provider to read an uploaded file');
+  assert.deepEqual(await resolveInterviewStarter(f.args), first);
+  assert.equal(f.calls(), 1);
+});
+
+test('long session notes leave room for an uploaded source in the same bounded context block', async () => {
+  const f = contextFixture();
+  f.args.config.sessionContext = { paragraphs: ['Town hall. ' + 'x'.repeat(1900), 'y'.repeat(2000)] };
+  await f.upload('agenda.txt', 'Evening service. ' + 'z'.repeat(5000));
+  await resolveInterviewStarter(f.args);
+  const [prompt] = f.prompts;
+  const context = prompt.slice(prompt.indexOf('Session context:'));
+  assert.match(context, /Town hall/);
+  assert.match(context, /Evening service/);
+  assert.ok(context.length <= 4000);
+  assert.equal(context.split('</session_context>').length, 2);
+});
+
+test('a late public upload updates the cached opening, and an opt-out retires it without a manual refresh', async () => {
+  const f = contextFixture();
+  const original = await resolveInterviewStarter(f.args);
+  await f.upload('board.txt', 'Restricted', { adminsOnly: true });
+  assert.deepEqual(await resolveInterviewStarter(f.args), original);
+  await f.upload('evenings.txt', 'Late bus service', { address: PARTICIPANT });
+  const withUpload = await resolveInterviewStarter(f.args);
+  assert.notEqual(withUpload.openingPrompt, original.openingPrompt);
+  assert.match(f.prompts[1], /Late bus service/);
+  assert.doesNotMatch(JSON.stringify([...f.records]), /evenings.txt|Late bus service/);
+  await f.optOut();
+  const withoutUpload = await resolveInterviewStarter(f.args);
+  assert.notEqual(withoutUpload.openingPrompt, withUpload.openingPrompt);
+  assert.doesNotMatch(f.prompts[2], /evenings.txt|Late bus service|Restricted/);
+  assert.deepEqual(await resolveInterviewStarter(f.args), withoutUpload);
+  assert.equal(f.calls(), 3);
+});
+
+test('an unreadable opt-out list leaves uploads out and keeps public questions and session notes', async () => {
+  const f = contextFixture();
+  f.args.config.sessionContext = { paragraphs: ['Public topic.'] };
+  await f.upload('evenings.txt', 'Late bus service', { address: PARTICIPANT });
+  f.args.env.CE_SESSION_COORDINATOR = undefined;
+  await resolveInterviewStarter(f.args);
+  assert.match(f.prompts[0], /AI topic 0/);
+  assert.match(f.prompts[0], /Public topic/);
+  assert.doesNotMatch(f.prompts[0], /evenings.txt|Late bus service/);
+});
+
+test('an opt-out during generation prevents the next starter from sharing that opening', async () => {
+  const f = contextFixture();
+  await f.upload('agenda.txt', 'Evening service', { address: PARTICIPANT });
+  let release;
+  let started;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const writing = new Promise((resolve) => { started = resolve; });
+  f.args.deps.proxyOpenAI = async ({ payload }) => {
+    if (payload.messages[0].content.includes('Evening service')) {
+      started();
+      await gate;
+      return Response.json({ completion: 'Evening service?' });
+    }
+    return Response.json({ completion: 'What would you change?' });
+  };
+  const before = resolveInterviewStarter(f.args);
+  await writing;
+  await f.optOut();
+  let checked;
+  const checkedContext = new Promise((resolve) => { checked = resolve; });
+  const catalog = f.args.deps.loadPublicInterviewQuestions;
+  f.args.deps.loadPublicInterviewQuestions = () => { checked(); return catalog(); };
+  const after = resolveInterviewStarter(f.args);
+  await checkedContext;
+  await new Promise(setImmediate);
+  release();
+  assert.equal((await before).openingPrompt, 'Evening service?');
+  assert.equal((await after).openingPrompt, 'What would you change?');
+});
+
+test('an older opening with unknown sources is never a fallback if regeneration fails', async () => {
+  const f = fixture();
+  f.records.set('session:demo:interview-opening', JSON.stringify({
+    openingPrompt: 'Old quote?', source: 'generated', blockedQuestionIds: '[]', questionCount: 10,
+  }));
+  f.args.deps.proxyOpenAI = async () => Response.json({}, { status: 500 });
+  await assert.rejects(resolveInterviewStarter(f.args), /Could not generate/);
+});
+
+test('turning AI off prevents reads of stored context or past AI openings', async () => {
+  const f = contextFixture();
+  await resolveInterviewStarter(f.args);
+  f.args.config.scopes = { ai: false };
+  f.h.kv.list = async () => assert.fail('No context listing while AI is off');
+  await assert.rejects(resolveInterviewStarter(f.args), /AI is disabled/);
+  assert.equal(f.calls(), 1);
+});
+
 test('owner opening bypasses AI and is not overwritten', async () => {
   const f = fixture();
+  f.args.config.scopes = { ai: false };
   f.args.config.interviewMode = {
     openingMode: 'owner',
     openingPrompt: 'What is your expertise in AI?',

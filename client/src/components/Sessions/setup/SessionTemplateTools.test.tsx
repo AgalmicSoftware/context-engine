@@ -348,6 +348,37 @@ describe('session template tools', () => {
     readAsText.mockRestore();
   });
 
+  it('names both text providers and models in a starter link without showing internal paths', () => {
+    const mine = template({});
+    const theirs = template({
+      ai: {
+        models: {
+          fast: { provider: 'openrouter', model: 'z-ai/glm-5.3' },
+          thinking: { provider: 'openrouter', model: 'z-ai/glm-5.4' },
+        },
+      },
+    });
+    const onAccept = jest.fn();
+    render(
+      <SessionTemplateLinkNotice
+        result={{ ok: true, template: theirs, given: theirs }}
+        changes={diffSessionTemplates(mine, theirs)}
+        sameDraft={false}
+        onAccept={onAccept}
+        onDismiss={jest.fn()}
+      />,
+    );
+    const changes = screen.getByTestId('ce-template-changes');
+    expect(changes).toHaveTextContent(/Everyday provider.*OpenRouter/);
+    expect(changes).toHaveTextContent(/Thinking provider.*OpenRouter/);
+    expect(changes).toHaveTextContent(/Everyday model.*glm-5.3/);
+    expect(changes).toHaveTextContent(/Thinking model.*glm-5.4/);
+    expect(changes).not.toHaveTextContent('ai.models');
+    expect(onAccept).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Use this draft' }));
+    expect(onAccept).toHaveBeenCalledWith(theirs);
+  });
+
   it('shows a link draft and its differences before anything is used', () => {
     const mine = template({ draftId: 'draft-1', sessionName: 'Mine' });
     const theirs = template({ draftId: 'draft-1', sessionName: 'Theirs', defaultTags: 'parks' });

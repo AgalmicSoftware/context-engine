@@ -55,7 +55,7 @@ test('keeps Create disabled after a failed check until Retry confirms availabili
   global.fetch = jest.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ status: 404 });
   render(<Form />);
   const retry = await screen.findByRole('button', { name: 'Retry' });
-  expect(screen.getByText(/Could not check/)).toBeVisible();
+  expect(screen.getByText(/Could not check.*Public link.*full link/i)).toBeVisible();
   expect(screen.queryByTestId('ce-wizard-slug-available')).toBeNull();
   expect(screen.getByText('Create')).toBeDisabled();
   fireEvent.click(retry);

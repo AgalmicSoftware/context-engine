@@ -53,7 +53,7 @@ describe('Session settings Analysis card', () => {
     const box = await screen.findByLabelText('Analysis card');
     expect(box).not.toBeChecked();
     expect(document.getElementById(box.getAttribute('aria-describedby') || '')).toHaveTextContent(
-      /two-page picture card .* session’s OpenAI key, at most 60 a day\. Turned off, .* turned back on\.$/,
+      /download or share a two-page picture card.*OpenAI key.*Existing cards are hidden/,
     );
     fireEvent.click(box);
     expect(box).toBeChecked();

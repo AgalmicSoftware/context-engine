@@ -656,7 +656,9 @@ describe('SessionWizard rendered validation', () => {
     const participationMore = screen.getByTestId('ce-setup-more-participation');
     expect(participationMore).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByTestId(E2E_TESTIDS.WIZARD_GROUP_CREATION_POLICY)).not.toBeInTheDocument();
-    expect(screen.queryByTestId(E2E_TESTIDS.WIZARD_INTERVIEW_REALTIME_MODEL)).not.toBeInTheDocument();
+    const ai = screen.getByTestId('ce-setup-section-ai');
+    const realtimeModel = within(ai).getByTestId(E2E_TESTIDS.WIZARD_INTERVIEW_REALTIME_MODEL);
+    expect(realtimeModel).toBeVisible();
     const basics = screen.getByTestId('ce-setup-section-basics');
     expect(within(basics).queryByTestId(E2E_TESTIDS.WIZARD_SESSION_COLOR_SCHEME)).not.toBeInTheDocument();
     expect(within(basics).queryByRole('button', { name: 'Appearance' })).not.toBeInTheDocument();
@@ -674,12 +676,12 @@ describe('SessionWizard rendered validation', () => {
     expect(screen.queryByRole('textbox', { name: 'Who can create groups' })).not.toBeInTheDocument();
     const interviewToggle = within(participation).getByTestId('ce-setup-interviews');
     expect(interviewToggle).toBeChecked();
-    const realtimeModel = within(participation).getByTestId(E2E_TESTIDS.WIZARD_INTERVIEW_REALTIME_MODEL);
+    expect(screen.getAllByTestId(E2E_TESTIDS.WIZARD_INTERVIEW_REALTIME_MODEL)).toHaveLength(1);
     expect(realtimeModel).toHaveValue('gpt-live-1.1');
     fireEvent.change(realtimeModel, { target: { value: 'gpt-realtime-2' } });
     expect(realtimeModel).toHaveValue('gpt-realtime-2');
     fireEvent.click(interviewToggle);
-    expect(within(participation).queryByTestId(E2E_TESTIDS.WIZARD_INTERVIEW_REALTIME_MODEL)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(E2E_TESTIDS.WIZARD_INTERVIEW_REALTIME_MODEL)).not.toBeInTheDocument();
     expect(policy).toBeInTheDocument();
     // A new session updates its Session Agent by hand, so it has no settings for that anywhere.
     expect(within(participation).queryByText('Results analysis')).not.toBeInTheDocument();
@@ -688,12 +690,32 @@ describe('SessionWizard rendered validation', () => {
       within(screen.getByTestId('ce-setup-section-results')).queryByText(/Results analysis|Generation mode/),
     ).not.toBeInTheDocument();
     fireEvent.click(interviewToggle);
-    expect(within(participation).getByTestId(E2E_TESTIDS.WIZARD_INTERVIEW_REALTIME_MODEL)).toHaveValue(
-      'gpt-realtime-2',
-    );
+    expect(within(ai).getByTestId(E2E_TESTIDS.WIZARD_INTERVIEW_REALTIME_MODEL)).toHaveValue('gpt-realtime-2');
 
     fireEvent.change(policy, { target: { value: 'admin_only' } });
     expect(policy).toHaveValue('admin_only');
+  });
+
+  it('jumps past optional sections and sets up OpenRouter text without changing participant voice', async () => {
+    renderSessionWizard();
+    const name = await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME);
+    expect(screen.queryByRole('button', { name: 'Jump to hosting and AI' })).toBeNull();
+    fireEvent.change(name, { target: { value: 'Library project' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Jump to hosting and AI' }));
+    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_CLOUDFLARE_API_TOKEN)).toHaveFocus();
+    const voice = screen.getByLabelText('Interview voice model');
+    fireEvent.change(voice, { target: { value: 'gpt-live-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Use OpenRouter for text' }));
+    expect(screen.getByTestId('ce-setup-ai-provider')).toHaveValue('openrouter');
+    expect(screen.getByTestId('ce-setup-ai-thinking-provider')).toHaveValue('openrouter');
+    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_SECRET_OPENROUTER_KEY)).toBeVisible();
+    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_SECRET_OPENAI_KEY)).toBeVisible();
+    expect(voice).toHaveValue('gpt-live-1');
+    expect(screen.queryByRole('button', { name: 'Use OpenRouter for text' })).toBeNull();
+    fireEvent.change(screen.getByTestId('ce-setup-ai-provider'), { target: { value: 'openai' } });
+    fireEvent.change(screen.getByTestId('ce-setup-ai-thinking-provider'), { target: { value: 'anthropic' } });
+    expect(screen.queryByRole('button', { name: 'Use OpenRouter for text' })).toBeNull();
+    expect(screen.getByTestId(E2E_TESTIDS.WIZARD_PUBLISH)).toBeDisabled();
   });
 
   it('keeps session details open after filling both fields in normal mode', async () => {

@@ -166,7 +166,7 @@ const SessionAboutView = ({
           <SetupReadOnly.Provider value>
             <SetupContextSection {...section('context')} {...support.context} />
             <SetupGroupsSection {...section('groups')} {...support.groups} />
-            <SetupParticipationSection {...section('participation')} {...support.participation} />
+            <SetupParticipationSection {...section('participation')} {...support.participation} modelInAi />
             <SetupResultsSection
               {...section('results')}
               {...support.results}
@@ -187,6 +187,7 @@ const SessionAboutView = ({
               onToggle={toggle('ai')}
               lockedReason=""
               {...support.ai}
+              gptLive11Supported={support.participation.gptLive11Supported}
               analysisCard={
                 support.analysisCard ? (
                   <AnalysisCardChoice id="ce-about-analysis-card" draft={draft} onChange={ignoreEdit} />

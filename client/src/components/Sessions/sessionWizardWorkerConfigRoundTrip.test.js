@@ -22,6 +22,7 @@ const response = (status, body) => ({ status, ok: status === 200, json: async ()
 const createWorker = ({ stored = {}, adaptIncoming = (incoming) => incoming } = {}) => {
   const worker = { stored, reads: [] };
   worker.fetchImpl = async (url, init) => {
+    if (String(url).includes('/capabilities?')) return response(200, { features: ['interview_research_v1'] });
     if (init?.method === 'POST') {
       const body = JSON.parse(init.body);
       const result = applySessionConfigMutation({

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Input } from 'reactstrap';
 
-import { DEFAULT_REALTIME_INTERVIEW_MODEL } from '../../../../../shared/realtimeInterviewConfig.mjs';
+import { InterviewVoiceModelSelect, VOICE_MODEL_HELP } from '../InterviewSettingsFields';
 import { DEFAULT_WORKERS_AI_MODEL, WORKERS_AI_PROVIDER } from '../../../../../shared/workersAiModels.mjs';
 import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import { tr } from '../../../utilities/i18n/translate';
@@ -24,14 +24,12 @@ const ROLES: Record<TextRole, { label: string; hint: string; help: string }> = {
   fast: {
     label: tr('Everyday'),
     hint: tr('tagging and drafts'),
-    help: tr(
-      'Used for quick tasks such as tagging and drafts. Changing its provider moves the thinking model too while both are on the same one.',
-    ),
+    help: tr('Changing this provider also changes Thinking if both use the same provider.'),
   },
   thinking: {
     label: tr('Thinking'),
     hint: tr('analysis and harder tasks'),
-    help: tr('Used for harder tasks such as analysis.'),
+    help: tr('Use this model for analysis and question suggestions.'),
   },
 };
 
@@ -72,10 +70,20 @@ type Props = Pick<SetupSectionProps, 'draft' | 'onChange'> & {
   cloudflare?: boolean;
   /** OpenRouter can be chosen; where it can't, a use already on it stays as it is. */
   openRouter?: boolean;
+  offerOpenRouter?: boolean;
+  gptLive11Supported?: boolean | null;
 };
 
 // What each kind of AI work runs on: one row per use, with its provider and model.
-export const AiUseTable = ({ draft, onChange, sessionAgent = false, cloudflare = true, openRouter = true }: Props) => {
+export const AiUseTable = ({
+  draft,
+  onChange,
+  sessionAgent = false,
+  cloudflare = true,
+  openRouter = true,
+  offerOpenRouter = false,
+  gptLive11Supported = true,
+}: Props) => {
   const closed = (value: string) => value === 'openrouter' && !openRouter;
   const ai = asRecord(draft.ai);
   const models = asRecord(ai.models);
@@ -198,6 +206,21 @@ export const AiUseTable = ({ draft, onChange, sessionAgent = false, cloudflare =
   const transcriptionLabel = tr('Transcription');
   return (
     <div className={styles.aiUses} data-testid="ce-setup-ai-uses">
+      {offerOpenRouter && openRouter && chosen.fast.provider === 'openai' && chosen.thinking.provider === 'openai' ? (
+        <div className={styles.buttonRow}>
+          <button
+            type="button"
+            className={styles.button}
+            data-testid="ce-setup-openrouter-text"
+            onClick={() => {
+              setProvider('fast', 'openrouter');
+              document.getElementById('ce-setup-ai-fast-provider')?.focus();
+            }}
+          >
+            {tr('Use OpenRouter for text')}
+          </button>
+        </div>
+      ) : null}
       {/* The column names are for the eye; each select carries its own name. */}
       <div className={`${styles.aiUse} ${styles.aiUsesHead}`} aria-hidden="true">
         <span>{tr('Use')}</span>
@@ -212,7 +235,7 @@ export const AiUseTable = ({ draft, onChange, sessionAgent = false, cloudflare =
             agentLabel,
             tr('answers people’s questions'),
             tr(
-              'The model the Session Agent answers with; it starts on the everyday model. Cloudflare is an open model on the account that hosts the session’s Worker, billed to that account, with no key to add.',
+              'The agent starts on Everyday. Cloudflare runs on the hosting account and is billed to that account, with no key to add.',
             ),
             <Input
               id="ce-setup-ai-agent-provider"
@@ -259,7 +282,7 @@ export const AiUseTable = ({ draft, onChange, sessionAgent = false, cloudflare =
         transcriptionLabel,
         tr('recorded answers'),
         tr('Turns voice answers and recordings into text. Transcription uses OpenAI.'),
-        fixed(OPENAI_NAME, tr('OpenAI only')),
+        OPENAI_NAME,
         <Input
           id="ce-setup-ai-transcription"
           type="select"
@@ -287,14 +310,14 @@ export const AiUseTable = ({ draft, onChange, sessionAgent = false, cloudflare =
             'ce-setup-ai-voice',
             tr('Voice interview'),
             tr('live spoken interviews'),
-            tr(
-              'The model that speaks in voice interviews. Only OpenAI offers one here. Choose it under Participation, with the other interview settings.',
-            ),
-            fixed(OPENAI_NAME, tr('OpenAI only')),
-            fixed(
-              text(asRecord(draft.interviewMode).realtimeModel) || DEFAULT_REALTIME_INTERVIEW_MODEL,
-              tr('set under Participation'),
-            ),
+            VOICE_MODEL_HELP,
+            OPENAI_NAME,
+            <InterviewVoiceModelSelect
+              id="ce-setup-ai-voice"
+              value={asRecord(draft.interviewMode).realtimeModel}
+              gptLive11Supported={gptLive11Supported}
+              onChange={(model) => onChange(['interviewMode', 'realtimeModel'], model)}
+            />,
           )
         : null}
     </div>

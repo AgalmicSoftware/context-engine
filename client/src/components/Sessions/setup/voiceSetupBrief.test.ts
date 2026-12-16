@@ -1,3 +1,4 @@
+import { defaultSessionSetupProfile, setHosting } from './sessionSetupProfile';
 import { SESSION_TEMPLATE_FORMAT, validateSessionTemplate, type SessionTemplate } from '@ce-shared/sessionTemplate.mjs';
 import { SESSION_SETUP_TOPICS } from './sessionSetupGuide';
 import { buildSessionSetupKickoff } from './sessionSetupKickoff';
@@ -70,6 +71,22 @@ describe('the voice set-up brief', () => {
       expect(text).toMatch(/never .*send.*password.*invite/i);
       expect(text).toContain('set_options');
       expect(text).not.toContain('Who sees results, and keys');
+    }
+  });
+
+  it('helps explain choices without editing the draft, on Live, Realtime and the delegate', () => {
+    for (const text of [
+      brief,
+      buildVoiceSetupBrief({ live: true, template: DRAFT }),
+      buildVoiceSetupDelegateBrief(DRAFT),
+    ]) {
+      expect(text).toMatch(/explanation.*read_draft.*do not (edit|change)/i);
+      expect(text).toMatch(/questions are optional.*later/i);
+      expect(text).toMatch(/public link.*who can read answers/i);
+      expect(text).toMatch(/Everyday.*Thinking.*OpenRouter.*OpenAI/);
+      expect(text).toMatch(/participant.*voice.*setup call/i);
+      expect(text).toMatch(/research.*opt in/i);
+      expect(text).toMatch(/do not guess/i);
     }
   });
 
@@ -299,5 +316,164 @@ describe('a voice tool call on the draft', () => {
     expect(
       output(runVoiceSetupTool(null, 'set_fields', '{"sessionName":"x"}', 'questions.0.prompt is required.')).error,
     ).toBe('The page’s draft has a problem the person must fix on the page first. questions.0.prompt is required.');
+  });
+});
+
+describe('help and draft options during voice setup', () => {
+  const first = createPendingWorkerGroupDraft('Early', { groupId: 'early-001' });
+  const second = createPendingWorkerGroupDraft('Late', { groupId: 'late-002' });
+  const file = { name: 'only-local.pdf', adminsOnly: true };
+  const form = () => ({
+    draft: { ...DRAFT, contextFiles: [file], sessionAgent: { audiences: [] } },
+    groups: [first, second],
+    attachments: [{ analyze: false }],
+    worker: { perWalletPerDay: '', perAnonymousIpPerDay: '', allowedOrigins: '' },
+  });
+  const call = (name: string, args: object, state: Parameters<typeof runVoiceSetupTool>[4] = form()) =>
+    runVoiceSetupTool(DRAFT, name, JSON.stringify(args), '', state);
+  it('answers about every section even if the form is incomplete, without applying a change', () => {
+    for (const [topic, words] of Object.entries({
+      basics: /link/,
+      context: /upload/i,
+      questions: /optional/i,
+      groups: /category/i,
+      participation: /three minutes/i,
+      research: /opt in/i,
+      results: /answers/,
+      access: /Google/,
+      hosting: /Cloudflare/,
+      ai: /OpenRouter/,
+      sessionAgent: /General/,
+      create: /recovery/i,
+    })) {
+      const response = runVoiceSetupTool(null, 'explain_setting', JSON.stringify({ topic }), 'Missing title.');
+      expect(output(response).explanation).toMatch(words);
+      expect(Object.keys(response)).toEqual(['output']);
+    }
+    expect(output(call('explain_setting', { topic: 'toString' })).ok).toBe(false);
+    expect(VOICE_SETUP_TOOLS.map((t) => t.name)).toContain('explain_setting');
+  });
+  it('keeps file names and IDs on the page while setting the audience and analysis choice by number', () => {
+    const state = form();
+    const read = call('read_draft', {}, state);
+    expect(output(read).files).toEqual([{ number: 1, visibleTo: 'admins', analyze: false }]);
+    expect(read.output).not.toMatch(/only-local|early-001/);
+    const next = call(
+      'set_context_file',
+      { number: 1, visibleTo: 'groups', groups: ['Early', 'Late'], analyze: true },
+      state,
+    );
+    expect(next.options?.draft.contextFiles).toEqual([{ ...file, groupIds: ['early-001', 'late-002'] }]);
+    expect(next.options).toMatchObject({ analysis: { index: 0, enabled: true }, sections: ['context'] });
+    expect(next.output).not.toMatch(/only-local|early-001/);
+    for (const change of [
+      { visibleTo: 'groups', groups: [] },
+      { visibleTo: 'everyone', groups: ['Early'] },
+      { groups: ['not on page'] },
+      { name: 'other' },
+      { analyze: 'yes' },
+    ])
+      expect(output(call('set_context_file', { number: 1, ...change })).ok).toBe(false);
+    expect(output(call('set_context_file', { number: 1, analyze: true }, { ...state, attachments: [] })).ok).toBe(
+      false,
+    );
+    expect(state.draft.contextFiles[0]).toEqual(file);
+  });
+  it('allows removing only an unreferenced draft group', () => {
+    const state = form();
+    state.draft.contextFiles = [{ ...file, ...{ groupIds: [first.groupId] } }];
+    expect(output(call('remove_group', { number: 1 }, state)).ok).toBe(false);
+    expect(call('remove_group', { number: 2 }, state).groups).toEqual([first]);
+    expect(state.groups).toHaveLength(2);
+  });
+  it('changes advanced hosting limits without changing any credential fields or uploading anything', () => {
+    const values = {
+      perWalletPerDay: 123,
+      perAnonymousIpPerDay: 0,
+      allowedOrigins: ['https://test.example.org'],
+      embeddedDeployHelperEnabled: false,
+    };
+    const next = call('set_options', values);
+    expect(next.options).toMatchObject({
+      sections: ['hosting'],
+      draft: { embeddedDeployHelperEnabled: false },
+      worker: { perWalletPerDay: '123', perAnonymousIpPerDay: '0', allowedOrigins: 'https://test.example.org' },
+    });
+    for (const patch of [
+      { perWalletPerDay: -1 },
+      { perAnonymousIpPerDay: 1.3 },
+      { allowedOrigins: ['*'] },
+      { allowedOrigins: ['https://test.example.org/?secret'] },
+      { deployHelperUrl: 'https://test.example.org' },
+    ])
+      expect(output(call('set_options', patch)).ok).toBe(false);
+    expect(output(call('set_options', { perWalletPerDay: 12 }, { draft: {} })).ok).toBe(false);
+  });
+  it('does not edit custom agent audiences when hosting has changed to on-chain', () => {
+    const state = form();
+    const sessionModeProfile = defaultSessionSetupProfile();
+    setHosting(sessionModeProfile, 'evm_registry_canonical', 11155420);
+    const draft = { ...state.draft, sessionModeProfile };
+    expect(output(call('set_agent_audiences', { audiences: [] }, { ...state, draft })).ok).toBe(false);
+  });
+  it('keeps custom Session Agent audiences ordered and resolves only unambiguous draft groups', () => {
+    const state = form();
+    const audiences = [
+      { answers: 'detailed', match: 'any', conditions: [{ groups: ['Early', 'Late'] }] },
+      { answers: 'general', match: 'all', conditions: [{ scope: 'ai' }] },
+    ];
+    const result = call('set_agent_audiences', { audiences }, state);
+    expect(result.options?.draft.sessionAgent).toMatchObject({
+      audiences: [
+        {
+          answers: 'detailed',
+          who: { match: 'any', conditions: [{ kind: 'worker_group', groupIds: ['early-001', 'late-002'] }] },
+        },
+        { answers: 'general', who: { match: 'all', conditions: [{ kind: 'agent_grant_scope', scope: 'ai' }] } },
+      ],
+    });
+    const after = { ...state, draft: { ...result.options!.draft } };
+    const read = call('read_draft', {}, after);
+    expect(output(read).agentAudiences).toEqual(audiences);
+    expect(read.output).not.toContain('early-001');
+    expect(output(call('remove_group', { number: 1 }, after)).ok).toBe(false);
+    const invalid = (conditions: unknown[]) =>
+      call('set_agent_audiences', { audiences: [{ answers: 'general', match: 'all', conditions }] });
+    for (const item of [
+      { scope: 'storage' },
+      { groups: ['early-001'] },
+      { groups: ['Missing'] },
+      { role: 'unknown' },
+      { role: 'admin', scope: 'ai' },
+      { existingSbt: 2 },
+      { contract: 'no' },
+    ])
+      expect(output(invalid([item])).ok).toBe(false);
+  });
+  it('lets the organiser combine session roles and account scopes and refuses bad access patches atomically', () => {
+    const state = form();
+    const draft = call('set_options', { encryption: 'worker_envelope' }, state).options!.draft;
+    const encrypted = { ...state, draft };
+    const rules = { match: 'any', conditions: [{ role: 'admin' }, { scope: 'storage' }] };
+    const next = call('set_encrypted_readers', rules, encrypted);
+    expect(next.options?.draft.sessionModeProfile).toMatchObject({
+      encryption: {
+        accessConditions: {
+          match: 'any',
+          conditions: [
+            { kind: 'worker_role', role: 'admin' },
+            { kind: 'agent_grant_scope', scope: 'storage' },
+          ],
+        },
+      },
+    });
+    for (const patch of [
+      { match: 'any', conditions: [] },
+      { ...rules, invalid: 1 },
+      { match: 'bad', conditions: [{ role: 'admin' }] },
+      { ...rules, conditions: [{ role: 'admin' }, { existingSbt: 9 }] },
+    ]) {
+      expect(output(call('set_encrypted_readers', patch, encrypted)).ok).toBe(false);
+    }
   });
 });

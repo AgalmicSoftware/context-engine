@@ -1,6 +1,7 @@
 import { fetchRuntime, presentFixture, fixtureRecord, type FetchFixture } from '../../utilities/web3/web3.testUtils';
 import {
   E2E_TESTIDS,
+  workerCapabilitiesReply,
   TEST_ADMIN_ADDRESS,
   fireEvent,
   openSetupSection,
@@ -38,6 +39,7 @@ const installQuickPathFetch = () => {
         }),
       };
     }
+    if (normalizedUrl.includes('/capabilities?')) return workerCapabilitiesReply();
     if (normalizedUrl.endsWith('/admin/set-config')) {
       persistedConfig = fixtureRecord(JSON.parse(String(init.body || '{}')).config);
       configWrites += 1;
@@ -83,6 +85,15 @@ describe('SessionWizard quick path', () => {
     expect(missing).toHaveTextContent('Enter the OpenAI key.');
     expect(createButton).toBeDisabled();
 
+    const tokenLink = screen.getByRole('link', { name: 'Create Cloudflare token from this link' });
+    expect(tokenLink).toHaveAttribute('target', '_blank');
+    expect(screen.queryByText(/Choose one account. Check that/)).not.toBeInTheDocument();
+    const url = new URL((tokenLink as HTMLAnchorElement).href);
+    expect(url.origin).toBe('https://dash.cloudflare.com');
+    expect(JSON.parse(url.searchParams.get('permissionGroupKeys') || '[]')).toEqual([
+      { key: 'workers_scripts', type: 'edit' },
+      { key: 'workers_kv_storage', type: 'edit' },
+    ]);
     // The two keys sit outside every More: Hosting's token and the AI key.
     setCloudflareApiToken('cf-quick-token');
     fireEvent.change(screen.getByTestId(E2E_TESTIDS.WIZARD_SECRET_OPENAI_KEY), { target: { value: 'sk-quick-key' } });

@@ -236,7 +236,7 @@ const researchReviewProps = () => ({
   onSubmitResponses: jest.fn(async () => ({ status: 'submitted' as const })),
 });
 
-it('leaves research unchecked and out of a first submission in an untouched new session', async () => {
+it('leaves research unavailable and out of a first submission in an untouched new session', async () => {
   const props = researchReviewProps();
   const profile = defaultSessionSetupProfile();
   const config = buildSessionWizardWorkerConfigPayload({
@@ -249,12 +249,37 @@ it('leaves research unchecked and out of a first submission in an untouched new 
   });
   render(<SessionVoiceModeModal {...props} sessionConfig={config} />);
   await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
-  expect(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_INCLUDE_PREDICTION_COMPARISON)).not.toBeChecked();
+  expect(config.interviewMode).toMatchObject({ researchEnabled: false, shareDraftChangesByDefault: false });
+  expect(screen.queryByTestId(E2E_TESTIDS.SESSION_INTERVIEW_INCLUDE_PREDICTION_COMPARISON)).not.toBeInTheDocument();
   fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_APPLY));
   await waitFor(() => expect(props.onRecordProvenance).toHaveBeenCalledTimes(1));
   expect(props.onRecordProvenance.mock.calls[0][4]).toBe(false);
 });
 
+it('does not reapply saved draft sharing or saved text after research is disabled', async () => {
+  const props = researchReviewProps();
+  render(
+    <SessionVoiceModeModal
+      {...props}
+      sessionConfig={{
+        interviewMode: { researchEnabled: false, shareDraftChangesByDefault: true, keepDraftTextForAdmins: true },
+      }}
+      existingResponseSlice={{
+        interviewProvenance: { q1: { includePredictionComparison: true, includeDraftText: true } },
+      }}
+    />,
+  );
+  await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
+  expect(screen.queryByTestId(E2E_TESTIDS.SESSION_INTERVIEW_INCLUDE_PREDICTION_COMPARISON)).toBeNull();
+  expect(screen.queryByText('Share for research')).toBeNull();
+  fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_APPLY));
+  await waitFor(() => expect(props.onRecordProvenance).toHaveBeenCalledTimes(1));
+  expect(props.onRecordProvenance.mock.calls[0][4]).toBe(false);
+  expect(props.onRecordProvenance.mock.calls[0][7]).toMatchObject({
+    includePredictionComparison: false,
+    includeDraftText: false,
+  });
+});
 // Existing sessions without a stored boolean keep their historical starting choice.
 it.each([
   [undefined, true],

@@ -10,6 +10,7 @@ import { keepGroupLinks, type GroupAdminTarget } from '../../../domains/worker/g
 import { makeOneUseInvites, saveWorkerGroupPassword } from '../../../domains/worker/workerGroupSecrets';
 import type { DirectVoiceTool } from '../../../utilities/audio/openAiDirectVoice';
 import { generateWorkerGroupPassphrase } from '../../SBTs/createSbtGroupPasswordHelpers';
+import { confirmationSpeech } from './confirmationSpeech';
 import { isSafeVoiceValue } from './voiceSetupOptions';
 
 export type GroupProposal = { group: WorkerGroup; count: number; address: string };
@@ -79,35 +80,12 @@ const cancelled = () => error('No change. Ask again and wait for a new confirmat
 export function groupAccessCall(current: () => GroupAccess, signal: AbortSignal) {
   let pending: GroupProposal | undefined;
   let until = 0;
-  let heard = '';
+  const speech = confirmationSpeech(() => !!pending);
   let saving: GroupProposal | undefined;
-  const received = new Set<string>();
-  let utterance = '';
-  const observe = (event: Record<string, unknown>) => {
-    // Live delivers fragments. Realtime can finish transcribing an old turn after
-    // an action was prepared, so bind its words to a new audio commit.
-    if (event.type === 'session.input_transcript.delta' && typeof event.delta === 'string') {
-      const id = event.event_id;
-      if (typeof id !== 'string' || !id || received.has(id)) return;
-      received.add(id);
-      if (pending) heard += event.delta;
-    }
-    const id = event.item_id;
-    if (typeof id !== 'string' || !id) return;
-    if (event.type === 'input_audio_buffer.committed' && !received.has(id)) {
-      received.add(id);
-      utterance = pending ? id : '';
-      heard = '';
-    } else if (event.type === 'conversation.item.input_audio_transcription.completed' && id === utterance) {
-      utterance = '';
-      heard = String(event.transcript || '');
-    }
-  };
   const clear = () => {
     if (pending) current().report('cancelled', pending);
     pending = undefined;
-    utterance = '';
-    heard = '';
+    speech.reset();
   };
   signal.addEventListener(
     'abort',
@@ -197,14 +175,13 @@ export function groupAccessCall(current: () => GroupAccess, signal: AbortSignal)
       task.group.joinMode !== group.joinMode ||
       group.label !== task.group.label ||
       (task.address && address !== task.address) ||
-      normal(heard) !== normal('Confirm ' + group.label)
+      !speech.matches('Confirm ' + group.label)
     ) {
       clear();
       return cancelled();
     }
     pending = undefined;
-    heard = '';
-    utterance = '';
+    speech.reset();
     saving = task;
     report('saving', task);
     const active = () => {
@@ -267,5 +244,5 @@ export function groupAccessCall(current: () => GroupAccess, signal: AbortSignal)
       saving = undefined;
     }
   };
-  return { observe, run };
+  return { observe: speech.observe, run };
 }

@@ -38,11 +38,20 @@ try {
   await page.goto(`${baseUrl}/new${explicitStore ? '?answerStore=coordinator-v1' : ''}`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('ce-wizard-session-name').waitFor({ timeout: 30000 });
 
+  const ai = page.getByTestId('ce-setup-section-ai');
+  const participantModel = ai.getByRole('combobox', { name: 'Interview voice model' });
+  assert.equal(await participantModel.inputValue(), 'gpt-live-1.1');
+  await participantModel.selectOption('gpt-live-1');
+  assert.match(await page.getByTestId('ce-setup-summary-questions').innerText(), /Optional.*later/);
+
   // The dialog: the key, one check of it at OpenAI, then the call.
   await page.getByTestId('ce-setup-with-ai-open').click();
   const dialog = page.getByRole('dialog', { name: 'Set up with AI' });
   const start = dialog.getByRole('button', { name: 'Start talking' });
   assert.equal(await start.isDisabled(), true, 'A call waits for a key');
+  const help = await dialog.locator('#ce-setup-ai-talk-about').innerText();
+  assert.match(help, /OpenAI.*draft.*Create/i);
+  assert.doesNotMatch(help, /\$|cost|minute|tokens?|prices?|gpt-/i);
   await dialog.getByLabel('OpenAI key', { exact: true }).fill(KEY);
   await dialog.getByRole('button', { name: 'Verify key' }).click();
   await dialog.getByText('Key verified. The call uses gpt-live-1.1.').waitFor({ timeout: 15000 });
@@ -71,9 +80,17 @@ try {
   assert.match(opened.session.instructions, /Open by asking what the session is for/, 'It asks the purpose first');
   assert.deepEqual(
     opened.session.delegation.responses.tools.map((tool) => tool.name),
-    ['read_draft', 'set_fields', 'add_context_link', 'add_question', 'change_question', 'set_end_time', 'set_options', 'add_groups', 'change_group', 'remove_question'],
+    [
+      'explain_setting', 'read_draft', 'set_fields', 'add_context_link', 'add_question', 'change_question',
+      'set_end_time', 'set_context_file', 'set_encrypted_readers', 'set_agent_audiences', 'remove_group',
+      'set_options', 'add_groups', 'change_group', 'confirm_changes', 'cancel_changes', 'remove_question',
+    ],
     'The backend holds the draft tools',
   );
+  for (const brief of [opened.session.instructions, opened.session.delegation.responses.instructions]) {
+    assert.match(brief, /explanation.*read_draft.*do not edit/i);
+    assert.match(brief, /questions are optional/i);
+  }
   assert.equal(opened.transport.sdp, 'v=0\r\no=voice-smoke-offer\r\n', 'The browser sends its own offer');
 
   // Live streams punctuation and parts of words as separate events. The backend's tool calls fill in the page.
@@ -127,11 +144,37 @@ try {
     DRAFT_CACHE_KEY,
     { timeout: 15000 },
   );
+  const pending = panel.getByTestId('ce-setup-voice-review');
+  await pending.getByText(/Anyone can see all answers/).waitFor();
+  await page.waitForFunction((key)=>JSON.parse(sessionStorage.getItem(key)||'{}').draft?.slug==='library-hours',DRAFT_CACHE_KEY);
+  // Generating the link from the name must not invalidate the review.
+
+  assert.equal(await page.getByTestId('ce-new-worker-group-draft').count(), 0);
+  const resultsToggle=page.getByTestId('ce-setup-more-results');
+  if(await resultsToggle.getAttribute('aria-expanded')==='false')await resultsToggle.click();
+  assert.equal(await page.getByTestId('ce-setup-results-visibility').inputValue(), 'session_member_full');
+  await page.evaluate(() => {
+    const { deliver } = window.__voiceSmoke;
+    // An intervening request for an explanation is not part of the next confirmation.
+    deliver({type:'session.input_transcript.delta',event_id:'clarify',delta:'Who sees the results?'});
+    deliver({type:'response.event', delegation_id:'clarification', event:{type:'response.output_item.done',
+      item:{type:'function_call',call_id:'clarify',name:'explain_setting',arguments:JSON.stringify({topic:'results'})}}});
+    deliver({type:'response.event',delegation_id:'clarification',event:{type:'response.completed'}});
+    deliver({type:'session.output_transcript.delta',event_id:'reply',delta:'Everyone. Do you confirm?'});
+    for (const [i,delta] of ['Confirm',' changes','.'].entries()) {
+      deliver({type:'session.input_transcript.delta', event_id:'confirm-'+i,delta});
+    }
+    deliver({type:'response.event', delegation_id:'d2', event:{type:'response.output_item.done',
+      item:{type:'function_call',call_id:'confirm',name:'confirm_changes',arguments:'{}'}}});
+    deliver({type:'response.event',delegation_id:'d2',event:{type:'response.completed'}});
+  });
+  await pending.waitFor({state:'hidden'});
   const changes = panel.getByTestId('ce-setup-voice-changes');
   await changes.getByText('Name', {exact:true}).waitFor();
   await changes.getByText('Slide (Public URL), Handlebars (Public URL)').waitFor();
   assert.equal(await page.getByLabel('URL 1', { exact: true }).inputValue(), 'https://example.org/library');
-  await changes.getByText('Anyone can see all answers').waitFor();
+  await changes.getByText('Anyone can see all answers').waitFor({ timeout: 7000 });
+  assert.equal((await draftOf(page)).slug,'library-hours');
   await changes.getByText('End time').waitFor();
   assert.equal(await page.getByTestId('ce-new-worker-group-draft').count(), 2);
   assert.equal(await page.getByTestId('ce-setup-results-visibility').inputValue(), 'public_full_if_storage_public');
@@ -170,14 +213,62 @@ try {
   const replies = await page.evaluate(() => window.__voiceSmoke.channel.sent.map((message) => message.type));
   assert.deepEqual(
     replies,
-    ['session.instructions.append', ...Array(7).fill('response.item.create'), 'response.create'],
-    'The page answers all seven tool calls, then asks the call to go on',
+    ['session.instructions.append', ...Array(7).fill('response.item.create'), 'response.create',
+      'response.item.create', 'response.create', 'response.item.create', 'response.create'],
+    'The page answers the initial calls, clarification and separate spoken confirmation',
   );
+
+  // Ask about an option, then make several related access changes in one turn.
+  // Reading help must not reconfigure anything. The whole proposal waits for review.
+  const linkCheck = page.getByRole('checkbox', { name: 'Public link', exact: true });
+  const hasRegistrar = await linkCheck.count() > 0;
+  if (process.env.EXPECT_DIRECTORY === 'true') assert.ok(hasRegistrar, 'Test requires an enabled session directory');
+  await page.evaluate((includeLink) => {
+    const { deliver } = window.__voiceSmoke;
+    const call = (id, name, args) => deliver({
+      type: 'response.event', delegation_id: 'd3',
+      event: { type: 'response.output_item.done',
+        item: { type: 'function_call', call_id: id, name, arguments: JSON.stringify(args) } },
+    });
+    call('help', 'explain_setting', { topic: 'sessionAgent' });
+    call('agent', 'set_options', { sessionAgentEnabled: true });
+    call('who', 'set_agent_audiences', { audiences: [
+      { answers: 'detailed', match: 'any', conditions: [{ groups: ['Slide'] }] },
+      { answers: 'general', match: 'all', conditions: [{ scope: 'ai' }] },
+    ] });
+    if (includeLink) call('link', 'set_options', { publicLink: false });
+    deliver({ type: 'response.event', delegation_id: 'd3', event: { type: 'response.completed' } });
+  }, hasRegistrar);
+  await pending.getByText(/Detailed.*Slide/).waitFor({ timeout: 6500 });
+  await pending.getByText(/General.*Anyone signed in/).waitFor();
+  assert.ok(!(await draftOf(page)).sessionAgent, 'The agent is off until approval');
+  if (hasRegistrar) {
+    await pending.getByText(/Public link.*Off/).waitFor();
+    assert.equal(await linkCheck.isChecked(), true);
+  }
+  if (process.env.OUTPUT_DIR) {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 880 });
+      await pending.screenshot({ path: process.env.OUTPUT_DIR + '/review-' + width + '.png' });
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  }
+  await pending.getByRole('button', { name: 'Apply changes' }).click();
+  await pending.waitFor({ state: 'hidden' });
+  if (hasRegistrar) assert.equal(await linkCheck.isChecked(), false);
+  await page.waitForFunction((key) =>
+    JSON.parse(sessionStorage.getItem(key) || '{}').draft?.sessionAgent?.audiences?.length === 2,
+    DRAFT_CACHE_KEY, { timeout: 6000 });
+  const audiences = (await draftOf(page)).sessionAgent.audiences;
+  assert.deepEqual(audiences.map(({ answers }) => answers), ['detailed', 'general']);
+  assert.equal(audiences[0].who.conditions[0].kind, 'worker_group');
+  assert.equal(audiences[0].who.conditions[0].groupIds.length, 1);
 
   // Hanging up keeps the filled form; nothing is created.
   await panel.getByRole('button', { name: 'Hang up' }).click();
   await panel.getByText('Call ended.', { exact: false }).waitFor();
   assert.equal(await waveform.count(), 0, 'The waveform stops with the call');
+  assert.equal(await participantModel.inputValue(), 'gpt-live-1', 'The setup call preserves the participant model');
   assert.equal(await name.inputValue(), 'Library hours', 'The form keeps what the call filled in');
   assert.equal((await draftOf(page))?.sessionName, 'Library hours', 'The draft keeps it too');
 
@@ -186,9 +277,13 @@ try {
   await page.getByRole('button', { name: 'Interview settings', exact: true }).click();
   const research = page.getByTestId('ce-wizard-interview-fidelity');
   const sharing = page.getByLabel('Share AI draft changes for research by default', { exact: true });
-  assert.match(await research.innerText(), /Participants opt in/);
+  assert.match(await research.innerText(), /Off/);
   assert.equal(await sharing.isVisible(), false);
   await research.press('Enter');
+  const master = page.getByLabel('Enable AI draft research',{exact:true});
+  assert.equal(await master.isChecked(),false);
+  assert.equal(await sharing.count(),0);
+  await master.check();
   await sharing.waitFor();
   assert.equal(await sharing.isChecked(), false, 'A new session leaves research sharing to each person');
   const results = page.getByTestId('ce-wizard-interview-fidelity-results');

@@ -9,7 +9,7 @@ import {
 } from './sessionWizardDraftState';
 import { SESSION_MODE_PRESET_IDS, cloneSessionModePreset } from '../../utilities/session/sessionModeProfile';
 
-const NEW_DRAFT_SETTINGS = { ...DEFAULT_INTERVIEW_SETTINGS, shareDraftChangesByDefault: false };
+const NEW_DRAFT_SETTINGS = { ...DEFAULT_INTERVIEW_SETTINGS, researchEnabled: false, shareDraftChangesByDefault: false };
 
 describe('sessionWizardDraftState', () => {
   it.each([false, true])('restores drafts with retired surfaces off and HTTP access %s unchanged', (agentHttp) => {
@@ -92,13 +92,22 @@ describe('sessionWizardDraftState', () => {
     expect(template.sessionModeProfile).toBeUndefined();
   });
 
-  it.each([null, 'false', 'true', true, false])('only boolean true enables sharing in a cached draft (%p)', (value) => {
-    const restored = buildSessionWizardInitialDraftFromCache({
-      cachedWizard: { draft: { interviewMode: { shareDraftChangesByDefault: value } } },
-    });
-    expect(restored.interviewMode.shareDraftChangesByDefault).toBe(value === true);
-  });
+  it.each([null, 'false', 'true', true, false])(
+    'only boolean true enables sharing when the organiser turned research on (%p)',
+    (value) => {
+      const restored = buildSessionWizardInitialDraftFromCache({
+        cachedWizard: { draft: { interviewMode: { researchEnabled: true, shareDraftChangesByDefault: value } } },
+      });
+      expect(restored.interviewMode.shareDraftChangesByDefault).toBe(value === true);
+    },
+  );
 
+  it('does not let an older draft turn research back on without an explicit choice', () => {
+    const { interviewMode } = buildSessionWizardInitialDraftFromCache({
+      cachedWizard: { draft: { interviewMode: { shareDraftChangesByDefault: true } } },
+    });
+    expect(interviewMode).toMatchObject({ researchEnabled: false, shareDraftChangesByDefault: false });
+  });
   it('preserves an explicit per-session interview-mode opt-out', () => {
     expect(normalizeSessionWizardDraftShape({ interviewModeEnabled: false })).toEqual(
       expect.objectContaining({

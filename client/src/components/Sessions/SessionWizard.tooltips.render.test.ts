@@ -74,6 +74,8 @@ describe('every option on /new has its own "?"', () => {
     fireEvent.change(screen.getByLabelText('Opening question'), { target: { value: 'owner' } });
     fireEvent.click(screen.getByLabelText('Check for new session questions during interviews'));
     fireEvent.click(screen.getByLabelText('Suggest groups to join'));
+    expect(screen.queryByLabelText('Show “How well AIs predicted people” in Results')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Enable AI draft research'));
     fireEvent.click(screen.getByLabelText('Show “How well AIs predicted people” in Results'));
     for (const label of ['Owner opening question', 'Question growth threshold (%)']) {
       expect(screen.getByLabelText(label)).toBeInTheDocument();

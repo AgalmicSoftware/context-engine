@@ -2,6 +2,7 @@ import { ANALYSIS_CARD_FEATURE } from '@ce-shared/analysisCardSaved.mjs';
 import {
   GPT_LIVE_1_1_FEATURE,
   INTERVIEW_QUESTION_ORDER_FEATURE,
+  INTERVIEW_RESEARCH_FEATURE,
   INTERVIEW_VOICE_CONTEXT_FEATURE,
 } from '@ce-shared/realtimeInterviewConfig.mjs';
 import { MANUAL_INPUT_FEATURE } from '@ce-shared/manualInput.mjs';
@@ -157,6 +158,16 @@ export const readWorkerTakesQuestionOrder = async (
   if (!workerOrigin) return null;
   const found = await readWorkerCapabilities(workerOrigin, sessionSlug, fetchImpl ? { fetchImpl } : {});
   return found.unavailable ? null : found.features.includes(INTERVIEW_QUESTION_ORDER_FEATURE);
+};
+
+export const readWorkerTakesResearchSwitch = async (
+  workerOrigin: string,
+  sessionSlug: string,
+  fetchImpl?: typeof fetch,
+): Promise<boolean | null> => {
+  if (!workerOrigin) return null;
+  const found = await readWorkerCapabilities(workerOrigin, sessionSlug, fetchImpl ? { fetchImpl } : {});
+  return found.unavailable ? null : found.features.includes(INTERVIEW_RESEARCH_FEATURE);
 };
 
 /** Whether the Session Worker takes gpt-live-1.1 as the interview voice model; null when it can't be read. */

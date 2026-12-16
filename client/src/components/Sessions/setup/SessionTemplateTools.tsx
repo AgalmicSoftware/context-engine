@@ -23,6 +23,7 @@ import CETooltip from '../../Shared/CETooltip';
 import useSessionWizardTooltipPreference from '../hooks/useSessionWizardTooltipPreference';
 import { notify } from '../../../utilities/ui/notify.js';
 import { copyText } from '../../../utilities/ui/copyText';
+import { AI_PROVIDER_OPTIONS } from '../sessionWizardAiConfig';
 import { publishSetupQuestions } from './setupQuestionsPublish';
 import type { SetupQuestion } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
@@ -82,13 +83,35 @@ const TemplateErrors = ({ errors }: { errors: SessionTemplateError[] }) =>
     </ul>
   ) : null;
 
+const modelLabels: Record<string, string> = {
+  'ai.models.fast.provider': tr('Everyday provider'),
+  'ai.models.fast.model': tr('Everyday model'),
+  'ai.models.thinking.provider': tr('Thinking provider'),
+  'ai.models.thinking.model': tr('Thinking model'),
+  'ai.models.transcription.model': tr('Transcription model'),
+  'ai.models.session-agent.provider': tr('Session Agent provider'),
+  'ai.models.session-agent.model': tr('Session Agent model'),
+  'ai.openrouterZdr': tr('Only zero-data-retention providers'),
+  'interviewMode.realtimeModel': tr('Interview voice model'),
+  interviewModeEnabled: tr('Voice interviews and AI prefill'),
+};
+
+const changeValue = (path: string, value: unknown) => {
+  if (path.endsWith('.provider'))
+    return AI_PROVIDER_OPTIONS.find((option) => option.value === value)?.label || describeTemplateValue(value);
+  if (path === 'ai.openrouterZdr' && (value === 'only' || value === 'off'))
+    return value === 'only' ? tr('On') : tr('Off');
+  if (typeof value === 'boolean') return value ? tr('On') : tr('Off');
+  return describeTemplateValue(value);
+};
+
 export const TemplateChanges = ({ changes }: { changes: SessionTemplateChange[] }) =>
   changes.length ? (
     <ul className={styles.diffList} data-testid={E2E_TESTIDS.SETUP_TEMPLATE_CHANGES}>
       {changes.map((change) => (
         <li key={change.path}>
-          <span className={styles.diffPath}>{change.path}</span>: {describeTemplateValue(change.before)} →{' '}
-          {describeTemplateValue(change.after)}
+          <span className={styles.diffPath}>{modelLabels[change.path] || change.path}</span>:{' '}
+          {changeValue(change.path, change.before)} → {changeValue(change.path, change.after)}
         </li>
       ))}
     </ul>
@@ -450,7 +473,7 @@ export const SessionTemplateLinkNotice = ({
     {result.ok ? (
       <>
         <p className={styles.hint}>
-          {sameDraft ? tr('Changes from your draft:') : tr('It is a different draft. Differences from yours:')}
+          {sameDraft ? tr('Changes from your draft:') : tr('Review these changes before applying them.')}
         </p>
         <TemplateChanges changes={changes} />
         <div className={styles.buttonRow}>

@@ -222,7 +222,8 @@ export default function SessionInterviewPanel({
   const hasAiPrefill = Boolean(prefillPacket?.source && !isDirectUserContextPrefill);
   const hasPredictionRevisions = drafts.some((draft) => (draft.revisions?.length || 0) > 1);
   const hasAiGeneratedReview = drafts.length > 0 && !isDirectUserContextPrefill;
-  const researchAvailable = hasAiPrefill || hasPredictionRevisions || hasAiGeneratedReview;
+  const researchAvailable =
+    settings.researchEnabled && (hasAiPrefill || hasPredictionRevisions || hasAiGeneratedReview);
   // The drafting call's own settings, read as callAI reads them: a config without its own slug takes the session's.
   const mappingAi = useMemo(() => {
     const resolved = resolveAiSessionOptions({ sessionSlug, sessionConfig });
@@ -355,9 +356,10 @@ export default function SessionInterviewPanel({
   // Resolve late-loaded session defaults until the participant chooses. Keep that
   // choice through login without carrying it into a different session's review.
   const includePredictionComparison =
-    researchSharingChoice?.contextToken === baseSubmitContextToken
+    settings.researchEnabled &&
+    (researchSharingChoice?.contextToken === baseSubmitContextToken
       ? researchSharingChoice.included
-      : normalizeInterviewSettings(sessionConfig?.interviewMode).shareDraftChangesByDefault;
+      : settings.shareDraftChangesByDefault);
   const activeSubmitContextToken = [
     baseSubmitContextToken,
     String(account || '')
@@ -1026,6 +1028,7 @@ export default function SessionInterviewPanel({
         ...consentOverrides,
         ...(draftTextForwarded === undefined ? {} : { includeDraftText: draftTextForwarded }),
         ...(shownResearchDetail === sessionResearchDetail ? {} : { researchDetail: shownResearchDetail }),
+        ...(!settings.researchEnabled ? { includePredictionComparison: false, includeDraftText: false } : {}),
         // Said outright, so a name an earlier answer carried is withdrawn however its saved record is read.
         includeResponderName: false,
         ...(transcriptOffered && transcriptShared && comparisonChoice.checked
@@ -1086,6 +1089,7 @@ export default function SessionInterviewPanel({
     comparisonChoice.checked,
     mappedTranscript,
     shownResearchDetail,
+    settings.researchEnabled,
     sessionResearchDetail,
     isInterviewBusy,
     isSubmitContextCurrent,
@@ -1463,7 +1467,7 @@ export default function SessionInterviewPanel({
           ) : null}
           {drafts.length && !isInterviewBusy && !mapping ? (
             <div className={styles.sessionInterviewReviewActions} role="group" aria-label={tr('Response submission')}>
-              {researchAvailable || hasSavedAi ? (
+              {researchAvailable || hasAiPrefill || hasSavedAi ? (
                 <div
                   className={`${styles.sessionInterviewConsentGroup} ${submissionInfoOpen ? styles.sessionInterviewConsentGroupOpen : ''}`}
                 >
@@ -1474,13 +1478,13 @@ export default function SessionInterviewPanel({
                   >
                     <summary>{tr('AI submission info')}</summary>
                     <div className={styles.sessionInterviewChoicesPanel}>
-                      {researchAvailable || hasSavedAi ? (
+                      {researchAvailable || hasAiPrefill || hasSavedAi ? (
                         <SessionInterviewResearchConsent
                           packet={researchPacket}
                           showProvenance={hasAiPrefill || hasSavedAi}
                           revisionCount={drafts.reduce((count, draft) => count + (draft.revisions?.length || 0), 0)}
                           includeProvenance={aiChoice.checked}
-                          includeComparison={comparisonChoice.checked}
+                          includeComparison={settings.researchEnabled && comparisonChoice.checked}
                           provenanceMixed={aiChoice.mixed}
                           preserveSavedProvenance={hasSavedAi && consentOverrides.includeAiProvenance === undefined}
                           onProvenanceChange={(included) => {
@@ -1503,7 +1507,7 @@ export default function SessionInterviewPanel({
                       ) : null}
                     </div>
                   </details>
-                  {researchAvailable || hasSavedAi ? (
+                  {settings.researchEnabled && (researchAvailable || hasSavedAi) ? (
                     <SessionInterviewResearchShare
                       className={styles.sessionInterviewResearchShare}
                       included={comparisonChoice.checked}

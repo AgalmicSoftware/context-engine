@@ -101,6 +101,25 @@ const aiReadsFiles = (draft: SetupDraft) =>
     text(asRecord(asRecord(asRecord(draft.ai).models).fast).provider).toLowerCase() || 'openai',
   );
 
+const suggestionReadsFile = (draft: SetupDraft, type: unknown) =>
+  type === CONTEXT_FILE_TYPES.pdf && ['openai', 'anthropic'].includes(suggestionProvider(draft) ?? '');
+
+// File bytes and names stay in the form. The call can reference attachments
+// by number and offer analysis only where the file editor offers it too.
+export const voiceAttachments = (draft: SetupDraft, pending: PendingContextFiles) =>
+  readContextFiles(draft).map(({ name }) => {
+    const entry = pending.files[name];
+    if (!entry) return {};
+    const { file, analyze } = entry;
+    return {
+      file,
+      analyze:
+        isAiRead(file) && (aiReadsFiles(draft) || suggestionReadsFile(draft, resolveContextFileType(file)))
+          ? analyze
+          : undefined,
+    };
+  });
+
 type FilesProps = {
   draft: SetupDraft;
   onChange: (path: string[], value: unknown) => void;
@@ -117,7 +136,6 @@ export const SETUP_CONTEXT_FILE_INPUT_ID = 'ce-setup-context-file';
 // or a reload) asks for the file again.
 export const SetupContextFiles = ({ draft, onChange, pending, groups = [], sessionConfig = null }: FilesProps) => {
   const entries = readContextFiles(draft);
-  const thinking = suggestionProvider(draft);
   const everydayReadsFiles = aiReadsFiles(draft);
   // As the session will: images only with Context cards on. Once it exists, Settings changes the setting.
   const cards = sessionConfig ? contextCardsOn(sessionConfig) : draft.contextCardsEnabled === true;
@@ -141,7 +159,7 @@ export const SetupContextFiles = ({ draft, onChange, pending, groups = [], sessi
       {entries.map((entry, index) => {
         const chosen = pending.files[entry.name];
         const type = chosen && resolveContextFileType(chosen.file);
-        const forSuggestions = type === CONTEXT_FILE_TYPES.pdf && (thinking === 'openai' || thinking === 'anthropic');
+        const forSuggestions = suggestionReadsFile(draft, type);
         const canAnalyze = everydayReadsFiles || forSuggestions;
         return (
           <div key={entry.name} className={styles.listRow} data-testid="ce-setup-context-file">

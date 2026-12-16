@@ -30,13 +30,24 @@ import {
   usesDefaultEnvelopeRules,
 } from './sessionSetupProfile';
 import { VOICE_AI_FIELDS, applyVoiceAi, readVoiceAi } from './voiceSetupAi';
+import { readVoiceAccess } from './voiceSetupRules';
 import { resolveVoiceEndTime } from './voiceSetupTime';
 import type { SetupSectionKey } from './SetupPrimitives';
 
 type Fields = Record<string, unknown>;
+type WorkerChoices = { perWalletPerDay: string; perAnonymousIpPerDay: string; allowedOrigins: string };
+export type VoiceEdit = {
+  draft: Fields;
+  sections: SetupSectionKey[];
+  analysis?: { index: number; enabled: boolean };
+  worker?: WorkerChoices;
+};
 export type VoiceForm = {
+  worker?: WorkerChoices;
+  attachments?: Array<{ analyze?: boolean; file?: File }>;
   draft: Fields;
   groups?: PendingWorkerGroupDraft[];
+  directoryAvailable?: boolean;
   googleSignInSupported?: boolean;
   googleSignInSiteConfigured?: boolean;
   manualInputSupported?: boolean;
@@ -71,9 +82,29 @@ const profileFields = {
   exportScope: choices(['admin_raw', 'all_session', 'encrypted_envelopes_only']),
   sbtPermissions: flag,
 };
+const limits = {
+  type: 'integer',
+  minimum: 0,
+  maximum: 2147483647,
+  description: 'Daily request budget. Zero removes the limit.',
+};
 const fields = {
+  perWalletPerDay: limits,
+  perAnonymousIpPerDay: limits,
+  embeddedDeployHelperEnabled: flag,
+  allowedOrigins: {
+    type: 'array',
+    items: { type: 'string' },
+    description:
+      'Only HTTPS site origins provided by the organiser. No paths or wildcards. Empty restores site defaults.',
+  },
   ...profileFields,
   ...VOICE_AI_FIELDS,
+  publicLink: {
+    ...flag,
+    description:
+      'Use a short session link. Off uses a full link. Does not list the session or change access to answers.',
+  },
   googleSignInEnabled: flag,
   manualInputEnabled: flag,
   groupMemberCeiling: {
@@ -91,6 +122,12 @@ const fields = {
 const groupFields = {
   number: { type: 'integer', minimum: 1 },
   name: { type: 'string' },
+  category: {
+    type: 'string',
+    maxLength: 64,
+    description:
+      'Optional group category, e.g. Region. Empty clears it. Groups keep their own join and membership rules.',
+  },
   description: { type: 'string' },
   imageUrl: { type: 'string', description: 'Public HTTPS image URL, or empty to clear.' },
   documentURLs: {
@@ -105,14 +142,75 @@ const groupFields = {
   memberVisibility: choices(['session', 'members', 'admin_only']),
   removalAuth: choices(WORKER_GROUP_REMOVAL_AUTHS),
 };
-const addGroupFields = { names: { type: 'array', items: { type: 'string' } }, joinMode: groupFields.joinMode };
+const addGroupFields = {
+  names: { type: 'array', items: { type: 'string' } },
+  joinMode: groupFields.joinMode,
+  category: groupFields.category,
+};
 const params = (properties: Fields, required: string[] = []) => ({
   type: 'object',
   properties,
   required,
   additionalProperties: false,
 });
+const groupNames = { type: 'array', items: { type: 'string' } };
+const match = choices(['any', 'all']);
+const conditions = (groups: boolean) => ({
+  type: 'array',
+  items: params({
+    role: { type: 'string' },
+    scope: { type: 'string' },
+    ...(groups ? { groups: groupNames } : {}),
+    existingSbt: { type: 'integer', minimum: 1 },
+    sbtMatch: match,
+  }),
+  description:
+    'One per rule. Specify a role, a scope, a list of group names when available or an existing SBT rule number with optional sbtMatch. Never give addresses.',
+});
 export const VOICE_FORM_TOOLS: DirectVoiceTool[] = [
+  {
+    name: 'set_context_file',
+    description:
+      'Set file access and/or optional AI analysis by number. Supply group names only for groups access. No upload.',
+    parameters: params(
+      {
+        number: groupFields.number,
+        visibleTo: choices(['everyone', 'admins', 'groups']),
+        groups: groupNames,
+        analyze: flag,
+      },
+      ['number'],
+    ),
+  },
+  {
+    name: 'set_encrypted_readers',
+    description:
+      'Replace custom Worker encryption rules. Use read_draft first and confirm the whole new list with the organiser.',
+    parameters: params({ match, conditions: conditions(false) }, ['match', 'conditions']),
+  },
+  {
+    name: 'set_agent_audiences',
+    description:
+      'Replace Session Agent audiences in order. First match wins. Use admin role, ai scope for everyone, group names or existing SBT. Empty means admins only.',
+    parameters: params(
+      {
+        audiences: {
+          type: 'array',
+          items: params({ answers: choices(['general', 'detailed']), match, conditions: conditions(true) }, [
+            'answers',
+            'match',
+            'conditions',
+          ]),
+        },
+      },
+      ['audiences'],
+    ),
+  },
+  {
+    name: 'remove_group',
+    description: 'Remove one unpublished draft group by number. Leaves existing sessions alone.',
+    parameters: params({ number: groupFields.number }, ['number']),
+  },
   {
     name: 'set_options',
     description:
@@ -168,6 +266,9 @@ function encryptedReaders(profile: ReturnType<typeof defaultSessionSetupProfile>
 export function readVoiceOptions({
   draft,
   groups,
+  worker,
+  attachments,
+  directoryAvailable,
   googleSignInSupported,
   googleSignInSiteConfigured = true,
   manualInputSupported,
@@ -181,6 +282,15 @@ export function readVoiceOptions({
   );
   return {
     ...ai,
+    ...readVoiceAccess({ draft, groups, attachments }),
+    ...(worker
+      ? {
+          embeddedDeployHelperEnabled: draft.embeddedDeployHelperEnabled === true,
+          perWalletPerDay: Number(worker.perWalletPerDay) || 0,
+          perAnonymousIpPerDay: Number(worker.perAnonymousIpPerDay) || 0,
+          allowedOriginCount: worker.allowedOrigins.split(/[,\s]+/).filter(Boolean).length,
+        }
+      : {}),
     hosting: profile.authority.mode,
     registryChainId: profile.evm.registryChainId,
     encryption: profile.encryption.mode,
@@ -193,6 +303,7 @@ export function readVoiceOptions({
     hideSmallGroups: profile.results.exposure?.anonymizedGroupsEnabled === true,
     minGroupSize: profile.results.exposure?.minGroupSize,
     sbtPermissions: profile.authorization.mechanisms.includes('sbt_onchain'),
+    publicLink: hosted && directoryAvailable ? draft.sessionDirectory !== 'off' : undefined,
     googleSignInEnabled: hosted ? draft.googleSignInEnabled !== false : undefined,
     googleSignInAvailability: hosted
       ? !googleSignInSiteConfigured
@@ -207,22 +318,27 @@ export function readVoiceOptions({
         : undefined,
     colorScheme: (draft.appearance as { colorSchemeId?: string } | undefined)?.colorSchemeId,
     groupMemberCeiling: draft.groupMemberCeiling || 0,
-    groups: groups?.map(({ label, tags, joinMode, memberVisibility, memberLimit, removalAuth, joinEndsAt }, i) => ({
-      number: i + 1,
-      name: safe(label) ? label : '',
-      tags: tags.filter(safe),
-      joinMode,
-      memberVisibility,
-      memberLimit,
-      removalAuth,
-      joinEndsAt,
-    })),
+    groups: groups?.map(
+      ({ label, category, tags, joinMode, memberVisibility, memberLimit, removalAuth, joinEndsAt }, i) => ({
+        number: i + 1,
+        name: safe(label) ? label : '',
+        ...(category && safe(category) ? { category } : {}),
+        tags: tags.filter(safe),
+        joinMode,
+        memberVisibility,
+        memberLimit,
+        removalAuth,
+        joinEndsAt,
+      }),
+    ),
   };
 }
 
 export function updateVoiceGroups(form: VoiceForm, tool: 'add_groups' | 'change_group', input: Fields) {
   if (!form.groups) throw new Error('Draft groups require a session hosted by a Session Worker.');
   const drafts = [...form.groups];
+  const category = typeof input.category === 'string' ? input.category.trim() : undefined;
+  if (category && category.length > 64) throw new Error('Use a group category of up to 64 characters.');
   const unique = new Set(drafts.map(({ label }) => label.trim().toLowerCase()));
   const labelOf = (raw: unknown) => {
     if (typeof raw !== 'string' || !raw.trim() || raw.trim().length > 120)
@@ -239,7 +355,7 @@ export function updateVoiceGroups(form: VoiceForm, tool: 'add_groups' | 'change_
       const label = labelOf(raw);
       if (unique.has(label.toLowerCase())) continue;
       unique.add(label.toLowerCase());
-      drafts.push(createPendingWorkerGroupDraft(label, { joinMode }));
+      drafts.push(createPendingWorkerGroupDraft(label, { joinMode, category }));
     }
   } else {
     check(input, groupFields);
@@ -260,6 +376,7 @@ export function updateVoiceGroups(form: VoiceForm, tool: 'add_groups' | 'change_
     const next = {
       ...current,
       ...patch,
+      ...(category !== undefined ? { category } : {}),
       label,
       memberLimit: memberLimit === undefined ? current.memberLimit : String(memberLimit || ''),
     };
@@ -275,7 +392,7 @@ export function updateVoiceGroups(form: VoiceForm, tool: 'add_groups' | 'change_
   return drafts;
 }
 
-export function applyVoiceOptions(form: VoiceForm, input: Fields) {
+export function applyVoiceOptions(form: VoiceForm, input: Fields): VoiceEdit {
   check(input, fields);
   let draft = { ...form.draft };
   const sections = new Set<SetupSectionKey>();
@@ -379,6 +496,12 @@ export function applyVoiceOptions(form: VoiceForm, input: Fields) {
   }
   const hosted =
     isSessionModeProfile(draft.sessionModeProfile) && draft.sessionModeProfile.authority.mode === 'worker_canonical';
+  if (input.publicLink !== undefined) {
+    if (!hosted || !form.directoryAvailable)
+      throw new Error('A public link requires a hosted session and a configured session directory.');
+    draft.sessionDirectory = input.publicLink ? 'link' : 'off';
+    sections.add('basics');
+  }
   if (input.googleSignInEnabled !== undefined) {
     const restoresDefault = draft.googleSignInEnabled === false && input.googleSignInEnabled === true;
     if (!hosted) throw new Error('Only Worker-hosted sessions have a Google sign-in setting.');
@@ -428,5 +551,27 @@ export function applyVoiceOptions(form: VoiceForm, input: Fields) {
     draft = applyVoiceAi(draft, ai, form.groups);
     sections.add('ai');
   }
-  return { draft, sections: [...sections] };
+  let worker: WorkerChoices | undefined;
+  if (
+    ['perWalletPerDay', 'perAnonymousIpPerDay', 'allowedOrigins', 'embeddedDeployHelperEnabled'].some((k) =>
+      Object.hasOwn(input, k),
+    )
+  ) {
+    if (!form.worker) throw new Error('These hosting controls are unavailable here.');
+    worker = { ...form.worker };
+    if (input.embeddedDeployHelperEnabled !== undefined)
+      draft.embeddedDeployHelperEnabled = input.embeddedDeployHelperEnabled;
+    if (input.perWalletPerDay !== undefined) worker.perWalletPerDay = String(input.perWalletPerDay);
+    if (input.perAnonymousIpPerDay !== undefined) worker.perAnonymousIpPerDay = String(input.perAnonymousIpPerDay);
+    if (Array.isArray(input.allowedOrigins)) {
+      const origins = input.allowedOrigins.map((value) => {
+        if (!/^https:\/\/[a-z0-9.-]+(?::\d+)?\/?$/i.test(value) || !URL.canParse(value))
+          throw new Error('Use just a secure site origin without paths or wildcards.');
+        return new URL(value).origin;
+      });
+      worker.allowedOrigins = [...new Set(origins)].join(', ');
+    }
+    sections.add('hosting');
+  }
+  return { draft, sections: [...sections], ...(worker ? { worker } : {}) };
 }

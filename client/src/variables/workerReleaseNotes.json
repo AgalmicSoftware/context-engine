@@ -1,7 +1,17 @@
 [
   {
+    "release": "0.9.68",
+    "date": "2026-12-15",
+    "canGoBack": false,
+    "changes": [
+      "Organisers can turn off AI draft research for the session. New sessions start with research off. Existing sessions keep their settings.",
+      "Generated interview openings can use shared context and uploads that everyone can read and AI can use."
+    ]
+  },
+  {
     "release": "0.9.67",
     "date": "2026-12-15",
+    "commit": "cb53a5ba74822d832efbca5ba45f8166ba8ac56f",
     "canGoBack": false,
     "changes": [
       "Signed-in members with AI access can start voice interviews even when anonymous AI is off.",

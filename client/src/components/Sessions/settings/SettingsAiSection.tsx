@@ -58,6 +58,7 @@ type Props = Omit<SetupSectionProps, 'mode' | 'conflicts'> & {
   groupAgents?: boolean;
   /** False when the Session Worker is too old to keep OpenRouter to zero-data-retention providers; null while unknown. */
   openRouter?: boolean | null;
+  gptLive11Supported?: boolean | null;
 };
 
 // The settings page's AI section: the same fields setup writes, plus the
@@ -76,6 +77,7 @@ export const SettingsAiSection = ({
   workerHosted = false,
   workersAi = false,
   openRouter = true,
+  gptLive11Supported = null,
   groupAgents = false,
 }: Props) => {
   // Group agents run on the Session Agent's model even with the session's own agent off, so its row shows for either.
@@ -152,6 +154,7 @@ export const SettingsAiSection = ({
             sessionAgent={agentRow}
             cloudflare={workersAi}
             openRouter={openRouter === true}
+            gptLive11Supported={gptLive11Supported}
           />
           {openRouter === false ? (
             <p className={styles.hint} data-testid="ce-settings-ai-openrouter-old-worker">

@@ -18,7 +18,7 @@ const OpenRouterZdrChoice = ({ draft, onChange }: Pick<SetupSectionProps, 'draft
     label={tr('Only zero-data-retention providers')}
     testId="ce-setup-ai-openrouter-zdr"
     help={tr(
-      'OpenRouter passes each request to a provider that runs the model. Ticked, it uses only providers that keep no prompts or replies, and a request fails when the model has none. Unticked, it may use any provider. People who use their own OpenRouter key in this session are held to the same choice. Create stops if the session’s Worker is too old to apply it.',
+      'Use only providers that don’t keep prompts or replies. If none can run the model, the request fails. This also applies to participants’ own keys.',
     )}
     checked={asRecord(draft.ai).openrouterZdr !== 'off'}
     onChange={(on) => onChange(['ai', 'openrouterZdr'], on ? 'only' : 'off')}
@@ -39,7 +39,7 @@ export const AnalysisCardChoice = ({
     label={tr('Analysis card')}
     testId={id}
     help={tr(
-      'Adds a two-page picture card to each person’s AI analysis: a title, the historical figure they are matched with and a portrait of that figure, and three of their answers, to download as a picture, GIF or video. People can show their own card on their page to everyone signed in, and take it off. Each card is one more AI request for that person, and each new portrait is drawn with the session’s OpenAI key, at most 60 a day. Turned off, no card is made or shown, and saved cards are hidden until it is turned back on.',
+      'Participants can download or share a two-page picture card of their analysis. Portraits use your OpenAI key. Existing cards are hidden when this is off.',
     )}
     checked={draft.analysisCardEnabled !== false}
     onChange={(on) => onChange(['analysisCardEnabled'], on)}
@@ -73,6 +73,7 @@ const REASONING_EFFORTS = ['low', 'medium', 'high'];
 export const SetupAiSection = ({
   draft,
   onChange,
+  mode,
   open,
   onToggle,
   keys = null,
@@ -102,7 +103,12 @@ export const SetupAiSection = ({
       }
       quick={
         <>
-          <AiUseTable draft={draft} onChange={onChange} sessionAgent={!!sessionAgent && !!draft.sessionAgent} />
+          <AiUseTable
+            draft={draft}
+            onChange={onChange}
+            sessionAgent={!!sessionAgent && !!draft.sessionAgent}
+            offerOpenRouter={mode === 'create' && workerHosted && !!keys}
+          />
           {keys}
         </>
       }
@@ -111,9 +117,7 @@ export const SetupAiSection = ({
         id="ce-setup-ai-effort"
         inline
         label={tr('Reasoning effort')}
-        help={tr(
-          'How long a model that reasons thinks before it answers. Higher can give better questions and analysis, but is slower and costs more; low suits most sessions.',
-        )}
+        help={tr('Low works for most sessions. Higher settings give the model more time for complex questions.')}
       >
         <Input
           id="ce-setup-ai-effort"
@@ -153,6 +157,6 @@ export const SetupAiSection = ({
 // Voice interviews and group recordings transcribe with OpenAI.
 export const SetupVoiceKeyNote = () => (
   <p className={styles.hint} data-testid="ce-setup-voice-openai-note">
-    {tr('Voice interviews and group recordings transcribe with OpenAI, so they need an OpenAI key too.')}
+    {tr('Voice interviews and transcription need an OpenAI key.')}
   </p>
 );

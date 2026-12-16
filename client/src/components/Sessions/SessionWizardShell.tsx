@@ -165,6 +165,7 @@ const SessionWizardShell = ({
               onChange={updateDraftValue}
               runsOn={<SetupRunsOn draft={draft} {...policy} />}
               link={slugPreview}
+              showKeyShortcut={isWorkerCanonical && !!hostingQuick && !createPanelProps.completed}
               headerImage={renderField('sessionHeader', draft.sessionHeader, [])}
             />
             <SetupContextSection

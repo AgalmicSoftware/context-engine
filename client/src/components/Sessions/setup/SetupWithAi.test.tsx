@@ -152,13 +152,12 @@ describe('Set up with AI', () => {
       return { onTalk, rerender };
     };
 
-    it('waits for a key and its check, and says in its "?" what a call costs and where the key goes', () => {
+    it('explains draft changes without prices and waits for an explicit key check', () => {
       openWithKey('');
       const start = screen.getByRole('button', { name: 'Start talking' });
       expect(start).toBeDisabled();
-      expect(start).toHaveAccessibleDescription(
-        /used only in this browser and sent only to OpenAI\..*\$0\.05 a minute.*read 11 December 2026\.$/,
-      );
+      expect(start).toHaveAccessibleDescription(/OpenAI.*draft.*Create/i);
+      expect(start).not.toHaveAccessibleDescription(/\$|cost|minute|tokens?|prices?|gpt-/i);
       expect(screen.getByRole('button', { name: 'Verify key' })).toBeDisabled();
       expect(fetchMock).not.toHaveBeenCalled();
     });

@@ -4,7 +4,54 @@ import SessionWorkerGroupDraftsPanel from './SessionWorkerGroupDraftsPanel';
 import { createPendingWorkerGroupDraft } from './sessionWizardPendingWorkerGroups';
 
 describe('SessionWorkerGroupDraftsPanel', () => {
-  it('asks Create group for an empty group', () => {
+  it('explains group categories and adds regular groups within the chosen category', () => {
+    function Harness() {
+      const [drafts, set] = useState([createPendingWorkerGroupDraft('Independent')]);
+      return (
+        <SessionWorkerGroupDraftsPanel
+          drafts={drafts}
+          memberCeiling={100}
+          onAdd={(label, category) => set([...drafts, createPendingWorkerGroupDraft(label, { category })])}
+          onUpdate={(id, patch) => set((prev) => prev.map((g) => (g.groupId === id ? { ...g, ...patch } : g)))}
+          onRemove={jest.fn()}
+        />
+      );
+    }
+    render(<Harness />);
+    const button = (name: string | RegExp) => screen.getByRole('button', { name });
+    expect(button('Add group category')).toHaveAccessibleDescription(/Region.*Africa.*Asia.*Europe/);
+    fireEvent.click(button('Add group category'));
+    const name = screen.getByRole('textbox', { name: 'Group category' });
+    expect(name).toHaveFocus();
+    fireEvent.change(name, { target: { value: ' Region ' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    const fields = () => screen.getAllByTestId('ce-new-worker-group-draft-label') as HTMLInputElement[];
+    const blank = () => fields().find((input) => !input.value)!;
+    expect(blank()).toHaveFocus();
+    fireEvent.change(blank(), { target: { value: 'Europe' } });
+    fireEvent.click(button('Add group to Region'));
+    fireEvent.change(blank(), { target: { value: 'Africa' } });
+    expect(screen.getAllByLabelText('Who can join')).toHaveLength(3);
+    fireEvent.click(button(/Region.*2 groups/));
+    expect(screen.getByDisplayValue('Independent')).toBeVisible();
+    expect(screen.getByDisplayValue('Europe')).not.toBeVisible();
+    fireEvent.click(button(/Region.*2 groups/));
+    fireEvent.click(button('Rename Region'));
+    const rename = screen.getByRole('textbox', { name: 'Group category' });
+    fireEvent.change(rename, { target: { value: 'Area' } });
+    fireEvent.click(button('Save'));
+    expect(button(/Area.*2 groups/)).toBeVisible();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Group category for Independent' }), {
+      target: { value: 'Area' },
+    });
+    expect(button(/Area.*3 groups/)).toBeVisible();
+    fireEvent.click(button('Rename Area'));
+    fireEvent.click(button('Remove category'));
+    expect(screen.queryByRole('button', { name: /Area.*groups/ })).toBeNull();
+    expect(fields().map((f) => f.value)).toEqual(['Independent', 'Europe', 'Africa']);
+  });
+
+  it('asks Add group for an empty group', () => {
     const onAdd = jest.fn();
     render(
       <SessionWorkerGroupDraftsPanel
@@ -16,10 +63,10 @@ describe('SessionWorkerGroupDraftsPanel', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create group' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add group' }));
 
     expect(onAdd).toHaveBeenCalledWith('');
-    expect(screen.getByRole('button', { name: 'Create group' })).toHaveAccessibleDescription(
+    expect(screen.getByRole('button', { name: 'Add group' })).toHaveAccessibleDescription(
       'Each group is made after this session’s Worker is deployed and verified. You can also add groups later.',
     );
   });
@@ -125,6 +172,7 @@ describe('SessionWorkerGroupDraftsPanel', () => {
       'false',
     );
     expect(body).toHaveAttribute('hidden');
+    expect(screen.getByRole('heading', { name: 'Research team' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove Research team' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Expand Group 1: Research team' }));
@@ -211,8 +259,8 @@ describe('SessionWorkerGroupDraftsPanel', () => {
       );
     };
     render(<Queue />);
-    fireEvent.click(screen.getByRole('button', { name: 'Create group' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Create group' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add group' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add group' }));
     const names = screen.getAllByLabelText('Group name');
     expect(names).toHaveLength(2);
     expect(names[1]).toHaveFocus();

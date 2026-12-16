@@ -96,6 +96,8 @@ import {
   SetupContextFiles,
   SetupContextPublisher,
   usePendingContextFiles,
+  voiceAttachments,
+  readContextFiles,
   type SetupGroupOption,
 } from './setup/SetupContextSources';
 import {
@@ -172,6 +174,7 @@ import {
 } from './sessionWizardSlugAvailability';
 import { createSessionWizardPublishRuntimeController } from './sessionWizardPublishRuntimeController';
 import {
+  MAX_PENDING_WORKER_GROUP_DRAFTS,
   createPendingWorkerGroupDraft,
   normalizePendingWorkerGroupDrafts,
   resolveDraftGroupMemberCeiling,
@@ -1482,10 +1485,10 @@ const SessionWizard = ({
     });
   };
 
-  const addPendingWorkerGroupDraft = useCallback((label: string) => {
+  const addPendingWorkerGroupDraft = useCallback((label: string, category?: string) => {
     setPendingWorkerGroupDrafts((current) => {
-      if (current.length >= 100) return current;
-      return [...current, createPendingWorkerGroupDraft(label)];
+      if (current.length >= MAX_PENDING_WORKER_GROUP_DRAFTS) return current;
+      return [...current, createPendingWorkerGroupDraft(label, { category })];
     });
   }, []);
 
@@ -2914,9 +2917,29 @@ const SessionWizard = ({
                     ? pendingWorkerGroupDrafts
                     : undefined,
                 registryChainId,
+                directoryAvailable: sessionDirectoryEnabled(),
                 manualInputSupported,
                 googleSignInSupported,
                 googleSignInSiteConfigured,
+                attachments: voiceAttachments(draft, pendingContextFiles),
+                onAnalysis: (index, enabled) => {
+                  const entry = readContextFiles(draft)[index];
+                  const selected = entry && pendingContextFiles.files[entry.name];
+                  if (selected) pendingContextFiles.set(entry.name, { ...selected, analyze: enabled });
+                },
+                worker:
+                  sessionModeRequirements.usesWorkerRuntime && !deployVerifiedInUi && !shouldUseSponsoredAutoDeployFlow
+                    ? {
+                        perWalletPerDay: workerLimitPerWallet,
+                        perAnonymousIpPerDay: workerLimitPerAnonymousIp,
+                        allowedOrigins: workerAllowOrigins,
+                      }
+                    : undefined,
+                onWorker: (next) => {
+                  setWorkerLimitPerWallet(next.perWalletPerDay);
+                  setWorkerLimitPerAnonymousIp(next.perAnonymousIpPerDay);
+                  setWorkerAllowOrigins(next.allowedOrigins);
+                },
                 onGroups: setPendingWorkerGroupDrafts,
                 onOptions: (next) => {
                   const profile = next.sessionModeProfile as SessionModeProfile | undefined;
