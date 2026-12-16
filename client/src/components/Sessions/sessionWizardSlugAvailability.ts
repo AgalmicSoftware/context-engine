@@ -1,5 +1,7 @@
 import {
   fetchWorkerCanonicalSessionBootstrap,
+  normalizeWorkerCanonicalSessionIdHex,
+  parseSessionWorkerDiscoveryOrigin,
   WorkerSessionBootstrapRequestError,
   type WorkerCanonicalSessionBootstrap,
 } from '../../utilities/session/sessionWorkerDiscovery';
@@ -15,18 +17,26 @@ type WorkerBootstrapFetcher = (args: {
 export const checkSessionWizardWorkerSlugExists = async ({
   workerUrl,
   slug,
+  sessionId,
   fetchBootstrap = fetchWorkerCanonicalSessionBootstrap,
 }: {
   workerUrl: unknown;
   slug: string;
+  sessionId?: string;
   fetchBootstrap?: WorkerBootstrapFetcher;
 }): Promise<boolean> => {
   try {
-    await fetchBootstrap({
+    const bootstrap = await fetchBootstrap({
       sessionSlug: slug,
       workerQueryValue: workerUrl,
     });
-    return true;
+    const ownId = normalizeWorkerCanonicalSessionIdHex(sessionId);
+    return (
+      !ownId ||
+      bootstrap.sessionId !== ownId ||
+      bootstrap.sessionSlug !== slug ||
+      bootstrap.workerOrigin !== parseSessionWorkerDiscoveryOrigin(workerUrl)
+    );
   } catch (error) {
     if (
       error instanceof WorkerSessionBootstrapRequestError &&

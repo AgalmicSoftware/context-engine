@@ -16,6 +16,23 @@ const workerBootstrap = (): WorkerCanonicalSessionBootstrap => ({
 });
 
 describe('sessionWizardSlugAvailability', () => {
+  it('distinguishes the deploying draft from another session using the same name', async () => {
+    const bootstrap = workerBootstrap();
+    const check = (sessionId: string, response = bootstrap) =>
+      checkSessionWizardWorkerSlugExists({
+        slug: bootstrap.sessionSlug,
+        workerUrl: bootstrap.workerOrigin,
+        sessionId,
+        fetchBootstrap: async () => response,
+      });
+    const id = '11111111-1111-1111-1111-111111111111';
+    await expect(check(id)).resolves.toBe(false);
+    await expect(check('0x' + '22'.repeat(16))).resolves.toBe(true);
+    await expect(check('')).resolves.toBe(true);
+    await expect(check(id, { ...bootstrap, sessionSlug: 'other' })).resolves.toBe(true);
+    await expect(check(id, { ...bootstrap, workerOrigin: 'https://other.example.test' })).resolves.toBe(true);
+  });
+
   it('uses the exact Worker bootstrap path to detect a taken Worker-owned slug', async () => {
     const fetchBootstrap = jest.fn().mockResolvedValue(workerBootstrap());
 

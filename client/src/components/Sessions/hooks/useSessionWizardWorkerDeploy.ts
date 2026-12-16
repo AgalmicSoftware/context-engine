@@ -577,6 +577,8 @@ const useSessionWizardWorkerDeploy = ({
           updateDeploymentState({
             workerMode: 'custom',
             workerUrlAutoFilled: true,
+            // Keep the issued address across retries. Only verification can mark deployment complete.
+            ...(modeRequirements.isWorkerCanonical ? { deployWorkerUrl: resolvedDeployWorkerUrl } : {}),
           });
         }
         let workerConfigPayload: AnyRecord = {
