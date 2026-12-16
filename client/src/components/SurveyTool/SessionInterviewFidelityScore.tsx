@@ -11,6 +11,14 @@ import type { InterviewDraftResponse, InterviewPrefillPacket, InterviewQuestion 
 import styles from './SessionInterviewFidelityScore.module.scss';
 import { tr } from '../../utilities/i18n/translate';
 
+// The scrolling modal body's visible height, less its padding.
+export const visibleBodyHeight = (panel: HTMLElement | null) => {
+  const body = panel?.parentElement;
+  if (!body) return 0;
+  const style = getComputedStyle(body);
+  return Math.max(0, body.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0));
+};
+
 /**
  * The person's own score from the AI prefill drafts they submitted, or null without any.
  * Voice drafts restate what the person just said, so they aren't scored.

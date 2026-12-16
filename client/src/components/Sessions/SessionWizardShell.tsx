@@ -57,6 +57,7 @@ export type SessionWizardShellProps = {
   slugPreview: React.ReactNode;
   questionsPublisher?: React.ReactNode;
   /** "Suggest questions", under the Questions section's list. */
+  onUnaddedQuestion?: (dirty: boolean) => void;
   questionsSuggest?: React.ReactNode;
   /** The Context section's files (before Create) and what adds them after it. */
   contextSources?: React.ReactNode;
@@ -112,6 +113,7 @@ const SessionWizardShell = ({
   renderField,
   slugPreview,
   questionsPublisher = null,
+  onUnaddedQuestion,
   questionsSuggest = null,
   contextSources = null,
   contextPublisher = null,
@@ -174,6 +176,7 @@ const SessionWizardShell = ({
             <SetupQuestionsSection
               {...section('questions')}
               publisher={questionsPublisher}
+              onUnaddedQuestion={onUnaddedQuestion}
               suggest={questionsSuggest}
             />
             <SetupGroupsSection

@@ -33,16 +33,16 @@ describe('SetupCreateQuestions', () => {
     const failed = publication({ phase: 'failed', error: 'The session did not answer.' });
     render(<SetupCreateQuestions publication={failed} pending={2} />);
     expect(screen.getByRole('alert')).toHaveTextContent(
-      '2 questions are not in the session yet. The session did not answer.',
+      'Question upload is unfinished. Some questions may already be saved. Check the session before sharing. The session did not answer.',
     );
     fireEvent.click(screen.getByTestId('ce-setup-create-questions-retry'));
     expect(failed.publish).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('ce-setup-create-questions-retry')).toHaveTextContent('Add 2 questions to the session');
+    expect(screen.getByTestId('ce-setup-create-questions-retry')).toHaveTextContent('Retry question upload');
   });
 
   it('offers questions drafted after an earlier addition', () => {
     render(<SetupCreateQuestions publication={publication({ phase: 'added', added: 1 })} pending={1} testId="x" />);
-    expect(screen.getByRole('alert')).toHaveTextContent('1 question is not in the session yet.');
-    expect(screen.getByTestId('x-retry')).toHaveTextContent('Add 1 question to the session');
+    expect(screen.getByRole('alert')).toHaveTextContent('Question upload is unfinished.');
+    expect(screen.getByTestId('x-retry')).toHaveTextContent('Upload draft questions');
   });
 });

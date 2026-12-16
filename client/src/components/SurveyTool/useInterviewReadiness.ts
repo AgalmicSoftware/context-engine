@@ -5,7 +5,7 @@ import { tr } from '../../utilities/i18n/translate';
 type Readiness = { state: 'checking' | 'ready' | 'unavailable' | 'unknown'; detail: string };
 const checking: Readiness = { state: 'checking', detail: tr('Checking voice interview setup…') };
 
-export function useInterviewReadiness(workerUrl: string, sessionSlug: string) {
+export function useInterviewReadiness(workerUrl: string, sessionSlug: string, fetchImpl: typeof fetch = fetch) {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; value: Readiness } | null>(null);
   const key = `${workerUrl}|${sessionSlug}|${revision}`;
@@ -31,7 +31,7 @@ export function useInterviewReadiness(workerUrl: string, sessionSlug: string) {
       } catch {
         /* Some browsers do not expose microphone permission state until Start is clicked. */
       }
-      const response = await fetch(`${workerUrl.replace(/\/+$/, '')}/resource-presence?interview=1`, {
+      const response = await fetchImpl(`${workerUrl.replace(/\/+$/, '')}/resource-presence?interview=1`, {
         headers: { 'X-Session-Slug': sessionSlug || 'general', ...sessionReadHeaders(workerUrl, sessionSlug) },
         cache: 'no-store',
         signal: controller.signal,
@@ -77,6 +77,6 @@ export function useInterviewReadiness(workerUrl: string, sessionSlug: string) {
       controller.abort();
       clearTimeout(timeout);
     };
-  }, [key, workerUrl, sessionSlug]);
+  }, [key, workerUrl, sessionSlug, fetchImpl]);
   return { ...(result?.key === key ? result.value : checking), retry };
 }

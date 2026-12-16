@@ -1033,6 +1033,24 @@ describe('PolisReport cache read options', () => {
     expect(formatBlockchainNetworkLabel(null)).toBe('Unknown');
   });
 
+  it.each(['participant_aggregate', 'session_member_aggregate', 'session_member_full'])(
+    'marks own-only results for %s',
+    async (visibility) => {
+      render(
+        <PolisReport
+          {...baseReportProps}
+          questionResponses={seededQuestionResponses}
+          slug="edge"
+          sessionConfig={{ sessionModeProfile: { results: { visibility } } }}
+        />,
+      );
+      await screen.findByText('Summary and Statistics');
+      expect(!!screen.queryByText(/Each person sees their own answers\. Admins always see every answer\./)).toBe(
+        visibility !== 'session_member_full',
+      );
+    },
+  );
+
   it('renders the report blockchain row from session chain context when no wallet network is present', async () => {
     render(
       <PolisReport

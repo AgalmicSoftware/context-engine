@@ -29,6 +29,7 @@ import {
   type SignedWorkerGroupRequestArgs,
   type WorkerGroup,
 } from './workerGroupPorts';
+import { readGroupLinks } from './groupLinkCopies';
 import { forgetGroupReadHeader, saveGroupReadHeader } from '../../utilities/worker/workerGroupReadProof';
 import * as workerAuth from '../../utilities/worker/workerAuth.js';
 import { SESSION_COORDINATOR_UNAVAILABLE } from '../../utilities/worker/coordinatorRetry';
@@ -1470,6 +1471,55 @@ describe('worker group ports', () => {
       expect(bodies[2]).not.toHaveProperty('proof');
     });
 
+    it('ignores local copies after a password replacement, a deadline or a change of join rule', async () => {
+      const group: WorkerGroup = {
+        ...base,
+        memberVisibility: 'session',
+        joinMode: 'group_password',
+        passwordSet: true,
+        passwordCopyId: 'a'.repeat(32),
+      };
+      for (const current of [
+        { ...group, passwordCopyId: '' },
+        { ...group, joinEndsAt: new Date(0).toISOString() },
+        { ...group, joinMode: 'open' },
+      ]) {
+        const postSignedRequest = signed({ groups: [current] });
+        const target = {
+          account: 'admin',
+          workerUrl: WORKER_URL,
+          sessionId: SESSION_ID,
+          sessionSlug: SESSION_SLUG,
+          postSignedRequest,
+        };
+        await expect(readGroupLinks(target, group)).resolves.toEqual([]);
+        expect(postSignedRequest).toHaveBeenCalledWith(expect.objectContaining({ action: 'groups/list' }));
+      }
+    });
+
+    it('skips used and revoked invitations across pages before opening local copies', async () => {
+      const group: WorkerGroup = { ...base, memberVisibility: 'session', joinMode: 'one_use' };
+      const counts = { unused: 0, used: 1, revoked: 1 };
+      const postSignedRequest = signed({ groups: [group] });
+      postSignedRequest
+        .mockImplementationOnce(signed({ groups: [group] }))
+        .mockImplementationOnce(signed({ invites: [{ hash: 'a'.repeat(64), state: 'used' }], counts, cursor: 'next' }))
+        .mockImplementationOnce(signed({ invites: [{ hash: 'b'.repeat(64), state: 'revoked' }], counts }));
+      const target = {
+        account: 'admin',
+        workerUrl: WORKER_URL,
+        sessionId: SESSION_ID,
+        sessionSlug: SESSION_SLUG,
+        postSignedRequest,
+      };
+      await expect(readGroupLinks(target, group)).resolves.toEqual([]);
+      expect(postSignedRequest.mock.calls.map(([r]) => r.action)).toEqual([
+        'groups/list',
+        'groups/invites/list',
+        'groups/invites/list',
+      ]);
+    });
+
     it('binds invites and the password to their signed admin actions, without a secret', async () => {
       const counts = { unused: 2, used: 0, revoked: 1 };
       const request = { groupId: 'salon', sessionId: SESSION_ID, sessionSlug: SESSION_SLUG };
@@ -1532,7 +1582,7 @@ describe('worker group ports', () => {
       const password = signed({ groupId: 'salon', passwordSet: true, signerSetAt });
       const signer = '0x0000000000000000000000000000000000000002';
       const saved = await setWorkerGroupPassword({ ...request, signer, postSignedRequest: password });
-      expect(saved).toEqual({ groupId: 'salon', passwordSet: true, signerSetAt });
+      expect(saved).toEqual({ groupId: 'salon', passwordSet: true, passwordCopyId: '', signerSetAt });
       await expect(
         setWorkerGroupPassword({
           ...request,

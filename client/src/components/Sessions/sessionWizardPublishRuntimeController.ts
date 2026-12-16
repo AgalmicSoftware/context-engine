@@ -109,6 +109,7 @@ type RunPreparationInput = {
 };
 
 type SettleRegistrationInput = {
+  groupAccessPending?: boolean;
   preservedPendingSbtDrafts?: UnknownRecord[];
   publishExecutionPlan: PublishExecutionPlan;
   uploadResult: UnknownRecord | null;
@@ -333,6 +334,7 @@ export const createSessionWizardPublishRuntimeController = ({
   };
 
   const settleRegistration = async ({
+    groupAccessPending,
     preservedPendingSbtDrafts,
     publishExecutionPlan,
     uploadResult,
@@ -399,6 +401,7 @@ export const createSessionWizardPublishRuntimeController = ({
     callbacks.setAdminUrlStatus(workerSettlement.adminUrlStatus);
     const permission = verifiedWorkerConfig.publicConfig?.sessionDirectory;
     const durableSettlementIdentity = {
+      ...(groupAccessPending && publishExecutionPlan.shouldCreateWorkerGroups ? { groupAccessPending: true } : {}),
       ...(permission === liveConfig.sessionDirectory && (permission === 'listed' || permission === 'link')
         ? { sessionDirectory: permission }
         : {}),

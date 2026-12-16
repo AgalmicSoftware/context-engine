@@ -88,7 +88,7 @@ export default function SetupDirectoryLink({ slug, choice, setChoice, setSlug, e
       />
       {enabled ? (
         <>
-          <SetupSlugPreview slug={slug} availability={status === 'taken' ? '' : status} error={error} />
+          <SetupSlugPreview slug={slug} availability={status} error={error} />
           {status === 'taken' && !error ? (
             <button
               type="button"

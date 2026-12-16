@@ -48,13 +48,13 @@ describe('session template tools', () => {
     jest.clearAllMocks();
   });
 
-  it('shows Export, Import and Copy share link as named icon buttons, with their status beside them', async () => {
+  it('shows Export, Import and Copy setup template link as named icon buttons, with their status beside them', async () => {
     Object.assign(navigator, { clipboard: { writeText: jest.fn(async () => undefined) } });
     renderActions();
     for (const [testId, name] of [
       ['ce-template-export', 'Export'],
       ['ce-template-import', 'Import'],
-      ['ce-template-share', 'Copy share link'],
+      ['ce-template-share', 'Copy setup template link'],
     ]) {
       const button = screen.getByTestId(testId);
       expect(button).toHaveAccessibleName(name);
@@ -67,7 +67,7 @@ describe('session template tools', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('ce-template-share'));
     });
-    expect(await screen.findByTestId('ce-template-status')).toHaveTextContent('Share link copied');
+    expect(await screen.findByTestId('ce-template-status')).toHaveTextContent('Setup template link copied');
   });
 
   it('names the icon buttons in their title when the site tooltips are off', () => {
@@ -86,8 +86,8 @@ describe('session template tools', () => {
     );
     expect(screen.getByTestId('ce-template-export')).toHaveAttribute('title', 'Export');
     expect(screen.getByTestId('ce-template-import')).toHaveAttribute('title', 'Import');
-    expect(screen.getByTestId('ce-template-share')).toHaveAttribute('title', 'Copy share link');
-    expect(screen.getByTestId('ce-template-share')).toHaveAccessibleName('Copy share link');
+    expect(screen.getByTestId('ce-template-share')).toHaveAttribute('title', 'Copy setup template link');
+    expect(screen.getByTestId('ce-template-share')).toHaveAccessibleName('Copy setup template link');
   });
 
   it('copies a share link that decodes to the draft, and names it for the recipient', async () => {
@@ -120,7 +120,7 @@ describe('session template tools', () => {
     await status("Copying isn't allowed here. Download the .json instead.");
     writeText.mockResolvedValue(undefined);
     fireEvent.click(share);
-    await status('Share link copied.');
+    await status('Setup template link copied.');
     expect(new Set(writeText.mock.calls.map(([link]) => link)).size).toBe(1);
   });
 

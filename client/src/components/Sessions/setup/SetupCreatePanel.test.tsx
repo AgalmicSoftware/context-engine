@@ -16,6 +16,22 @@ const panel = (waitingForSignInLimit: boolean) => (
 );
 
 describe('SetupCreatePanel', () => {
+  it('keeps Create disabled and labels unfinished question uploads', () => {
+    render(
+      <SetupCreatePanel
+        missing={[]}
+        conflicts={[]}
+        stage="idle"
+        busy={false}
+        completed
+        questionsPending
+        onCreate={jest.fn()}
+        onCancel={jest.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Question upload unfinished' })).toBeDisabled();
+    expect(screen.queryByText('Session created')).toBeNull();
+  });
   it('says why Create stands still while a step waits out the Worker’s sign-in limit', () => {
     const { rerender } = render(panel(false));
     expect(screen.queryByTestId('ce-setup-sign-in-limit-wait')).toBeNull();

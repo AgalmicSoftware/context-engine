@@ -96,7 +96,7 @@ test('resolveTopLevelRouteSelection exposes the per-session interview brief with
   assert.deepEqual(route('GET'), { kind: 'authenticated' });
 });
 
-test('resolveTopLevelRouteSelection classifies realtime SDP exchange as anonymous AI work', () => {
+test('resolveTopLevelRouteSelection routes signed and signed-out voice calls like other AI requests', () => {
   assert.deepEqual(
     resolveTopLevelRouteSelection({
       path: '/realtime/call',
@@ -106,8 +106,7 @@ test('resolveTopLevelRouteSelection classifies realtime SDP exchange as anonymou
     }),
     { kind: 'anonymous', anonymousRoute: 'realtime' },
   );
-  // Signed in too: the call has no other route, and a private session reads the sign-in there.
-  for (const [path, kind] of [['/realtime/call', 'anonymous'], ['/ai', 'authenticated'], ['/transcribe', 'authenticated']]) {
+  for (const [path, kind] of [['/realtime/call', 'authenticated'], ['/ai', 'authenticated'], ['/transcribe', 'authenticated']]) {
     assert.equal(resolveTopLevelRouteSelection({
       path, method: 'POST', request: createRequest({ Authorization: 'Bearer token' }), deps: { toStr: String },
     }).kind, kind, path);

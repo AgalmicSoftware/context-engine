@@ -27,6 +27,7 @@ type SettlementStorageOptions = {
 };
 
 export type SessionWizardWorkerSettlement = {
+  groupAccessPending?: boolean;
   sessionDirectory?: 'link' | 'listed';
   version: 2;
   workerUrl: string;
@@ -36,6 +37,7 @@ export type SessionWizardWorkerSettlement = {
 };
 
 export type SessionWizardWorkerSettlementInput = {
+  groupAccessPending?: boolean;
   sessionDirectory?: unknown;
   workerUrl?: unknown;
   slug?: unknown;
@@ -76,6 +78,7 @@ export const createSessionWizardWorkerSettlement = (value: unknown): SessionWiza
     slug,
     sessionId,
     settledAt,
+    ...(candidate.groupAccessPending === true ? { groupAccessPending: true } : {}),
     ...(sessionDirectory === 'link' || sessionDirectory === 'listed' ? { sessionDirectory } : {}),
   };
 };

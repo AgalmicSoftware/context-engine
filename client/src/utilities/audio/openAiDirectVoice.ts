@@ -117,7 +117,7 @@ const LIVE_REPLY_WAIT_MS = 2000;
  */
 export const answerToolCalls = (
   live: boolean,
-  run: (name: string, args: string) => string,
+  run: (name: string, args: string) => string | Promise<string>,
   onFailed: (reason: string) => void = () => {},
 ) => {
   const failed = (response: unknown) => {
@@ -128,13 +128,18 @@ export const answerToolCalls = (
   const seen = new Set<string>();
   let waiting: ToolCall[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const reply = (send: (message: unknown) => boolean) => {
+  const reply = async (send: (message: unknown) => boolean) => {
     clearTimeout(timer);
     const calls = waiting;
     waiting = [];
     if (!calls.length) return;
     for (const call of calls) {
-      const item = { type: 'function_call_output', call_id: call.callId, output: run(call.name, call.args) };
+      const result = run(call.name, call.args);
+      const item = {
+        type: 'function_call_output',
+        call_id: call.callId,
+        output: typeof result === 'string' ? result : await result,
+      };
       send({ type: live ? 'response.item.create' : 'conversation.item.create', item });
     }
     send({ type: 'response.create' });

@@ -901,6 +901,9 @@ export default function PolisReport({
   // map. Keep one consistent report until the replacement is ready, scoped to
   // this session, viewer and filters so prior results cannot bleed over.
   const reportSessionConfig = (sessionConfig || {}) as UnknownRecord;
+  const resultsScope = (reportSessionConfig.sessionModeProfile as { results?: { visibility?: string } } | undefined)
+    ?.results?.visibility;
+  const ownAnswers = resultsScope === 'participant_aggregate' || resultsScope === 'session_member_aggregate';
   const reportScope = JSON.stringify([
     activeReportSlug,
     reportSessionConfig.sessionId,
@@ -2914,6 +2917,11 @@ export default function PolisReport({
           <p className={styles.noData}>{tr('No readable responses match the current filters.')}</p>
         ) : (
           <>
+            {ownAnswers && !effectiveUseDemoData && (
+              <p>
+                {tr('Each person sees their own answers')}. {tr('Admins always see every answer.')}
+              </p>
+            )}
             {(reportData.responseStats.all.responses > 0 || keepFilterBox) && (
               <div className={styles.sectionCollapse}>
                 <div

@@ -353,6 +353,22 @@ $card-shadow: var(--ce-card-shadow);
   min-width: 0;
 }
 
+.groupActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  > button {
+    min-height: 36px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  > div {
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+}
+
 .heroCardSelect:global(.form-control) {
   min-height: 48px;
   background: transparent;
@@ -1023,6 +1039,7 @@ $card-shadow: var(--ce-card-shadow);
 }
 
 .statusItem span:first-child {
+  overflow-wrap: anywhere;
   padding-left: 12px;
   font-size: 0.68rem;
   font-weight: 600;

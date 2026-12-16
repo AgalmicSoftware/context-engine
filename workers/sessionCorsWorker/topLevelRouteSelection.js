@@ -111,10 +111,9 @@ export const resolveTopLevelRouteSelection = ({
     };
   }
 
-  // A voice call has only this route, signed in or not.
   if (
-    method === 'POST' &&
-    (path === '/realtime/call' || (!hasTrimmedAuthorization && (path === '/ai' || path === '/transcribe')))
+    method === 'POST' && !hasTrimmedAuthorization &&
+    (path === '/realtime/call' || path === '/ai' || path === '/transcribe')
   ) {
     return {
       kind: 'anonymous',

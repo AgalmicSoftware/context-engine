@@ -272,7 +272,7 @@ export const SessionTemplateActions = ({
     }
     if (await copyText(made.current.link)) {
       notify.success(tr('Copied to clipboard'));
-      const baseStatus = tr('Share link copied. It carries no keys or tokens.');
+      const baseStatus = tr('Setup template link copied. It opens a new draft. It carries no keys or tokens.');
       setStatus(exportNote ? `${baseStatus} ${exportNote}` : baseStatus);
     } else {
       setStatus(
@@ -337,7 +337,7 @@ export const SessionTemplateActions = ({
       <IconAction
         id="ce-template-share"
         icon={faLink}
-        label={fromLink ? tr('Copy link with my changes') : tr('Copy share link')}
+        label={fromLink ? tr('Copy link with my changes') : tr('Copy setup template link')}
         testId={E2E_TESTIDS.SETUP_TEMPLATE_SHARE}
         disabled={!!exportBlocker}
         onClick={() => void share()}

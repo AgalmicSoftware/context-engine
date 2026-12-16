@@ -54,7 +54,9 @@ const example = (kind: Kind, recordsChats: boolean, suggestQuestions: boolean): 
 const explanation = (kind: Kind): React.ReactNode => {
   switch (kind) {
     case 'questions':
-      return tr('Your text adds guidance. The question format and privacy rules stay in place.');
+      return tr(
+        'This example uses 10 questions and sample context. Generation uses the number you choose under Questions. Your guidance keeps the format and privacy rules in place.',
+      );
     case 'interview':
       return tr('Your text guides the interviewer. This example shows the start of a participant interview.');
     case 'agents':

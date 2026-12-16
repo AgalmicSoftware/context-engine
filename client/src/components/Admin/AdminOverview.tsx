@@ -216,7 +216,7 @@ const AdminOverview = ({
       <div className={styles.column}>
         <section className={styles.card}>
           <div className={styles.cardTitleRow}>
-            <h2 className={styles.cardTitle}>{tr('Groups and invite links')}</h2>
+            <h2 className={styles.cardTitle}>{tr('Groups and access')}</h2>
             <button type="button" className={styles.button} onClick={() => onShow('content', 'groups')}>
               {tr('New group')}
             </button>
@@ -234,10 +234,22 @@ const AdminOverview = ({
                   <button
                     type="button"
                     className={styles.button}
-                    aria-label={tr('Copy the link to {group}', { group: group.label })}
-                    onClick={() => void copyGroupLink(group)}
+                    aria-label={
+                      group.joinMode === 'open'
+                        ? tr('Copy the link to {group}', { group: group.label })
+                        : tr('Manage access') + ' · ' + group.label
+                    }
+                    onClick={() =>
+                      group.joinMode === 'open' ? void copyGroupLink(group) : onShow('content', 'groups')
+                    }
                   >
-                    {tr('Copy')} <FontAwesomeIcon icon={faCopy} />
+                    {group.joinMode === 'open' ? (
+                      <>
+                        {tr('Copy')} <FontAwesomeIcon icon={faCopy} />
+                      </>
+                    ) : (
+                      tr('Manage access')
+                    )}
                   </button>
                 </li>
               ))}

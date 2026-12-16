@@ -71,6 +71,36 @@ const matchesQueuedGroup = (existing: WorkerGroup, expected: Partial<WorkerGroup
 const getErrorReason = (error: unknown): string =>
   error && typeof error === 'object' && 'reason' in error ? String((error as { reason?: unknown }).reason || '') : '';
 
+export const groupAdminRequest =
+  ({
+    sessionSlug,
+    signerAccount,
+    workerUrl,
+    signTypedAdminAction,
+    postSignedRequestImpl = postSignedAdminWorkerRequest,
+  }: Pick<
+    PublishPendingWorkerGroupsInput,
+    'sessionSlug' | 'signerAccount' | 'workerUrl' | 'signTypedAdminAction' | 'postSignedRequestImpl'
+  >): PostSignedWorkerGroupRequest =>
+  (args = {}) => {
+    const action = String(args.action || 'groups/list').trim();
+    const body = args.body && typeof args.body === 'object' && !Array.isArray(args.body) ? args.body : {};
+    return postSignedRequestImpl({
+      ...args,
+      action,
+      body,
+      workerUrl,
+      signAdminAction: ({ action: signedAction, body: signedBody, workerUrl: signedWorkerUrl }) =>
+        signTypedAdminAction({
+          action: signedAction,
+          body: signedBody,
+          targetSlug: sessionSlug,
+          workerUrl: signedWorkerUrl,
+          accountOverride: signerAccount,
+        }),
+    });
+  };
+
 export const publishPendingWorkerGroupDrafts = async ({
   drafts,
   sessionConfig,
@@ -93,24 +123,13 @@ export const publishPendingWorkerGroupDrafts = async ({
   if (issues.length) throw new Error(issues[0]);
   const normalizedDrafts = normalizePendingWorkerGroupDrafts(drafts);
   const defaultTags = normalizeWorkerGroupDefaultTags(sessionConfig);
-  const postSignedRequest: PostSignedWorkerGroupRequest = (args = {}) => {
-    const action = String(args.action || 'groups/list').trim();
-    const body = args.body && typeof args.body === 'object' && !Array.isArray(args.body) ? args.body : {};
-    return postSignedRequestImpl({
-      ...args,
-      action,
-      body,
-      workerUrl,
-      signAdminAction: ({ action: signedAction, body: signedBody, workerUrl: signedWorkerUrl }) =>
-        signTypedAdminAction({
-          action: signedAction,
-          body: signedBody,
-          targetSlug: sessionSlug,
-          workerUrl: signedWorkerUrl,
-          accountOverride: signerAccount,
-        }),
-    });
-  };
+  const postSignedRequest = groupAdminRequest({
+    sessionSlug,
+    signerAccount,
+    workerUrl,
+    signTypedAdminAction,
+    postSignedRequestImpl,
+  });
 
   let created = 0;
   let reused = 0;

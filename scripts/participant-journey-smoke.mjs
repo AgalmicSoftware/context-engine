@@ -449,6 +449,10 @@ const runLookPass = async (engineName) => {
           await look(() => assertCardFitsWithNext(page, `The card "${prompt}"`));
           await look(() => assertNoSidewaysScroll(page, `The card "${prompt}"`));
           await look(() => assertOptionsInsideScreen(page, `The card "${prompt}"`));
+          if (prompt === typedQuestions.find((question) => question.type === 'rating').prompt) {
+            await look(async () => assert.ok(await activeCard(page).getByText('0 — 10', { exact: true }).isVisible(),
+              'Both ends of the default rating scale are visible'));
+          }
           await look(() => assertReadableText(activeCard(page), `The card "${prompt}"`, contrastRule(engineName)));
           if (index + 1 < questions.length) {
             await tapNext(page);

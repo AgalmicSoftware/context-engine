@@ -254,7 +254,7 @@ const waitForSavedBookmarks = (page, slug, questionIds) => page.waitForFunction(
   { slug, questionIds },
 );
 let page;
-try {
+const publish = async () => {
   const adminContext = await fixtureContext(adminFixture);
   page = await adminContext.newPage();
   await page.goto(`${baseUrl}/new`, { waitUntil: 'domcontentloaded' });
@@ -1001,6 +1001,16 @@ try {
   console.log(
     `Session publication smoke passed in ${elapsedMs}ms: publication, instructions for AI agents, saved answers, partial retry, lost reply, Results, permissions, two-tab bookmarks, backup/restore, and recovery-key custody.`,
   );
+};
+
+try {
+  if (process.argv.includes('--voice-groups')) {
+    const { checkVoiceGroups } = await import('./lib/check-voice-groups.mjs');
+    await checkVoiceGroups({ admin, baseUrl, env, fixtureContext, adminFixture, login, workerOrigin, passkeyFixture });
+    assert.deepEqual(securityPolicyRuns.flat(), []);
+  } else {
+    await publish();
+  }
 } catch (error) {
   if (page) {
     await page

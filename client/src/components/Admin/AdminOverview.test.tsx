@@ -99,7 +99,19 @@ test('counts what the session holds and opens the part each count belongs to', a
   });
 });
 
-test('copies a group’s invite link', async () => {
+test('directs restricted groups to access management instead of copying a bare URL', async () => {
+  jest
+    .mocked(loadPublicWorkerGroups)
+    .mockResolvedValueOnce([
+      { groupId: 'fern', sessionSlug: 'town-hall', label: 'Fern', joinMode: 'one_use' },
+    ] as Awaited<ReturnType<typeof loadPublicWorkerGroups>>);
+  const onShow = show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Manage access · Fern' }));
+  expect(onShow).toHaveBeenCalledWith('content', 'groups');
+  expect(writeText).not.toHaveBeenCalled();
+});
+
+test('copies an open group’s link', async () => {
   show();
   fireEvent.click(await screen.findByRole('button', { name: 'Copy the link to North Pier' }));
   await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));

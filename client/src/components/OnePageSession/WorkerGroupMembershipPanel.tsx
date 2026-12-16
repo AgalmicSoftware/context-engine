@@ -1079,7 +1079,13 @@ const WorkerGroupMembershipPanel = ({
           sessionSlug={sessionSlug}
           groupLabel={group.label}
           disabled={membershipAction === 'join'}
-          hint={WORKER_GROUP_INVITE_NEEDED}
+          hint={
+            group.joinMode === 'one_use'
+              ? tr('Ask the host for your own one-use invite link.')
+              : group.joinMode === 'group_password'
+                ? tr('Ask the host for the shared group password.')
+                : WORKER_GROUP_INVITE_NEEDED
+          }
           problem={joinProblemFor(group.groupId)}
           formClassName={styles.workerGroupCardCodeForm}
           hintClassName={styles.workerGroupCardCodeHint}

@@ -178,7 +178,7 @@ import {
   validatePendingWorkerGroupDrafts,
   type PendingWorkerGroupDraft,
 } from './sessionWizardPendingWorkerGroups';
-import { publishPendingWorkerGroupDrafts } from './sessionWizardPendingWorkerGroupPublish';
+import { groupAdminRequest, publishPendingWorkerGroupDrafts } from './sessionWizardPendingWorkerGroupPublish';
 import { resolveSessionWizardWorkerPublishEvidence } from './sessionWizardWorkerPublishEvidence';
 import { resolveSessionWizardPublishRequestDescriptor } from './sessionWizardPublishReadiness';
 import { resolveSessionWizardWorkerVerificationUiState } from './sessionWizardWorkerState';
@@ -373,6 +373,7 @@ const buildProvisionedSponsoredContextState = (value: unknown): ProvisionedSpons
 const HEADER_PICTURE_PENDING = tr('The header picture is still being made smaller. Press Create again in a moment.');
 
 // Talk it through loads with the call: its connector, brief and styles stay out of the page until then.
+const GroupVoiceSetup = lazy(() => import('./setup/GroupVoiceSetup'));
 const SetupVoice = lazy(() => import('./setup/SetupVoice'));
 const NO_SECTIONS: ReadonlySet<SetupSectionKey> = new Set();
 
@@ -2120,6 +2121,7 @@ const SessionWizard = ({
           keepPendingSetupQuestions({ slug: draft?.slug, sessionId }, readSetupQuestions(draft));
         }
         await sessionWizardPublishRuntimeController.settleRegistration({
+          groupAccessPending: pendingWorkerGroupDraftSnapshot.some((group) => group.joinMode !== 'open'),
           preservedPendingSbtDrafts,
           publishExecutionPlan,
           uploadResult,
@@ -2771,13 +2773,15 @@ const SessionWizard = ({
     }
   }, [draft, registryChainId]);
 
-  // Create: the passkey sign-in confirms it, the deploy helper deploys a
-  // Worker when none is verified yet, then the existing publish runtime runs.
+  // Only an explicit Create after sign-in can start deployment or publication.
   const needsWorkerDeploy =
     sessionModeRequirements.usesWorkerRuntime && !deployVerifiedInUi && !canUseSponsoredAutoDeployNow;
   const missingSecrets = needsWorkerDeploy && workerSecretsEnabled ? getMissingWorkerSecretsForDeploy() : [];
   const contextProblem = describeContextProblem(draft);
-  const questionProblem = describeQuestionProblem(readSetupQuestions(draft));
+  const [unaddedQuestion, setUnaddedQuestion] = useState(false);
+  const questionProblem = unaddedQuestion
+    ? tr('Add or clear the unfinished question or JSON before creating the session.')
+    : describeQuestionProblem(readSetupQuestions(draft));
   const directoryCheck = useDirectoryCheck(
     toStr(draft.slug).trim(),
     draft.sessionDirectory,
@@ -2800,7 +2804,9 @@ const SessionWizard = ({
       : '',
     ...missingSecrets.map((label) => tr('Enter the {secret}.', { secret: label })),
   ].filter(Boolean);
+  const savedRoom = workerCanonicalSettlement.settlement;
   const sessionCreated = workerCanonicalSettlement.publishCompleted || !!toStr(sessionUrl).trim();
+  const questionsPending = !!workerCanonicalSettlement.settlement && readSetupQuestions(draft).length > 0;
   // The groups a starting file can be locked to: those set up in the Groups section until Create,
   // then those Create made, so the list shows what the files are added for.
   const contextFileGroups = sessionCreated ? createdWorkerGroups : pendingWorkerGroupDrafts;
@@ -2820,7 +2826,6 @@ const SessionWizard = ({
     }
     setStatus('');
     if (loginComplete !== true) {
-      setCreateStage('sign-in');
       if (typeof toggleLoginModal === 'function') toggleLoginModal(true);
       return;
     }
@@ -2832,10 +2837,6 @@ const SessionWizard = ({
     // The draft can change while the sign-in prompt is open.
     if ((questionProblem || directoryProblem) && createStage !== 'idle' && !createRunningRef.current) {
       setCreateStage('idle');
-      return;
-    }
-    if (createStage === 'sign-in') {
-      if (loginComplete === true) setCreateStage(needsWorkerDeploy ? 'deploy' : 'publish');
       return;
     }
     if (createStage === 'idle' || createRunningRef.current) return;
@@ -2880,25 +2881,27 @@ const SessionWizard = ({
         />
       }
       aiSetup={
-        <SetupWithAi
-          setupUrl={setupPageUrl()}
-          // The key field under AI, offered in the dialog too: one key, in this page's memory only.
-          openaiKey={
-            openaiKeyField
-              ? {
-                  value: toStr(workerSecrets.openaiKey),
-                  onChange: (openaiKey) =>
-                    applyWorkerSecretsUpdate((prev: WorkerSecretsLike) => ({ ...prev, openaiKey })),
-                  help: openaiKeyField.help || '',
-                  disabled: !workerSecretsEnabled,
-                }
-              : null
-          }
-          onTalk={setVoiceModel}
-        />
+        !sessionCreated && (
+          <SetupWithAi
+            setupUrl={setupPageUrl()}
+            // The key field under AI, offered in the dialog too: one key, in this page's memory only.
+            openaiKey={
+              openaiKeyField
+                ? {
+                    value: toStr(workerSecrets.openaiKey),
+                    onChange: (openaiKey) =>
+                      applyWorkerSecretsUpdate((prev: WorkerSecretsLike) => ({ ...prev, openaiKey })),
+                    help: openaiKeyField.help || '',
+                    disabled: !workerSecretsEnabled,
+                  }
+                : null
+            }
+            onTalk={setVoiceModel}
+          />
+        )
       }
       voiceSetup={
-        voiceModel ? (
+        voiceModel && !sessionCreated ? (
           <Suspense fallback={null}>
             <SetupVoice
               apiKey={toStr(workerSecrets.openaiKey)}
@@ -2973,6 +2976,7 @@ const SessionWizard = ({
           />
         ) : null
       }
+      onUnaddedQuestion={setUnaddedQuestion}
       questionsSuggest={
         <SetupSuggestQuestions
           draft={draft}
@@ -3216,16 +3220,20 @@ const SessionWizard = ({
         status: sponsoredBundleStatus,
       }}
       createPanelProps={{
+        signInRequired: loginComplete !== true,
         missing: missingInputs,
         conflicts,
         stage: createStage,
         busy: publishBusy || deployInFlight,
         // On-chain publishes settle without the Worker settlement; their URL marks them done.
         completed: sessionCreated,
+        questionsPending,
         waitingForSignInLimit: signInLimitWaiting,
         onCreate: handleCreate,
         onCancel: () => setCreateStage('idle'),
-        progress: <SessionPublishProgressPanel progressDisplayState={publishUiPlan.publishProgressDisplayState} />,
+        progress: questionsPending ? null : (
+          <SessionPublishProgressPanel progressDisplayState={publishUiPlan.publishProgressDisplayState} />
+        ),
         settings:
           sessionModeRequirements.publishSettings.showArweaveMetadataControls ||
           sessionModeRequirements.publishSettings.showGasOverrideControls ? (
@@ -3249,7 +3257,28 @@ const SessionWizard = ({
         results: (
           <>
             {workerCanonicalSettlement.settlement ? createdQuestions() : null}
+            {savedRoom?.groupAccessPending && !questionsPending && account ? (
+              <Suspense fallback={null}>
+                <GroupVoiceSetup
+                  key={JSON.stringify([savedRoom, account])}
+                  initialKey={toStr(workerSecrets.openaiKey)}
+                  target={{
+                    sessionId: savedRoom.sessionId,
+                    sessionSlug: savedRoom.slug,
+                    workerUrl: savedRoom.workerUrl,
+                    account: toStr(account),
+                    postSignedRequest: groupAdminRequest({
+                      sessionSlug: savedRoom.slug,
+                      signerAccount: toStr(account),
+                      workerUrl: savedRoom.workerUrl,
+                      signTypedAdminAction,
+                    }),
+                  }}
+                />
+              </Suspense>
+            ) : null}
             <SessionPublishResultLinks
+              questionsPending={questionsPending}
               directory={
                 sessionDirectoryEnabled() && workerCanonicalSettlement.settlement?.sessionDirectory
                   ? workerCanonicalSettlement.settlement

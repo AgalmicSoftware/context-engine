@@ -138,7 +138,7 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
   };
   const copyAll = async () => {
     const copied = await copyText(fresh.map(({ link }) => link).join('\n'));
-    setStatus(copied ? tr('Links copied.') : tr("Copying isn't allowed here. Use Export Passwords."));
+    setStatus(copied ? tr('Links copied.') : tr("Copying isn't allowed here. Use Export one-use links."));
   };
 
   return (
@@ -161,7 +161,7 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
           onChange={(event) => setExpiresAt(event.target.value)}
         />
         <Button color="primary" disabled={busy || countInvalid} onClick={() => void generate()}>
-          {tr('Generate Additional Password Invites')}
+          {tr('Create one-use links')}
         </Button>
       </div>
       {fresh.length ? (
@@ -174,10 +174,10 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
               color="secondary"
               outline
               onClick={() =>
-                download(buildOneUseInvitesCsv(fresh), `${group.groupId}_passwords_${new Date().toISOString()}.csv`)
+                download(buildOneUseInvitesCsv(fresh), `${group.groupId}_one_use_links_${new Date().toISOString()}.csv`)
               }
             >
-              {tr('Export Passwords')}
+              {tr('Export one-use links')}
             </Button>{' '}
             <Button
               className={styles.subtleActionButton}
@@ -359,9 +359,13 @@ function GroupPassword({ group, sessionId, sessionSlug, workerUrl, postSignedReq
 /** A secret group's invites: One-use URLs' links, or the Group Password. */
 export default function WorkerGroupInvitesPanel(props: Props) {
   const { group } = props;
+  const title =
+    group.joinMode === 'one_use'
+      ? tr('One-use links for {group}', { group: group.label })
+      : tr('Shared password for {group}', { group: group.label });
   return (
-    <section className={styles.statusItem} aria-label={tr('Invites for {group}', { group: group.label })}>
-      <strong>{tr('Invites: {group}', { group: group.label })}</strong>
+    <section className={styles.statusItem} aria-label={title}>
+      <strong>{title}</strong>
       {group.joinMode === 'one_use' ? <OneUseInvites {...props} /> : <GroupPassword {...props} />}
     </section>
   );

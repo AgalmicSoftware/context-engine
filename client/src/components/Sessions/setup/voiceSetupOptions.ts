@@ -134,8 +134,9 @@ export const VOICE_FORM_TOOLS: DirectVoiceTool[] = [
 
 // Group links and short claim codes can otherwise pass the general credential check.
 const groupInvite = /[?#&]groupInvite=|(?:^|\s)(?:(?:gp|inv):\S|[\da-f]{32}\b)/i;
-const safe = (value: unknown) =>
+export const isSafeVoiceValue = (value: unknown) =>
   typeof value === 'string' && !looksSecret(value) && !/\b0x[\da-f]{40}\b/i.test(value) && !groupInvite.test(value);
+const safe = isSafeVoiceValue;
 function check(input: Fields, schema: Fields) {
   if (!Object.keys(input).length) throw new Error('No settings were supplied.');
   for (const [key, value] of Object.entries(input)) {

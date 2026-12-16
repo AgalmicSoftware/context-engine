@@ -217,7 +217,7 @@ export default function SessionJoinPanel({
         {voiceUrl ? (
           <div className={styles.pageCode}>
             <QRCodeSVG value={voiceUrl} level="M" size={220} marginSize={4} title={tr('Join the voice interview')} />
-            <p>{tr('Scan to join on your own device.')}</p>
+            <p>{tr('Scan to open the voice interview on your device.')}</p>
           </div>
         ) : null}
       </section>

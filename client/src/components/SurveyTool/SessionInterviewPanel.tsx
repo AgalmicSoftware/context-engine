@@ -52,7 +52,7 @@ import {
   INTERVIEW_PREFILL_PASTE_NOTE,
 } from './sessionInterview';
 import { checkInterviewPrefillPacket, scopeInterviewPrefillToQuestions } from './sessionInterviewCatalogValidation';
-import { useSessionInterviewRecorder } from './useSessionInterviewRecorder';
+import { useInterviewFetch, useSessionInterviewRecorder } from './useSessionInterviewRecorder';
 import { silentCatalogTicketSource } from './interviewCatalogTicket';
 import {
   resolveSuggestedQuestionAuthoringState,
@@ -64,7 +64,10 @@ import {
   pickHiddenInterviewDrafts,
   useInterviewHiddenDrafts,
 } from './sessionInterviewHiddenDrafts';
-import SessionInterviewFidelityScore, { summarizeOwnInterviewFidelity } from './SessionInterviewFidelityScore';
+import SessionInterviewFidelityScore, {
+  summarizeOwnInterviewFidelity,
+  visibleBodyHeight,
+} from './SessionInterviewFidelityScore';
 import SessionInterviewPrefillStatus from './SessionInterviewPrefillStatus';
 import type { ParticipantFidelitySummary } from '../../../../shared/agentFidelity.mjs';
 import {
@@ -92,14 +95,6 @@ import { useKeptInterviewReview } from './sessionInterviewKeptReview';
 import { tr, trPlural } from '../../utilities/i18n/translate';
 
 type UnknownRecord = SessionInterviewModalRecord;
-
-// The scrolling modal body's visible height, less its padding.
-const visibleBodyHeight = (panel: HTMLElement | null) => {
-  const body = panel?.parentElement;
-  if (!body) return 0;
-  const style = getComputedStyle(body);
-  return Math.max(0, body.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0));
-};
 
 type SessionInterviewPanelProps = SessionInterviewPanelBaseProps & {
   questions: InterviewQuestion[];
@@ -162,7 +157,9 @@ export default function SessionInterviewPanel({
   const usedClaimRef = useRef<TranscriptClaim | null>(null);
   // The groups the session's AI picked as it last drafted, which Refresh lists again.
   const draftingPicksRef = useRef<InterviewPrefillGroupPick[]>([]);
-  const readiness = useInterviewReadiness(resolvedWorkerUrl, sessionSlug);
+  const user = { account, sessionConfig, context, loginComplete };
+  const interviewFetch = useInterviewFetch(resolvedWorkerUrl, sessionSlug, user);
+  const readiness = useInterviewReadiness(resolvedWorkerUrl, sessionSlug, interviewFetch);
   const settings = normalizeInterviewSettings(sessionConfig?.interviewMode);
   // What the interviewer may know: the context this participant may read, only where the session turns it on.
   const sessionContextPrompt = useSessionContextPrompt({
@@ -311,6 +308,7 @@ export default function SessionInterviewPanel({
 
   const recorder = useSessionInterviewRecorder({
     sessionSlug,
+    fetchImpl: interviewFetch,
     resolveWorkerUrl,
     onStatus: setStatus,
     onError: setError,

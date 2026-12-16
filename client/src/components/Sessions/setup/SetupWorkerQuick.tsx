@@ -61,18 +61,21 @@ const SetupWorkerQuick = ({
           />
         </SetupField>
         <p className={styles.hint}>
-          {trRich('<link>Create a token in Cloudflare</link> (sign in to Cloudflare first).', {
-            link: (words: string) => (
-              <a
-                href={buildCloudflareTokenTemplateUrl({ slug })}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid={E2E_TESTIDS.WIZARD_CLOUDFLARE_TOKEN_CREATE_LINK}
-              >
-                {words}
-              </a>
-            ),
-          })}
+          {trRich(
+            '<link>Create a token in Cloudflare</link> (sign in first). Choose one account. Check that Workers Scripts and Workers KV Storage both have Edit access.',
+            {
+              link: (words: string) => (
+                <a
+                  href={buildCloudflareTokenTemplateUrl({ slug })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid={E2E_TESTIDS.WIZARD_CLOUDFLARE_TOKEN_CREATE_LINK}
+                >
+                  {words}
+                </a>
+              ),
+            },
+          )}
         </p>
         <div className={styles.buttonRow}>
           <button

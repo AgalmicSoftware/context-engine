@@ -46,6 +46,40 @@ describe('AdminWorkerGroupsPanel', () => {
     expect(screen.getByRole('button', { name: 'Remove reviewers' })).toBeInTheDocument();
   });
 
+  it.each([false, true])(
+    'retries a refused list once only while still on that Worker (switch %s)',
+    async (switched) => {
+      jest.useFakeTimers();
+      try {
+        const list = jest
+          .fn()
+          .mockRejectedValueOnce(createWorkerAuthRemoteError({ kind: 'admin_nonce', payload: {}, status: 429 }))
+          .mockResolvedValue({ data: { sessionId: SESSION_ID, sessionSlug: 'alpha', groups: [] } });
+        const panel = (id: string) => (
+          <AdminWorkerGroupsPanel
+            canAdminWorker
+            sessionId={id}
+            sessionSlug="alpha"
+            workerUrl="https://session-worker.example"
+            postSignedRequest={list}
+          />
+        );
+        const view = render(panel(SESSION_ID));
+        fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+        await act(async () => undefined);
+        expect(screen.getByText(/Waiting a minute, then carrying on/)).toBeInTheDocument();
+        if (switched) view.rerender(panel(OTHER_SESSION_ID));
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(61000);
+        });
+        expect(list).toHaveBeenCalledTimes(switched ? 1 : 2);
+        expect(screen.queryByText(/Waiting a minute, then carrying on/)).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
   it('says when signing is rate limited instead of showing an internal code', async () => {
     const postSignedRequest = jest.fn(async () => {
       throw createWorkerAuthRemoteError({ kind: 'admin_nonce', payload: {}, status: 429 });
@@ -901,6 +935,7 @@ describe('AdminWorkerGroupsPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Manage Reviewers members' }));
+    expect(await screen.findByText('Members of Reviewers')).toBeInTheDocument();
     expect(await screen.findByText(ADDRESS)).toBeInTheDocument();
     expect(screen.getByText('telegram:12345')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remove telegram:12345' })).not.toBeInTheDocument();
@@ -1187,7 +1222,7 @@ describe('AdminWorkerGroupsPanel', () => {
       expect(screen.queryByRole('button', { name: 'Revoke link bbbbbbbb' })).not.toBeInTheDocument();
 
       fireEvent.change(screen.getByLabelText('How many'), { target: { value: '2' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Generate Additional Password Invites' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Create one-use links' }));
       const fresh = await screen.findByTestId('ce-admin-worker-group-fresh-invites');
       const add = postSignedRequest.mock.calls
         .map(([request]) => request)

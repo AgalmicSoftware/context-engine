@@ -30,6 +30,8 @@ type SetupCreatePanelProps = {
   stage: SetupCreateStage;
   busy: boolean;
   completed: boolean;
+  questionsPending?: boolean;
+  signInRequired?: boolean;
   /** A signed step met the Worker's sign-in limit and carries on by itself in a minute. */
   waitingForSignInLimit?: boolean;
   onCreate: () => void;
@@ -45,14 +47,15 @@ const jumpTo = (section: SetupSectionKey) => {
     element.scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
 
-// Create stays blocked only while a conflict remains or a required input is
-// empty. Signing in with a passkey is its confirmation.
+// Sign-in and confirmation are separate actions.
 const SetupCreatePanel = ({
   missing,
   conflicts,
   stage,
   busy,
   completed,
+  questionsPending,
+  signInRequired = false,
   waitingForSignInLimit = false,
   onCreate,
   onCancel,
@@ -100,7 +103,13 @@ const SetupCreatePanel = ({
               <FontAwesomeIcon icon={faSpinner} spin aria-hidden="true" /> {tr('Creating…')}
             </>
           ) : completed ? (
-            tr('Session created')
+            questionsPending ? (
+              tr('Question upload unfinished')
+            ) : (
+              tr('Session created')
+            )
+          ) : signInRequired && !blocked ? (
+            tr('Sign in')
           ) : (
             tr('Create session')
           )}
@@ -111,6 +120,9 @@ const SetupCreatePanel = ({
           </button>
         ) : null}
       </div>
+      {signInRequired && !completed && !blocked && !working && (
+        <p className={styles.hint}>{tr('Sign in, then choose Create session to confirm.')}</p>
+      )}
       {stage !== 'idle' ? (
         <p className={styles.statusText} role="status" data-testid={E2E_TESTIDS.SETUP_CREATE_STAGE}>
           {STAGE_LABELS[stage]}
