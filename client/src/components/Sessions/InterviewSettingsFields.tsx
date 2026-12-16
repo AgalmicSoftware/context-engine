@@ -68,7 +68,7 @@ const HIDDEN_DRAFTS_HELP = tr(
   'Hide some drafts until people answer to see how suggestions affect them. Only applies to people who share for research.',
 );
 const DATA_NOTE_HELP = tr('Tell participants who will use the data and why. This note is public.');
-const VOICE_MODEL_HELP = tr('Choose the voice model your OpenAI account can use.');
+export const VOICE_MODEL_HELP = tr('Choose a voice model your OpenAI account can use for participant interviews.');
 const VOICE_CONTEXT_HELP = tr(
   'Whether the voice interviewer is given the session’s notes, links and readable sources. Off by default. Drafting answers after the interview is unaffected.',
 );
@@ -86,14 +86,14 @@ export const GPT_LIVE_1_1_NEEDS_NEWER_WORKER = tr(
   { model: GPT_LIVE_1_1_MODEL, previousModel: PREVIOUS_DEFAULT_REALTIME_INTERVIEW_MODEL },
 );
 const OPENING_HELP = tr(
-  'Use the same question every time or let AI write one from the session description and questions.',
+  'Write the opening yourself or let AI use the description, questions and shared context, including eligible uploads.',
 );
 const OWNER_OPENING_HELP = tr('The question every voice interview opens with, up to 1,200 characters.');
 export const STEERING_HELP = tr(
   'Extra instructions for the AI interviewer, such as what to explore or how to speak, up to 3,000 characters. They are saved in the session’s public settings, so anyone can read them.',
 );
 const RECORDING_QUESTIONS_HELP = tr(
-  'Set when to draft questions from group recordings and how many to suggest. The AI may suggest fewer.',
+  'Choose how many questions to suggest every three minutes or when the recording ends.',
 );
 const GROWTH_HELP = tr(
   'Enter a percentage of new questions needed to trigger an update. At 20%, a list of 10 needs two more.',
@@ -198,11 +198,14 @@ type Props = {
   gptLive11Supported?: boolean | null;
   // True where the session's Worker takes the voice context setting, false where it is known not to: it would
   // refuse the whole save. Null while that is unknown. Where it isn't true the field shows only while it is on.
+  researchSupported?: boolean | null;
   voiceContextSupported?: boolean | null;
   // The same for the question order setting: shown where it is true, or while it isn't the default.
   questionOrderSupported?: boolean | null;
   // True where the page shows the steering prompt elsewhere, as /new and Settings do under AI.
   steeringElsewhere?: boolean;
+  // AI owns the single model picker where its model table is editable.
+  modelInAi?: boolean;
 };
 
 // Interview settings with a new steering prompt and nothing else changed.
@@ -229,6 +232,57 @@ const InterviewSteeringField = ({ value, onChange }: Pick<Props, 'value' | 'onCh
 };
 export const DRAFT_TEXT_NEEDS_WORKER = tr('Needs a session hosted on a Session Worker.');
 export const DRAFT_TEXT_NEEDS_NEWER_WORKER = tr('Needs a newer Session Worker (0.9.6 or later).');
+export function InterviewVoiceModelSelect({
+  id,
+  value,
+  gptLive11Supported = true,
+  onChange,
+}: {
+  id: string;
+  value: unknown;
+  gptLive11Supported?: boolean | null;
+  onChange: (model: string) => void;
+}) {
+  // With no model set, or one no Worker takes, interviews run the Worker's default:
+  // gpt-live-1 on a Worker too old for gpt-live-1.1 (or not yet known to take it).
+  const workerDefault =
+    gptLive11Supported === true ? DEFAULT_REALTIME_INTERVIEW_MODEL : PREVIOUS_DEFAULT_REALTIME_INTERVIEW_MODEL;
+  const storedModel = String(value || '');
+  const model = isRealtimeInterviewModel(storedModel) ? storedModel : workerDefault;
+  const modelRefused = storedModel === GPT_LIVE_1_1_MODEL && gptLive11Supported === false;
+  // A model already set stays listed, so the field shows the truth.
+  const models = REALTIME_INTERVIEW_MODELS.filter(
+    (option) => option !== GPT_LIVE_1_1_MODEL || gptLive11Supported === true || option === model,
+  );
+  const modelLabel = (option: string) =>
+    option === workerDefault ? tr('{model} (default)', { model: option }) : option;
+  return (
+    <>
+      <Input
+        id={id}
+        type="select"
+        aria-label={tr('Interview voice model')}
+        data-testid={E2E_TESTIDS.WIZARD_INTERVIEW_REALTIME_MODEL}
+        value={model}
+        invalid={modelRefused}
+        aria-describedby={[setupHelpId(id), modelRefused ? `${id}-refused` : ''].filter(Boolean).join(' ')}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {models.map((option) => (
+          <option key={option} value={option}>
+            {modelLabel(option)}
+          </option>
+        ))}
+      </Input>
+      {modelRefused ? (
+        <p id={`${id}-refused`} role="alert">
+          {GPT_LIVE_1_1_NEEDS_NEWER_WORKER}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 export default function InterviewSettingsFields({
   value,
   onChange,
@@ -236,31 +290,21 @@ export default function InterviewSettingsFields({
   draftTextUnavailable = '',
   dataNoteSupported = true,
   gptLive11Supported = true,
+  researchSupported = true,
   voiceContextSupported = null,
   questionOrderSupported = null,
   steeringElsewhere = false,
+  modelInAi = false,
 }: Props) {
   const id = useId();
   const tooltipsEnabled = useSessionWizardTooltipPreference(useContext(ReactReduxContext)?.store ?? null);
   const raw = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
   const settings = normalizeInterviewSettings(value);
   const validationError = getSessionWizardInterviewValidationError(value);
-  // With no model set, or one no Worker takes, interviews run the Worker's default:
-  // gpt-live-1 on a Worker too old for gpt-live-1.1 (or not yet known to take it).
-  const workerDefault =
-    gptLive11Supported === true ? DEFAULT_REALTIME_INTERVIEW_MODEL : PREVIOUS_DEFAULT_REALTIME_INTERVIEW_MODEL;
-  const storedModel = String(raw.realtimeModel || '');
-  const model = isRealtimeInterviewModel(storedModel) ? storedModel : workerDefault;
-  const modelRefused = storedModel === GPT_LIVE_1_1_MODEL && gptLive11Supported === false;
+  const modelRefused = !modelInAi && raw.realtimeModel === GPT_LIVE_1_1_MODEL && gptLive11Supported === false;
   // Shown while it is on, even where the Worker doesn't take it, so it can be turned off and the session saved.
   const voiceContextRefused = settings.voiceSessionContext && voiceContextSupported === false;
   const questionOrderRefused = settings.questionOrder !== 'newest' && questionOrderSupported === false;
-  // A model already set stays listed, so the field shows the truth.
-  const models = REALTIME_INTERVIEW_MODELS.filter(
-    (option) => option !== GPT_LIVE_1_1_MODEL || gptLive11Supported === true || option === model,
-  );
-  const modelLabel = (option: string) =>
-    option === workerDefault ? tr('{model} (default)', { model: option }) : option;
   const change = (key: string, next: unknown) => onChange({ ...raw, ...settings, [key]: next });
   const switchFor = (key: keyof typeof SWITCHES) => (
     <HelpCheck
@@ -300,30 +344,16 @@ export default function InterviewSettingsFields({
         hidden={!shown}
         disabled={disabled}
       >
-        <HelpField htmlFor={`${id}-model`} label={tr('Interview voice model')} help={VOICE_MODEL_HELP}>
-          <Input
-            id={`${id}-model`}
-            type="select"
-            data-testid={E2E_TESTIDS.WIZARD_INTERVIEW_REALTIME_MODEL}
-            value={model}
-            invalid={modelRefused}
-            aria-describedby={[setupHelpId(`${id}-model`), modelRefused ? `${id}-model-refused` : '']
-              .filter(Boolean)
-              .join(' ')}
-            onChange={(e) => change('realtimeModel', e.target.value)}
-          >
-            {models.map((option) => (
-              <option key={option} value={option}>
-                {modelLabel(option)}
-              </option>
-            ))}
-          </Input>
-          {modelRefused ? (
-            <p id={`${id}-model-refused`} role="alert">
-              {GPT_LIVE_1_1_NEEDS_NEWER_WORKER}
-            </p>
-          ) : null}
-        </HelpField>
+        {!modelInAi ? (
+          <HelpField htmlFor={`${id}-model`} label={tr('Interview voice model')} help={VOICE_MODEL_HELP}>
+            <InterviewVoiceModelSelect
+              id={`${id}-model`}
+              value={raw.realtimeModel}
+              gptLive11Supported={gptLive11Supported}
+              onChange={(model) => change('realtimeModel', model)}
+            />
+          </HelpField>
+        ) : null}
         {voiceContextSupported === true || settings.voiceSessionContext ? (
           <HelpCheck
             id={`${id}-voice-context`}
@@ -446,7 +476,7 @@ export default function InterviewSettingsFields({
               onChange={(e) => change('recordingQuestionTiming', e.target.value === 'end' ? 'end' : 'chunk')}
             >
               <option value="end">{tr('once, at the end')}</option>
-              <option value="chunk">{tr('after each part')}</option>
+              <option value="chunk">{tr('every 3 minutes')}</option>
             </Input>
           </div>
         </HelpField>
@@ -516,133 +546,172 @@ export default function InterviewSettingsFields({
         <details className={setupStyles.researchSettings}>
           <summary data-testid={E2E_TESTIDS.WIZARD_INTERVIEW_FIDELITY}>
             {tr('AI drafts and research')}{' '}
-            <span>{settings.shareDraftChangesByDefault ? tr('Sharing on by default') : tr('Participants opt in')}</span>
+            <span>
+              {!settings.researchEnabled
+                ? tr('Off')
+                : settings.shareDraftChangesByDefault
+                  ? tr('Sharing on by default')
+                  : tr('Participants opt in')}
+            </span>
           </summary>
           <div className={setupStyles.disclosureBody}>
-            <HelpCheck
-              id={`${id}-research-sharing`}
-              label={tr('Share AI draft changes for research by default')}
-              help={RESEARCH_SHARING_HELP}
-              checked={settings.shareDraftChangesByDefault}
-              onChange={(on) => change('shareDraftChangesByDefault', on)}
-            />
-            <HelpField
-              htmlFor={`${id}-research-detail`}
-              label={tr('AI draft research detail')}
-              help={RESEARCH_DETAIL_HELP}
-            >
-              <Input
-                id={`${id}-research-detail`}
-                type="select"
-                value={settings.researchDetail}
-                onChange={(e) => change('researchDetail', e.target.value === 'full' ? 'full' : 'minimal')}
-                aria-describedby={setupHelpId(`${id}-research-detail`)}
-              >
-                <option value="minimal">{tr('Minimal')}</option>
-                <option value="full">{tr('Full with draft text')}</option>
-              </Input>
-            </HelpField>
-            {settings.researchDetail === 'minimal' ? (
-              <div style={CHILD}>
-                <HelpCheck
-                  id={`${id}-draft-text`}
-                  label={tr('Keep AI draft text for admins')}
-                  help={DRAFT_TEXT_HELP}
-                  checked={settings.keepDraftTextForAdmins}
-                  // Where it can't be stored, turning it off stays possible.
-                  disabled={!!draftTextUnavailable && !settings.keepDraftTextForAdmins}
-                  onChange={(on) => change('keepDraftTextForAdmins', on)}
-                >
-                  {draftTextUnavailable ? <div>{draftTextUnavailable}</div> : null}
-                </HelpCheck>
-              </div>
-            ) : null}
-            <HelpField htmlFor={`${id}-hidden-drafts`} label={tr('Hidden AI drafts')} help={HIDDEN_DRAFTS_HELP}>
-              <Input
-                id={`${id}-hidden-drafts`}
-                type="select"
-                value={String(settings.hiddenDraftShare)}
-                onChange={(e) => change('hiddenDraftShare', Number(e.target.value))}
-                aria-describedby={setupHelpId(`${id}-hidden-drafts`)}
-              >
-                {[...new Set([...HIDDEN_DRAFT_SHARES, settings.hiddenDraftShare])].map((share) => (
-                  <option key={share} value={String(share)}>
-                    {hiddenDraftShareLabel(share)}
-                  </option>
-                ))}
-              </Input>
-            </HelpField>
-            {dataNoteSupported ? (
-              <HelpField stacked htmlFor={`${id}-data-note`} label={tr('Where the data goes')} help={DATA_NOTE_HELP}>
-                <Input
-                  id={`${id}-data-note`}
-                  type="textarea"
-                  rows={2}
-                  maxLength={MAX_DATA_NOTE_CHARS}
-                  value={String(raw.dataNote ?? '')}
-                  aria-describedby={setupHelpId(`${id}-data-note`)}
-                  onChange={(e) => change('dataNote', e.target.value)}
-                />
-              </HelpField>
-            ) : null}
-            {switchFor('showFidelityScore')}
-            <div style={ROW}>
-              <Label style={{ marginBottom: 0 }}>
-                <input
-                  type="checkbox"
-                  checked={settings.showFidelityResults}
-                  aria-describedby={setupHelpId(`${id}-fidelity-results`)}
-                  data-testid={E2E_TESTIDS.WIZARD_INTERVIEW_FIDELITY_RESULTS}
-                  // Turning it off also resets the minimum it hides, so no unseen setting is saved.
-                  onChange={(e) =>
-                    onChange({
-                      ...raw,
+            {researchSupported ? (
+              <HelpCheck
+                id={fidelityId + '-research'}
+                label={tr('Enable AI draft research')}
+                help={tr(
+                  'Let participants share how they edited AI drafts. Turning this off stops new comparisons and keeps past submissions.',
+                )}
+                checked={settings.researchEnabled}
+                onChange={(on) =>
+                  onChange({
+                    ...raw,
+                    ...normalizeInterviewSettings({
                       ...settings,
-                      showFidelityResults: e.target.checked,
-                      ...(e.target.checked
-                        ? {}
-                        : { fidelityMinimumPeople: DEFAULT_INTERVIEW_SETTINGS.fidelityMinimumPeople }),
-                    })
-                  }
-                />{' '}
-                {FIDELITY_RESULTS_LABEL}
-              </Label>
-              <SetupHelp id={`${id}-fidelity-results`} label={FIDELITY_RESULTS_LABEL} help={FIDELITY_RESULTS_HELP} />
-            </div>
-            {settings.showFidelityResults ? (
-              <div className={`${setupStyles.field} ${setupStyles.fieldInline}`} style={CHILD}>
-                <div style={ROW}>
-                  <Label for={minimumId} style={{ marginBottom: 0 }}>
-                    {tr('Smallest group shown in “How well AIs predicted people”')}
-                  </Label>
-                  <SessionWizardInfoTooltip
-                    enabled={tooltipsEnabled}
-                    id={`${minimumId}-help`}
-                    content={FIDELITY_MINIMUM_ABOUT}
-                    placement="top"
-                    ariaLabel={tr('About the smallest group shown')}
-                  />
-                </div>
-                <Input
-                  id={minimumId}
-                  type="select"
-                  data-testid={E2E_TESTIDS.WIZARD_INTERVIEW_FIDELITY_MINIMUM}
-                  value={String(settings.fidelityMinimumPeople)}
-                  onChange={(e) => change('fidelityMinimumPeople', Number(e.target.value))}
-                  aria-describedby={`${minimumId}-about`}
+                      researchEnabled: on,
+                      shareDraftChangesByDefault: false,
+                    }),
+                  })
+                }
+              />
+            ) : null}
+            {settings.researchEnabled ? (
+              <>
+                <HelpCheck
+                  id={`${id}-research-sharing`}
+                  label={tr('Share AI draft changes for research by default')}
+                  help={RESEARCH_SHARING_HELP}
+                  checked={settings.shareDraftChangesByDefault}
+                  onChange={(on) => change('shareDraftChangesByDefault', on)}
+                />
+                <HelpField
+                  htmlFor={`${id}-research-detail`}
+                  label={tr('AI draft research detail')}
+                  help={RESEARCH_DETAIL_HELP}
                 >
-                  {[...new Set([...FIDELITY_MINIMUMS, settings.fidelityMinimumPeople])]
-                    .sort((a, b) => a - b)
-                    .map((people) => (
-                      <option key={people} value={String(people)}>
-                        {fidelityMinimumLabel(people)}
+                  <Input
+                    id={`${id}-research-detail`}
+                    type="select"
+                    value={settings.researchDetail}
+                    onChange={(e) => change('researchDetail', e.target.value === 'full' ? 'full' : 'minimal')}
+                    aria-describedby={setupHelpId(`${id}-research-detail`)}
+                  >
+                    <option value="minimal">{tr('Minimal')}</option>
+                    <option value="full">{tr('Full with draft text')}</option>
+                  </Input>
+                </HelpField>
+                {settings.researchDetail === 'minimal' ? (
+                  <div style={CHILD}>
+                    <HelpCheck
+                      id={`${id}-draft-text`}
+                      label={tr('Keep AI draft text for admins')}
+                      help={DRAFT_TEXT_HELP}
+                      checked={settings.keepDraftTextForAdmins}
+                      // Where it can't be stored, turning it off stays possible.
+                      disabled={!!draftTextUnavailable && !settings.keepDraftTextForAdmins}
+                      onChange={(on) => change('keepDraftTextForAdmins', on)}
+                    >
+                      {draftTextUnavailable ? <div>{draftTextUnavailable}</div> : null}
+                    </HelpCheck>
+                  </div>
+                ) : null}
+                <HelpField htmlFor={`${id}-hidden-drafts`} label={tr('Hidden AI drafts')} help={HIDDEN_DRAFTS_HELP}>
+                  <Input
+                    id={`${id}-hidden-drafts`}
+                    type="select"
+                    value={String(settings.hiddenDraftShare)}
+                    onChange={(e) => change('hiddenDraftShare', Number(e.target.value))}
+                    aria-describedby={setupHelpId(`${id}-hidden-drafts`)}
+                  >
+                    {[...new Set([...HIDDEN_DRAFT_SHARES, settings.hiddenDraftShare])].map((share) => (
+                      <option key={share} value={String(share)}>
+                        {hiddenDraftShareLabel(share)}
                       </option>
                     ))}
-                </Input>
-                <span id={`${minimumId}-about`} hidden>
-                  {FIDELITY_MINIMUM_ABOUT}
-                </span>
-              </div>
+                  </Input>
+                </HelpField>
+                {dataNoteSupported ? (
+                  <HelpField
+                    stacked
+                    htmlFor={`${id}-data-note`}
+                    label={tr('Where the data goes')}
+                    help={DATA_NOTE_HELP}
+                  >
+                    <Input
+                      id={`${id}-data-note`}
+                      type="textarea"
+                      rows={2}
+                      maxLength={MAX_DATA_NOTE_CHARS}
+                      value={String(raw.dataNote ?? '')}
+                      aria-describedby={setupHelpId(`${id}-data-note`)}
+                      onChange={(e) => change('dataNote', e.target.value)}
+                    />
+                  </HelpField>
+                ) : null}
+                {switchFor('showFidelityScore')}
+                <div style={ROW}>
+                  <Label style={{ marginBottom: 0 }}>
+                    <input
+                      type="checkbox"
+                      checked={settings.showFidelityResults}
+                      aria-describedby={setupHelpId(`${id}-fidelity-results`)}
+                      data-testid={E2E_TESTIDS.WIZARD_INTERVIEW_FIDELITY_RESULTS}
+                      // Turning it off also resets the minimum it hides, so no unseen setting is saved.
+                      onChange={(e) =>
+                        onChange({
+                          ...raw,
+                          ...settings,
+                          showFidelityResults: e.target.checked,
+                          ...(e.target.checked
+                            ? {}
+                            : { fidelityMinimumPeople: DEFAULT_INTERVIEW_SETTINGS.fidelityMinimumPeople }),
+                        })
+                      }
+                    />{' '}
+                    {FIDELITY_RESULTS_LABEL}
+                  </Label>
+                  <SetupHelp
+                    id={`${id}-fidelity-results`}
+                    label={FIDELITY_RESULTS_LABEL}
+                    help={FIDELITY_RESULTS_HELP}
+                  />
+                </div>
+                {settings.showFidelityResults ? (
+                  <div className={`${setupStyles.field} ${setupStyles.fieldInline}`} style={CHILD}>
+                    <div style={ROW}>
+                      <Label for={minimumId} style={{ marginBottom: 0 }}>
+                        {tr('Smallest group shown in “How well AIs predicted people”')}
+                      </Label>
+                      <SessionWizardInfoTooltip
+                        enabled={tooltipsEnabled}
+                        id={`${minimumId}-help`}
+                        content={FIDELITY_MINIMUM_ABOUT}
+                        placement="top"
+                        ariaLabel={tr('About the smallest group shown')}
+                      />
+                    </div>
+                    <Input
+                      id={minimumId}
+                      type="select"
+                      data-testid={E2E_TESTIDS.WIZARD_INTERVIEW_FIDELITY_MINIMUM}
+                      value={String(settings.fidelityMinimumPeople)}
+                      onChange={(e) => change('fidelityMinimumPeople', Number(e.target.value))}
+                      aria-describedby={`${minimumId}-about`}
+                    >
+                      {[...new Set([...FIDELITY_MINIMUMS, settings.fidelityMinimumPeople])]
+                        .sort((a, b) => a - b)
+                        .map((people) => (
+                          <option key={people} value={String(people)}>
+                            {fidelityMinimumLabel(people)}
+                          </option>
+                        ))}
+                    </Input>
+                    <span id={`${minimumId}-about`} hidden>
+                      {FIDELITY_MINIMUM_ABOUT}
+                    </span>
+                  </div>
+                ) : null}
+              </>
             ) : null}
           </div>
         </details>

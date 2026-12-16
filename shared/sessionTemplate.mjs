@@ -102,6 +102,7 @@ const DEFAULTS = Object.freeze({
   interviewModeEnabled: true,
   interviewMode: {
     ...DEFAULT_INTERVIEW_SETTINGS,
+    researchEnabled: false,
     shareDraftChangesByDefault: false,
     realtimeModel: DEFAULT_REALTIME_INTERVIEW_MODEL,
   },

@@ -6,6 +6,17 @@
 const isObj = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 const normalizeAddress = (value) => String(value || '').trim().toLowerCase();
 
+// A participant may still credit an AI for help. Never accept draft comparisons,
+// transcripts or research coverage from a client that still has the old settings.
+const attributionFields = new Set(['version', 'source', 'promptVersion', 'questionSetHash', 'appliedAt']);
+const sourceFields = new Set(['platform', 'modelId', 'verification']);
+export const carriesDraftResearch = (answer) => {
+  const value = answer?.interviewProvenance;
+  if (value == null) return false;
+  if (!isObj(value) || Object.keys(value).some((key) => !attributionFields.has(key))) return true;
+  return value.source != null && (!isObj(value.source) || Object.keys(value.source).some((key) => !sourceFields.has(key)));
+};
+
 // Marked, so a reader can tell this copy from an answer stored without the material, and never treat it as the
 // author withdrawing it.
 export const WITHHELD_FIELD = 'interviewProvenanceWithheld';

@@ -150,7 +150,9 @@ it('sets how many questions a group recording drafts and when, defaulting to at 
   expect(screen.getByLabelText(timing)).toHaveDisplayValue('once, at the end');
   // How many and when are one setting under one "?".
   expect(screen.getByRole('group', { name: count })).toContainElement(screen.getByLabelText(timing));
-  expect(screen.getByRole('combobox', { name: count })).toHaveAccessibleDescription(/The AI may suggest fewer/i);
+  expect(screen.getByRole('combobox', { name: count })).toHaveAccessibleDescription(
+    /every three minutes or when the recording ends/i,
+  );
   fireEvent.change(screen.getByRole('combobox', { name: count }), { target: { value: '5' } });
   expect(onChange).toHaveBeenLastCalledWith(
     expect.objectContaining({ recordingQuestionCount: 5, steeringPrompt: 'Listen first.' }),
@@ -162,7 +164,7 @@ it('sets how many questions a group recording drafts and when, defaulting to at 
   );
   rerender(<InterviewSettingsFields value={onChange.mock.lastCall?.[0]} onChange={onChange} />);
   expect(screen.getByRole('combobox', { name: count })).toHaveValue('5');
-  expect(screen.getByLabelText(timing)).toHaveDisplayValue('after each part');
+  expect(screen.getByLabelText(timing)).toHaveDisplayValue('every 3 minutes');
 });
 
 it('no longer offers the retired group suggestions box, and keeps a stored value as it is', () => {
@@ -247,6 +249,47 @@ it('turns on the private fidelity score, off by default', () => {
   expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ showFidelityScore: true }));
 });
 
+it('starts with research disabled, requires a separate sharing choice and resets it when disabled again', () => {
+  const onChange = jest.fn();
+  const { rerender } = renderClosed(
+    <InterviewSettingsFields
+      value={{
+        researchEnabled: false,
+        shareDraftChangesByDefault: true,
+        hiddenDraftShare: 0.3,
+        showFidelityResults: true,
+      }}
+      onChange={onChange}
+    />,
+  );
+  fireEvent.click(toggle());
+  const research = screen.getByTestId(E2E_TESTIDS.WIZARD_INTERVIEW_FIDELITY);
+  expect(research).toHaveTextContent('Off');
+  fireEvent.click(research);
+  const toggleResearch = () => fireEvent.click(screen.getByLabelText('Enable AI draft research'));
+  const sharing = 'Share AI draft changes for research by default';
+  expect(screen.queryByLabelText(sharing)).toBeNull();
+  expect(screen.queryByLabelText('Hidden AI drafts')).toBeNull();
+  toggleResearch();
+  const latest = () => onChange.mock.calls.at(-1)?.[0];
+  expect(latest()).toMatchObject({
+    researchEnabled: true,
+    shareDraftChangesByDefault: false,
+    hiddenDraftShare: 0,
+    showFidelityResults: false,
+  });
+  rerender(<InterviewSettingsFields value={latest()} onChange={onChange} />);
+  expect(screen.getByLabelText(sharing)).not.toBeChecked();
+  fireEvent.click(screen.getByLabelText(sharing));
+  expect(latest().shareDraftChangesByDefault).toBe(true);
+  rerender(<InterviewSettingsFields value={latest()} onChange={onChange} />);
+  toggleResearch();
+  expect(latest()).toMatchObject({
+    researchEnabled: false,
+    shareDraftChangesByDefault: false,
+    keepDraftTextForAdmins: false,
+  });
+});
 it('keeps research choices separate from interview settings and from one another', () => {
   const onChange = jest.fn();
   const { rerender } = renderClosed(
@@ -411,7 +454,7 @@ it('explains each setting behind its own "?", not in text under it', () => {
     'Keep AI draft text for admins': /stays until the participant withdraws it.*Backups exclude it/,
     'Hidden AI drafts': /how suggestions affect them/,
     'Interview voice model': /voice model your OpenAI account can use/,
-    'Opening question': /let AI write one/,
+    'Opening question': /questions and shared context, including eligible uploads/,
     'Interview steering prompt': /public settings, so anyone can read them/,
     'Regenerate opening when the question bank grows': /when enough questions have been added/,
     'Check for new session questions during interviews': /every 30 seconds/,

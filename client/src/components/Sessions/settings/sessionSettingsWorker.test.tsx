@@ -25,6 +25,7 @@ jest.mock('../../../domains/worker/workerRelease', () => ({
   readWorkerTakesDataNote: answer(true),
   readWorkerTakesVoiceContext: answer(null),
   readWorkerTakesQuestionOrder: answer(true),
+  readWorkerTakesResearchSwitch: answer(true),
   readWorkerTakesGptLive11: answer(false),
   readWorkerSessionAgentOptions: answer({ recordChats: true, anyoneCanAsk: false, answeredOnly: true }),
 }));
@@ -50,6 +51,7 @@ describe('useSessionSettingsWorker', () => {
       hasAgentSwitch: true,
       takesVoiceContext: null,
       takesQuestionOrder: true,
+      takesResearchSwitch: true,
       keepsOpenRouterZdr: true,
       agentOptions: { recordChats: true, anyoneCanAsk: false, answeredOnly: true },
     });
@@ -88,6 +90,7 @@ const WORKER: SessionSettingsWorker = {
   takesDataNote: false,
   takesVoiceContext: false,
   takesQuestionOrder: null,
+  takesResearchSwitch: null,
   takesGptLive11: true,
   agentOptions: { recordChats: false, anyoneCanAsk: false, answeredOnly: false },
 };
@@ -101,6 +104,7 @@ describe('settingsSectionSupport', () => {
       dataNoteSupported: false,
       voiceContextSupported: false,
       questionOrderSupported: null,
+      researchSupported: null,
       gptLive11Supported: true,
     });
     // The test site has no Google sign-in configured.
@@ -117,6 +121,7 @@ describe('settingsSectionSupport', () => {
       dataNoteSupported: true,
       voiceContextSupported: true,
       questionOrderSupported: true,
+      researchSupported: true,
       gptLive11Supported: null,
     });
     expect(support.access).toEqual({ googleSignInSupported: false });

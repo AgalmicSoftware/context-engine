@@ -1,3 +1,4 @@
+import { INTERVIEW_RESEARCH_FEATURE } from '@ce-shared/realtimeInterviewConfig.mjs';
 import { ANALYSIS_CARD_FEATURE } from '@ce-shared/analysisCardSaved.mjs';
 import { MANUAL_INPUT_FEATURE } from '@ce-shared/manualInput.mjs';
 import {
@@ -551,18 +552,27 @@ const withAnswersPullAsked = async <T extends UnknownRecord>(
 // The page asks for random question IDs in every session it makes. The key goes only to a Worker that says
 // it keeps the choice: an older one would refuse the whole save, and one that cannot be asked is sent none,
 // so that session is made with IDs derived from each question's content. A check that fails must never be
-// what stops a session being made. Such a Worker takes the choice only as the session is made and keeps
-// what it holds after that, so a later save changes nothing.
-const withQuestionIdsAsked = async <T extends UnknownRecord>(
+// what stops a session being made for question IDs. Other explicit choices below must be honoured.
+const withCreationFeatures = async <T extends UnknownRecord>(
   config: T,
   workerOrigin: string,
   slug: string,
   fetchImpl: SessionWizardWorkerConfigFetchPort,
 ): Promise<T> => {
   const askIds = Object.hasOwn(config, QUESTION_IDS_FIELD);
-  if (!askIds && !Object.hasOwn(config, 'sessionDirectory')) return config;
+  const researchOff = (config.interviewMode as { researchEnabled?: unknown } | undefined)?.researchEnabled === false;
+  if (!askIds && !researchOff && !Object.hasOwn(config, 'sessionDirectory')) return config;
   const { [QUESTION_IDS_FIELD]: _asked, sessionDirectory, ...rest } = config;
   const features = await readWorkerFeatures(workerOrigin, slug, fetchImpl);
+  // Omitting this switch on an earlier Worker would enable research.
+  if (researchOff) {
+    if (!features)
+      throw new Error(tr("The Session Worker couldn't be reached, so the settings weren't saved. Try again."));
+    if (!features.includes(INTERVIEW_RESEARCH_FEATURE))
+      throw new Error(
+        tr('AI drafts and research') + ' · ' + tr('Update the Worker to {release}', { release: '0.9.68+' }),
+      );
+  }
   if (sessionDirectory && !features) throw new Error(tr('Could not check the session. Try again.'));
   if (sessionDirectory && sessionDirectory !== 'off' && !features?.includes('session_directory_v1')) {
     throw new Error(tr('This Worker needs an update for public links. Uncheck Public link to continue.'));
@@ -586,7 +596,7 @@ export const withStoredConfigKept = async <T extends UnknownRecord>(input: Store
   const profile = input.config.sessionModeProfile as { authority?: { mode?: unknown } } | undefined;
   if (profile?.authority?.mode !== 'worker_canonical') return input.config;
   const kept = await storedConfigKept(input);
-  const asked = await withQuestionIdsAsked(
+  const asked = await withCreationFeatures(
     await withAnswersPullAsked(kept, input.workerOrigin, input.slug, input.fetchImpl),
     input.workerOrigin,
     input.slug,

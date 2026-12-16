@@ -8,6 +8,7 @@ import {
 } from '../../domains/worker/workerGroupPorts';
 import { validateWorkerGroupImageFile } from '../../domains/worker/workerGroupImageUpload';
 import { groupMemberLimitMax, WORKER_GROUP_MEMBER_CEILING_FIELD } from '@ce-shared/workerGroupJoin.mjs';
+import { hasDefaultGroupTags } from '../../utilities/session/workerGroupTags';
 import { generateSessionId } from './sessionWizardCoreUtils';
 import { displayLocale, tr } from '../../utilities/i18n/translate';
 
@@ -19,6 +20,8 @@ export type PendingWorkerGroupDraft = {
   description: string;
   imageUrl: string;
   imageFile?: Blob | null;
+  /** A category is published as the first tag, matching the session’s group list. */
+  category?: string;
   tags: string[];
   documentURLs: string[];
   memberLimit: string;
@@ -86,6 +89,7 @@ export const createPendingWorkerGroupDraft = (
     description: toText(overrides.description).slice(0, 500),
     imageUrl: toText(overrides.imageUrl).slice(0, 2048),
     ...(isBlob(overrides.imageFile) ? { imageFile: overrides.imageFile } : {}),
+    ...(toText(overrides.category) ? { category: toText(overrides.category) } : {}),
     tags: normalizeTags(overrides.tags),
     documentURLs: normalizeDocumentURLs(overrides.documentURLs),
     memberLimit: toText(overrides.memberLimit),
@@ -139,9 +143,16 @@ export const validatePendingWorkerGroupDrafts = (value: unknown, memberCeiling: 
       const imageIssue = validateWorkerGroupImageFile(raw.imageFile);
       if (imageIssue) issues.push(tr('Group {number} image: {issue}', { number, issue: imageIssue }));
     }
+    const category = toText(raw.category);
     if (
-      raw.tags != null &&
-      (!Array.isArray(raw.tags) || raw.tags.length > 20 || normalizeTags(raw.tags).length !== raw.tags.length)
+      category.length > 64 ||
+      (raw.category != null && typeof raw.category !== 'string') ||
+      (raw.tags != null &&
+        (!Array.isArray(raw.tags) ||
+          normalizeTags(raw.tags).length !== raw.tags.length ||
+          (category &&
+            raw.tags.length === 20 &&
+            !raw.tags.some((t) => toText(t).toLowerCase() === category.toLowerCase()))))
     ) {
       issues.push(tr('Group {number} tags must be unique, non-empty, and 64 characters or fewer.', { number }));
     }
@@ -193,7 +204,13 @@ export const buildPendingWorkerGroupInput = ({
   draft: PendingWorkerGroupDraft;
   preparedImageUrl?: string;
 }): WorkerGroupCreateInput & { groupId: string } => {
-  const tags = normalizeTags([...defaultTags, ...draft.tags]);
+  // Preserve the order of older queued groups for idempotent retries.
+  // A category such as Location must stay distinguishable from the untouched defaults.
+  const tags = normalizeTags(
+    draft.category
+      ? [draft.category, ...draft.tags, ...(hasDefaultGroupTags(defaultTags) ? [] : defaultTags)]
+      : [...defaultTags, ...draft.tags],
+  );
   const memberLimit = Number(draft.memberLimit);
   const imageUrl = toText(preparedImageUrl || draft.imageUrl);
   const adminAddress = toText(draft.adminAddress || defaultAdminAddress);

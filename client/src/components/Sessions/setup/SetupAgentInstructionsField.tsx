@@ -9,7 +9,7 @@ import { displayLocale, tr } from '../../../utilities/i18n/translate';
 
 const MAX_CHARS = MAX_AGENT_INSTRUCTIONS_CHARS.toLocaleString(displayLocale('en-US'));
 const HELP = tr(
-  'Optional Markdown that AI agents read before taking part, such as which group to join or what to focus on. It adds to the site’s guide for agents. Anyone can read it without signing in, at the Session Worker’s /session-config and /llms.txt, so put nothing private in it.',
+  'These instructions add to the site’s guide for agents. Anyone can read them without signing in. Leave out private information.',
 );
 const FILE_HELP = tr(
   'A .md or .txt file of up to {count} characters. Its text replaces the instructions above, where you can edit it.',

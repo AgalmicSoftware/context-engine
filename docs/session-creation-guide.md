@@ -25,12 +25,19 @@ readers also get through `aria-describedby`. Short controls, such as **Runs on**
 and **Colors**, sit on their label's line and wrap under it on a narrow
 screen.
 
-The quick path needs only a name, a Cloudflare API token and the OpenAI key.
-**Create** lists whatever is still missing and stays disabled until it is
-filled. Signing in with your passkey is the confirmation step: Create then
-deploys the Session Worker through the deploy helper, saves the signed session
-config and reads it back. **Deploy the Worker now** runs the deploy step early
-if you want to check the Worker first.
+Enter a name and choose **Jump to hosting and AI** to skip optional settings.
+You can create an empty session and add questions and groups later. Clear or
+finish any question or JSON import you have started.
+
+For the default setup, enter your Cloudflare API token and OpenAI key.
+For open models, choose **Use OpenRouter for text** and enter both AI keys.
+This sets **Everyday** and **Thinking** to OpenRouter and keeps voice on
+OpenAI. Each text model also has its own provider menu.
+
+**Create** lists missing inputs. If you see **Sign in**, sign in first,
+then review your choices and press **Create session** to confirm. This sets
+up your Worker, saves the session and checks the saved settings.
+**Deploy early (optional)** lets you check the Worker first.
 
 The token and keys are request-only: they are never stored in the browser, the
 address bar, templates or the session config. The default deploy helper is the
@@ -149,7 +156,7 @@ indented under it and shows only then, again keeping its value while hidden.
 
 Interview settings for the call:
 
-- **Interview voice model** is the OpenAI voice model, `gpt-live-1.1` by
+- Choose the participant model in **AI → Voice interview**. The OpenAI model is `gpt-live-1.1` by
   default; `gpt-live-1` stays a choice. The default isn't saved, so a session
   left on it runs its Worker's default (`gpt-live-1` on a Worker too old for
   `gpt-live-1.1`, which isn't listed there).
@@ -180,8 +187,13 @@ Interview settings for the call:
   or party or union membership.
 
 Open **Participation** → **Interview settings** → **AI drafts and research**
-to choose what to share and what to measure. Opening this section leaves
-the choices unchanged.
+to choose what to share and what to measure.
+
+- **Enable AI draft research** starts off for new sessions. With it off, participants
+  can still review AI drafts. The session accepts no new draft comparisons.
+  Previously submitted answers and research stay in place. Switching research
+  on reveals the following choices and starts with sharing unchecked.
+  This switch requires Session Worker 0.9.68 or later.
 
 - **Share AI draft changes for research by default**
   (`interviewMode.shareDraftChangesByDefault`) starts off for new sessions.
@@ -426,9 +438,12 @@ People who use their own OpenRouter key in the session are held to the same
 choice. Changing it signs no one out. A Worker that applies it lists
 `openrouter_zdr_v1`; Create stops, and says so, where the box is ticked and
 the session's Worker is older, and the choice is not saved at all while no
-use is on OpenRouter. Unticked, OpenRouter may pass a request to any provider. Reading context PDFs and images still needs
-Claude or OpenAI as the everyday model: with another, the set-up page offers
-no **Analyze with the session’s AI** tick and adds the file unread.
+use is on OpenRouter. Unticked, OpenRouter may pass a request to any provider.
+
+For PDFs and images, the session can extract text with OpenAI or Claude
+as the Everyday provider. If only Thinking supports PDFs, you can still use
+a PDF for question suggestions. Check the file’s **Analyze with the
+session’s AI** option before sending it.
 
 The settings page shows the same table, each use with its own provider and
 model, and the Session Agent's row also where only the session's groups have
@@ -775,6 +790,11 @@ Access and identity.) Queued Group drafts collapse independently while preservin
 their edits. Each draft supports a name, description, image URL or local image
 file, tags, public HTTPS reference URLs, member limit, self-join deadline,
 group-admin address, join mode, and member visibility.
+
+Choose **Add group category** to organise groups under a label. For example,
+create **Region** and add Africa, Asia and Europe under it. Each group has
+its own membership and rules. The category becomes its first tag. The session
+groups the list when it has more than one category, including **Other groups**.
 
 When you set up groups by voice, the assistant asks who can join. Choose
 any signed-in participant, one-use invitations, a shared password or members
@@ -1485,12 +1505,17 @@ microphone waveform and the changes since the call started. Open
 **Transcript** to read the conversation grouped by speaker. If reduced
 motion is on or audio visualisation is unavailable, look for **Listening**.
 
-The browser calls OpenAI directly with the key, and nothing goes to any other
-host: not the Session Worker, the deploy helper or this site. On Live the key
-opens the call (`POST /v1/live/sessions`), since Live has no short-lived secret
-for browsers; on Realtime the key makes a ten-minute secret, and only the
-secret opens the call. Each minute is charged to the key; the "?" gives
-OpenAI's prices and the date they were read.
+The browser connects directly to OpenAI for the setup call. The call uses
+your OpenAI key and shares your voice and draft with OpenAI, including
+when you use OpenRouter for session text. Changing the participant voice
+model in **AI** leaves this setup call unchanged.
+
+Ask what a setting does or how two choices differ. The assistant has
+instructions to explain the current choice before making any requested
+change. For privacy and access changes, check the proposal and choose
+**Apply changes** or say “Confirm changes”. You can cancel, or ask for an
+explanation first. Editing the form or ending the call cancels a pending
+request. Check the draft before creating the session.
 
 The voice first asks what the session is for, who takes part and what gets
 decided. Ask it to draft named groups, add or edit questions, set an end
@@ -1509,11 +1534,13 @@ Relative deadlines use the browser's calendar and time zone. Check the
 displayed local date and time in **Participation**. If you ask for public
 results, **Anyone can see all answers** lets signed-out visitors read each
 answer. Public results require unencrypted storage. Asking to switch hosting
-alone cannot make answers public or turn off encryption. For the Session
-Agent, you can choose admins only, or give everyone signed in or one named
-group general or detailed answers. With Session Worker encryption, choose
-default read access or admins only. Use the page for custom access and audience
-rules, contract addresses, accounts, file uploads and credentials.
+alone cannot make answers public or turn off encryption.
+
+You can change **Public link**, the Session Agent’s audiences and custom
+Worker encryption rules by voice. Name groups and refer to existing token rules
+by number. You can also change who can see a file you selected and whether
+AI may analyse it. Enter new contract addresses, account details and keys on
+the page. Choose files, sign in and confirm publication yourself.
 
 The changes list links to the edited sections. Review questions and their
 answer choices, then edit or remove any drafts before publishing. Draft
@@ -1566,7 +1593,7 @@ A session can measure how well people's own AI assistants predict their
 answers ([agent-fidelity.md](agent-fidelity.md)):
 
 1. Enable **Voice interviews and AI prefill**. Open **Interview settings**
-   → **AI drafts and research**. Turn on **Show participants how well their
+   → **AI drafts and research** and enable research. Turn on **Show participants how well their
    AI predicted them** to give each participant a private score. If you
    want to compare unaided answers, choose a proportion under **Hidden AI
    drafts**. Only participants who share for research get hidden drafts.

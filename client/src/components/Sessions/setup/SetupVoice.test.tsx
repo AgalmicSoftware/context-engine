@@ -7,6 +7,8 @@ import {
   startSessionRealtimeInterview,
   type RealtimeInterviewSession,
 } from '../../../utilities/audio/realtimeInterviewClient';
+import { defaultSessionSetupProfile } from './sessionSetupProfile';
+import { applySessionTemplateToDraft } from '../sessionWizardDraftState';
 import SetupVoice from './SetupVoice';
 import { SetupJustChanged, SetupSection } from './SetupPrimitives';
 
@@ -56,6 +58,148 @@ const setup = ({ model = 'gpt-realtime-2.1', draft = DRAFT }: { model?: SetupVoi
 describe('Talk it through on the page', () => {
   beforeEach(() => {
     start.mockReset();
+  });
+
+  it('keeps private changes pending until a real reply and drops a stale proposal after a keyboard edit', async () => {
+    const h = setup();
+    const form = { groups: [], onGroups: jest.fn(), onOptions: jest.fn(), directoryAvailable: true };
+    const renderDraft = (name: string) =>
+      h.view.rerender(
+        <SetupVoice
+          {...h.props}
+          draft={{ ...DRAFT, sessionModeProfile: defaultSessionSetupProfile(), sessionName: name }}
+          form={form}
+        />,
+      );
+    renderDraft('Library hours');
+    await h.connected();
+    const emit = (event: Record<string, unknown>) =>
+      act(() => {
+        h.options().onEvent?.(event, () => true);
+      });
+    let serial = 0;
+    const call = (name: string, args: object = {}) =>
+      emit({
+        type: 'response.done',
+        response: {
+          output: [{ type: 'function_call', call_id: String(++serial), name, arguments: JSON.stringify(args) }],
+        },
+      });
+    const reply = (id: string, text: string) => {
+      emit({ type: 'input_audio_buffer.committed', item_id: id });
+      emit({ type: 'conversation.item.input_audio_transcription.completed', item_id: id, transcript: text });
+    };
+    reply('old', 'Confirm changes.');
+    call('set_options', { publicLink: false });
+    expect(screen.getByTestId('ce-setup-voice-review')).toHaveTextContent(/Public link.*Off/);
+    expect(form.onOptions).not.toHaveBeenCalled();
+    call('confirm_changes');
+    expect(form.onOptions).not.toHaveBeenCalled();
+    call('set_options', { publicLink: false });
+    reply('no', 'Do not confirm changes.');
+    call('confirm_changes');
+    expect(form.onOptions).not.toHaveBeenCalled();
+    call('set_options', { publicLink: false });
+    reply('first', 'Confirm changes.');
+    renderDraft('A different draft');
+    call('confirm_changes');
+    expect(form.onOptions).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('ce-setup-voice-review')).toBeNull();
+    call('set_options', { publicLink: false });
+    reply('second', 'Confirm changes.');
+    call('confirm_changes');
+    call('confirm_changes');
+    expect(form.onOptions).toHaveBeenCalledTimes(1);
+    expect(form.onOptions).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionName: 'A different draft', sessionDirectory: 'off' }),
+    );
+  });
+
+  it('shows the value or clearing of every field in a combined request for review', async () => {
+    const h = setup();
+    const form = { groups: [], onGroups: jest.fn(), onOptions: jest.fn(), directoryAvailable: true };
+    h.view.rerender(
+      <SetupVoice
+        {...h.props}
+        draft={{
+          ...DRAFT,
+          sessionModeProfile: defaultSessionSetupProfile(),
+          sessionEndsAt: '2099-06-01T15:00:00.000Z',
+        }}
+        form={form}
+      />,
+    );
+    await h.connected();
+    act(() => {
+      h.options().onEvent?.(
+        {
+          type: 'response.done',
+          response: {
+            output: [
+              {
+                type: 'function_call',
+                call_id: 'a',
+                name: 'set_fields',
+                arguments: JSON.stringify({ sessionName: 'Afternoons', sessionEndsAt: '' }),
+              },
+              {
+                type: 'function_call',
+                call_id: 'b',
+                name: 'set_options',
+                arguments: JSON.stringify({ publicLink: false, agentInstructions: 'Reply in French.' }),
+              },
+            ],
+          },
+        },
+        () => true,
+      );
+    });
+    const review = screen.getByTestId('ce-setup-voice-review');
+    expect(review).toHaveTextContent(/Name.*Afternoons/);
+    expect(review).toHaveTextContent(/End time.*None/);
+    expect(review).toHaveTextContent(/Public link.*Off/);
+    expect(review).toHaveTextContent(/Instructions for AI agents.*Reply in French/);
+    expect(form.onOptions).not.toHaveBeenCalled();
+    expect(h.props.onApply).not.toHaveBeenCalled();
+  });
+
+  it('shows research sharing for review, allows cancellation and discards pending changes on hang-up', async () => {
+    const h = setup();
+    await h.connected();
+    const propose = (id: string) =>
+      act(() => {
+        h.options().onEvent?.(
+          {
+            type: 'response.done',
+            response: {
+              output: [
+                {
+                  type: 'function_call',
+                  call_id: id,
+                  name: 'set_fields',
+                  arguments: JSON.stringify({
+                    interviewMode: { researchEnabled: true, shareDraftChangesByDefault: true },
+                  }),
+                },
+              ],
+            },
+          },
+          () => true,
+        );
+      });
+    propose('1');
+    const review = () => screen.getByTestId('ce-setup-voice-review');
+    expect(review()).toHaveTextContent(/research.*On/i);
+    fireEvent.click(within(review()).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByTestId('ce-setup-voice-review')).toBeNull();
+    expect(h.props.onApply).not.toHaveBeenCalled();
+    propose('2');
+    fireEvent.click(within(review()).getByRole('button', { name: 'Apply changes' }));
+    expect(h.props.onApply).toHaveBeenCalledTimes(1);
+    propose('3');
+    fireEvent.click(screen.getByRole('button', { name: 'Hang up' }));
+    expect(screen.queryByTestId('ce-setup-voice-review')).toBeNull();
+    expect(h.props.onApply).toHaveBeenCalledTimes(1);
   });
 
   it('opens a call on the page’s key, briefed to ask what the session is for', async () => {
@@ -193,6 +337,29 @@ describe('Talk it through on the page', () => {
     expect(screen.getByTestId('ce-setup-voice-changes')).toHaveTextContent('Description When should the library open?');
   });
 
+  it('reads choices without marking a change and takes a voice model change to AI', async () => {
+    const h = setup();
+    await h.connected();
+    const send = jest.fn(() => true);
+    const ask = (name: string, args: object) =>
+      act(() => {
+        const item = { type: 'function_call', call_id: name, name, arguments: JSON.stringify(args) };
+        h.options().onEvent?.({ type: 'response.done', response: { output: [item] } }, send);
+      });
+    ask('read_draft', {});
+    expect(h.props.onApply).not.toHaveBeenCalled();
+    expect(h.props.onChanged).not.toHaveBeenCalled();
+    const interviewMode = { realtimeModel: 'gpt-live-1' };
+    ask('set_fields', { interviewMode });
+    expect(h.props.onChanged).toHaveBeenLastCalledWith(['ai']);
+    h.view.rerender(
+      <SetupVoice {...h.props} draft={{ ...DRAFT, interviewMode: { ...DRAFT.interviewMode, ...interviewMode } }} />,
+    );
+    const changes = screen.getByTestId('ce-setup-voice-changes');
+    expect(changes).toHaveTextContent('Interview voice model gpt-live-1');
+    expect(changes).not.toHaveTextContent('Participation');
+  });
+
   it('tells the editor which of two identical questions the voice removed', async () => {
     const question = { prompt: 'Same question?', type: 'freeform' };
     const h = setup({ draft: draftOf({ questions: [question, { ...question }] }) });
@@ -212,7 +379,13 @@ describe('Talk it through on the page', () => {
     const onGroups = jest.fn();
     const onOptions = jest.fn();
     const form = { groups: [], onGroups, onOptions };
-    h.view.rerender(<SetupVoice {...h.props} draft={DRAFT} form={form} />);
+    let draft: Record<string, unknown> = { ...DRAFT };
+    const render = () => h.view.rerender(<SetupVoice {...h.props} draft={draft} form={form} />);
+    h.props.onApply.mockImplementation((given) => {
+      draft = applySessionTemplateToDraft(given, draft);
+      render();
+    });
+    render();
     await h.connected();
     const send = jest.fn((_message: unknown) => true);
     let id = 0;
@@ -240,6 +413,12 @@ describe('Talk it through on the page', () => {
         send,
       ),
     );
+    expect(onGroups).not.toHaveBeenCalled();
+    expect(onOptions).not.toHaveBeenCalled();
+    const proposed = screen.getByTestId('ce-setup-voice-review');
+    expect(proposed).toHaveTextContent(/Slide.*Handlebars/);
+    expect(proposed).toHaveTextContent('Anyone can see all answers');
+    fireEvent.click(within(proposed).getByRole('button', { name: 'Apply changes' }));
     expect(onGroups.mock.calls[0][0]).toMatchObject([{ label: 'Slide' }, { label: 'Handlebars' }]);
     const updated = onOptions.mock.calls[0][0];
     expect(updated.questions).toHaveLength(2);

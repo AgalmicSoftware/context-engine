@@ -62,9 +62,11 @@ aliases `gpt-realtime-2.1`, `gpt-realtime-2.1-mini`, `gpt-realtime-2`, and
 `gpt-realtime-1.5`, which keep the Realtime multipart call contract. Worker
 config writes reject any other value, and an unsupported stored value runs as
 `gpt-live-1`. The provider is OpenAI.
-Session creators set the model in `/new` under **Participation** → **Interview
-settings** → **Interview voice model**. The **Voice interviews and AI prefill**
-checkbox in the same section is the `interviewModeEnabled` switch.
+In **Participation**, turn on **Voice interviews and AI prefill**
+(`interviewModeEnabled`). Choose the participant model in **AI → Voice
+interview**. If an older Worker locks the model table, use
+**Participation → Interview settings → Interview voice model**.
+This choice has no effect on the organiser’s **Talk it through** setup call.
 
 The Interview header shows a colored status pill, such as Ready, Connecting,
 Listening, Paused, Ending, Preparing responses…, Review drafts or Error.
@@ -148,7 +150,7 @@ Session `interviewMode` settings are available under **Participation** on `/new`
 
 | Setting | Default | Behavior |
 | --- | --- | --- |
-| `openingMode` | `auto` | Generate an opening from session information and public questions; `owner` uses the owner's text. |
+| `openingMode` | `auto` | Generate an opening using the description, public questions and eligible shared context. The owner option uses the organiser’s text. |
 | `openingPrompt` | empty | Owner-written opening, required in owner mode. |
 | `steeringPrompt` | empty | Optional owner-authored guidance inserted into the live interviewer instructions before the opening question; capped at 3000 characters. |
 | `autoRegenerate` | `false` | Refresh the generated opening when enough questions have been added. |
@@ -158,6 +160,7 @@ Session `interviewMode` settings are available under **Participation** on `/new`
 | `recordingQuestionCount` | `3` | The most draft questions a Group Conversation recording asks for, from 1 to 10 (**Group recording questions**). Changing it needs a Session Worker from 0.9.6 on. |
 | `recordingQuestionTiming` | `end` | When those drafts are written: `end` once the recording stops, `chunk` after each transcribed three-minute part. Changing it needs a Session Worker from 0.9.6 on. |
 | `allowManualRefresh` | `true` | Enable **Regenerate interview opening** for session admins. |
+| `researchEnabled` | `false` in new setups | Enables draft comparisons, research sharing and score settings. Existing sessions without this key retain their earlier behaviour. Requires Session Worker 0.9.68 or later. |
 | `shareDraftChangesByDefault` | `false` in new setups | Sets the initial **Share for research** choice. Existing sessions without a value keep the earlier `true` default. Saved per-question choices take precedence. |
 | `researchDetail` | `minimal` | What a shared draft comparison keeps: `minimal` has no AI notes or drafted text; `full` adds them and drafts for skipped questions. `full` needs a Session Worker newer than 0.8.0. |
 | `keepDraftTextForAdmins` | `false` | At minimal detail, keep the AI's drafted answer and comment for config admins to download, for people who allow it. Needs a Session Worker from 0.9.6 on; see [AI draft text for admins](session-interview-research.md#ai-draft-text-for-admins). |
@@ -174,7 +177,7 @@ Session `interviewMode` settings are available under **Participation** on `/new`
 
 **AI drafts and research** groups the sharing preference, hidden drafts, private scores and admin results. Each is set separately. The smallest reporting group appears only while admin results are enabled. Turning off admin results restores the five-person minimum.
 
-Auto mode generates on the first Interview opening with available public questions and permitted session AI access. No separate admin setup step is needed for an open AI-enabled session. An empty bank waits until questions exist. The Worker uses the session's AI provider and key and caches the result at `session:<slug>:interview-opening`, with the generation time and baseline question count, separately from owner configuration. The default reuses this opening even as the bank grows; enabling regeneration checks the threshold on the next Interview opening. For example, 42 questions require nine additions at 20%. A failed refresh retains the previous opening. Initial failure visibly falls back to an existing session question.
+Auto mode generates on the first Interview opening with available public questions and permitted session AI access. No separate admin setup step is needed for an open AI-enabled session. An empty bank waits until questions exist. The Worker uses the session's AI provider and key and caches the result at `session:<slug>:interview-opening`, with the generation time and baseline question count, separately from owner configuration. The Worker checks eligible shared context before reusing an opening. Only material everyone can read and AI may use is eligible, up to 4,000 characters. It excludes restricted files and honours analysis opt-outs. The live interviewer’s context setting remains separate. By default a growing question bank alone leaves the opening in place. Enabling regeneration checks the threshold on the next interview. For example, 42 questions require nine additions at 20%. A failed refresh retains the previous opening. Initial failure visibly falls back to an existing session question.
 
 Live updates use [`session.instructions.append`](https://developers.openai.com/api/reference/typescript/resources/live); supported legacy sessions use [`conversation.item.create` system messages](https://developers.openai.com/api/reference/typescript/resources/realtime). These updates never restart the conversation or replace its opening. Pause and Stop cancel polling and discard late results. Discovery uses the existing public catalog's visibility checks and 100-question limit; private questions are not added through this public discovery path. There are no edit-based or scheduled regeneration conditions.
 

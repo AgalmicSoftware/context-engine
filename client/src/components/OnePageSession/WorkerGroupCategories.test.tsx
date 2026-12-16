@@ -2,9 +2,13 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AgentClientLoginEnvelope } from '../../utilities/session/agentClientLogin';
 import type { WorkerGroup } from '../../domains/worker/workerGroupPorts';
+import {
+  buildPendingWorkerGroupInput,
+  createPendingWorkerGroupDraft,
+} from '../Sessions/sessionWizardPendingWorkerGroups';
 import WorkerGroupMembershipPanel from './WorkerGroupMembershipPanel';
 import { DEFAULT_NEW_SESSION_SBT_TAGS } from '../Sessions/sessionWizardDraftState';
-import { groupWorkerGroupsByCategory, UNCHOSEN_GROUP_TAGS } from './workerGroupCategoryOrder';
+import { groupWorkerGroupsByCategory } from './workerGroupCategoryOrder';
 
 const SESSION_ID = '0x11111111111111111111111111111111';
 const envelope: AgentClientLoginEnvelope = {
@@ -83,6 +87,14 @@ const setWide = (wide: boolean) => {
 };
 
 describe('groupWorkerGroupsByCategory', () => {
+  it('keeps categories named after default tags when the organiser creates a session', () => {
+    const entries = ['Location', 'Demographic'].map((category, i) => {
+      const draft = createPendingWorkerGroupDraft(['Canada', 'Adults'][i], { category });
+      const made = buildPendingWorkerGroupInput({ draft, defaultTags: DEFAULT_NEW_SESSION_SBT_TAGS.split(', ') });
+      return { group: group(made.groupId, made.label, made.tags || []), isMember: false };
+    });
+    expect(groupWorkerGroupsByCategory(entries).map(({ name }) => name)).toEqual(['Demographic', 'Location']);
+  });
   it('orders categories A–Z by name, with catch-alls and untagged groups last', () => {
     const categories = groupWorkerGroupsByCategory(GROUPS.map((entry) => ({ group: entry, isMember: false })));
     expect(categories.map(({ name }) => name)).toEqual(['Region', 'Role', 'Stance', 'Other groups']);
@@ -100,7 +112,7 @@ describe('groupWorkerGroupsByCategory', () => {
   });
 
   it("puts a group still carrying the create form's untouched default tags with the untagged ones", () => {
-    expect(UNCHOSEN_GROUP_TAGS.join(', ')).toBe(DEFAULT_NEW_SESSION_SBT_TAGS);
+    expect(DEFAULT_NEW_SESSION_SBT_TAGS).toBe('group, event, idea, demographic, location');
     const tagged = [
       group('a', 'A', ['Location', 'idea', 'event', 'group', 'demographic']),
       group('b', 'B', ['group', 'event', 'idea', 'demographic']),

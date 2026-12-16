@@ -277,6 +277,7 @@ const SessionSettingsPage = ({
         ? tr('Correct the contract addresses or confirm them before saving.')
         : '';
 
+  const canEditModels = onChain || workerMergesAi(saved);
   const updateDraft = (path: string[], value: unknown) =>
     setDraft((prev) => {
       const next = JSON.parse(JSON.stringify(prev));
@@ -429,7 +430,13 @@ const SessionSettingsPage = ({
     const next = keepSettingsWorkerRefuses(applied.draft, draft, { ...support.participation, ...support.results });
     // An on-chain session's questions are published from its session page.
     if (onChain) next.questions = draft.questions;
-    // The new-session opt-in default applies only to new sessions. A partial template keeps this session's choice.
+    // Partial templates do not change the session's research choices.
+    if (given.interviewMode?.researchEnabled === undefined) {
+      next.interviewMode = {
+        ...asRecord(next.interviewMode),
+        researchEnabled: asRecord(draft.interviewMode).researchEnabled,
+      };
+    }
     if (given.interviewMode?.shareDraftChangesByDefault === undefined) {
       next.interviewMode = {
         ...asRecord(next.interviewMode),
@@ -661,14 +668,18 @@ const SessionSettingsPage = ({
                     <SettingsQuestionListFields
                       draft={draft}
                       onChange={updateDraft}
-                      listsLockedReason={onChain || workerMergesAi(saved) ? '' : LISTS_LOCKED_REASON}
+                      listsLockedReason={canEditModels ? '' : LISTS_LOCKED_REASON}
                     />
                   ) : null}
                 </>
               }
             />
             <SetupGroupsSection {...section('groups')} {...support.groups} />
-            <SetupParticipationSection {...section('participation')} {...support.participation} />
+            <SetupParticipationSection
+              {...section('participation')}
+              {...support.participation}
+              modelInAi={canEditModels}
+            />
             <SetupResultsSection
               {...section('results')}
               {...support.results}
@@ -730,8 +741,9 @@ const SessionSettingsPage = ({
               onChange={updateDraft}
               open={openSections.ai}
               onToggle={() => setOpenSections((prev) => ({ ...prev, ai: !prev.ai }))}
-              lockedReason={onChain || workerMergesAi(saved) ? '' : AI_LOCKED_REASON}
+              lockedReason={canEditModels ? '' : AI_LOCKED_REASON}
               {...support.ai}
+              gptLive11Supported={support.participation.gptLive11Supported}
               workerHosted={!onChain}
               groupAgents={!onChain && !!saved?.groupAgents}
               analysisCard={

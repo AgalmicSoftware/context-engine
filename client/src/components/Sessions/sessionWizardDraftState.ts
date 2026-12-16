@@ -1,3 +1,4 @@
+import { DEFAULT_GROUP_TAGS } from '../../utilities/session/workerGroupTags';
 import { normalizeInterviewSettings } from '../../../../shared/interviewSettings.mjs';
 import { normalizeResultsAnalysisSettings } from '../../../../shared/resultsAnalysisSettings.mjs';
 import type { SessionTemplate, SessionTemplateGiven } from '../../../../shared/sessionTemplate.mjs';
@@ -41,7 +42,7 @@ import { serializePendingWorkerGroupDrafts } from './sessionWizardPendingWorkerG
 
 const { getPathRpcUrl } = rpcDefaults;
 
-export const DEFAULT_NEW_SESSION_SBT_TAGS = 'group, event, idea, demographic, location';
+export const DEFAULT_NEW_SESSION_SBT_TAGS = DEFAULT_GROUP_TAGS.join(', ');
 
 const deepClone = <T>(obj: T): T => JSON.parse(JSON.stringify(obj ?? {}));
 const mergeSessionWizardDraftDeep = (target: AnyRecord, source: AnyRecord): AnyRecord => {
@@ -196,9 +197,11 @@ export const normalizeSessionWizardDraftShape = (draftIn: AnyRecord = {}): AnyRe
     draft.interviewModeEnabled = typeof interviewMode.enabled === 'boolean' ? interviewMode.enabled : true;
   }
   draft.interviewMode = {
-    ...normalizeInterviewSettings(interviewMode),
+    ...normalizeInterviewSettings({ researchEnabled: false, shareDraftChangesByDefault: false, ...interviewMode }),
     // Old or invalid cache entries must never opt a new draft into sharing.
-    shareDraftChangesByDefault: interviewMode.shareDraftChangesByDefault === true,
+    researchEnabled: interviewMode.researchEnabled === true,
+    shareDraftChangesByDefault:
+      interviewMode.researchEnabled === true && interviewMode.shareDraftChangesByDefault === true,
     enabled: draft.interviewModeEnabled !== false,
     provider: REALTIME_INTERVIEW_PROVIDER,
     realtimeModel: normalizeRealtimeInterviewModel(interviewMode.realtimeModel),
@@ -259,6 +262,7 @@ export const buildSessionWizardDefaultTemplate = (): AnyRecord => {
   draft.interviewModeEnabled = true;
   draft.interviewMode = {
     ...normalizeInterviewSettings(draft.interviewMode),
+    researchEnabled: false,
     shareDraftChangesByDefault: false,
     enabled: true,
     provider: REALTIME_INTERVIEW_PROVIDER,

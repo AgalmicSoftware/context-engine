@@ -11,6 +11,7 @@ import {
 } from '../../utilities/web3/web3.testUtils';
 import {
   E2E_TESTIDS,
+  workerCapabilitiesReply,
   act,
   createPendingFeaturedDraft,
   deployVerifiedWorkerForCurrentDraft,
@@ -132,6 +133,7 @@ const mockPictureSessionWorker = () => {
         }),
       };
     }
+    if (normalizedUrl.includes('/capabilities?')) return workerCapabilitiesReply();
     if (normalizedUrl.endsWith('/admin/set-config')) {
       written.config = JSON.parse(String(init.body || '{}')).config;
       return { ok: true, status: 200, json: async () => ({ ok: true }) };
@@ -506,6 +508,7 @@ describe('SessionWizard publish boundary rendering', () => {
           }),
         };
       }
+      if (normalizedUrl.includes('/capabilities?')) return workerCapabilitiesReply();
       if (normalizedUrl.endsWith('/admin/set-config')) {
         persistedConfig = JSON.parse(String(init.body || '{}')).config;
         return { ok: true, status: 200, json: async () => ({ ok: true }) };
@@ -648,6 +651,7 @@ describe('SessionWizard publish boundary rendering', () => {
           }),
         };
       }
+      if (normalizedUrl.includes('/capabilities?')) return workerCapabilitiesReply();
       if (normalizedUrl.endsWith('/admin/set-config')) {
         persistedConfig = JSON.parse(String(init.body || '{}')).config;
         return { ok: true, status: 200, json: async () => ({ ok: true }) };

@@ -12,6 +12,7 @@ export type InterviewSettings = {
   followNewQuestions: boolean;
   suggestQuestions: boolean;
   allowManualRefresh: boolean;
+  researchEnabled: boolean;
   shareDraftChangesByDefault: boolean;
   researchDetail: 'minimal' | 'full';
   keepDraftTextForAdmins: boolean;

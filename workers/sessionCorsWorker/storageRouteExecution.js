@@ -92,7 +92,7 @@ import { toStr } from './stringCoercion.js';
 import { answerVersionStamp, compareIdentity } from './answerVersionStamp.js';
 import { sessionAnswersRouted, usesCoordinatorAnswers } from './answerStoreBinding.js';
 import { SESSION_ANSWERS_PATH, sessionAnswersPage } from './sessionAnswersRoute.js';
-import { answerPayloadForReader, readsResearchFields } from './researchFieldAccess.js';
+import { answerPayloadForReader, carriesDraftResearch, readsResearchFields } from './researchFieldAccess.js';
 import {
   isStorageReadLimitError, jsonByteLength, parseStorageExportCursor, readStorageBytesBounded,
   STORAGE_EXPORT_PAGE_LIMITS, StorageReadLimitError, storageExportCursor,
@@ -3439,13 +3439,21 @@ export const storageRoute = async ({
     if (!checked.ok) return responseJson(deps, { error: checked.error }, checked.status, baseHeaders);
     // A record says which session it was made for. One made for another session would be stored here and
     // then left out by every reader, so it is refused as it arrives; one that names none is taken as before.
-    if (checked.payload && [checked.payload, ...(Array.isArray(checked.payload.responses) ? checked.payload.responses : [])]
-      .some((record) => namesAnotherSession(record, slug, config))) {
+    const records = checked.payload
+      ? [checked.payload, ...(Array.isArray(checked.payload.responses) ? checked.payload.responses : [])] : [];
+    if (records.some((record) => namesAnotherSession(record, slug, config))) {
       const noun = { questions: 'question', surveys: 'survey' }[trim(payload.resource)] || 'answer';
       return responseJson(deps, {
         error: `This ${noun} was made for another session, so it was not saved here. Reload the page and try again.`,
         reason: 'record_names_another_session',
       }, 400, baseHeaders);
+    }
+    if (trim(payload.resource) === 'responses' && config?.interviewMode?.researchEnabled === false &&
+        records.some(carriesDraftResearch)) {
+      return responseJson(deps, {
+        error: 'AI draft research is off for this session. Reload the page and submit without sharing drafts.',
+        reason: 'interview_research_disabled',
+      }, 422, baseHeaders);
     }
     // A link that signs someone in is for one person: nothing the session stores may carry one,
     // neither a record nor a text file such as a context note, nor the tags stored beside either.

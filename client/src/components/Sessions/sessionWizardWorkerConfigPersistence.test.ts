@@ -367,8 +367,8 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
     const fetchImpl = jest
       .fn()
       .mockResolvedValueOnce(jsonResponse(404, { error: 'Session not found.' }))
-      .mockResolvedValueOnce(jsonResponse(200, { features: ['analysis_card_v1'] }))
-      .mockResolvedValueOnce(jsonResponse(200, { features: ['analysis_card_v1'] }))
+      .mockResolvedValueOnce(jsonResponse(200, { features: ['analysis_card_v1', 'interview_research_v1'] }))
+      .mockResolvedValueOnce(jsonResponse(200, { features: ['analysis_card_v1', 'interview_research_v1'] }))
       .mockResolvedValueOnce(jsonResponse(200, { ok: true }))
       .mockResolvedValueOnce(jsonResponse(200, { config: persistedConfig }));
 
@@ -940,6 +940,34 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
       'off',
     );
     expect(await zdr({ models: { fast: router, thinking: router } }, ['worker_groups'])).toBe('no key');
+  });
+
+  it('keeps research off or stops for an update before saving to an older Worker', async () => {
+    const config = {
+      ...baseConfig(),
+      interviewMode: { ...baseConfig().interviewMode, researchEnabled: false, shareDraftChangesByDefault: false },
+    };
+    const start = (features: string[] | null, retry = false) =>
+      withStoredConfigKept({
+        config,
+        workerOrigin: WORKER_ORIGIN,
+        slug: 'worker-session',
+        fetchImpl: async (url: RequestInfo | URL) =>
+          String(url).includes('/capabilities')
+            ? features
+              ? jsonResponse(200, { features })
+              : jsonResponse(503, {})
+            : retry
+              ? jsonResponse(200, { config: EXISTS })
+              : jsonResponse(404, {}),
+      });
+    for (const retry of [false, true]) {
+      await expect(start(['answer_store_coordinator_v1'], retry)).rejects.toThrow(/Update the Worker to 0\.9\.68/i);
+      await expect(start(null, retry)).rejects.toThrow(/couldn't be reached/i);
+      await expect(start(['interview_research_v1'], retry)).resolves.toMatchObject({
+        interviewMode: { researchEnabled: false, shareDraftChangesByDefault: false },
+      });
+    }
   });
 
   it('sends the Google sign-in choice where the page states one, and keeps what a session holds', async () => {
@@ -1548,7 +1576,8 @@ describe('persistAndVerifySessionWizardWorkerConfig', () => {
       return { signature: '0xsigned' };
     });
     const fetchImpl = jest.fn(async (url, init) => {
-      if (String(url).includes('/capabilities')) return jsonResponse(200, { features: ['analysis_card_v1'] });
+      if (String(url).includes('/capabilities'))
+        return jsonResponse(200, { features: ['analysis_card_v1', 'interview_research_v1'] });
       return init?.method === 'POST'
         ? jsonResponse(200, { ok: true })
         : jsonResponse(200, { config: persistedPublicConfig });

@@ -120,7 +120,7 @@ const hasOpenRouter = (models: Fields) =>
   ['fast', 'thinking', WORKERS_AI_TASK].some((role) => asRecord(models[role]).provider === 'openrouter');
 
 // A displayed name is usable only if it maps both ways to one draft group. Raw IDs never enter the tool reply.
-function namedGroup(label: unknown, groups: Groups) {
+export function namedGroup(label: unknown, groups: Groups) {
   if (!safeText(label) || !label.trim()) return undefined;
   const name = label.trim().toLowerCase();
   const matches = groups.filter((group) => group.label.trim().toLowerCase() === name);

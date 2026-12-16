@@ -16,11 +16,9 @@ import { SESSION_SETUP_AI_APPS, buildSessionSetupKickoff } from './sessionSetupK
 import styles from './SessionSetup.module.scss';
 import { tr } from '../../../utilities/i18n/translate';
 
-const ABOUT = tr(
-  'Your AI asks about your session, then gives you a link that fills in this page, or JSON to paste under Import. Nothing is created until you review the page and press Create. Add keys here, never in the chat.',
-);
+const ABOUT = tr('Your AI gives you a link or JSON to fill in this draft. Enter keys here, never in the chat.');
 const TALK_ABOUT = tr(
-  'Talk about your session with OpenAI’s voice, which fills in this page as you speak; nothing is created until you press Create. Your OpenAI key is used only in this browser and sent only to OpenAI. A call on gpt-live-1.1 costs $0.05 a minute while active and $0.02 on standby, plus the tokens of the model that edits the draft; on gpt-realtime-2.1, audio costs $32 per million tokens in and $64 out. OpenAI’s prices, read 11 December 2026.',
+  'Ask OpenAI about your options or tell it what to change in the draft. Nothing goes live until you press Create.',
 );
 
 type OpenAiKeyField = {

@@ -1724,6 +1724,8 @@ $muted-text: var(--ce-panel-text-muted);
 
 .groupWizard .pendingWorkerGroupAddRow {
   display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 
   button {
     min-height: 42px;
@@ -1735,6 +1737,11 @@ $muted-text: var(--ce-panel-text-muted);
     font-weight: 800;
   }
 
+  .pendingWorkerGroupsTitle button {
+    background: transparent;
+    color: var(--ce-control-text);
+    border-color: color-mix(in srgb, var(--ce-control-text) 32%, transparent);
+  }
   // Muted rather than faded, so the label stays readable.
   button:disabled {
     cursor: not-allowed;
@@ -1745,7 +1752,80 @@ $muted-text: var(--ce-panel-text-muted);
   }
 }
 
+.groupCategory {
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--ce-control-text) 28%, transparent);
+  border-radius: var(--ce-radius-8);
+
+  .pendingWorkerGroupList {
+    padding: 8px;
+  }
+  .pendingWorkerGroupList > button {
+    background: transparent;
+    color: inherit;
+    border: 1px dashed color-mix(in srgb, var(--ce-control-text) 40%, transparent);
+    border-radius: var(--ce-radius-8);
+    min-height: 42px;
+  }
+}
+.groupCategoryHeader {
+  display: flex;
+  align-items: center;
+  background: color-mix(in srgb, var(--ce-session-accent) 8%, transparent);
+  border-radius: inherit;
+  button {
+    min-height: 44px;
+    min-width: 44px;
+    color: inherit;
+    border: 0;
+    background: transparent;
+  }
+  button:first-child {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+    text-align: start;
+    overflow-wrap: anywhere;
+    span {
+      margin-inline-start: auto;
+    }
+  }
+}
+.groupCategoryEditor,
+.groupCategoryField {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  input,
+  select,
+  button {
+    max-width: 100%;
+    min-width: 0;
+    min-height: 42px;
+  }
+}
+.groupCategoryEditor {
+  padding: 8px;
+  label {
+    display: grid;
+    flex: 1 1 12rem;
+    min-width: 0;
+  }
+}
+.groupCategoryField {
+  margin-bottom: 8px;
+  select {
+    flex: 1 1 8rem;
+  }
+}
 .pendingWorkerGroupList {
+  &[hidden] {
+    display: none;
+  }
+  min-width: 0;
   display: grid;
   gap: 10px;
 }
@@ -1759,6 +1839,29 @@ $muted-text: var(--ce-panel-text-muted);
   background: var(--ce-surface-raised);
 }
 
+.pendingWorkerGroupCard[data-collapsed='true'] {
+  min-width: 0;
+  padding: 3px 6px 3px 12px;
+  .pendingWorkerGroupCardHeader {
+    align-items: center;
+    gap: 6px;
+  }
+  .pendingWorkerGroupCardTitleWrap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: 1;
+    gap: 3px 10px;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+    h4 {
+      font-weight: 700;
+    }
+    span {
+      font-size: 0.88rem;
+    }
+  }
+}
 .pendingWorkerGroupCardHeader {
   display: flex;
   align-items: flex-start;

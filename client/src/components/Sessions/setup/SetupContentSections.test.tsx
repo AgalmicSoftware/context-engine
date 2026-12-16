@@ -46,6 +46,19 @@ const WorkerPrompts = (props: SetupSectionProps) => <SetupAiPrompts {...props} w
 const ChainPrompts = (props: SetupSectionProps) => <SetupAiPrompts {...props} workerHosted={false} />;
 
 describe('setup content sections', () => {
+  it('makes it clear a new session can start empty and flags an unfinished question even when collapsed', () => {
+    const Questions = (props: SetupSectionProps) => <SetupQuestionsSection {...props} open={false} />;
+    render(<Harness initial={{}} Section={Questions} />);
+    const summary = screen.getByTestId('ce-setup-summary-questions');
+    expect(summary).toHaveTextContent(/Optional.*later/);
+    const toggle = screen.getByTestId('ce-setup-question-json-toggle');
+    fireEvent.click(toggle);
+    fireEvent.change(screen.getByTestId('ce-setup-question-json-input'), { target: { value: '[' } });
+    fireEvent.click(toggle);
+    expect(summary).toHaveTextContent(/unfinished/i);
+    expect(summary).not.toHaveTextContent(/Optional/i);
+  });
+
   it('flags unfinished manual and JSON input even with the drawer closed', () => {
     const changed = jest.fn();
     const Questions = (props: SetupSectionProps) => <SetupQuestionsSection {...props} onUnaddedQuestion={changed} />;
@@ -224,7 +237,7 @@ describe('setup content sections', () => {
     const field = screen.getByLabelText('Instructions for AI agents');
     expect(field).toHaveAttribute('maxlength', '8000');
     expect(field).toHaveAccessibleDescription(
-      'Optional Markdown that AI agents read before taking part, such as which group to join or what to focus on. It adds to the site’s guide for agents. Anyone can read it without signing in, at the Session Worker’s /session-config and /llms.txt, so put nothing private in it.',
+      /add to the site’s guide for agents.*Anyone can read them without signing in/,
     );
     expect(screen.getByRole('button', { name: 'About Instructions for AI agents' })).toBeInTheDocument();
     fireEvent.change(field, { target: { value: '# Taking part\n\nJoin the Reviewers group.' } });
@@ -270,7 +283,7 @@ describe('setup content sections', () => {
     const box = screen.getByLabelText('Manual input');
     expect(box).not.toBeChecked();
     expect(box).toHaveAccessibleDescription(
-      'Lets this session’s admins enter answers that were given somewhere else, such as replies to a post. Each one says where it came from.',
+      'Admins can import answers from a post using a separate command-line tool. Each answer links to its source.',
     );
     expect(latest).not.toHaveProperty('manualInputEnabled');
     fireEvent.click(box);

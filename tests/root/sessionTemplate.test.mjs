@@ -102,7 +102,7 @@ test('a template with only its format takes every default', () => {
   assert.equal(template.contextCardsEnabled, false);
   assert.equal(valid({ format, contextCardsEnabled: true }).contextCardsEnabled, true);
   assert.deepEqual(template.interviewMode, {
-    ...DEFAULT_INTERVIEW_SETTINGS, shareDraftChangesByDefault: false, realtimeModel: 'gpt-live-1.1',
+    ...DEFAULT_INTERVIEW_SETTINGS, researchEnabled: false, shareDraftChangesByDefault: false, realtimeModel: 'gpt-live-1.1',
   });
   assert.deepEqual(template.resultsAnalysis, DEFAULT_RESULTS_ANALYSIS_SETTINGS);
   // New sessions default to the current models: Terra and Sol, and gpt-transcribe.

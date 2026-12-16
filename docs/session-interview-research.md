@@ -18,11 +18,17 @@ For a visual overview, see the [interview research diagrams](assets/interview-re
 
 ## Consent Controls
 
-Under **Interview settings** → **AI drafts and research**, organisers
-choose the sharing default, hidden drafts, private scores and admin results
-separately. See [the session setup guide](session-creation-guide.md#measure-how-well-ai-represents-participants).
+Open **Interview settings** → **AI drafts and research**. New sessions
+start with **Enable AI draft research** off. While off, the session accepts no
+new comparisons and the sharing option stays hidden. People can still use
+AI drafts and disclose AI assistance. Existing submissions stay intact.
+Older sessions without an explicit switch retain their earlier behaviour.
 
-Interview review exposes two independent choices under the initially collapsed
+Enabling research reveals separate controls for the sharing default, hidden
+drafts, private scores and admin results. Sharing begins unchecked unless the
+organiser changes that setting. See [the session setup guide](session-creation-guide.md#measure-how-well-ai-represents-participants).
+
+When research is enabled, interview review offers two independent choices with the initially collapsed
 **AI submission info** dropdown. It also contains the metadata disclosure and,
 when available, the optional responder-name checkbox. Expanding it does not
 change consent.

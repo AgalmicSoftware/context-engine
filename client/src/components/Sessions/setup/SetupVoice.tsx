@@ -30,7 +30,7 @@ import {
   VOICE_SETUP_OPENING,
   buildVoiceSetupBrief,
   buildVoiceSetupDelegateBrief,
-  runVoiceSetupTool,
+  type VoiceSetupOutcome,
 } from './voiceSetupBrief';
 import {
   ACCESS_BRIEF,
@@ -39,6 +39,8 @@ import {
   groupAccessCall,
   type GroupAccess,
 } from './groupAccessVoice';
+import { voiceDraftCall, type DraftProposal } from './voiceDraftCall';
+import { VoiceChangeReview } from './VoiceChangeReview';
 import setupStyles from './SessionSetup.module.scss';
 import styles from './SetupVoice.module.scss';
 
@@ -62,6 +64,9 @@ const SECTION_OF: Record<string, SetupSectionKey> = {
   questionsGenPrompt: 'ai',
   analysisCardEnabled: 'ai',
 };
+
+const sectionForChange = ({ path }: { path: string }): SetupSectionKey =>
+  path === 'interviewMode.realtimeModel' ? 'ai' : SECTION_OF[path.split('.')[0]];
 
 type Phase = 'connecting' | 'live' | 'ended' | 'dropped' | 'micRefused' | 'noMic' | 'micBusy' | 'failed';
 
@@ -104,6 +109,8 @@ type Props = {
   access?: GroupAccess;
   /** Only available on /new. Credentials and publication are outside these controls. */
   form?: Omit<VoiceForm, 'draft'> & {
+    onWorker?: (next: NonNullable<VoiceForm['worker']>) => void;
+    onAnalysis?: (index: number, enabled: boolean) => void;
     onOptions: (next: VoiceForm['draft']) => void;
     onGroups: (next: NonNullable<VoiceForm['groups']>) => void;
   };
@@ -122,6 +129,8 @@ export default function SetupVoice({ apiKey, model, draft, form, access, onApply
   const [error, setError] = useState('');
   // A change OpenAI could not make during the call; the voice may not say so itself.
   const [missed, setMissed] = useState('');
+  const [review, setReview] = useState<DraftProposal[]>([]);
+  const reviewRef = useRef<ReturnType<typeof voiceDraftCall> | null>(null);
   const [turns, setTurns] = useState<RealtimeInterviewTurn[]>([]);
   const [showTranscript, setShowTranscript] = useState(false);
   const [startedFrom, setStartedFrom] = useState<SessionTemplate | null>(null);
@@ -171,28 +180,31 @@ export default function SetupVoice({ apiKey, model, draft, form, access, onApply
       setChangedSections((previous) => new Set([...previous, ...sections]));
       props.current.onChanged(sections);
     };
-    const runTool = (name: string, args: string) => {
-      // A call ended or replaced while its answer waited: nothing more from it reaches the page.
-      // i18n-ignore: told to the AI, not shown
-      if (controller.signal.aborted) return JSON.stringify({ ok: false, error: 'The call has ended.' });
+    const apply = (outcome: VoiceSetupOutcome) => {
       const controls = props.current.form;
-      const outcome = runVoiceSetupTool(
-        latestRef.current,
-        name,
-        args,
-        problemRef.current,
-        controls ? formRef.current : undefined,
-      );
       if (controls && outcome.groups) {
         formRef.current.groups = outcome.groups;
         controls.onGroups(outcome.groups);
         mark(['groups']);
       }
       if (controls && outcome.options) {
-        const next = outcome.options.draft;
+        const next = { ...outcome.options.draft };
+        // Options never edit the link. Preserve the one the name just generated.
+        if (Object.hasOwn(formRef.current.draft, 'slug')) next.slug = formRef.current.draft.slug;
         const updated = sessionTemplateFromDraft(next);
         if (updated.ok) latestRef.current = updated.template;
         formRef.current.draft = next;
+        const { analysis, worker } = outcome.options;
+        if (analysis) {
+          controls.onAnalysis?.(analysis.index, analysis.enabled);
+          formRef.current.attachments = formRef.current.attachments?.map((entry, i) =>
+            i === analysis.index ? { ...entry, analyze: analysis.enabled } : entry,
+          );
+        }
+        if (worker) {
+          controls.onWorker?.(worker);
+          formRef.current.worker = worker;
+        }
         controls.onOptions(next);
         mark(outcome.options.sections);
       }
@@ -208,16 +220,23 @@ export default function SetupVoice({ apiKey, model, draft, form, access, onApply
         if (controls) formRef.current.draft = applySessionTemplateToDraft(outcome.given, formRef.current.draft);
         if (outcome.removedQuestionIndex === undefined) props.current.onApply(outcome.given);
         else props.current.onApply(outcome.given, outcome.removedQuestionIndex);
-        mark([
-          ...new Set(
-            Object.keys(given)
-              .map((field) => SECTION_OF[field])
-              .filter(Boolean),
-          ),
-        ]);
+        if (current && latestRef.current) {
+          const edits = diffSessionTemplates(current, latestRef.current);
+          mark([...new Set(edits.map(sectionForChange).filter(Boolean))]);
+        }
       }
-      return outcome.output;
     };
+    const draftCall = voiceDraftCall(
+      () => ({
+        template: latestRef.current,
+        form: props.current.form ? formRef.current : undefined,
+        problem: problemRef.current,
+      }),
+      apply,
+      setReview,
+      controller.signal,
+    );
+    reviewRef.current = draftCall;
     const getUserMedia = (constraints: MediaStreamConstraints) =>
       navigator.mediaDevices.getUserMedia(constraints).catch((reason: unknown) => {
         micError = reason instanceof DOMException ? reason.name : '';
@@ -225,7 +244,8 @@ export default function SetupVoice({ apiKey, model, draft, form, access, onApply
       });
     const currentOptions = props.current.form ? '\n' + JSON.stringify(readVoiceOptions(formRef.current)) : '';
     const management = accessRef.current ? groupAccessCall(() => accessRef.current!, controller.signal) : null;
-    const answer = answerToolCalls(live, management?.run ?? runTool, (reason) => {
+    const handlers = management ?? draftCall;
+    const answer = answerToolCalls(live, handlers.run, (reason) => {
       if (!controller.signal.aborted) setMissed(reason || tr('OpenAI gave no reason.'));
     });
     void startSessionRealtimeInterview({
@@ -241,7 +261,7 @@ export default function SetupVoice({ apiKey, model, draft, form, access, onApply
         },
       }),
       onEvent: (event, send) => {
-        management?.observe(event);
+        handlers.observe(event);
         return answer(event, send);
       },
       audioElement: audioRef.current!,
@@ -292,7 +312,7 @@ export default function SetupVoice({ apiKey, model, draft, form, access, onApply
 
   const changes = startedFrom && template ? diffSessionTemplates(startedFrom, template) : [];
   const changed = new Set(changes.map(({ path }) => path.split('.')[0]));
-  const sections = new Set([...changedSections, ...[...changed].map((field) => SECTION_OF[field]).filter(Boolean)]);
+  const sections = new Set([...changedSections, ...changes.map(sectionForChange).filter(Boolean)]);
   const count = template?.questions.length || 0;
   const date = template?.sessionEndsAt ? new Date(template.sessionEndsAt) : null;
   const details: Array<[SetupSectionKey, string, string?]> = [];
@@ -327,7 +347,9 @@ export default function SetupVoice({ apiKey, model, draft, form, access, onApply
   if (sections.has('results')) details.push(['results', tr('Results visibility'), summarizeResults(asRecord(draft))]);
   if (sections.has('access')) details.push(['access', tr('Access and identity')]);
   if (sections.has('hosting')) details.push(['hosting', tr('Hosting and storage')]);
-  if (sections.has('ai')) details.push(['ai', tr('AI')]);
+  if (changes.some(({ path }) => path === 'interviewMode.realtimeModel'))
+    details.push(['ai', tr('Interview voice model'), template?.interviewMode.realtimeModel]);
+  else if (sections.has('ai')) details.push(['ai', tr('AI')]);
   const goTo = (key: SetupSectionKey) => {
     props.current.onChanged([key]);
     document.getElementById(setupSectionDomId(key))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -442,6 +464,15 @@ export default function SetupVoice({ apiKey, model, draft, form, access, onApply
               </li>
             ))}
         </ol>
+      ) : null}
+      {review.length && !ended ? (
+        <VoiceChangeReview
+          changes={review}
+          decide={(yes) => {
+            const result = reviewRef.current?.decide(yes);
+            if (result && JSON.parse(result).error) setMissed(tr('Review the current draft and ask again.'));
+          }}
+        />
       ) : null}
       {details.length ? (
         <div data-testid="ce-setup-voice-changes">

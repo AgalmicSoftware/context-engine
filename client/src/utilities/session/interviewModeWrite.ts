@@ -8,6 +8,7 @@ import {
 // are newer than some deployed Workers. Leave each out at its shared default, which readers
 // treat the same as a missing key, so other interview settings still save to them.
 const NEWER_INTERVIEW_KEYS = [
+  'researchEnabled',
   'shareDraftChangesByDefault',
   'researchDetail',
   'keepDraftTextForAdmins',

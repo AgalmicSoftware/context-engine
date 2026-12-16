@@ -36,6 +36,7 @@ const worker = (over: Partial<SessionSettingsWorker> = {}): SessionSettingsWorke
   takesDataNote: false,
   takesVoiceContext: null,
   takesQuestionOrder: null,
+  takesResearchSwitch: null,
   takesGptLive11: null,
   agentOptions: { recordChats: false, anyoneCanAsk: false, answeredOnly: false },
   ...over,

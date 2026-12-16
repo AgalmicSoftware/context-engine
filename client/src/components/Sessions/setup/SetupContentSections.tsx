@@ -46,11 +46,10 @@ type BasicsProps = Pick<SetupSectionProps, 'draft' | 'onChange'> & {
   link?: React.ReactNode;
   /** /new passes its header image control (paste, upload); otherwise a URL. */
   headerImage?: React.ReactNode;
+  showKeyShortcut?: boolean;
 };
 
-const NAME_HELP = tr(
-  'The session’s title on its page and in lists of sessions. Until the session is created, its link is made from the name.',
-);
+const NAME_HELP = tr('The name appears on the session page and sets the suggested link.');
 const COLORS_HELP = tr(
   'Accent colours on this session’s pages, the same for everyone who opens it. Each person’s site theme stays as they set it.',
 );
@@ -89,6 +88,7 @@ export const SetupBasicsSection = ({
   runsOn = null,
   link = null,
   headerImage = null,
+  showKeyShortcut = false,
 }: BasicsProps) => {
   const colorSchemeId = normalizeSessionColorSchemeId(asRecord(draft.appearance).colorSchemeId);
   // Starts open when the session already has colours of its own.
@@ -180,6 +180,23 @@ export const SetupBasicsSection = ({
             </div>
           </SetupField>
         ))}
+      {showKeyShortcut && text(draft.sessionName).trim() ? (
+        <div className={styles.buttonRow}>
+          <button
+            type="button"
+            className={styles.button}
+            data-testid="ce-setup-jump-to-keys"
+            onClick={() => {
+              const target =
+                document.getElementById('ce-setup-cloudflare-token') ??
+                document.getElementById('ce-setup-ai-fast-provider');
+              target?.focus();
+            }}
+          >
+            {tr('Jump to hosting and AI')}
+          </button>
+        </div>
+      ) : null}
       {/* /new offers no colours for now; a draft that already has its own can still change them. */}
       {runsOn && colorSchemeId === DEFAULT_SESSION_COLOR_SCHEME_ID ? null : (
         <div>
@@ -754,9 +771,13 @@ export const SetupQuestionsSection = ({
       sectionKey="questions"
       title={tr('Questions')}
       summary={
-        questions.length
-          ? trPlural(questions.length, '{count} question', '{count} questions', { count: questions.length })
-          : tr('No draft questions')
+        unadded
+          ? tr('You have an unfinished question or JSON import.')
+          : questions.length
+            ? trPlural(questions.length, '{count} question', '{count} questions', { count: questions.length })
+            : mode === 'create'
+              ? tr('Optional. Add questions now or later.')
+              : tr('No draft questions')
       }
       open={open}
       onToggle={onToggle}
@@ -1043,7 +1064,7 @@ export const ManualInputChoice = ({
     id={id}
     label={tr('Manual input')}
     help={tr(
-      'Lets this session’s admins enter answers that were given somewhere else, such as replies to a post. Each one says where it came from.',
+      'Admins can import answers from a post using a separate command-line tool. Each answer links to its source.',
     )}
     checked={draft.manualInputEnabled === true}
     testId={id}
@@ -1062,10 +1083,12 @@ type ParticipationProps = SetupSectionProps & {
   dataNoteSupported?: boolean;
   /** False when the session's Worker would refuse gpt-live-1.1 as the interview voice model. */
   gptLive11Supported?: boolean | null;
+  modelInAi?: boolean;
   /** True when the session's Worker takes the voice context setting; /new leaves it at its default, off. */
   voiceContextSupported?: boolean | null;
   /** True when the session's Worker takes the question order setting; /new leaves it at its default, newest. */
   questionOrderSupported?: boolean | null;
+  researchSupported?: boolean | null;
 };
 
 export const SetupParticipationSection = ({
@@ -1079,8 +1102,10 @@ export const SetupParticipationSection = ({
   draftTextSupported,
   dataNoteSupported = true,
   gptLive11Supported = true,
-  voiceContextSupported = null,
-  questionOrderSupported = null,
+  modelInAi = mode === 'create',
+  voiceContextSupported = mode === 'create' ? true : null,
+  questionOrderSupported = mode === 'create' ? true : null,
+  researchSupported = mode === 'create',
 }: ParticipationProps) => (
   <SetupSection
     sectionKey="participation"
@@ -1104,6 +1129,7 @@ export const SetupParticipationSection = ({
         value={draft.interviewMode}
         onChange={(value) => onChange(['interviewMode'], value)}
         steeringElsewhere
+        modelInAi={modelInAi}
         draftTextUnavailable={
           !workerHosted ? DRAFT_TEXT_NEEDS_WORKER : draftTextSupported === false ? DRAFT_TEXT_NEEDS_NEWER_WORKER : ''
         }
@@ -1111,6 +1137,7 @@ export const SetupParticipationSection = ({
         gptLive11Supported={gptLive11Supported}
         voiceContextSupported={voiceContextSupported}
         questionOrderSupported={questionOrderSupported}
+        researchSupported={researchSupported}
       />
     ) : null}
     {workerHosted ? (

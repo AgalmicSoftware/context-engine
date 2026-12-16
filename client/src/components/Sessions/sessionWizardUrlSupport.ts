@@ -8,6 +8,16 @@ import { GROUP_CONVERSATION_MODE_QUERY_VALUE } from '../SurveyTool/sessionVoiceM
 
 const log = createLogger('general');
 
+// The participant link must start with a letter or digit.
+export const sessionSlugForName = (name: unknown) =>
+  toStr(name)
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '-')
+    .replace(/[^a-z0-9-]/g, '')
+    .replace(/^-+/, '')
+    .slice(0, 48);
+
 export const isSessionWizardArweaveTxId = (value: unknown): boolean => /^[a-z0-9_-]{43}$/i.test(toStr(value).trim());
 
 export const isSessionWizardArweaveGatewayHost = (host: unknown): boolean => {

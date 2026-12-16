@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## [0.9.68] - 2026-12-15
+
+- New session setup lets you skip to hosting and AI, use OpenRouter for both text models and choose the participant voice model under AI. Questions can be added after creation.
+- Talk it through can explain settings, change the public link, organise groups and edit access rules. Privacy and access changes wait for your confirmation.
+- Add group categories such as Region and choose how people join each group.
+- New sessions start with AI draft research off. Organisers can enable research and separately choose whether the sharing box starts checked. Existing sessions keep their choices.
+- The Session Worker can use eligible shared context, including uploaded documents, to generate the first interview question. Private material and files excluded from AI are left out.
+
 ## [0.9.67] - 2026-12-15
 
 - Signed-in members with AI access can start voice interviews without enabling anonymous AI. This requires the updated Worker.

@@ -133,6 +133,27 @@ describe('saving the edit page through the Session Worker', () => {
   });
 
   // The default voice model is never stored, so each Worker runs its own; any other is.
+  it.each([undefined, true, false])(
+    'respects an unchecked sharing box after re-enabling research, with stored sharing %s',
+    (previous) => {
+      const stored = publishedSession();
+      stored.interviewMode = {
+        researchEnabled: false,
+        ...(previous === undefined ? {} : { shareDraftChangesByDefault: previous }),
+      };
+      const saved = editAndSave(stored, (draft) => {
+        expect(draft.interviewMode).toMatchObject({ researchEnabled: false, shareDraftChangesByDefault: false });
+        draft.interviewMode = { ...spreadFixture(draft.interviewMode), researchEnabled: true };
+      });
+      expect(saved.result).toMatchObject({ ok: true });
+      const reread = readCacheFixture(saved, ['result', 'config', 'interviewMode']);
+      expect(normalizeInterviewSettings(reread)).toMatchObject({
+        researchEnabled: true,
+        shareDraftChangesByDefault: false,
+      });
+    },
+  );
+
   it('saves the interview voice model only when it is not the default, and a session stays on one it chose', () => {
     const stored = publishedSession();
     expect(stored.interviewMode).not.toHaveProperty('realtimeModel');
@@ -420,6 +441,7 @@ describe('saving the edit page through the Session Worker', () => {
       ...made.template,
       interviewMode: {
         ...made.template.interviewMode,
+        researchEnabled: true,
         dataNote: 'Kept by the research team.',
         keepDraftTextForAdmins: true,
         voiceSessionContext: true,
@@ -434,6 +456,7 @@ describe('saving the edit page through the Session Worker', () => {
       draftTextSupported: true,
       voiceContextSupported: true,
       questionOrderSupported: true,
+      researchSupported: true,
       memberResultsSupported: true,
     };
 
@@ -446,6 +469,7 @@ describe('saving the edit page through the Session Worker', () => {
       draftTextSupported: false,
       voiceContextSupported: false,
       questionOrderSupported: false,
+      researchSupported: false,
       memberResultsSupported: false,
     });
     const interview = spreadFixture(older.interviewMode);

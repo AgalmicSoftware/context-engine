@@ -2033,6 +2033,7 @@ export const recordInterviewProvenance = (
   }));
   const normalizedSource = source || resolveRealtimeInterviewSource(engine.props?.sessionConfig);
   const {
+    researchEnabled,
     researchDetail: sessionResearchDetail,
     keepDraftTextForAdmins,
     voiceSessionContext,
@@ -2109,8 +2110,9 @@ export const recordInterviewProvenance = (
           const ai =
             consentOverrides?.includeAiProvenance ?? (consentOverrides && saved ? flags.includeAiProvenance : included);
           const comparison =
-            consentOverrides?.includePredictionComparison ??
-            (consentOverrides && saved ? flags.includePredictionComparison : includePredictionComparison);
+            researchEnabled &&
+            (consentOverrides?.includePredictionComparison ??
+              (consentOverrides && saved ? flags.includePredictionComparison : includePredictionComparison));
           // Drafted text is kept for admins only at minimal detail; at full it is already in the record.
           const draftText =
             comparison &&

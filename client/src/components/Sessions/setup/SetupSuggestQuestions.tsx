@@ -25,7 +25,7 @@ const ABOUT = tr(
   'The model uses your session details, context, supported files, existing questions and instructions. Review the suggestions before Create.',
 );
 const LINKS_ABOUT = tr(
-  'Up to {count} https links, separated by spaces. OpenAI opens these pages with its web search and drafts from them too, charged to your key: $10 per 1,000 searches, plus the pages’ text as tokens (OpenAI’s prices, read 11 December 2026). A page is read only for these drafts and joins the session’s context only if you add it there. A page can say anything, so check each draft.',
+  'Paste up to {count} HTTPS links, separated by spaces. OpenAI reads the pages to suggest questions. Add them under Context to keep them in the session.',
   { count: MAX_SUGGESTION_LINKS },
 );
 

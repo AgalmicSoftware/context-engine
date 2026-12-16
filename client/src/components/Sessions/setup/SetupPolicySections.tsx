@@ -53,21 +53,13 @@ const profileOf = (draft: SetupSectionProps['draft']): SessionModeProfile | null
 const VISIBILITY_LABELS: Partial<Record<SessionModeResultsVisibility, string>> = {
   [MEMBER_RESULTS]: tr('Session members see all answers'),
   participant_aggregate: tr('Each person sees their own answers'),
-  session_member_aggregate: tr('Own answers; agents need a group'),
+  session_member_aggregate: tr('Own answers and group summaries for agents'),
   [PUBLIC_RESULTS]: tr('Anyone can see all answers'),
 };
 
-const VISIBILITY_HELP = [
-  tr(
-    'Session members: everyone signed in to the session sees every answer, and the Session Agent may tell them about the results as a whole; signed-out visitors see none. Needs the Session Worker; an older one must be redeployed first.',
-  ),
-  tr('Each person: people see only their own answers.'),
-  tr(
-    'Own answers; agents need a group: as Each person, and agents get summaries only for accounts in a group of at least 2 people, or of the size set with Hide small groups in summaries.',
-  ),
-  tr('Anyone: everyone sees every answer, signed in or not. Needs answers stored unencrypted.'),
-  tr('Admins always see every answer.'),
-].join(' ');
+const VISIBILITY_HELP = tr(
+  'Session members are people signed in to this session. For agent group summaries, groups need at least two people or the minimum you set. Admins see all answers.',
+);
 
 const visibilityUnavailable = (profile: SessionModeProfile, value: string, memberResultsSupported: boolean): boolean =>
   (value === PUBLIC_RESULTS && !supportsPublicResults(profile)) ||
@@ -264,7 +256,7 @@ const SIGN_IN_HELP = tr(
   'Set by Runs on. Centralized sessions sign people in with a passkey, which the Session Worker checks. Decentralized sessions use a wallet, and passkeys work too.',
 );
 const PERMISSIONS_HELP = tr(
-  'Who may do more than answer, such as add questions or manage the session. Set by Runs on: Centralized sessions use roles the Session Worker keeps, such as admin; Decentralized sessions use the session’s SBTs.',
+  'Roles control who can add questions or manage the session. Decentralized sessions use membership tokens (SBTs).',
 );
 const SBT_PERMISSIONS_HELP = tr(
   'Holders of the SBTs in this session’s access rules get permissions too. It needs an SBT holders rule, which Session Worker encryption’s access rules can add.',
@@ -497,9 +489,7 @@ export const SetupAccessSection = ({
           id="ce-setup-google-sign-in"
           descriptionId={googleReasonId}
           label={tr('Offer Google sign-in')}
-          help={tr(
-            'Shows “Continue with Google” in this session’s log-in window. Unticked, the button is left out there; accounts already made with Google keep working. Changing it signs nobody out.',
-          )}
+          help={tr('Let participants sign in with Google.')}
           disabled={!googleSignInSupported && draft.googleSignInEnabled !== false}
           checked={draft.googleSignInEnabled !== false}
           testId="ce-setup-google-sign-in"
@@ -609,7 +599,7 @@ export const SetupAccessSection = ({
 };
 
 const RUNS_ON_HELP = tr(
-  'Centralized: a Session Worker in your own Cloudflare account runs the session and keeps its data in Cloudflare storage.\n\nDecentralized: the session is registered on a public EVM chain by wallet transaction. Data is stored permanently on Arweave, as plain text or encrypted with Lit. On-chain resources needed.',
+  'Centralized uses your Cloudflare account. Decentralized requires a wallet and stores data permanently on Arweave. Unencrypted data there is public.',
 );
 
 /** /new: where the session runs, the choice the rest of the page follows. */
@@ -639,7 +629,7 @@ export const SetupRunsOn = ({
 
 const STORAGE_LABELS: Record<string, string> = { cloudflare: 'Cloudflare', arweave: 'Arweave' };
 const STORAGE_HELP = tr(
-  'Set by Runs on. Centralized sessions keep their data in Cloudflare storage in your account. Decentralized sessions store it permanently on Arweave, where anyone can read it unless it is encrypted with Lit.',
+  'Change “Runs on” in Basics to switch storage. Files on Arweave are permanent and public unless encrypted.',
 );
 
 export const summarizeHosting = (draft: SetupSectionProps['draft'], status = ''): string => {

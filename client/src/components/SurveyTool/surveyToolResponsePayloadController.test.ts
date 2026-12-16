@@ -34,6 +34,45 @@ const defaultOpts = (overrides: Partial<BuildResponsePayloadOptions> = {}): Buil
 });
 
 describe('surveyToolResponsePayloadController', () => {
+  it('keeps ordinary answers and separate AI attribution without sending old comparisons after research stops', () => {
+    const entry = {
+      includePredictionComparison: true,
+      includeDraftText: true,
+      includeAiProvenance: true,
+      source: { platform: 'other', modelId: 'aid', researchCoverage: { historyChatsUsed: 5 } },
+      researchTier: 'minimal',
+      originalPrediction: { answer: 'Agree' },
+      submissionValueSnapshot: { answer: 'Disagree' },
+      interviewId: 'old',
+      transcript: 'previous turn',
+    };
+    for (const saved of [true, false]) {
+      const response = buildResponsePayload(
+        defaultOpts({
+          researchEnabled: false,
+          questionPool: [{ id: 'q1', type: 'binary', prompt: 'Proceed?' }],
+          surveyResponseState: {
+            answers: { q1: { value: 'Disagree' } },
+            additionalComments: {},
+            importance: {},
+            conviction: {},
+            ...(!saved ? { interviewProvenance: { q1: entry } } : {}),
+          },
+          ...(saved ? { savedInterviewProvenance: { q1: entry } } : {}),
+        }),
+      ).responses![0];
+      expect(response.answer).toMatchObject({ value: 'Disagree' });
+      expect(response.interviewProvenance).toMatchObject({ source: { modelId: 'aid' } });
+      for (const key of [
+        'predictionComparison',
+        'transcript',
+        'originalPrediction',
+        'draftTextConsent',
+        'source.researchCoverage',
+      ])
+        expect(response.interviewProvenance).not.toHaveProperty(key);
+    }
+  });
   it.each([
     { importance: undefined, conviction: 70, expectedImportance: 70, expectedConviction: 70 },
     { importance: 40, conviction: undefined, expectedImportance: 40, expectedConviction: 40 },

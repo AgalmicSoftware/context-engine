@@ -2,7 +2,7 @@ import { type Dispatch, type MutableRefObject, type SetStateAction, useEffect, u
 import { sessionRegistryUtils } from '../../../utilities/web3/sessionRegistry.js';
 import { toStr } from '../../../utilities/shared/primitives.js';
 import { deepClone } from '../sessionWizardCoreUtils';
-import { normalizeSessionWizardSlug as normalizeSlug } from '../sessionWizardUrlSupport';
+import { normalizeSessionWizardSlug as normalizeSlug, sessionSlugForName } from '../sessionWizardUrlSupport';
 
 type DraftWithIdentity = {
   slug?: unknown;
@@ -91,12 +91,7 @@ const useSessionWizardIdentityEffects = <TDraft extends DraftWithIdentity>({
     if (slugPinnedByPendingSbtDrafts || privateSlugMode) return;
     // A numbered alternative belongs to the name it was offered for.
     if (renamed) lastManualSlugRef.current = '';
-    const autoSlug = name
-      .replace(/\s+/g, '-')
-      .replace(/[^a-z0-9-]/g, '')
-      // Participant links open only slugs that start with a letter or digit.
-      .replace(/^-+/, '')
-      .slice(0, 48);
+    const autoSlug = sessionSlugForName(name);
     if (!autoSlug && !renamed) return;
     const currentSlug = toStr(draftSlug).trim();
     if (currentSlug === autoSlug || (currentSlug && currentSlug === lastManualSlugRef.current)) return;
