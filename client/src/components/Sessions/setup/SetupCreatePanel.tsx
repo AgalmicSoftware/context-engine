@@ -32,6 +32,7 @@ type SetupCreatePanelProps = {
   completed: boolean;
   questionsPending?: boolean;
   signInRequired?: boolean;
+  hostingError?: string;
   /** A signed step met the Worker's sign-in limit and carries on by itself in a minute. */
   waitingForSignInLimit?: boolean;
   onCreate: () => void;
@@ -56,6 +57,7 @@ const SetupCreatePanel = ({
   completed,
   questionsPending,
   signInRequired = false,
+  hostingError,
   waitingForSignInLimit = false,
   onCreate,
   onCancel,
@@ -87,6 +89,22 @@ const SetupCreatePanel = ({
               </button>
             </p>
           ))}
+        </div>
+      ) : null}
+      {hostingError && !working && !completed ? (
+        <div className={styles.conflict} role="alert">
+          {hostingError}{' '}
+          <button
+            type="button"
+            className={styles.button}
+            onClick={() => {
+              const token = document.getElementById('ce-setup-cloudflare-token');
+              if (token) token.focus();
+              else jumpTo('hosting');
+            }}
+          >
+            {SECTION_TITLES.hosting}
+          </button>
         </div>
       ) : null}
       {settings}

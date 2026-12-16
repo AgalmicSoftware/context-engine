@@ -7,10 +7,10 @@ afterEach(() => {
   global.fetch = initialFetch;
   jest.useRealTimers();
 });
-function Form({ initialChoice }: { initialChoice?: unknown }) {
+function Form({ initialChoice, workerStatus }: { initialChoice?: unknown; workerStatus?: string }) {
   const [slug, setSlug] = useState('open-town');
   const [choice, setChoice] = useState(initialChoice);
-  const check = useDirectoryCheck(slug, choice, true);
+  const check = useDirectoryCheck(slug, choice, true, workerStatus);
   return (
     <>
       <SetupDirectoryLink check={check} slug={slug} choice={choice} setChoice={setChoice} setSlug={setSlug} />
@@ -49,6 +49,14 @@ test('offers a numbered alternative for a name already in use and checks it befo
   expect(screen.queryByText('The link is free.')).not.toBeInTheDocument();
   expect(screen.getByText(/\/session\/open-town-2$/).closest('p')).toContainElement(check);
   expect(screen.getByText('Create')).toBeEnabled();
+});
+
+test('keeps a claimed directory name unavailable even when the Worker reports it available', async () => {
+  global.fetch = jest.fn().mockResolvedValueOnce({ status: 409 });
+  render(<Form workerStatus="available" />);
+  expect(await screen.findByTestId('ce-wizard-slug-taken')).toHaveTextContent('That link is taken. Change the name.');
+  expect(screen.getByText('Create')).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Use open-town-2' })).toBeVisible();
 });
 
 test('keeps Create disabled after a failed check until Retry confirms availability', async () => {

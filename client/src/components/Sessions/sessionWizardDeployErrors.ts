@@ -98,6 +98,20 @@ export const withSessionWizardDeployHelperWorkersDevStatus = (message = '', depl
   return base ? `${base} ${workersDevStatus}` : workersDevStatus;
 };
 
+// Keep the helper's full diagnostics in Hosting. Only a known token error
+// should suggest changing the token or be cleared when it changes.
+export const cloudflareTokenHint = (status: string): string => {
+  if (/^(Multiple accounts are available for this token|No accounts found for token)\b/i.test(status)) {
+    return tr('Choose just one account when you create the Cloudflare token.');
+  }
+  if (/^(Invalid API Token|Authentication error|Invalid access token)\.?$/i.test(status)) {
+    return tr(
+      'Check that your Cloudflare token is current and has Edit access to Workers Scripts and Workers KV Storage.',
+    );
+  }
+  return '';
+};
+
 export const resolveSessionWizardDeployStatusDisplayState = ({
   deployInFlight = false,
   deployStatus = '',

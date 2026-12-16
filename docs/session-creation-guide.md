@@ -361,13 +361,11 @@ for the manifest contract and steps.
 
 ### 1. Cloudflare account
 
-The session worker is the canonical config, auth, AI, and payload-storage host
-for the default profile. A real session needs the account on Cloudflare's
-**Workers Paid** plan. On the free plan Workers KV takes 1,000 writes a day, and
-each answer uses two and each sign-in one, so after roughly 450 answers in a day
-uploads fail until 00:00 UTC. Reads run out too: one Results view loads every
-answer, so a few dozen viewers of a large session use up the free day. The free
-plan is enough to try the app with a few people.
+For a workshop, choose [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/).
+The free plan can work for a small trial. New sessions store answers in
+[SQLite-backed Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/).
+They also use [Workers KV](https://developers.cloudflare.com/kv/platform/pricing/)
+for other tasks, so the KV write limit alone cannot tell you how many people can answer.
 
 Create or sign in to a Cloudflare account at <https://dash.cloudflare.com/>, then
 choose how to deploy:
@@ -375,7 +373,10 @@ choose how to deploy:
 - **API token (default).** The link beside the **Cloudflare API token** field
   opens a prefilled Cloudflare token form. Paste the token into that field.
   **Create** sends it once to the deploy helper, which creates the Worker and KV
-  namespace in that account. See
+  namespace in that account. If Create stops, choose **Hosting and storage** beside
+  the error. Check that the token covers one account and has **Edit** for
+  **Workers Scripts** and **Workers KV Storage**. After correcting the token,
+  press **Create session** again. See
   [API token setup and handling](session-cors-worker.md#api-token-setup-and-handling)
   for account selection, one-attempt handling, expiration, and revocation
   requirements.

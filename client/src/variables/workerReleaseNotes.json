@@ -1,7 +1,16 @@
 [
   {
+    "release": "0.9.69",
+    "date": "2026-12-16",
+    "canGoBack": true,
+    "changes": [
+      "This release fixes new session setup on the website. Existing sessions need no Worker update."
+    ]
+  },
+  {
     "release": "0.9.68",
     "date": "2026-12-15",
+    "commit": "306da53c7acaff9a726f5c079e4b4408d237f153",
     "canGoBack": false,
     "changes": [
       "Organisers can turn off AI draft research for the session. New sessions start with research off. Existing sessions keep their settings.",

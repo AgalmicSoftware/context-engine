@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## [0.9.69] - 2026-12-16
+
+- Create now recognises the Worker it just deployed, even when verification takes a while. A link claimed by another session still requires a different name.
+- Cloudflare setup errors now appear beside Create with a shortcut to Hosting and storage.
+
 ## [0.9.68] - 2026-12-15
 
 - New session setup lets you skip to hosting and AI, use OpenRouter for both text models and choose the participant voice model under AI. Questions can be added after creation.

@@ -33,7 +33,7 @@ import {
   resolveSessionWizardInitialRegistryChainId,
   resolveSessionWizardRegistryAddress,
 } from './sessionWizardContracts.js';
-import { resolveSessionWizardDeployStatusDisplayState } from './sessionWizardDeployErrors';
+import { cloudflareTokenHint, resolveSessionWizardDeployStatusDisplayState } from './sessionWizardDeployErrors';
 import { getSbtDisplayName } from '../../utilities/sbt/sbtDisplayNames.js';
 import { toStr } from '../../utilities/shared/primitives.js';
 import { notify } from '../../utilities/ui/notify.js';
@@ -839,13 +839,19 @@ const SessionWizard = ({
   );
   const cloudflareWorkerSbtGateMode = isWorkerSbtGateCloudflareStorageProfile(normalizedDraftStorageProfile);
   const workerSlugAvailabilityUrl = normalizeBaseUrl(toStr(draft.corsWorkerUrl).trim());
+  // The helper can already have created this session while verification is pending or being retried.
+  const deployedSessionId =
+    workerSlugAvailabilityUrl && normalizeBaseUrl(deployWorkerUrl) === workerSlugAvailabilityUrl
+      ? sessionId
+      : undefined;
   const checkWorkerSessionSlugExists = useCallback(
     async ({ slug }: SessionSlugExistsArgs): Promise<boolean> =>
       checkSessionWizardWorkerSlugExists({
         workerUrl: workerSlugAvailabilityUrl,
         slug,
+        sessionId: deployedSessionId,
       }),
-    [workerSlugAvailabilityUrl],
+    [workerSlugAvailabilityUrl, deployedSessionId],
   );
   const slugAvailabilityPort = resolveSessionWizardSlugAvailabilityPort({
     isWorkerCanonical: sessionModeRequirements.isWorkerCanonical,
@@ -2779,6 +2785,10 @@ const SessionWizard = ({
   // Only an explicit Create after sign-in can start deployment or publication.
   const needsWorkerDeploy =
     sessionModeRequirements.usesWorkerRuntime && !deployVerifiedInUi && !canUseSponsoredAutoDeployNow;
+  // The Worker can be deployed while a required setup step, such as saving the keys, failed.
+  const incompleteSetup = !!deployedSessionId && !deployComplete && !deployInFlight && !!deployStatus;
+  const hostingFailed = needsWorkerDeploy && (deployStatusDisplayState.isError || incompleteSetup);
+  const tokenHint = hostingFailed ? cloudflareTokenHint(deployStatusDisplayState.deployStatusText) : '';
   const missingSecrets = needsWorkerDeploy && workerSecretsEnabled ? getMissingWorkerSecretsForDeploy() : [];
   const contextProblem = describeContextProblem(draft);
   const [unaddedQuestion, setUnaddedQuestion] = useState(false);
@@ -3117,12 +3127,13 @@ const SessionWizard = ({
           <SetupWorkerQuick
             slug={toStr(draft.slug || resolvedActiveSessionSlug).trim()}
             token={toStr(deployForm.apiToken)}
-            onTokenChange={(apiToken) =>
+            onTokenChange={(apiToken) => {
+              if (tokenHint) setDeployStatus('');
               setDeployForm((prev) => {
                 const { accountId: _accountId, ...form } = (prev || {}) as DeployFormState & { accountId?: string };
                 return { ...form, apiToken };
-              })
-            }
+              });
+            }}
             verifiedWorkerUrl={deployVerifiedInUi ? displayedWorkerUrl || resolvedWorkerBaseUrl : ''}
             deployStatus={deployStatusDisplayState.deployStatusText}
             deployStatusIsError={deployStatusDisplayState.isError}
@@ -3243,6 +3254,7 @@ const SessionWizard = ({
         status: sponsoredBundleStatus,
       }}
       createPanelProps={{
+        hostingError: hostingFailed ? tokenHint || tr('We couldn’t finish setting up hosting.') : '',
         signInRequired: loginComplete !== true,
         missing: missingInputs,
         conflicts,
