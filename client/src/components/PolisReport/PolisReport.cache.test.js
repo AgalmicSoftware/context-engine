@@ -1045,7 +1045,9 @@ describe('PolisReport cache read options', () => {
         />,
       );
       await screen.findByText('Summary and Statistics');
-      expect(!!screen.queryByText(/Each person sees their own answers\. Admins always see every answer\./)).toBe(visibility !== 'session_member_full');
+      expect(!!screen.queryByText(/Each person sees their own answers\. Admins always see every answer\./)).toBe(
+        visibility !== 'session_member_full',
+      );
     },
   );
 

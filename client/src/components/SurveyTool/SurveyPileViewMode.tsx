@@ -3353,7 +3353,7 @@ const renderPileResponseInput = (
       let changedDuringInteraction = false;
       return (
         <div>
-          <div>
+          <div className={styles.ratingEndpoints}>
             {ratingScale.minLabel === String(ratingScale.min)
               ? ratingScale.min
               : ratingScale.min + ' ' + ratingScale.minLabel}

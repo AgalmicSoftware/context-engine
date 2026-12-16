@@ -6776,6 +6776,12 @@ $pile-card-height: 400px;
   visibility: hidden;
 }
 
+.ratingEndpoints {
+  color: var(--ce-panel-text);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 .ratingContainer {
   display: flex;
   align-items: center;

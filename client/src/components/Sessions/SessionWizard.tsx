@@ -2773,8 +2773,7 @@ const SessionWizard = ({
     }
   }, [draft, registryChainId]);
 
-  // Create: the passkey sign-in confirms it, the deploy helper deploys a
-  // Worker when none is verified yet, then the existing publish runtime runs.
+  // Only an explicit Create after sign-in can start deployment or publication.
   const needsWorkerDeploy =
     sessionModeRequirements.usesWorkerRuntime && !deployVerifiedInUi && !canUseSponsoredAutoDeployNow;
   const missingSecrets = needsWorkerDeploy && workerSecretsEnabled ? getMissingWorkerSecretsForDeploy() : [];
@@ -2827,7 +2826,6 @@ const SessionWizard = ({
     }
     setStatus('');
     if (loginComplete !== true) {
-      setStatus(tr('Sign in, then choose Create session to confirm.'));
       if (typeof toggleLoginModal === 'function') toggleLoginModal(true);
       return;
     }
@@ -3222,6 +3220,7 @@ const SessionWizard = ({
         status: sponsoredBundleStatus,
       }}
       createPanelProps={{
+        signInRequired: loginComplete !== true,
         missing: missingInputs,
         conflicts,
         stage: createStage,

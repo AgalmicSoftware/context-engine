@@ -89,6 +89,7 @@ describe('SessionWizard quick path', () => {
     expect(screen.queryByTestId('ce-setup-missing')).not.toBeInTheDocument();
     expect(createButton).toBeEnabled();
 
+    expect(createButton).toHaveAccessibleName('Sign in');
     fireEvent.click(createButton);
     expect(toggleLoginModal).toHaveBeenCalledWith(true);
     expect(screen.getByText('Sign in, then choose Create session to confirm.')).toBeInTheDocument();
@@ -97,6 +98,8 @@ describe('SessionWizard quick path', () => {
     // A later login by itself must not start a deployment.
     rerenderSessionWizard(view, { account: TEST_ADMIN_ADDRESS, loginComplete: true, toggleLoginModal });
     expect(callsTo(fetchMock, '/deploy')).toHaveLength(0);
+    expect(createButton).toHaveAccessibleName('Create session');
+    expect(screen.queryByText('Sign in, then choose Create session to confirm.')).not.toBeInTheDocument();
     fireEvent.click(createButton);
     await waitFor(() => expect(callsTo(fetchMock, '/deploy')).toHaveLength(1), { timeout: 8000 });
     expect(JSON.parse(String(presentFixture(callsTo(fetchMock, '/deploy')[0][1]).body)).apiToken).toBe(
