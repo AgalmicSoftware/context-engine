@@ -19,6 +19,7 @@ import {
   type RealtimeInterviewTurn,
 } from '../../../utilities/audio/realtimeInterviewClient';
 import { displayLocale, tr, trPlural } from '../../../utilities/i18n/translate';
+import { WORKER_GROUP_JOIN_LABELS } from '../../Shared/WorkerGroupJoinChoiceHelp';
 import { SessionListeningWaveform } from '../../SurveyTool/SessionListeningWaveform';
 import { applySessionTemplateToDraft } from '../sessionWizardDraftState';
 import { summarizeResults } from './SetupPolicySections';
@@ -31,6 +32,13 @@ import {
   buildVoiceSetupDelegateBrief,
   runVoiceSetupTool,
 } from './voiceSetupBrief';
+import {
+  ACCESS_BRIEF,
+  ACCESS_OPENING,
+  GROUP_ACCESS_TOOLS,
+  groupAccessCall,
+  type GroupAccess,
+} from './groupAccessVoice';
 import setupStyles from './SessionSetup.module.scss';
 import styles from './SetupVoice.module.scss';
 
@@ -93,6 +101,7 @@ type Props = {
   model: SetupVoiceModel;
   /** The page's draft as it stands. */
   draft: unknown;
+  access?: GroupAccess;
   /** Only available on /new. Credentials and publication are outside these controls. */
   form?: Omit<VoiceForm, 'draft'> & {
     onOptions: (next: VoiceForm['draft']) => void;
@@ -105,7 +114,9 @@ type Props = {
   onClose: () => void;
 };
 
-export default function SetupVoice({ apiKey, model, draft, form, onApply, onChanged, onClose }: Props) {
+export default function SetupVoice({ apiKey, model, draft, form, access, onApply, onChanged, onClose }: Props) {
+  const accessRef = useRef(access);
+  accessRef.current = access;
   const [phase, setPhase] = useState<Phase>('connecting');
   const [paused, setPaused] = useState(false);
   const [error, setError] = useState('');
@@ -213,18 +224,26 @@ export default function SetupVoice({ apiKey, model, draft, form, onApply, onChan
         throw reason;
       });
     const currentOptions = props.current.form ? '\n' + JSON.stringify(readVoiceOptions(formRef.current)) : '';
+    const management = accessRef.current ? groupAccessCall(() => accessRef.current!, controller.signal) : null;
+    const answer = answerToolCalls(live, management?.run ?? runTool, (reason) => {
+      if (!controller.signal.aborted) setMissed(reason || tr('OpenAI gave no reason.'));
+    });
     void startSessionRealtimeInterview({
-      instructions: buildVoiceSetupBrief({ live, template: from }) + currentOptions,
-      openingInstruction: VOICE_SETUP_OPENING,
+      instructions: management ? ACCESS_BRIEF : buildVoiceSetupBrief({ live, template: from }) + currentOptions,
+      openingInstruction: management ? ACCESS_OPENING : VOICE_SETUP_OPENING,
       connect: connectToOpenAi({
         apiKey: key,
         model: voice,
-        tools: VOICE_SETUP_TOOLS,
-        delegate: { ...delegateOf(start), instructions: buildVoiceSetupDelegateBrief(from) + currentOptions },
+        tools: management ? GROUP_ACCESS_TOOLS : VOICE_SETUP_TOOLS,
+        delegate: {
+          ...delegateOf(start),
+          instructions: management ? ACCESS_BRIEF : buildVoiceSetupDelegateBrief(from) + currentOptions,
+        },
       }),
-      onEvent: answerToolCalls(live, runTool, (reason) => {
-        if (!controller.signal.aborted) setMissed(reason || tr('OpenAI gave no reason.'));
-      }),
+      onEvent: (event, send) => {
+        management?.observe(event);
+        return answer(event, send);
+      },
       audioElement: audioRef.current!,
       signal: controller.signal,
       onRecordingState: (state) => {
@@ -283,7 +302,12 @@ export default function SetupVoice({ apiKey, model, draft, form, onApply, onChan
   if (sections.has('context')) details.push(['context', tr('Context')]);
   if (sections.has('questions'))
     details.push(['questions', trPlural(count, '{count} question', '{count} questions', { count })]);
-  if (sections.has('groups')) details.push(['groups', tr('Groups'), form?.groups?.map((g) => g.label).join(', ')]);
+  if (sections.has('groups'))
+    details.push([
+      'groups',
+      tr('Groups'),
+      form?.groups?.map((g) => g.label + ' (' + WORKER_GROUP_JOIN_LABELS[g.joinMode] + ')').join(', '),
+    ]);
   if (changed.has('sessionEndsAt'))
     details.push([
       'participation',
@@ -322,7 +346,7 @@ export default function SetupVoice({ apiKey, model, draft, form, onApply, onChan
     ('AudioContext' in window || 'webkitAudioContext' in window) &&
     !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   const message =
-    PHASE_TEXT[phase] ||
+    (access && (phase === 'ended' || phase === 'dropped') ? tr('Call ended.') : PHASE_TEXT[phase]) ||
     (phase === 'failed' ? error : '') ||
     (phase === 'live' && missed
       ? tr('A change may not have been made: {reason} Check the page, and say it again if it is missing.', {
@@ -334,7 +358,7 @@ export default function SetupVoice({ apiKey, model, draft, form, onApply, onChan
     <section className={styles.voice} aria-labelledby="ce-setup-voice-title" data-testid="ce-setup-voice">
       <div className={styles.voiceHeader}>
         <h2 id="ce-setup-voice-title" className={styles.voiceTitle}>
-          {tr('Talk it through')}
+          {access ? tr('Finish group setup by voice') : tr('Talk it through')}
         </h2>
         {phase === 'connecting' || phase === 'live' ? (
           <span className={styles.voiceStatus} role="status" data-testid="ce-setup-voice-status">
@@ -366,14 +390,16 @@ export default function SetupVoice({ apiKey, model, draft, form, onApply, onChan
           ) : null}
           {ended ? (
             <>
-              <button
-                type="button"
-                className={setupStyles.button}
-                data-testid="ce-setup-voice-again"
-                onClick={() => setAttempt((count) => count + 1)}
-              >
-                {tr('Start again')}
-              </button>
+              {!access && (
+                <button
+                  type="button"
+                  className={setupStyles.button}
+                  data-testid="ce-setup-voice-again"
+                  onClick={() => setAttempt((count) => count + 1)}
+                >
+                  {tr('Start again')}
+                </button>
+              )}
               <button type="button" className={setupStyles.button} data-testid="ce-setup-voice-close" onClick={onClose}>
                 {tr('Close')}
               </button>
@@ -437,7 +463,7 @@ export default function SetupVoice({ apiKey, model, draft, form, onApply, onChan
           </ul>
         </div>
       ) : null}
-      <p className={setupStyles.hint}>{tr('Nothing is created until you press Create.')}</p>
+      {!access && <p className={setupStyles.hint}>{tr('Nothing is created until you press Create.')}</p>}
       <audio ref={audioRef} hidden />
     </section>
   );

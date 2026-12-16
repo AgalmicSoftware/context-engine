@@ -52,6 +52,9 @@ $tint-strong: color-mix(in srgb, var(--ce-panel-text) 12%, transparent);
 
 .headerSession {
   flex: 1 1 14rem;
+  @media (max-width: 600px) {
+    flex-basis: 100%;
+  }
   min-width: 0;
 }
 

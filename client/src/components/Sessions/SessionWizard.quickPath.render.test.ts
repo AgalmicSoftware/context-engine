@@ -91,11 +91,13 @@ describe('SessionWizard quick path', () => {
 
     fireEvent.click(createButton);
     expect(toggleLoginModal).toHaveBeenCalledWith(true);
-    expect(screen.getByTestId('ce-setup-create-stage')).toHaveTextContent('Confirm with your passkey');
+    expect(screen.getByText('Sign in, then choose Create session to confirm.')).toBeInTheDocument();
     expect(callsTo(fetchMock, '/deploy')).toHaveLength(0);
 
-    // Signing in resumes Create: the deploy helper, then the publish runtime.
+    // A later login by itself must not start a deployment.
     rerenderSessionWizard(view, { account: TEST_ADMIN_ADDRESS, loginComplete: true, toggleLoginModal });
+    expect(callsTo(fetchMock, '/deploy')).toHaveLength(0);
+    fireEvent.click(createButton);
     await waitFor(() => expect(callsTo(fetchMock, '/deploy')).toHaveLength(1), { timeout: 8000 });
     expect(JSON.parse(String(presentFixture(callsTo(fetchMock, '/deploy')[0][1]).body)).apiToken).toBe(
       'cf-quick-token',
@@ -142,7 +144,7 @@ describe('SessionWizard quick path', () => {
       fireEvent.click(screen.getByTestId('ce-setup-question-add'));
     }
     fireEvent.click(create);
-    expect(screen.getByTestId('ce-setup-create-stage')).toHaveTextContent('Confirm with your passkey');
+    expect(screen.getByText('Sign in, then choose Create session to confirm.')).toBeInTheDocument();
     const second = within(screen.getAllByTestId('ce-setup-question')[1]);
     fireEvent.click(second.getByRole('button', { name: 'Edit suggested question' }));
     const input = second.getByRole('textbox', { name: 'Edit suggested question' });

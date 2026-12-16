@@ -5,9 +5,14 @@ import { questionFormattingPrompt, readQuestionJson } from './setupQuestionJson'
 import type { SetupQuestion } from './setupSectionTypes';
 import styles from './SessionSetup.module.scss';
 
-type Props = { open: boolean; questions: SetupQuestion[]; onAdd: (questions: SetupQuestion[]) => void };
+type Props = {
+  onUnaddedChange?: (dirty: boolean) => void;
+  open: boolean;
+  questions: SetupQuestion[];
+  onAdd: (questions: SetupQuestion[]) => void;
+};
 
-export default function SetupQuestionJsonImport({ open, questions, onAdd }: Props) {
+export default function SetupQuestionJsonImport({ open, questions, onAdd, onUnaddedChange }: Props) {
   const [text, setText] = useState('');
   const [feedback, setFeedback] = useState<{ error?: boolean; message: string } | null>(null);
   const [manualPrompt, setManualPrompt] = useState('');
@@ -44,6 +49,7 @@ export default function SetupQuestionJsonImport({ open, questions, onAdd }: Prop
     }
     onAdd(result.questions);
     setText('');
+    onUnaddedChange?.(false);
     const count = result.questions.length;
     setFeedback({
       message: trPlural(count, 'Added {count} question to the draft.', 'Added {count} questions to the draft.', {
@@ -81,6 +87,7 @@ export default function SetupQuestionJsonImport({ open, questions, onAdd }: Prop
             onChange={(event) => {
               copyRequest.current++;
               setText(event.target.value);
+              onUnaddedChange?.(!!event.target.value.trim());
               setFeedback(null);
             }}
           />

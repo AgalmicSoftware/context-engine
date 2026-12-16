@@ -40,6 +40,7 @@ test('offers a numbered alternative for a name already in use and checks it befo
   expect(screen.getByText('Create')).toBeDisabled();
   const offer = await screen.findByRole('button', { name: /open-town-2/ });
   expect(screen.getByText('Create')).toBeDisabled();
+  expect(screen.getByTestId('ce-wizard-slug-taken')).toBeVisible();
   fireEvent.click(offer);
   expect(screen.getByText('Create')).toBeDisabled();
   const check = await screen.findByRole('img', { name: 'Available' });

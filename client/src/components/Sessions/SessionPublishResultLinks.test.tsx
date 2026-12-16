@@ -16,6 +16,26 @@ const metadataDisplayState = {
 };
 
 describe('SessionPublishResultLinks', () => {
+  it('holds back sharing until the question upload finishes', () => {
+    const props = {
+      adminUrl: '',
+      adminUrlStatus: '',
+      onCopyAdminUrl: jest.fn(),
+      publishMetadataDisplayState: metadataDisplayState,
+      publishedPendingSbtLinks: [],
+      registerExplorerBaseUrl: '',
+      registerTxs: [],
+      status: '',
+      sessionUrl: 'https://contextengine.sh/session/fair',
+    };
+    const view = render(<SessionPublishResultLinks {...props} questionsPending />);
+    expect(screen.queryByTestId('ce-session-join')).toBeNull();
+    expect(screen.queryByText(props.sessionUrl)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy join link' })).toBeNull();
+    view.rerender(<SessionPublishResultLinks {...props} />);
+    expect(screen.getByTestId('ce-session-join')).toBeInTheDocument();
+  });
+
   it('keeps the full link if registration fails and shortens only after verified retry', async () => {
     const worker = 'https://ce-fair.team.workers.dev';
     const directory = { workerUrl: worker, slug: 'fair', sessionId: '0x' + 'ab'.repeat(16) };
@@ -113,7 +133,7 @@ describe('SessionPublishResultLinks', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create another session' }));
     expect(onCreateAnotherSession).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('button', { name: /Copy/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
     expect(onCopyAdminUrl).toHaveBeenCalledTimes(1);
   });
 

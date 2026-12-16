@@ -124,12 +124,16 @@ describe('a voice tool call on the draft', () => {
       if (result.groups) form.groups = normalizePendingWorkerGroupDrafts(result.groups);
       return output(result);
     };
+    expect(call('add_groups', { names: ['Readers'] }).ok).toBe(false);
+    expect(form.groups).toHaveLength(0);
     const add = call('add_groups', { names: ['Readers', 'Writers'], joinMode: 'one_use' });
     expect(add.groups).toMatchObject([
       { name: 'Readers', joinMode: 'one_use' },
       { name: 'Writers', joinMode: 'one_use' },
     ]);
     const next = call('add_groups', { names: ['readers', 'Volunteers'], joinMode: 'group_password' });
+    expect(next.skipped).toEqual(['Readers']);
+    expect(next.nextStep).toContain('change_group');
     expect(next.groups).toMatchObject([...add.groups, { name: 'Volunteers', joinMode: 'group_password' }]);
     expect(call('change_group', { number: 1, joinMode: 'group_password' }).groups[0].joinMode).toBe('group_password');
     expect(call('change_group', { number: 2, joinMode: 'open' }).groups[1].joinMode).toBe('open');

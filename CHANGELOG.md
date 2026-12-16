@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## [0.9.67] - 2026-12-15
+
+- After Create, confirm a group action by voice. Copy voice-created links later in Admin on the same browser and account. Only an updated Worker supports setting the first group password by voice.
+- Setup asks for a join rule before adding a group, checks unfinished manual questions and JSON, and keeps participant sharing hidden during an incomplete question upload.
+- Signing in no longer starts Create on its own. The Cloudflare shortcut explains account selection. Admin keeps the full Worker address when needed and retries a rate-limited group list once.
+- Own-answer reports explain who can see the answers. Rating questions show their endpoint labels.
+
 ## [0.9.66] - 2026-12-15
 
 - Choose how many questions to suggest. Setup accepts more than 200 questions within the template size limit.

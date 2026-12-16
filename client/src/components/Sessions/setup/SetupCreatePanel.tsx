@@ -30,6 +30,7 @@ type SetupCreatePanelProps = {
   stage: SetupCreateStage;
   busy: boolean;
   completed: boolean;
+  questionsPending?: boolean;
   /** A signed step met the Worker's sign-in limit and carries on by itself in a minute. */
   waitingForSignInLimit?: boolean;
   onCreate: () => void;
@@ -53,6 +54,7 @@ const SetupCreatePanel = ({
   stage,
   busy,
   completed,
+  questionsPending,
   waitingForSignInLimit = false,
   onCreate,
   onCancel,
@@ -100,7 +102,11 @@ const SetupCreatePanel = ({
               <FontAwesomeIcon icon={faSpinner} spin aria-hidden="true" /> {tr('Creating…')}
             </>
           ) : completed ? (
-            tr('Session created')
+            questionsPending ? (
+              tr('Question upload unfinished')
+            ) : (
+              tr('Session created')
+            )
           ) : (
             tr('Create session')
           )}

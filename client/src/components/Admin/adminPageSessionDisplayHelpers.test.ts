@@ -11,6 +11,15 @@ import {
 import { getChainName } from './adminPageHelpers';
 
 describe('adminPageSessionDisplayHelpers', () => {
+  it('keeps the Worker hint when the session has no directory entry', () => {
+    const workerOrigin = 'https://grove.example.test';
+    const selectedConfig = { slug: 'grove' };
+    const url = new URL(getAdminSessionDisplayUrl({ selectedConfig, workerOrigin }));
+    expect(url.pathname).toBe('/session/grove');
+    expect(url.searchParams.get('worker')).toBe(workerOrigin);
+    expect(getAdminSessionDisplayUrl({ selectedConfig })).toBe(window.location.origin + '/session/grove');
+  });
+
   it('keys worker-canonical admin state by the route and canonical worker identity', () => {
     const first = buildAdminPageSessionIdentityKey({
       initialSessionId: 'session-a',

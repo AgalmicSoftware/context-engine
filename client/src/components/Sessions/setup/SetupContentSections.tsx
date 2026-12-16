@@ -630,6 +630,7 @@ type QuestionsProps = SetupSectionProps & {
   /** After creation: what adds the questions to the session. */
   publisher?: React.ReactNode;
   /** /new: drafts questions from the page's context. */
+  onUnaddedQuestion?: (dirty: boolean) => void;
   suggest?: React.ReactNode;
 };
 
@@ -701,6 +702,7 @@ export const SetupQuestionsSection = ({
   onToggle,
   publisher = null,
   mode,
+  onUnaddedQuestion,
   suggest = null,
 }: QuestionsProps) => {
   const questions = readSetupQuestions(draft);
@@ -711,6 +713,11 @@ export const SetupQuestionsSection = ({
   const [newPrompt, setNewPrompt] = useState('');
   const [newOptions, setNewOptions] = useState('');
   const [addAttempted, setAddAttempted] = useState(false);
+  const [jsonDirty, setJsonDirty] = useState(false);
+  const unadded = !!(newPrompt.trim() || newOptions.trim() || jsonDirty);
+  useEffect(() => {
+    onUnaddedQuestion?.(unadded);
+  }, [unadded, onUnaddedQuestion]);
   const [jsonOpen, setJsonOpen] = useState(false);
   // Applying a voice change clones the whole draft. Reopen only for edits to the questions themselves.
   const [collapsedAt, setCollapsedAt] = useState<string | null>(null);
@@ -749,7 +756,7 @@ export const SetupQuestionsSection = ({
       summary={
         questions.length
           ? trPlural(questions.length, '{count} question', '{count} questions', { count: questions.length })
-          : tr('No questions yet')
+          : tr('No draft questions')
       }
       open={open}
       onToggle={onToggle}
@@ -773,6 +780,7 @@ export const SetupQuestionsSection = ({
         mode === 'create' ? (
           <>
             <SetupQuestionJsonImport
+              onUnaddedChange={setJsonDirty}
               open={jsonOpen}
               questions={questions}
               onAdd={(items) => {
@@ -793,7 +801,14 @@ export const SetupQuestionsSection = ({
           <span className={styles.fieldLabel}>{tr('New question type')}</span>
           <SetupHelp id="ce-setup-question-type" label={tr('New question type')} help={QUESTION_TYPE_HELP} />
         </div>
-        <SetupQuestionTypes value={newType} onChange={setNewType} describedBy={setupHelpId('ce-setup-question-type')} />
+        <SetupQuestionTypes
+          value={newType}
+          onChange={(value) => {
+            setNewType(value);
+            if (!setupQuestionUsesOptions(value)) setNewOptions('');
+          }}
+          describedBy={setupHelpId('ce-setup-question-type')}
+        />
       </div>
       {newType ? (
         <>

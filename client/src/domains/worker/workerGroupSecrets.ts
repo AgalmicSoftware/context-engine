@@ -118,12 +118,14 @@ export const buildWorkerGroupReadHeader = async ({
 /** Sets or replaces a Group Password group's password: only its signer address reaches the Worker. */
 export const saveWorkerGroupPassword = async ({
   password,
+  passwordCopyId,
   groupId,
   sessionId,
   sessionSlug,
   postSignedRequest,
 }: {
   password: string;
+  passwordCopyId?: string;
   groupId: string;
   sessionId: string;
   sessionSlug: string;
@@ -132,5 +134,5 @@ export const saveWorkerGroupPassword = async ({
   const problem = workerGroupPasswordProblem(password);
   if (problem) throw new Error(tr('Group password: {problem}', { problem }));
   const signer = await workerGroupPasswordSigner(password, sessionId, groupId);
-  return setWorkerGroupPassword({ groupId, sessionId, sessionSlug, postSignedRequest, signer });
+  return setWorkerGroupPassword({ groupId, sessionId, sessionSlug, postSignedRequest, signer, passwordCopyId });
 };

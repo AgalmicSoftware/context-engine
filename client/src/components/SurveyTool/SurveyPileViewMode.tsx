@@ -3352,31 +3352,42 @@ const renderPileResponseInput = (
       const unanswered = answer.value == null || answer.value === '';
       let changedDuringInteraction = false;
       return (
-        <div className={styles.ratingContainer}>
-          <CESlider
-            min={ratingScale.min}
-            max={ratingScale.max}
-            step={ratingScale.step}
-            value={ratingValue}
-            onChange={(val: number, event: Event) => {
-              changedDuringInteraction = true;
-              if (onAnswerChange) onAnswerChange(val);
-              else engine.handleAnswerPile(question.id, val, buildSliderPersistOptions(event));
-            }}
-            onChangeComplete={(val: number) => {
-              if (unanswered && !changedDuringInteraction) {
+        <div>
+          <div>
+            {ratingScale.minLabel === String(ratingScale.min)
+              ? ratingScale.min
+              : ratingScale.min + ' ' + ratingScale.minLabel}
+            {' — '}
+            {ratingScale.maxLabel === String(ratingScale.max)
+              ? ratingScale.max
+              : ratingScale.max + ' ' + ratingScale.maxLabel}
+          </div>
+          <div className={styles.ratingContainer}>
+            <CESlider
+              min={ratingScale.min}
+              max={ratingScale.max}
+              step={ratingScale.step}
+              value={ratingValue}
+              onChange={(val: number, event: Event) => {
+                changedDuringInteraction = true;
                 if (onAnswerChange) onAnswerChange(val);
-                else engine.handleAnswerPile(question.id, val);
-              }
-              if (!onAnswerChange) startPileNextNudge(engine, normalizeQuestionIdKey(question.id));
-              engine.flushDraftPersistAfterSliderChange();
-            }}
-            disabled={engine.state.isSubmitting}
-            className={styles.ratingSlider}
-          />
-          <span className={styles.ratingValueDisplay}>
-            <span aria-label={tr('Current rating')}>{unanswered ? '–' : ratingValue}</span>
-          </span>
+                else engine.handleAnswerPile(question.id, val, buildSliderPersistOptions(event));
+              }}
+              onChangeComplete={(val: number) => {
+                if (unanswered && !changedDuringInteraction) {
+                  if (onAnswerChange) onAnswerChange(val);
+                  else engine.handleAnswerPile(question.id, val);
+                }
+                if (!onAnswerChange) startPileNextNudge(engine, normalizeQuestionIdKey(question.id));
+                engine.flushDraftPersistAfterSliderChange();
+              }}
+              disabled={engine.state.isSubmitting}
+              className={styles.ratingSlider}
+            />
+            <span className={styles.ratingValueDisplay}>
+              <span aria-label={tr('Current rating')}>{unanswered ? '–' : ratingValue}</span>
+            </span>
+          </div>
         </div>
       );
     }

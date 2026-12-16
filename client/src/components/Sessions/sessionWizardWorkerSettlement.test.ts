@@ -15,6 +15,12 @@ const publishedIdentity = {
 describe('sessionWizardWorkerSettlement', () => {
   beforeEach(() => localStorage.clear());
 
+  it('remembers restricted groups for the post-Create voice handoff on reload', () => {
+    writeSessionWizardWorkerSettlement({ ...publishedIdentity, groupAccessPending: true });
+    expect(readSessionWizardWorkerSettlement({ identity: publishedIdentity })?.groupAccessPending).toBe(true);
+    expect(readSessionWizardWorkerSettlement({ identity: { ...publishedIdentity, slug: 'other' } })).toBeNull();
+  });
+
   it('keeps directory consent on the exact completed session only', () => {
     writeSessionWizardWorkerSettlement({ ...publishedIdentity, sessionDirectory: 'link' });
     expect(readSessionWizardWorkerSettlement({ identity: publishedIdentity })).toMatchObject({

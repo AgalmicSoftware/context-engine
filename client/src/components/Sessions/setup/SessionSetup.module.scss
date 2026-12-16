@@ -182,7 +182,11 @@ fieldset.sectionQuick,
     margin: 0;
   }
 
-  // A line of text takes the rest of its label's row.
+  > select:global(#ce-setup-group-creation) {
+    min-width: min(15rem, 100%);
+  }
+
+  // A line of text takes the rest of its label’s row.
   // (.fieldInline twice, to outrank the rule above.)
   &.fieldInline > input[type='text'],
   &.fieldInline > input[type='url'],
@@ -1286,7 +1290,7 @@ a.button {
   }
 
   .aiUse {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .aiUseLabel {

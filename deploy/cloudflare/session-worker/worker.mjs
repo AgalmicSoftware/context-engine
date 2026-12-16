@@ -34723,7 +34723,7 @@ var init_workerGroups = __esm({
           operation: WORKER_GROUP_SECRET_ACTIONS[action],
           groupId: body?.groupId,
           input: Object.fromEntries(
-            ["hashes", "expiresAt", "cursor", "limit", "allUnused", "signer"].filter((key) => Object.hasOwn(body || {}, key)).map((key) => [key, body[key]])
+            ["hashes", "expiresAt", "cursor", "limit", "allUnused", "signer", "passwordCopyId"].filter((key) => Object.hasOwn(body || {}, key)).map((key) => [key, body[key]])
           ),
           actorPrincipal: actor.principal
         });
@@ -88800,10 +88800,10 @@ ${expiry}`);
         await this.state.storage.transaction(async (transaction) => {
           const state2 = await transaction.get(key);
           if (state2?.phase !== "updating") return;
-          const { signer, signerSetAt, ...kept } = withoutPendingMutation(state2);
+          const { signer, signerSetAt, passwordCopyId, ...kept } = withoutPendingMutation(state2);
           await transaction.put(key, {
             ...kept,
-            ...joinMode === "group_password" && signer ? { signer, signerSetAt } : {},
+            ...joinMode === "group_password" && signer ? { signer, signerSetAt, passwordCopyId } : {},
             phase: "active",
             active: true,
             joinMode,
@@ -89313,6 +89313,7 @@ ${expiry}`);
               ...payload?.admin === true ? {
                 admin: {
                   passwordSet: Boolean(group.state.signer),
+                  ...group.state.joinMode === "group_password" ? { passwordCopyId: group.state.passwordCopyId || "" } : {},
                   ...group.state.joinMode === "one_use" ? { invites: workerGroupInviteCounts(group.state) } : {}
                 }
               } : {}
@@ -89696,10 +89697,22 @@ ${expiry}`);
           if (mismatch2) return mismatch2;
           const signer = normalizeWorkerGroupSigner(input.signer);
           if (!signer) return refuse6(400, "invalid_group_password_signer");
-          await this.state.storage.transaction(async (transaction) => {
+          const copy4 = Object.hasOwn(input, "passwordCopyId");
+          if (copy4 && (typeof input.passwordCopyId !== "string" || !/^[a-f0-9]{32}$/.test(input.passwordCopyId))) {
+            return refuse6(400, "invalid_group_password_copy");
+          }
+          const saved = await this.state.storage.transaction(async (transaction) => {
             const state2 = await transaction.get(groupKey2);
-            await transaction.put(groupKey2, { ...state2, signer, signerSetAt: nowIso4 });
+            if (copy4 && state2.signer) return false;
+            await transaction.put(groupKey2, {
+              ...state2,
+              signer,
+              signerSetAt: nowIso4,
+              passwordCopyId: copy4 ? input.passwordCopyId : ""
+            });
+            return true;
           });
+          if (!saved) return refuse6(409, "worker_group_password_already_set");
           await bumpStorageBackupRevision(this.state.storage);
           return jsonResponse2({ ok: true, status: 200, groupId, passwordSet: true, signerSetAt: nowIso4 }, 200);
         }
@@ -112346,7 +112359,7 @@ var FEATURES = Object.freeze([
   "worker_self_update_v1"
 ]);
 var WORKERS_AI_FEATURE = "workers_ai_v1";
-var workerRelease = () => "0.9.66" ? "0.9.66" : null;
+var workerRelease = () => "0.9.67" ? "0.9.67" : null;
 var dispatchWorkerCapabilities = async ({ request, env = {}, headers: headers2 = {} }) => {
   const deployed = FEATURES.filter((feature) => feature !== WORKER_GROUP_READ_CODE_FEATURE || workerGroupCodeReadsOn(env));
   const body = {

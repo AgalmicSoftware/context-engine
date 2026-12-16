@@ -68,7 +68,7 @@ const RULES = [
   'Who can create groups (groupCreationPolicy) is separate from how people join. The session organiser is the default admin for each group.',
   'Unless already specified, ask how people should join before adding groups. Ask once for groups with the same rule. Any signed-in participant can join (open), each person needs a unique invite link (one_use), people use a shared password (group_password), or an admin adds each person (admin_add).',
   'Use add_groups with names and joinMode. Make separate add_groups calls for different rules. Use change_group by number for existing groups. Check the returned names, joinMode and tags before confirming what changed.',
-  'Explain that only after Create can the organiser use Admin to generate one-use invite links or set a shared password. Never ask for, repeat or send passwords, invite links or codes to a tool or the backend.',
+  'After Create, use group voice setup or Admin to generate one-use invite links or set a shared password. Voice-created links can be copied later from Admin → Content → Groups in this browser. Never ask for, repeat or send passwords, invite links or codes to a tool or the backend.',
   'Use add_context_link to attach a public HTTPS link the person supplies. You cannot search or read websites. If you only have a topic or a page name, ask for the address or suggest pasting it under Context → Add URL. Never invent a URL.',
   'Use set_options to change draft settings, including resultsVisibility, Google sign-in, hosting and models. For public results say that anyone can read every answer. Read the draft for current choices. Apply only explicit requests, never silently weaken privacy or switch providers.',
   'Read googleSignInEnabled for the saved preference and googleSignInAvailability for availability here. For site_not_configured explain that this site needs Google setup. For worker_support_unconfirmed say Worker support is unconfirmed. Neither means the preference is off.',
@@ -279,8 +279,29 @@ export const runVoiceSetupTool = (
         const current = readVoiceOptions({ ...form, draft: options.draft });
         return { options, output: JSON.stringify({ ok: true, changed: Object.keys(input), current }) };
       }
+      if (name === 'add_groups' && input.joinMode === undefined) {
+        return refuse('Ask how people should join before adding these groups. Groups can also be added later.');
+      }
       const groups = updateVoiceGroups(form, name, input);
-      return { groups, output: JSON.stringify({ ok: true, groups: readVoiceOptions({ ...form, groups }).groups }) };
+      const saved = readVoiceOptions({ ...form, groups }).groups;
+      const names =
+        name === 'add_groups' && Array.isArray(input.names)
+          ? input.names.map((n) => String(n).trim().toLowerCase())
+          : [];
+      const skipped = saved
+        ?.slice(0, form.groups?.length ?? 0)
+        .filter((g) => names.includes(g.name.toLowerCase()))
+        .map((g) => g.name);
+      return {
+        groups,
+        output: JSON.stringify({
+          ok: true,
+          groups: saved,
+          ...(skipped?.length
+            ? { skipped, nextStep: 'Existing groups were unchanged. Use change_group by number to edit them.' }
+            : {}),
+        }),
+      };
     } catch (error) {
       return refuse(error instanceof Error ? error.message : 'Unable to change these settings.');
     }

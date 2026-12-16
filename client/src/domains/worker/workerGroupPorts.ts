@@ -46,6 +46,7 @@ export type WorkerGroup = {
   updatedAt?: string;
   // Only admins see these.
   passwordSet?: boolean;
+  passwordCopyId?: string;
   invites?: WorkerGroupInviteCounts;
 };
 export type WorkerGroupInviteCounts = { unused: number; used: number; revoked: number };
@@ -417,6 +418,9 @@ const normalizeGroup = (
     ...(memberCount === undefined ? {} : { memberCount }),
     createdAt: toStringValue(source.createdAt) || undefined,
     updatedAt: toStringValue(source.updatedAt) || undefined,
+    ...(typeof source.passwordCopyId === 'string' && /^(?:[a-f0-9]{32})?$/.test(source.passwordCopyId)
+      ? { passwordCopyId: source.passwordCopyId }
+      : {}),
     ...(typeof source.passwordSet === 'boolean' ? { passwordSet: source.passwordSet } : {}),
     ...(normalizeInviteCounts(source.invites) ? { invites: normalizeInviteCounts(source.invites)! } : {}),
   };
@@ -896,7 +900,7 @@ export const listWorkerGroupsAdmin = ({
   sessionId: unknown;
   sessionSlug: unknown;
   postSignedRequest: PostSignedWorkerGroupRequest;
-}): Promise<UnknownRecord> =>
+}): Promise<UnknownRecord & { groups: WorkerGroup[] }> =>
   runAdminAction({ action: 'groups/list', body: {}, sessionId, sessionSlug, postSignedRequest }).then((payload) => ({
     ...payload,
     groups: normalizeGroups(payload.groups, sessionSlug, true),
@@ -1169,15 +1173,28 @@ export const revokeWorkerGroupInvites = ({
   }).then((payload) => ({ revoked: Number(payload.revoked) || 0, counts: readInviteCounts(payload, 'counts') }));
 
 /** Sets or replaces the group password by its signer address; replacing voids the old one. Members stay. */
-export const setWorkerGroupPassword = ({ signer, ...request }: AdminGroupRequest & { signer: string }) =>
+export const setWorkerGroupPassword = ({
+  signer,
+  passwordCopyId,
+  ...request
+}: AdminGroupRequest & { signer: string; passwordCopyId?: string }) =>
   runAdminAction({
     action: 'groups/password/set',
-    body: { groupId: toStringValue(request.groupId), signer },
+    body: {
+      groupId: toStringValue(request.groupId),
+      signer,
+      ...(passwordCopyId !== undefined ? { passwordCopyId } : {}),
+    },
     ...request,
   }).then((payload) => {
     if (payload.groupId !== toStringValue(request.groupId).toLowerCase() || payload.passwordSet !== true)
       throw new WorkerGroupRequestError('worker_group_response_group_invalid');
-    return { groupId: payload.groupId, passwordSet: true as const, signerSetAt: toStringValue(payload.signerSetAt) };
+    return {
+      groupId: payload.groupId,
+      passwordSet: true as const,
+      passwordCopyId: passwordCopyId ?? '',
+      signerSetAt: toStringValue(payload.signerSetAt),
+    };
   });
 
 export const normalizeWorkerGroupsAdminPayload = (payload: unknown, sessionSlug?: unknown): WorkerGroup[] =>

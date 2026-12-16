@@ -779,8 +779,21 @@ group-admin address, join mode, and member visibility.
 When you set up groups by voice, the assistant asks who can join. Choose
 any signed-in participant, one-use invitations, a shared password or members
 added by an admin. You can use the same rule for all groups or choose separately.
-You manage each group by default. After Create, open **Admin → Groups** to
-generate invitations or set a password. Keep passwords out of the call.
+You manage each group by default. After Create, select **Finish group setup by voice**
+here or in **Admin → Content → Groups**. This opens a separate paid OpenAI call.
+Ask for a number of one-use links, a first shared password, or one direct addition.
+For a direct addition, paste the address in **Member address**. Keep addresses,
+passwords and keys out of the call. Check the group and action on screen, then
+say “Confirm Fern”, for example. Wait for **Saved**. If a call ends during a
+save, check Admin before repeating the request.
+
+Open **Saved links** on the group in **Admin → Content → Groups** to copy
+voice-created links or a generated password. Nothing is sent automatically.
+Use the same admin account, browser profile and site. The browser keeps encrypted
+copies and the key in local site storage. Clearing it loses the copies. They
+are outside session backups. Admin checks the Worker before showing active copies.
+You can revoke one-use links or replace a lost password in Admin. Earlier Workers
+still support manual setup. Voice can set a first password on 0.9.67 or newer.
 
 Durable text and URL metadata stays in the recoverable browser wizard state. A
 selected local image file stays only in the current tab; after the canonical

@@ -3,6 +3,7 @@ import { getChainName } from './adminPageHelpers';
 import { normalizeSlug } from './adminPageHelpers';
 
 type SessionDisplayUrlArgs = {
+  workerOrigin?: string;
   selectedSlug?: unknown;
   selectedConfig?: Record<string, unknown> | null;
   groupMetadata?: Record<string, unknown> | null;
@@ -95,10 +96,12 @@ export const getAdminSessionDisplayUrl = ({
   selectedSlug,
   selectedConfig,
   groupMetadata,
+  workerOrigin,
 }: SessionDisplayUrlArgs = {}): string => {
   if (!selectedConfig && !groupMetadata) return '';
   const resolvedSlug = selectedConfig?.slug ?? groupMetadata?.slug ?? selectedSlug;
-  return buildSessionUrl(resolvedSlug, { allowGeneral: true });
+  const link = buildSessionUrl(resolvedSlug, { allowGeneral: true });
+  return link && workerOrigin ? link + '?' + new URLSearchParams({ worker: workerOrigin }) : link;
 };
 
 export const buildAdminChainRegistryDisplay = ({

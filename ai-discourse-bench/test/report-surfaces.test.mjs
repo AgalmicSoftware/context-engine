@@ -203,6 +203,9 @@ test('publication intro explains the benchmark and does not overstate preview ar
   assert.match(html, /<meta name="robots" content="noindex,nofollow" \/>/);
   assert.match(html, /data-ce-benchmark-publication-status="preview"/);
   assert.doesNotMatch(html, /aidb-publication-status/);
+  // This report includes all model participants. The live site's own-answer notice does not apply.
+  assert.doesNotMatch(html, /Each person sees their own answers/);
+  assert.match(html, /One averaged response per model and question/);
   assert.doesNotMatch(html, />Publication preview<\/span>/);
   assert.match(html, /<h1 id="aidb-benchmark-intro-title">Context Engine: AI Opinions Benchmark<\/h1>/);
   assert.doesNotMatch(html, /aidb-benchmark-kicker/);

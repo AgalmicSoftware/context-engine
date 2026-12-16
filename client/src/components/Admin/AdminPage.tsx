@@ -1993,6 +1993,7 @@ const AdminPageRuntime = ({
     toStr(groupMetadata?.sessionName || selectedConfig?.sessionName).trim() ||
     (selectedConfig ? selectedSlugLabel : tr('No session selected'));
   const sessionUrl = getAdminSessionDisplayUrl({
+    workerOrigin: isWorkerCanonicalSession ? exactSelectedConfigWorkerUrl : '',
     selectedSlug: selectedSlugLabel,
     selectedConfig,
     groupMetadata,
@@ -2359,6 +2360,7 @@ const AdminPageRuntime = ({
         {showAdminWorkerGroups && (showsGroups || groupsOpened) ? (
           <div className={layout.pane} hidden={!showsGroups}>
             <AdminWorkerGroupsPanel
+              voiceEnabled={showsGroups}
               canAdminWorker={canAdminWorker}
               sessionId={selectedWorkerSessionId}
               sessionConfig={selectedConfig}

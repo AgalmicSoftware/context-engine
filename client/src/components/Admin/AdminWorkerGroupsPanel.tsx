@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, FormGroup, Input, Label } from 'reactstrap';
 import {
   addWorkerGroupAdmin,
@@ -56,8 +56,12 @@ import WorkerGroupRemovalAuthHelp, {
 import WorkerGroupAdminsEditor from './WorkerGroupAdminsEditor';
 import WorkerGroupInvitesPanel from './WorkerGroupInvitesPanel';
 import WorkerGroupPasswordReveal from './WorkerGroupPasswordReveal';
+import SavedGroupLinks from './SavedGroupLinks';
+import { waitOutSignInLimit } from '../../utilities/worker/signInLimitWait';
 import styles from './AdminPage.module.scss';
 import { displayLocale, tr } from '../../utilities/i18n/translate';
+
+const GroupVoiceSetup = lazy(() => import('../Sessions/setup/GroupVoiceSetup'));
 
 type WorkerGroupDraft = {
   label: string;
@@ -87,6 +91,7 @@ export type AdminWorkerGroupsPanelProps = {
   workerAuthContext?: unknown;
   postSignedRequest: PostSignedWorkerGroupRequest;
   autoLoad?: boolean;
+  voiceEnabled?: boolean;
   createOnly?: boolean;
   /** Keeps the form for a new group behind a "New group" button, under the groups there are. */
   createFolded?: boolean;
@@ -189,6 +194,7 @@ const AdminWorkerGroupsPanel = ({
   workerAuthContext = null,
   postSignedRequest,
   autoLoad = false,
+  voiceEnabled = false,
   createOnly = false,
   createFolded = false,
   onGroupsChanged,
@@ -227,13 +233,36 @@ const AdminWorkerGroupsPanel = ({
   const normalizedSessionSlug = canonicalizeSessionSlug(sessionSlug);
   const normalizedSessionId = normalizeWorkerCanonicalSessionIdHex(sessionId);
   const normalizedWorkerUrl = normalizeWorkerUrl(workerUrl);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const postExactSignedRequest = useCallback<PostSignedWorkerGroupRequest>(
     async (args) => {
       try {
-        return await postSignedRequest({
-          ...args,
-          workerUrl: normalizedWorkerUrl,
-        });
+        const send = () => postSignedRequest({ ...args, workerUrl: normalizedWorkerUrl });
+        if (args?.action !== 'groups/list' && args?.action !== 'groups/invites/list') return await send();
+        const generation = targetGenerationRef.current;
+        const current = () => mounted.current && targetGenerationRef.current === generation;
+        return await waitOutSignInLimit(
+          () => {
+            if (!current()) throw new Error('target_changed');
+            return send();
+          },
+          {
+            onWaiting: (waiting) => {
+              if (current())
+                setStatus(
+                  waiting
+                    ? tr('The Session Worker takes five sign-ins a minute. Waiting a minute, then carrying on…')
+                    : '',
+                );
+            },
+          },
+        );
       } catch (error) {
         // Signing can fail before the Worker's group route runs, as when sign-ins are rate limited.
         const signingFailure = getWorkerAuthRemoteErrorMessage(error);
@@ -267,6 +296,13 @@ const AdminWorkerGroupsPanel = ({
   );
   const ready = canAdminWorker && !!normalizedSessionId && !!normalizedSessionSlug && !!normalizedWorkerUrl;
 
+  const target = {
+    sessionId: normalizedSessionId,
+    sessionSlug: normalizedSessionSlug,
+    workerUrl: normalizedWorkerUrl,
+    account: signedAccount,
+    postSignedRequest: postExactSignedRequest,
+  };
   const loadGroups = useCallback(async () => {
     if (!ready) return false;
     const requestTargetKey = targetKey;
@@ -590,7 +626,8 @@ const AdminWorkerGroupsPanel = ({
     );
   }
 
-  const memberGroupRemovalAuth = groups.find((group) => group.groupId === memberGroupId)?.removalAuth || 'both';
+  const memberGroup = groups.find((group) => group.groupId === memberGroupId);
+  const memberGroupRemovalAuth = memberGroup?.removalAuth || 'both';
   const adminsMayRemoveMembers = workerGroupAdminsMayRemove({ removalAuth: memberGroupRemovalAuth });
   const memberCounts = (group: WorkerGroup) => ({
     count: Number.isSafeInteger(group.memberCount) ? String(group.memberCount) : '–',
@@ -701,6 +738,21 @@ const AdminWorkerGroupsPanel = ({
         </Button>
       </div>
 
+      {voiceEnabled && ready && signedAccount && groups.some((group) => group.joinMode !== 'open') ? (
+        <Suspense fallback={null}>
+          <GroupVoiceSetup
+            key={targetKey}
+            groups={groups}
+            onLoaded={setGroups}
+            target={target}
+            onChange={(patch) => {
+              patchGroup(patch);
+              if (patch.groupId === memberGroupId) void loadMembers(memberGroupId);
+              onGroupsChanged?.();
+            }}
+          />
+        </Suspense>
+      ) : null}
       {onlyGroupId || createFolded ? null : createForm}
       {reveal}
 
@@ -720,8 +772,8 @@ const AdminWorkerGroupsPanel = ({
                 workerUrl={normalizedWorkerUrl}
               />
             ) : null}
-            <strong>{group.label}</strong>
-            <span>{group.description || group.groupId}</span>
+            <strong title={group.groupId}>{group.label}</strong>
+            {group.description ? <span>{group.description}</span> : null}
             <span>{WORKER_GROUP_JOIN_LABELS[group.joinMode]}</span>
             {isWorkerGroupListed(group) ? null : <span>{tr('Not in the group list')}</span>}
             {group.joinMode === 'group_password' && group.passwordSet === false ? (
@@ -765,7 +817,7 @@ const AdminWorkerGroupsPanel = ({
                 })}
               </span>
             ) : null}
-            <div>
+            <div className={styles.groupActions}>
               <Button
                 className={styles.subtleActionButton}
                 size="sm"
@@ -800,6 +852,23 @@ const AdminWorkerGroupsPanel = ({
                     {tr('Admins')}
                   </Button>{' '}
                 </>
+              ) : null}
+              {voiceEnabled &&
+              ready &&
+              signedAccount &&
+              (group.joinMode === 'one_use' || (group.joinMode === 'group_password' && group.passwordCopyId)) ? (
+                <SavedGroupLinks
+                  key={JSON.stringify([
+                    targetKey,
+                    group.groupId,
+                    group.joinMode,
+                    group.joinEndsAt,
+                    group.passwordCopyId,
+                    group.invites,
+                  ])}
+                  group={group}
+                  target={target}
+                />
               ) : null}
               {offersChoices && workerGroupNeedsSecret(group) ? (
                 <>
@@ -1060,7 +1129,9 @@ const AdminWorkerGroupsPanel = ({
 
       {memberGroupId ? (
         <div>
-          <div className={styles.panelSubtitle}>{tr('Members of {group}', { group: memberGroupId })}</div>
+          <div className={styles.panelSubtitle}>
+            {tr('Members of {group}', { group: memberGroup?.label || memberGroupId })}
+          </div>
           {adminsMayRemoveMembers ? null : (
             <div className={styles.panelSubtitle} data-testid="ce-admin-worker-group-members-removal-auth">
               {tr('Who can remove members: {who}', { who: WORKER_GROUP_REMOVAL_AUTH_LABELS[memberGroupRemovalAuth] })}

@@ -210,6 +210,7 @@ it('lays the links out as rows on a page, each with the same Copy button, beside
       sessionConfig={{ sessionModeProfile: { authority: { mode: 'worker_canonical' } } }}
     />,
   );
+  expect(screen.getByText('Scan to open the voice interview on your device.')).toBeInTheDocument();
   // Nothing to unfold: the page shows its links at once.
   expect(screen.queryByRole('button', { name: 'Interview & share' })).not.toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Copy AI prompt' })).toBeEnabled());

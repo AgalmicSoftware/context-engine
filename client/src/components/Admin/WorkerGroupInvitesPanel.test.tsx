@@ -32,6 +32,7 @@ it('opens a group with no password on a generated one, and a group with one on a
     onGroupChanged: jest.fn(),
   };
   const { unmount } = render(<WorkerGroupInvitesPanel group={group} {...props} />);
+  expect(screen.getByText('Shared password for Salon')).toBeInTheDocument();
   const field = screen.getByLabelText('New group password') as HTMLInputElement;
   expect(field.value).toMatch(/^[a-z]+-[a-z]+-[a-z]+$/);
   expect(screen.getByRole('button', { name: 'Set password' })).toBeEnabled();
@@ -81,14 +82,14 @@ it('says copying the fresh links was refused and points to the export', async ()
     />,
   );
   fireEvent.change(screen.getByLabelText('How many'), { target: { value: '1' } });
-  const generate = screen.getByRole('button', { name: 'Generate Additional Password Invites' });
+  const generate = screen.getByRole('button', { name: 'Create one-use links' });
   await waitFor(() => expect(generate).toBeEnabled());
   fireEvent.click(generate);
   const copyAll = await screen.findByRole('button', { name: 'Copy all' });
   await act(async () => {
     fireEvent.click(copyAll);
   });
-  expect(screen.getByRole('status')).toHaveTextContent("Copying isn't allowed here. Use Export Passwords.");
+  expect(screen.getByRole('status')).toHaveTextContent("Copying isn't allowed here. Use Export one-use links.");
 });
 
 const renderReveal = () =>

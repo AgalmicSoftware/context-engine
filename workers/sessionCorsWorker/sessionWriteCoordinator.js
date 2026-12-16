@@ -1809,10 +1809,10 @@ export class SessionWriteCoordinator {
     await this.state.storage.transaction(async (transaction) => {
       const state = await transaction.get(key);
       if (state?.phase !== 'updating') return;
-      const { signer, signerSetAt, ...kept } = withoutPendingMutation(state);
+      const { signer, signerSetAt, passwordCopyId, ...kept } = withoutPendingMutation(state);
       await transaction.put(key, {
         ...kept,
-        ...(joinMode === 'group_password' && signer ? { signer, signerSetAt } : {}),
+        ...(joinMode === 'group_password' && signer ? { signer, signerSetAt, passwordCopyId } : {}),
         phase: 'active',
         active: true,
         joinMode,
@@ -2389,6 +2389,7 @@ export class SessionWriteCoordinator {
           ...(payload?.admin === true ? {
             admin: {
               passwordSet: Boolean(group.state.signer),
+              ...(group.state.joinMode === 'group_password' ? { passwordCopyId: group.state.passwordCopyId || '' } : {}),
               ...(group.state.joinMode === 'one_use' ? { invites: workerGroupInviteCounts(group.state) } : {}),
             },
           } : {}),
@@ -2829,11 +2830,21 @@ export class SessionWriteCoordinator {
       if (mismatch) return mismatch;
       const signer = normalizeWorkerGroupSigner(input.signer);
       if (!signer) return refuse(400, 'invalid_group_password_signer');
-      // A new signer voids the old password at once; members who joined stay.
-      await this.state.storage.transaction(async (transaction) => {
+      // A random identifier lets an admin recognise the current browser copy. Only
+      // the manual replacement flow may change an existing password.
+      const copy = Object.hasOwn(input, 'passwordCopyId');
+      if (copy && (typeof input.passwordCopyId !== 'string' || !/^[a-f0-9]{32}$/.test(input.passwordCopyId))) {
+        return refuse(400, 'invalid_group_password_copy');
+      }
+      const saved = await this.state.storage.transaction(async (transaction) => {
         const state = await transaction.get(groupKey);
-        await transaction.put(groupKey, { ...state, signer, signerSetAt: nowIso });
+        if (copy && state.signer) return false;
+        await transaction.put(groupKey, {
+          ...state, signer, signerSetAt: nowIso, passwordCopyId: copy ? input.passwordCopyId : '',
+        });
+        return true;
       });
+      if (!saved) return refuse(409, 'worker_group_password_already_set');
       await bumpStorageBackupRevision(this.state.storage);
       return jsonResponse({ ok: true, status: 200, groupId, passwordSet: true, signerSetAt: nowIso }, 200);
     }

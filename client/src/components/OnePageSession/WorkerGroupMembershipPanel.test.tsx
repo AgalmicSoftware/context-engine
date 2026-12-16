@@ -2253,13 +2253,13 @@ describe('WorkerGroupMembershipPanel', () => {
     };
     const json = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-    const workerWith = (join: (body: Record<string, unknown>) => Response) =>
+    const workerWith = (join: (body: Record<string, unknown>) => Response, group = secretGroup) =>
       jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const pathname = new URL(String(input)).pathname;
         if (pathname.endsWith('/groups/join')) return join(JSON.parse(String(init?.body || '{}')));
         if (pathname.endsWith('/groups/my-memberships'))
           return json({ ok: true, sessionId: SESSION_ID, sessionSlug: 'alpha', memberships: [] });
-        return json({ ok: true, sessionId: SESSION_ID, sessionSlug: 'alpha', groups: [secretGroup] });
+        return json({ ok: true, sessionId: SESSION_ID, sessionSlug: 'alpha', groups: [group] });
       });
 
     it('joins a listed group with a claim code, never with its id alone', async () => {
@@ -2324,6 +2324,14 @@ describe('WorkerGroupMembershipPanel', () => {
       );
     });
 
+    it('explains when a one-use invitation is needed', async () => {
+      const fetchImpl = workerWith(() => json({}, 500), { ...secretGroup, joinMode: 'one_use' });
+      render(<WorkerGroupMembershipPanel envelope={envelope} fetchImpl={fetchImpl as typeof fetch} />);
+      expect(await screen.findByLabelText('Invite link or password for Salon')).toHaveAccessibleDescription(
+        'Ask the host for your own one-use invite link.',
+      );
+    });
+
     it('shows a signed-out person what the group needs, and signs in with what they typed', async () => {
       const onSignIn = jest.fn();
       const fetchImpl = workerWith(() => json({}, 500));
@@ -2339,7 +2347,7 @@ describe('WorkerGroupMembershipPanel', () => {
         />,
       );
       const field = await screen.findByLabelText('Invite link or password for Salon');
-      expect(field).toHaveAccessibleDescription('Needs an invite link or password from the group’s host.');
+      expect(field).toHaveAccessibleDescription('Ask the host for the shared group password.');
       expect(screen.queryByRole('button', { name: 'Sign in to join Salon' })).not.toBeInTheDocument();
       fireEvent.change(field, { target: { value: 'river-stone-lamp' } });
       fireEvent.click(screen.getByRole('button', { name: 'Join Salon' }));

@@ -46,8 +46,8 @@ describe('Session settings Worker release', () => {
     expect(await screen.findByTestId('ce-settings-worker-release')).toHaveTextContent('0.9.3');
   });
 
-  it('says a Worker that reports no release is older', async () => {
+  it('does not guess the age of a Worker that reports no release', async () => {
     renderWith('https://release-old.example.workers.dev', {});
-    expect(await screen.findByTestId('ce-settings-worker-release')).toHaveTextContent('before 0.9.3');
+    expect(await screen.findByTestId('ce-settings-worker-release')).toHaveTextContent('Not reported');
   });
 });

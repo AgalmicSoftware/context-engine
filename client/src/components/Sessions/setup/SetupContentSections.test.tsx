@@ -46,6 +46,28 @@ const WorkerPrompts = (props: SetupSectionProps) => <SetupAiPrompts {...props} w
 const ChainPrompts = (props: SetupSectionProps) => <SetupAiPrompts {...props} workerHosted={false} />;
 
 describe('setup content sections', () => {
+  it('flags unfinished manual and JSON input even with the drawer closed', () => {
+    const changed = jest.fn();
+    const Questions = (props: SetupSectionProps) => <SetupQuestionsSection {...props} onUnaddedQuestion={changed} />;
+    render(<Harness initial={{}} Section={Questions} />);
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'New question type' })).getByRole('button', {
+        name: /Agree or disagree/,
+      }),
+    );
+    fireEvent.change(screen.getByTestId('ce-setup-question-prompt'), { target: { value: 'Try it?' } });
+    expect(changed).toHaveBeenLastCalledWith(true);
+    fireEvent.click(screen.getByTestId('ce-setup-question-add'));
+    expect(changed).toHaveBeenLastCalledWith(false);
+    const toggle = screen.getByTestId('ce-setup-question-json-toggle');
+    fireEvent.click(toggle);
+    fireEvent.change(screen.getByTestId('ce-setup-question-json-input'), { target: { value: '[' } });
+    fireEvent.click(toggle);
+    expect(changed).toHaveBeenLastCalledWith(true);
+    fireEvent.click(toggle);
+    fireEvent.change(screen.getByTestId('ce-setup-question-json-input'), { target: { value: '' } });
+    expect(changed).toHaveBeenLastCalledWith(false);
+  });
   afterEach(() => {
     jest.restoreAllMocks();
   });

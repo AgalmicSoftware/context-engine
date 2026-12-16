@@ -230,7 +230,7 @@ describe('Talk it through on the page', () => {
             output: [
               call('add_question', { prompt: 'Where?', type: 'freeform' }),
               call('add_question', { prompt: 'Which?', type: 'multichoice', options: ['Slide', 'Handlebars'] }),
-              call('add_groups', { names: ['Slide', 'Handlebars'] }),
+              call('add_groups', { names: ['Slide', 'Handlebars'], joinMode: 'open' }),
               call('set_end_time', { daysFromNow: 7 }),
               call('set_options', { resultsVisibility: 'public' }),
               call('read_draft', {}),
@@ -247,7 +247,7 @@ describe('Talk it through on the page', () => {
     expect(updated.sessionModeProfile.results.visibility).toBe('public_full_if_storage_public');
     h.view.rerender(<SetupVoice {...h.props} draft={updated} form={{ ...form, groups: onGroups.mock.calls[0][0] }} />);
     const summary = screen.getByTestId('ce-setup-voice-changes');
-    expect(summary).toHaveTextContent('Slide, Handlebars');
+    expect(summary).toHaveTextContent('Slide (Public URL), Handlebars (Public URL)');
     expect(summary).toHaveTextContent('Anyone can see all answers');
     expect(summary).toHaveTextContent('End time');
     expect(summary).toHaveTextContent('2 questions');

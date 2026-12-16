@@ -1921,7 +1921,7 @@ describe('SurveyPileViewMode runtime surface', () => {
     expect(container.querySelector('.pileCardActive')).not.toBeNull();
   });
 
-  it('shows only the current pile rating while respecting the question scale', () => {
+  it('shows the current rating and the meaning of both endpoints', () => {
     renderPile({
       questionPool: [
         {
@@ -1937,8 +1937,8 @@ describe('SurveyPileViewMode runtime surface', () => {
     expect(slider).toHaveAttribute('min', '1');
     expect(slider).toHaveAttribute('max', '10');
     expect(screen.getByLabelText('Current rating')).toHaveTextContent('–');
-    expect(screen.queryByText('Almost none of it')).not.toBeInTheDocument();
-    expect(screen.queryByText('All of it')).not.toBeInTheDocument();
+    expect(screen.getByText(/Almost none of it/)).toBeVisible();
+    expect(screen.getByText(/All of it/)).toBeVisible();
   });
 
   it.each([

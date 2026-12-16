@@ -1132,6 +1132,16 @@ $muted-text: var(--ce-panel-text-muted);
   }
 }
 
+@media (max-width: 560px) {
+  .inlineLabelInput {
+    flex-wrap: wrap;
+
+    input {
+      flex-basis: 65%;
+    }
+  }
+}
+
 .workerSecretsHeader {
   display: flex;
   align-items: center;
@@ -1252,6 +1262,13 @@ $muted-text: var(--ce-panel-text-muted);
 }
 
 .linkRow {
+  flex-wrap: wrap;
+  > a {
+    flex: 1 1 13rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   margin-top: 8px;
   font-size: 13px;
   display: flex;

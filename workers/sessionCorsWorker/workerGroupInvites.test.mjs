@@ -75,6 +75,22 @@ test('codes go only to one-use groups and a password only to password groups', a
   assert.equal(missing.status, 404);
 });
 
+test('voice can only set the first password and only the admin sees its browser copy id', async () => {
+  const f = await createFixture({ joinMode: 'group_password', listed: true });
+  const list = async () => (await f.admin('groups/list')).groups[0];
+  assert.equal((await list()).passwordCopyId, '');
+  const passwordCopyId = 'ab'.repeat(16);
+  assert.equal((await f.admin('groups/password/set', { signer: SIGNER, passwordCopyId: 'bad' })).status, 400);
+  const request = { signer: SIGNER, passwordCopyId };
+  assert.equal((await f.admin('groups/password/set', request)).status, 200);
+  assert.equal((await list()).passwordCopyId, passwordCopyId);
+  assert.ok(!JSON.stringify(await f.catalog(4)).includes(passwordCopyId));
+  assert.equal((await f.admin('groups/password/set', { ...request, signer: principal(4).address })).status, 409);
+  assert.equal(f.groupRecord().signer, SIGNER);
+  assert.equal((await f.admin('groups/password/set', { signer: principal(4).address })).status, 200);
+  assert.equal((await list()).passwordCopyId, '');
+});
+
 test('a group password is stored only as its signer, which no answer shows', async () => {
   const f = await createFixture({ joinMode: 'group_password' });
   const before = await f.admin('groups/list');

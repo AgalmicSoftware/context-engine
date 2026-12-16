@@ -1,7 +1,16 @@
 [
   {
+    "release": "0.9.67",
+    "date": "2026-12-15",
+    "canGoBack": false,
+    "changes": [
+      "Admins can confirm a first group password by voice. The Worker protects an existing password and checks which saved link is current."
+    ]
+  },
+  {
     "release": "0.9.66",
     "date": "2026-12-15",
+    "commit": "84962af35ffd2b61c6352b30c97b0b4ea6d072ac",
     "canGoBack": false,
     "changes": [
       "When people can see only their own answers, agents cannot show shared results or images.",

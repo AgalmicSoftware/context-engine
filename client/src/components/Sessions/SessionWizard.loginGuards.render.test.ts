@@ -70,12 +70,10 @@ describe('SessionWizard login guard rendering', () => {
 
       fireEvent.click(publishButton);
 
-      // Create asks for sign-in first and resumes only once login completes.
+      // Signing in is separate from confirming creation.
       await waitFor(() => {
         expect(toggleLoginModal).toHaveBeenCalledWith(true);
-        expect(screen.getByTestId('ce-setup-create-stage')).toHaveTextContent(
-          'Confirm with your passkey to create the session',
-        );
+        expect(screen.getByText('Sign in, then choose Create session to confirm.')).toBeInTheDocument();
       });
       expect(providerRequest.mock.calls.map(([payload]) => payload?.method)).not.toContain('eth_requestAccounts');
       expect(mockRegisterSessionOnChain).not.toHaveBeenCalled();

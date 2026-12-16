@@ -2241,7 +2241,7 @@ export const dispatchAdminWorkerGroupRequest = async ({ action, body, config, en
 			operation: WORKER_GROUP_SECRET_ACTIONS[action],
 			groupId: body?.groupId,
 			input: Object.fromEntries(
-				['hashes', 'expiresAt', 'cursor', 'limit', 'allUnused', 'signer']
+				['hashes', 'expiresAt', 'cursor', 'limit', 'allUnused', 'signer', 'passwordCopyId']
 					.filter((key) => Object.hasOwn(body || {}, key))
 					.map((key) => [key, body[key]]),
 			),

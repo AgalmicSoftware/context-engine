@@ -6,10 +6,11 @@ import {
 } from '@ce-shared/realtimeInterviewConfig.mjs';
 import { MANUAL_INPUT_FEATURE } from '@ce-shared/manualInput.mjs';
 
+import { tr } from '../../utilities/i18n/translate';
 import { readWorkerCapabilities } from '../../utilities/worker/workerCapabilities';
 
 // Workers report their release from 0.9.3 on; an earlier one answers without it.
-export const WORKER_RELEASE_UNREPORTED = 'before 0.9.3';
+export const WORKER_RELEASE_UNREPORTED = tr('Not reported');
 
 /** The release a Session Worker runs, as Settings shows it; empty when the Worker can't be read. */
 export const readWorkerReleaseLabel = async (

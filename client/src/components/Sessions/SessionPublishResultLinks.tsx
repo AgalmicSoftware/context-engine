@@ -4,6 +4,7 @@ import { Button } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCopy } from '@fortawesome/free-solid-svg-icons';
 
+import { copyText } from '../../utilities/ui/copyText';
 import styles from './SessionWizard.module.scss';
 import SessionJoinPanel from './SessionJoinPanel';
 import type { SessionWizardPublishMetadataDisplayState } from './sessionWizardPublishReadiness';
@@ -17,6 +18,7 @@ type RegisterTxEntry = {
 };
 
 type SessionPublishResultLinksProps = {
+  questionsPending?: boolean;
   directory?: DirectoryIdentity | null;
   adminUrl: string;
   adminUrlStatus: string;
@@ -40,10 +42,12 @@ const SessionPublishResultLinks = ({
   registerExplorerBaseUrl,
   registerTxs,
   sessionUrl: fullUrl,
+  questionsPending = false,
   directory,
   status,
 }: SessionPublishResultLinksProps): React.ReactElement => {
   const [createAnotherError, setCreateAnotherError] = useState('');
+  const [copied, setCopied] = useState({ link: '', message: '' });
   const [attempt, setAttempt] = useState(0);
   const [registered, setRegistered] = useState({ key: '', ok: false });
   const { workerUrl, slug, sessionId } = directory || {};
@@ -131,23 +135,41 @@ const SessionPublishResultLinks = ({
           })}
         </div>
       ) : null}
-      {sessionUrl ? (
+      {sessionUrl && !questionsPending ? (
         <div className={styles.linkRow}>
           <span className={styles.linkLabel}>{tr('Session URL:')}</span>
           <a href={sessionUrl} target="_blank" rel="noopener noreferrer">
             {sessionUrl}
           </a>
+          <Button
+            className={styles.actionButton}
+            type="button"
+            size="sm"
+            onClick={async () =>
+              setCopied({
+                link: sessionUrl,
+                message: (await copyText(sessionUrl))
+                  ? tr('Copied')
+                  : tr("Copying isn't allowed here, so nothing was copied."),
+              })
+            }
+          >
+            {tr('Copy join link')}
+          </Button>
+          {copied.link === sessionUrl && <span role="status">{copied.message}</span>}
         </div>
       ) : null}
       {settled && !registered.ok ? (
         <p role="status">
-          {tr('The public link is unavailable. Share the full link above.')}{' '}
-          <Button size="sm" type="button" onClick={() => setAttempt(attempt + 1)}>
+          {questionsPending
+            ? tr('The short link is unavailable.')
+            : tr('The public link is unavailable. Share the full link above.')}{' '}
+          <Button className={styles.actionButton} size="sm" type="button" onClick={() => setAttempt(attempt + 1)}>
             {tr('Retry')}
           </Button>
         </p>
       ) : null}
-      {sessionUrl ? <SessionJoinPanel sessionUrl={sessionUrl} isAdmin /> : null}
+      {sessionUrl && !questionsPending ? <SessionJoinPanel sessionUrl={sessionUrl} isAdmin /> : null}
       {onCreateAnotherSession ? (
         <div className={styles.linkRow}>
           <Button type="button" className={styles.secondaryButton} onClick={handleCreateAnotherSession}>
