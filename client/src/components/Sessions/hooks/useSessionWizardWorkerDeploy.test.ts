@@ -109,9 +109,17 @@ const buildWorkerCanonicalLitProfile = () => {
   return profile;
 };
 
+// A current Session Worker can keep research disabled even when its deploy helper returns an older receipt.
+const researchCapabilities = () =>
+  new Response(JSON.stringify({ features: ['interview_research_v1'] }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+
 const mockSuccessfulWorkerDeployFetch = () => {
   const fetchMock = jest.fn(async (url: RequestInfo | URL, _init?: RequestInit) => {
     const normalizedUrl = String(url);
+    if (normalizedUrl.includes('/capabilities?')) return researchCapabilities();
     if (normalizedUrl.endsWith('/deploy')) {
       return {
         ok: true,
@@ -304,6 +312,7 @@ describe('useSessionWizardWorkerDeploy', () => {
     let persistedConfig: Record<string, unknown> | null = null;
     const fetchMock = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (url.includes('/capabilities?')) return researchCapabilities();
       if (url.endsWith('/admin/set-config')) {
         const body = JSON.parse(String(init?.body || '{}'));
         persistedConfig = body.config;
@@ -355,6 +364,7 @@ describe('useSessionWizardWorkerDeploy', () => {
     // One read finds no instructions for AI agents to clear, so none are sent; the other checks the write.
     expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/session-config'))).toHaveLength(2);
     expect(persistedConfig).not.toHaveProperty('agentInstructions');
+    expect(persistedConfig).toHaveProperty('interviewMode.researchEnabled', false);
     expect(bootstrap).toEqual(expect.objectContaining({ configRevision: '' }));
     expect(persistedConfig).not.toHaveProperty('configRevision');
     const secretsCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/admin/set-secrets'));
@@ -1147,7 +1157,8 @@ describe('useSessionWizardWorkerDeploy', () => {
         deployRequests.push(payload);
         return reply({ ok: true, workerUrl: 'https://deployed.example.test', partial, writesSessionSecrets: true });
       }
-      if (path === '/capabilities') return reply({ features: ['answer_store_coordinator_v1'] });
+      if (path === '/capabilities')
+        return reply({ features: ['answer_store_coordinator_v1', 'interview_research_v1'] });
       if (path === '/session-config') return reply({ config: stored });
       if (path === '/admin/set-config') {
         writes.push(body.config);
@@ -1194,6 +1205,7 @@ describe('useSessionWizardWorkerDeploy', () => {
     expect(deployRequests).toHaveLength(2);
     expect(deployRequests[1].deploymentRequestId).toBe(deployRequests[0].deploymentRequestId);
     expect(deployRequests[0]).not.toHaveProperty('answerStore');
+    for (const write of writes) expect(write).toHaveProperty('interviewMode.researchEnabled', false);
     expect(writes.map(({ answerStore }) => answerStore)).toEqual(
       Array.from({ length: partial ? 4 : 2 }, () => 'coordinator-v1'),
     );
@@ -2318,6 +2330,7 @@ describe('useSessionWizardWorkerDeploy', () => {
     let secretSyncCalls = 0;
     const fetchMock = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
       const normalizedUrl = String(url);
+      if (normalizedUrl.includes('/capabilities?')) return researchCapabilities();
       if (normalizedUrl.endsWith('/deploy')) {
         deployBodies.push(JSON.parse(String(init?.body || '{}')));
         return {
