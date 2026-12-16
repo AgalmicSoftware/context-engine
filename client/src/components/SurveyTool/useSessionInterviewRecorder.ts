@@ -1,15 +1,52 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRecordingWakeLock } from '../../utilities/audio/useRecordingWakeLock';
 import {
   startSessionRealtimeInterview,
   type RealtimeInterviewSession,
 } from '../../utilities/audio/realtimeInterviewClient';
 import { tr } from '../../utilities/i18n/translate';
+import { fetchWorkerWithAuth } from '../../utilities/worker/workerAuth';
+import type { SessionInterviewPanelBaseProps } from './sessionVoiceModeTypes';
+
+type InterviewUser = Pick<SessionInterviewPanelBaseProps, 'account' | 'sessionConfig' | 'context' | 'loginComplete'>;
+
+export function useInterviewFetch(
+  workerUrl: string,
+  sessionSlug: string,
+  { account, sessionConfig, context, loginComplete }: InterviewUser,
+) {
+  // Old Workers and sessions that offer anonymous AI keep their existing voice path.
+  // Use the same signed-in participant for the availability check and the actual call.
+  return useMemo<typeof fetch | undefined>(() => {
+    const policy = sessionConfig?.workerAuthority as Record<string, unknown> | undefined;
+    if (
+      !loginComplete ||
+      !account ||
+      !workerUrl ||
+      policy?.version !== 1 ||
+      !Array.isArray(policy.participantScopes) ||
+      !policy.participantScopes.includes('ai') ||
+      (Array.isArray(policy.anonymousScopes) && policy.anonymousScopes.includes('ai'))
+    )
+      return undefined;
+    return (url, init) =>
+      fetchWorkerWithAuth(url, init, {
+        sessionSlug,
+        sessionConfig,
+        context,
+        workerUrl,
+        requireAccount: String(account),
+        allowDemoFallback: false,
+        prompt: init?.method === 'POST',
+      });
+  }, [account, loginComplete, workerUrl, sessionConfig, sessionSlug, context]);
+}
 
 type RecorderState = 'idle' | 'starting' | 'recording' | 'paused' | 'stopping';
 
 type Options = {
   sessionSlug: string;
+  fetchImpl?: typeof fetch;
   resolveWorkerUrl: () => Promise<string>;
   onStatus: (value: string) => void;
   onError: (value: string) => void;
@@ -18,6 +55,7 @@ type Options = {
 
 export function useSessionInterviewRecorder({
   sessionSlug,
+  fetchImpl,
   resolveWorkerUrl,
   onStatus,
   onError,
@@ -76,6 +114,7 @@ export function useSessionInterviewRecorder({
         workerUrl,
         sessionSlug,
         instructions,
+        fetchImpl,
         audioElement,
         signal: controller.signal,
         onStatus: (value) => {

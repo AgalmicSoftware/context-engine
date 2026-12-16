@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ## [0.9.67] - 2026-12-15
 
+- Signed-in members with AI access can start voice interviews without enabling anonymous AI. This requires the updated Worker.
 - After Create, confirm a group action by voice. Copy voice-created links later in Admin on the same browser and account. Only an updated Worker supports setting the first group password by voice.
 - Setup asks for a join rule before adding a group, checks unfinished manual questions and JSON, and keeps participant sharing hidden during an incomplete question upload.
 - Signing in no longer starts Create on its own. The Cloudflare shortcut explains account selection. Admin keeps the full Worker address when needed and retries a rate-limited group list once.

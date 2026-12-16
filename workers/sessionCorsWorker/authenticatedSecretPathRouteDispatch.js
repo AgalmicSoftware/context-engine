@@ -5,6 +5,7 @@ import { loadPublicInterviewQuestions as loadPublicInterviewQuestionsBoundary } 
 import { buildSessionEndedResponse } from '../shared/sessionLifecycle.mjs';
 import { DRAFT_TEXT_PATHS } from './draftTextRoute.js';
 import { SESSION_ANSWERS_PATH } from './sessionAnswersRoute.js';
+import { isInterviewModeEnabled, readRealtimeCallRequestPayload, proxyOpenAiRealtimeCall } from './realtimeCallExecution.js';
 import { resolveAiDailyLimit } from './aiRateLimitPolicy.js';
 
 export const dispatchAuthenticatedSecretPathRoute = async ({
@@ -21,6 +22,7 @@ export const dispatchAuthenticatedSecretPathRoute = async ({
   scopes,
   deps,
 } = {}) => {
+  const isInterview = path === '/realtime/call' && method === 'POST';
   const isTranscribeRoute = path === '/transcribe' && method === 'POST';
   const isArweaveUploadRoute = path === '/arweave/upload' && method === 'POST';
   const isAgentQuestionsRoute = path === '/api/agent/questions' && method === 'GET';
@@ -43,7 +45,7 @@ export const dispatchAuthenticatedSecretPathRoute = async ({
     (path === '/groups/join' && method === 'POST') ||
     (path === '/groups/leave' && method === 'POST')
   );
-  if (!isTranscribeRoute && !isArweaveUploadRoute && !isStorageRoute && !isWorkerGroupsRoute && !isAgentQuestionsRoute) {
+  if (!isInterview && !isTranscribeRoute && !isArweaveUploadRoute && !isStorageRoute && !isWorkerGroupsRoute && !isAgentQuestionsRoute) {
     return { handled: false };
   }
   if (isAgentQuestionsRoute && config?.sessionModeProfile?.surfaces?.agentHttp !== true) {
@@ -55,7 +57,7 @@ export const dispatchAuthenticatedSecretPathRoute = async ({
   const isParticipantWrite = (
     (path === '/storage/response-field-key/wrap' && method === 'POST') ||
     (path === '/storage/draft-text/put' && method === 'POST') ||
-    isTranscribeRoute ||
+    isInterview || isTranscribeRoute ||
     isArweaveUploadRoute ||
     (path === '/storage/upload' && method === 'POST') ||
     (path === '/groups/create' && method === 'POST') ||
@@ -96,6 +98,26 @@ export const dispatchAuthenticatedSecretPathRoute = async ({
     },
     countLater,
   });
+  // A voice interview spends one signed-in AI request. Check the switch and
+  // the offer before counting it, and never use a caller-supplied key.
+  if (isInterview) {
+    if (!isInterviewModeEnabled(config)) {
+      return { handled: true, response: deps.json({ error: 'Interview mode is disabled for this session.' }, 403, headers) };
+    }
+    const access = await preflightFor('ai', 'ai', resolveAiDailyLimit(config), true);
+    if (!access?.ok) return { handled: true, response: access?.response };
+    const offer = await readRealtimeCallRequestPayload({ request });
+    if (!offer.ok) return { handled: true, response: deps.json({ error: offer.error }, offer.status, headers) };
+    const refused = await access.count();
+    if (refused) return { handled: true, response: refused };
+    const secrets = await deps.getSessionSecrets(env, slug);
+    return {
+      handled: true,
+      response: await proxyOpenAiRealtimeCall({
+        payload: offer.payload, secrets, config, baseHeaders: headers, deps: { json: deps.json, fetch: deps.fetch },
+      }),
+    };
+  }
   const preflight = await preflightFor(scope, route);
   if (!preflight?.ok) {
     return {

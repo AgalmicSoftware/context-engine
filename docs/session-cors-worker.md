@@ -3652,7 +3652,7 @@ Signed login/bootstrap requests:
   index entries and 100 cursor mappings. Neither the index nor its public
   counts include answer content.
 - `GET /resource-presence` with `X-Session-Slug`
-  - Optional `?interview=1` adds `interview: { ready, reason? }` after checking the voice provider, server-side OpenAI key presence, session lifecycle, and anonymous realtime access. No key values are returned and no OpenAI request is made.
+  - Optional `?interview=1` adds `interview: { ready, reason? }` after checking the voice provider, server-side OpenAI key presence, session lifecycle, and the caller’s signed-in or anonymous AI access. No key values are returned and no OpenAI request is made.
   - Validates the selected session and its browser-origin CORS policy.
   - Returns only `{ ai, arweave, rpc, txGas }` booleans derived from worker-held
     secrets. It never returns secret names, values, previews, or provider URLs.
@@ -4082,8 +4082,9 @@ Signed login/bootstrap requests:
   - Returns `403` without contacting OpenAI when `interviewModeEnabled=false`
     or `interviewMode.enabled=false`, the same switch `/resource-presence`
     reports.
-  - Uses the anonymous AI eligibility policy above and the Worker-held
-    `openaiKey`. The key is never accepted from or returned to the browser.
+  - Signed-in calls use the caller’s AI permission and daily AI budget.
+    Calls without authorization use the anonymous AI policy above. Both use
+    the Worker-held `openaiKey`, which never passes through the participant’s browser.
   - Defaults to `gpt-live-1.1`; `gpt-live-1` takes the same Live call under its
     own name. Workers that default to and accept `gpt-live-1.1` list
     `interview_gpt_live_1_1_v1` in `/capabilities`. Older ones default to

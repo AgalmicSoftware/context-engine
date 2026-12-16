@@ -179,6 +179,8 @@ test('createWorkerRouteShellWithWorkerDeps preserves resource-presence branch wi
           getSessionConfig: 'getSessionConfig',
           getCorsContext: 'getCorsContext',
           getSessionSecrets: 'getSessionSecrets',
+          computeScopesForLogin: 'computeScopesForLogin',
+          evaluateAuthenticatedRoutePreflight: 'evaluateAuthenticatedRoutePreflight',
           evaluateAnonymousRouteAccess: 'evaluateAnonymousRouteAccess',
           json: 'json',
         });

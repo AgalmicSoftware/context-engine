@@ -4,6 +4,7 @@
     "date": "2026-12-15",
     "canGoBack": false,
     "changes": [
+      "Signed-in members with AI access can start voice interviews even when anonymous AI is off.",
       "Admins can confirm a first group password by voice. The Worker protects an existing password and checks which saved link is current."
     ]
   },

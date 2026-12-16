@@ -118089,13 +118089,15 @@ var dispatchResourcePresenceRequest = async ({
   }
   const corsContext = await deps?.getCorsContext?.({ request, config });
   if (!corsContext?.ok) return corsContext?.response;
-  const access2 = await evaluatePrivateSessionAccess({
+  let requester;
+  const resolveRequester = () => requester ?? (requester = deps?.resolveOptionalRequester?.({
+    request,
     env,
     slug,
     config,
-    request,
-    resolveRequester: () => deps?.resolveOptionalRequester?.({ request, env, slug, config, headers: corsContext.headers })
-  });
+    headers: corsContext.headers
+  }));
+  const access2 = await evaluatePrivateSessionAccess({ env, slug, config, request, resolveRequester });
   if (!access2.ok) return privateSessionRefusal({ access: access2, json: deps?.json, headers: corsContext.headers });
   const secrets = await deps?.getSessionSecrets?.(env, slug) || {};
   let interview;
@@ -118107,8 +118109,23 @@ var dispatchResourcePresenceRequest = async ({
     else if (String(settings.provider || "openai").trim().toLowerCase() !== "openai") reason = "Voice interviews require the OpenAI provider.";
     else if (!String(secrets.openaiKey || "").trim()) reason = "The session owner needs to configure an OpenAI key for voice interviews.";
     else {
-      const access3 = await deps?.evaluateAnonymousRouteAccess?.({ slug, config, route: "realtime" });
-      if (!access3?.ok) reason = "Voice interview access is unavailable. Ask the session owner to check AI access settings.";
+      const signed2 = Boolean(request.headers?.get("authorization")?.trim());
+      const member = signed2 ? await resolveRequester() : null;
+      const permission = signed2 ? member?.address && await deps?.evaluateAuthenticatedRoutePreflight?.({
+        env,
+        slug,
+        config,
+        scopes: member.scopes,
+        address: member.address,
+        scope: "ai",
+        route: "ai",
+        headers: corsContext.headers,
+        countLater: true,
+        deps
+      }) : await deps?.evaluateAnonymousRouteAccess?.({ slug, config, route: "realtime" });
+      if (!permission?.ok) {
+        reason = !signed2 && config.workerAuthority?.participantScopes?.includes("ai") && config.scopes?.ai !== false ? "Sign in to start a voice interview." : "Voice interview access is unavailable. Ask the session owner to check AI access settings.";
+      }
     }
     interview = { ready: !reason, ...reason ? { reason } : {} };
   }
@@ -118934,7 +118951,7 @@ var resolveTopLevelRouteSelection = ({
       action: path.replace("/admin/", "").trim()
     };
   }
-  if (method === "POST" && (path === "/realtime/call" || !hasTrimmedAuthorization && (path === "/ai" || path === "/transcribe"))) {
+  if (method === "POST" && !hasTrimmedAuthorization && (path === "/realtime/call" || path === "/ai" || path === "/transcribe")) {
     return {
       kind: "anonymous",
       anonymousRoute: path === "/transcribe" ? "transcribe" : path === "/realtime/call" ? "realtime" : "ai"
@@ -119187,6 +119204,8 @@ var createWorkerRouteShellWithWorkerDeps = ({
             getCorsContext: deps?.getCorsContext,
             getSessionSecrets: deps?.getSessionSecrets,
             evaluateAnonymousRouteAccess: deps?.evaluateAnonymousRouteAccess,
+            evaluateAuthenticatedRoutePreflight: deps?.evaluateAuthenticatedRoutePreflight,
+            computeScopesForLogin: deps?.computeScopesForLogin,
             resolveOptionalRequester,
             json: deps?.json
           },
@@ -119714,6 +119733,7 @@ var createWorkerRouteShellWithWorkerDeps = ({
                   json: deps?.json,
                   isAddress: deps?.isAddress,
                   getAddress: deps?.getAddress,
+                  fetch: deps?.fetch,
                   transcribe: deps?.transcribe,
                   arweaveUpload: deps?.arweaveUpload,
                   storageRoute: deps?.storageRoute,
@@ -120145,12 +120165,13 @@ var dispatchAuthenticatedSecretPathRoute = async ({
   scopes,
   deps
 } = {}) => {
+  const isInterview = path === "/realtime/call" && method === "POST";
   const isTranscribeRoute = path === "/transcribe" && method === "POST";
   const isArweaveUploadRoute = path === "/arweave/upload" && method === "POST";
   const isAgentQuestionsRoute = path === "/api/agent/questions" && method === "GET";
   const isStorageRoute = ["/storage/response-field-key/wrap", "/storage/response-field-key/unwrap"].includes(path) && method === "POST" || DRAFT_TEXT_PATHS.includes(path) && method === "POST" || path === "/storage/upload" && method === "POST" || path === "/storage/context" && method === "POST" || path === "/storage/read" && (method === "GET" || method === "POST") || path === "/storage/list" && (method === "GET" || method === "POST") || path === "/storage/read-batch" && method === "POST" || path === SESSION_ANSWERS_PATH && method === "POST" || path === "/storage/export-envelopes" && (method === "GET" || method === "POST");
   const isWorkerGroupsRoute = path === "/groups/my-memberships" && (method === "GET" || method === "POST") || path === "/groups/members" && (method === "GET" || method === "POST") || path === "/groups/list" && (method === "GET" || method === "POST") || path === "/groups/create" && method === "POST" || path === "/groups/join" && method === "POST" || path === "/groups/leave" && method === "POST";
-  if (!isTranscribeRoute && !isArweaveUploadRoute && !isStorageRoute && !isWorkerGroupsRoute && !isAgentQuestionsRoute) {
+  if (!isInterview && !isTranscribeRoute && !isArweaveUploadRoute && !isStorageRoute && !isWorkerGroupsRoute && !isAgentQuestionsRoute) {
     return { handled: false };
   }
   if (isAgentQuestionsRoute && config?.sessionModeProfile?.surfaces?.agentHttp !== true) {
@@ -120159,7 +120180,7 @@ var dispatchAuthenticatedSecretPathRoute = async ({
       response: deps?.json?.({ error: "Agent HTTP is disabled for this session." }, 404, headers2)
     };
   }
-  const isParticipantWrite = path === "/storage/response-field-key/wrap" && method === "POST" || path === "/storage/draft-text/put" && method === "POST" || isTranscribeRoute || isArweaveUploadRoute || path === "/storage/upload" && method === "POST" || path === "/groups/create" && method === "POST" || path === "/groups/join" && method === "POST" || path === "/groups/leave" && method === "POST";
+  const isParticipantWrite = path === "/storage/response-field-key/wrap" && method === "POST" || path === "/storage/draft-text/put" && method === "POST" || isInterview || isTranscribeRoute || isArweaveUploadRoute || path === "/storage/upload" && method === "POST" || path === "/groups/create" && method === "POST" || path === "/groups/join" && method === "POST" || path === "/groups/leave" && method === "POST";
   const endedResponse = isParticipantWrite ? buildSessionEndedResponse({ config, headers: headers2, json: deps?.json, now: deps?.now }) : null;
   if (endedResponse) {
     return {
@@ -120188,6 +120209,28 @@ var dispatchAuthenticatedSecretPathRoute = async ({
     },
     countLater
   });
+  if (isInterview) {
+    if (!isInterviewModeEnabled(config)) {
+      return { handled: true, response: deps.json({ error: "Interview mode is disabled for this session." }, 403, headers2) };
+    }
+    const access2 = await preflightFor("ai", "ai", resolveAiDailyLimit(config), true);
+    if (!access2?.ok) return { handled: true, response: access2?.response };
+    const offer = await readRealtimeCallRequestPayload({ request });
+    if (!offer.ok) return { handled: true, response: deps.json({ error: offer.error }, offer.status, headers2) };
+    const refused3 = await access2.count();
+    if (refused3) return { handled: true, response: refused3 };
+    const secrets2 = await deps.getSessionSecrets(env, slug);
+    return {
+      handled: true,
+      response: await proxyOpenAiRealtimeCall({
+        payload: offer.payload,
+        secrets: secrets2,
+        config,
+        baseHeaders: headers2,
+        deps: { json: deps.json, fetch: deps.fetch }
+      })
+    };
+  }
   const preflight = await preflightFor(scope, route);
   if (!preflight?.ok) {
     return {

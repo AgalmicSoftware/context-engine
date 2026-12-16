@@ -325,6 +325,24 @@ describe('SessionVoiceModeModal', () => {
     expect(mockedMapInterviewEvidenceToResponses).not.toHaveBeenCalled();
   });
 
+  it('checks readiness and starts with the same signed request path for a member-only interview', async () => {
+    const sessionConfig = {
+      ...buildAllowedSuggestionSessionConfig(),
+      workerAuthority: { version: 1, participantScopes: ['ai', 'storage'], anonymousScopes: [] },
+    };
+    mockVoiceRound('Synthetic answer');
+    render(<SessionVoiceModeModal {...baseProps} mode="interview" sessionConfig={sessionConfig} />);
+    fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_START));
+    await screen.findByLabelText('Pause interview');
+    const request = mockedStartSessionRealtimeInterview.mock.calls[0][0].fetchImpl;
+    expect(request).toEqual(expect.any(Function));
+    expect(jest.mocked(useInterviewReadiness)).toHaveBeenCalledWith(
+      baseProps.workerUrl,
+      baseProps.sessionSlug,
+      request,
+    );
+  });
+
   it('reports unusable voice context before starting the recorder', async () => {
     render(
       <SessionVoiceModeModal

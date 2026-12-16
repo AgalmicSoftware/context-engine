@@ -6,7 +6,7 @@ import { putSessionSecrets } from './sessionConfigSecretsStore.js';
 import { buildSiweMessage, installSessionCoordinatorBinding, makeJsonRequest } from '../../tests/helpers/sessionCorsWorkerTestUtils.mjs';
 
 const origin = 'https://client.example.test';
-const fixture = async ({ outbound } = {}) => {
+const fixture = async ({ outbound, memberOnly = false, ai = true, interview = true, limits } = {}) => {
   const values = new Map();
   const kv = { get: async key => values.get(key) ?? null, put: async (key, value) => values.set(key, value),
     delete: async key => values.delete(key), list: async ({ prefix = '' } = {}) => ({
@@ -27,6 +27,10 @@ const fixture = async ({ outbound } = {}) => {
   };
   const env = installSessionCoordinatorBinding({ GROUP_KV: kv, CE_STORAGE_INDEX_KV: kv,
     TOKEN_HMAC_SECRET: 'synthetic-request-policy-secret', CE_STORAGE_ENVELOPE_KEK: 'a'.repeat(64), LOGIN_TRUSTED_ORIGINS: origin });
+  if (memberOnly) config.workerAuthority.anonymousScopes = [];
+  config.interviewMode = { enabled: interview };
+  config.scopes.ai = ai;
+  if (limits) config.limits = limits;
   await kv.put('session:fixture:config', JSON.stringify(config));
   await putSessionSecrets(env, 'fixture', { openaiKey: 'synthetic-session-key' });
   const calls = [];
@@ -50,8 +54,37 @@ const fixture = async ({ outbound } = {}) => {
       ...(payload instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     }, body: payload instanceof FormData ? payload : JSON.stringify(payload),
   }), env);
-  return { request, calls };
+  const ready = async (signed = false) => {
+    const response = await worker.fetch(new Request('https://worker.example/resource-presence?interview=1', {
+      headers: { Origin: origin, 'X-Session-Slug': 'fixture', ...(signed ? { Authorization: `Bearer ${body.token}` } : {}) },
+    }), env);
+    return (await response.json()).interview?.ready;
+  };
+  return { request, calls, ready };
 };
+
+test('a new session lets signed-in participants interview within their AI budget and keeps visitors out', async () => {
+  const outbound = () => Response.json({ session: { id: 'live_test' }, transport: { sdp: 'v=0\r\n' } }, { status: 201 });
+  const f = await fixture({ memberOnly: true, outbound, limits: { aiPerWalletPerDay: 1 } });
+  const call = { sdp: 'v=0\r\n', instructions: 'Ask a question.' };
+  assert.equal(await f.ready(false), false);
+  assert.equal((await f.request('/realtime/call', call)).status, 403);
+  assert.equal(await f.ready(true), true);
+  assert.equal(f.calls.length, 0);
+  assert.equal((await f.request('/realtime/call', {}, true)).status, 400);
+  const start = await f.request('/realtime/call', call, true);
+  assert.equal(start.status, 200, await start.clone().text());
+  assert.equal(start.headers.get('x-interview-protocol'), 'live');
+  assert.equal(f.calls[0].body.session.model, 'gpt-live-1.1');
+  assert.equal((await f.request('/realtime/call', call, true)).status, 429);
+  assert.equal(f.calls.length, 1);
+  for (const settings of [{ ai: false }, { interview: false }]) {
+    const blocked = await fixture({ memberOnly: true, outbound, ...settings });
+    assert.equal(await blocked.ready(true), false);
+    assert.equal((await blocked.request('/realtime/call', call, true)).status, 403);
+    assert.equal(blocked.calls.length, 0);
+  }
+});
 
 for (const authenticated of [false, true]) test(`real ${authenticated ? 'authenticated' : 'anonymous'} routes apply the saved model and request limits`, async () => {
   const f = await fixture();

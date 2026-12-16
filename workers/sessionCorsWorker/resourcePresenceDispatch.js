@@ -44,10 +44,11 @@ export const dispatchResourcePresenceRequest = async ({
 
   const corsContext = await deps?.getCorsContext?.({ request, config });
   if (!corsContext?.ok) return corsContext?.response;
-  const access = await evaluatePrivateSessionAccess({
-    env, slug, config, request,
-    resolveRequester: () => deps?.resolveOptionalRequester?.({ request, env, slug, config, headers: corsContext.headers }),
-  });
+  let requester;
+  const resolveRequester = () => (requester ??= deps?.resolveOptionalRequester?.({
+    request, env, slug, config, headers: corsContext.headers,
+  }));
+  const access = await evaluatePrivateSessionAccess({ env, slug, config, request, resolveRequester });
   if (!access.ok) return privateSessionRefusal({ access, json: deps?.json, headers: corsContext.headers });
 
   const secrets = (await deps?.getSessionSecrets?.(env, slug)) || {};
@@ -60,8 +61,19 @@ export const dispatchResourcePresenceRequest = async ({
     else if (String(settings.provider || 'openai').trim().toLowerCase() !== 'openai') reason = 'Voice interviews require the OpenAI provider.';
     else if (!String(secrets.openaiKey || '').trim()) reason = 'The session owner needs to configure an OpenAI key for voice interviews.';
     else {
-      const access = await deps?.evaluateAnonymousRouteAccess?.({ slug, config, route: 'realtime' });
-      if (!access?.ok) reason = 'Voice interview access is unavailable. Ask the session owner to check AI access settings.';
+      const signed = Boolean(request.headers?.get('authorization')?.trim());
+      const member = signed ? await resolveRequester() : null;
+      const permission = signed
+        ? member?.address && await deps?.evaluateAuthenticatedRoutePreflight?.({
+            env, slug, config, scopes: member.scopes, address: member.address,
+            scope: 'ai', route: 'ai', headers: corsContext.headers, countLater: true, deps,
+          })
+        : await deps?.evaluateAnonymousRouteAccess?.({ slug, config, route: 'realtime' });
+      if (!permission?.ok) {
+        reason = !signed && config.workerAuthority?.participantScopes?.includes('ai') && config.scopes?.ai !== false
+          ? 'Sign in to start a voice interview.'
+          : 'Voice interview access is unavailable. Ask the session owner to check AI access settings.';
+      }
     }
     interview = { ready: !reason, ...(reason ? { reason } : {}) };
   }
