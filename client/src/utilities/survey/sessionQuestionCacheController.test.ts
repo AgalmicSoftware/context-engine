@@ -116,12 +116,14 @@ type DecryptArgs = Omit<
 > & { litHooks?: QuestionDecryptLitHooks | null };
 export {};
 
+const mockCacheWarning = jest.fn();
+
 jest.mock('utilities/logging.js', () => ({
   __esModule: true,
   createLogger: () => ({
     log: jest.fn(),
     info: jest.fn(),
-    warn: jest.fn(),
+    warn: (...args: unknown[]) => mockCacheWarning(...args),
     error: jest.fn(),
     debug: jest.fn(),
   }),
@@ -755,6 +757,41 @@ describe('createSessionQuestionCacheController', () => {
   });
 
   describe('initializeQuestionCacheForGroup', () => {
+    it('handles a signed-out Worker refusal on the queued read and retries after sign-in', async () => {
+      jest.useFakeTimers();
+      const denied = new Error('Sign in to view the questions');
+      const loadQuestions = jest
+        .fn()
+        .mockRejectedValueOnce(denied)
+        .mockRejectedValueOnce(denied)
+        .mockResolvedValue(metadataListing([]));
+      let account = '';
+      const host = createMockHost({
+        sessionCfg: createWorkerCanonicalSessionConfig(),
+        getAccount: () => account,
+        workerCanonicalMetadataHydrationPort: { loadQuestions },
+      });
+      const controller = createSessionQuestionCacheController(host);
+      const load = () => controller.initializeQuestionCacheForGroup(SESSION_SLUG);
+
+      // Both callers must see the original refusal. The queued read has no caller to catch it.
+      const results = await Promise.allSettled([load(), load()]);
+      expect(results).toEqual(Array(2).fill({ status: 'rejected', reason: denied }));
+      await jest.runOnlyPendingTimersAsync();
+      expect(loadQuestions).toHaveBeenCalledTimes(2);
+      expect(mockCacheWarning).toHaveBeenCalledWith('Deferred question cache rerun failed', {
+        slug: SESSION_SLUG,
+        error: denied,
+      });
+      expect(controller.isInitInFlight(SESSION_SLUG)).toBe(false);
+      expect(host.getStateSnapshot().isQuestionCacheReady).toBe(false);
+
+      account = ACCOUNT;
+      await load();
+      expect(loadQuestions).toHaveBeenLastCalledWith(expect.objectContaining({ account: ACCOUNT }));
+      expect(host.getStateSnapshot().isQuestionCacheReady).toBe(true);
+    });
+
     it('hydrates fresh Worker/SBT question metadata before the chain-scan no-op without RPC calls', async () => {
       const sessionCfg = createWorkerCanonicalSessionConfig({ hybrid: true });
       const loadQuestions = jest.fn().mockResolvedValue(

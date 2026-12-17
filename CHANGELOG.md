@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## [0.9.73] - 2026-12-17
+
+- A background retry for questions that require sign-in no longer triggers an unhandled browser error. Participants can still load the questions after signing in.
+
 ## [0.9.72] - 2026-12-17
 
 - On mobile session pages, Google sign-in returns to the same tab. Browsers that block the desktop window can also use this route.
