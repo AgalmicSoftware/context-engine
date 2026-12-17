@@ -1165,8 +1165,19 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
   }
 
   checkAndSendTestFundsIfNeeded = async () => {
-    const { runLoginTestFundsAutoSend } = await import('./loginTestFundsAutoSendController');
-    await runLoginTestFundsAutoSend({
+    if (!this.props.loginComplete || !this.getWalletAccount() || !this.getActiveSessionCapabilities().usesFunding) {
+      this.setStateIfMounted({ autoSendTriggered: false, walletBalanceWei: null });
+      return;
+    }
+    let controller;
+    try {
+      controller = await import('./loginTestFundsAutoSendController');
+    } catch {
+      if (this._isMounted) accountLog.warn('Test-network funding check unavailable.');
+      return;
+    }
+    if (!this._isMounted) return;
+    await controller.runLoginTestFundsAutoSend({
       autoSendTestFunds: this.autoSendTestFunds,
       getActiveSessionConfig: () => this.getDisplaySessionConfig(this.getActiveSessionSlug()),
       getWorkerResourcePresence: this.getActiveWorkerResourcePresence,

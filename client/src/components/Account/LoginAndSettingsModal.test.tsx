@@ -1621,6 +1621,36 @@ describe('LoginAndSettingsModal cache clearing performance guards', () => {
     });
   });
 
+  it('clears stale funding state before leaving the signed-out login screen', async () => {
+    const subject = mountClassSubject(new LoginAndSettingsModalSubject(buildProps({ loginComplete: false })));
+    subject.state.autoSendTriggered = true;
+    subject.state.walletBalanceWei = ethers.BigNumber.from(42);
+    subject.syncWalletBalance = jest.fn();
+
+    const pendingCheck = subject.checkAndSendTestFundsIfNeeded();
+
+    expect(subject.state.autoSendTriggered).toBe(false);
+    expect(subject.state.walletBalanceWei).toBeNull();
+    await pendingCheck;
+    expect(subject.syncWalletBalance).not.toHaveBeenCalled();
+  });
+
+  it('skips balance reads if the dialog unmounts while the funding module loads', async () => {
+    enableRegistryFundingForAllSessions();
+    const subject = mountClassSubject(
+      new LoginAndSettingsModalSubject(
+        buildProps({ loginComplete: true, account: PASSKEY_ADDRESS, provider: 'passkey_eoa' }),
+      ),
+    );
+    subject.syncWalletBalance = jest.fn(async () => ({ balance: null, stale: true }));
+
+    const pendingCheck = subject.checkAndSendTestFundsIfNeeded();
+    subject._isMounted = false;
+    await pendingCheck;
+
+    expect(subject.syncWalletBalance).not.toHaveBeenCalled();
+  });
+
   it('uses wagmi balance props for faucet checks without Redux balance state', async () => {
     enableRegistryFundingForAllSessions();
     const subject = mountClassSubject(

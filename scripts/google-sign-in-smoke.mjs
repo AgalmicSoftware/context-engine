@@ -69,7 +69,8 @@ try {
       (test === 'blocked' ? '?worker=' + encodeURIComponent(worker) : '') +
       (test === 'review' ? '#prefill=' + Buffer.from(JSON.stringify(packet)).toString('base64url') : '');
     const blocked = test === 'blocked' || editing;
-    let popups = 0,
+    let fundingRequests = 0,
+      popups = 0,
       driveCalls = 0,
       file = '',
       grant = '',
@@ -86,6 +87,10 @@ try {
       const req = route.request(),
         url = new URL(req.url()),
         path = url.pathname;
+      if (url.origin === site && path.includes('/loginTestFundsAutoSendController-')) {
+        fundingRequests++;
+        return route.abort('aborted');
+      }
       const cors = {
         'access-control-allow-origin': site,
         'access-control-allow-credentials': 'true',
@@ -215,6 +220,7 @@ try {
       } else await id('ce-account-login-button').click();
       const button = page.getByTestId('ce-google-signin-button');
       await button.waitFor();
+      assert.equal(fundingRequests, 0, 'Signed-out users should not load the test-network funding module');
       if (test === 'setup') {
         let warned = false;
         page.once('dialog', async (dialog) => {
