@@ -87,6 +87,20 @@ it.each(['https://outside.test/', '//outside.test', 'javascript:alert(1)', locat
   },
 );
 
+it.each(['sessionStorage', 'localStorage'])('stays put when %s has a temporary memory fallback', (storage) => {
+  const navigate = jest.fn();
+  const previous = Object.getOwnPropertyDescriptor(window, 'ceStorageBlocked');
+  Object.defineProperty(window, 'ceStorageBlocked', { value: [storage], configurable: true });
+  try {
+    expect(() => startGoogleTabSignIn(client, navigate)).toThrow(/storage/);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(sessionStorage.length).toBe(0);
+  } finally {
+    if (previous) Object.defineProperty(window, 'ceStorageBlocked', previous);
+    else Reflect.deleteProperty(window, 'ceStorageBlocked');
+  }
+});
+
 it('stays on the form if storage fails and clears a failed navigation', () => {
   const navigate = jest.fn();
   const setter = jest.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {

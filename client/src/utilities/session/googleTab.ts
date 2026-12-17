@@ -1,3 +1,4 @@
+import { readBlockedStorage } from '../../storageFallback';
 import type { GoogleKeptAccount } from './googleSignIn';
 import { buildGoogleAuthorizeUrl, GOOGLE_CALLBACK_PATH, GoogleSignInError, randomState, WAIT_MS } from './googleOAuth';
 
@@ -83,6 +84,8 @@ export const startGoogleTabSignIn = (
   renewal?: GoogleKeptAccount,
 ): void => {
   if (!clientId || window.self !== window.top) throw new GoogleSignInError('refused');
+  // The app's in-memory fallback passes a write/read check but disappears on navigation.
+  if (readBlockedStorage().length) throw new GoogleSignInError('storage_unavailable');
   const state = PREFIX + randomState();
   const destination = new URL(returnAddress(window.location.href));
   const authorization = buildGoogleAuthorizeUrl({
