@@ -29,8 +29,11 @@ const builtIns = new Set([
 const validSlug = (slug: string) => /^[a-z0-9][a-z0-9_-]{0,127}$/.test(slug);
 const workerOrigin = /^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.[a-z0-9][a-z0-9-]{0,62}\.workers\.dev$/;
 export const directorySlug = (path: string, search: string) => {
-  const slug = /^\/session\/([^/]+)/.exec(path)?.[1] || '';
-  return validSlug(slug) && !builtIns.has(slug) && !new URLSearchParams(search).has('worker') ? slug : '';
+  const query = new URLSearchParams(search);
+  const slug = /^\/group\/[^/]+\/admin\/?$/.test(path)
+    ? query.get('sessionSlug') || ''
+    : /^\/session\/([^/]+)/.exec(path)?.[1] || '';
+  return validSlug(slug) && !builtIns.has(slug) && !query.has('worker') ? slug : '';
 };
 
 type Entry = { worker: string; sessionId: string };

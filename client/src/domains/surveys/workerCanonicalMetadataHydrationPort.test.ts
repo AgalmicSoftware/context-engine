@@ -1,4 +1,9 @@
 import {
+  loadPublishedQuestionWordings,
+  correctPublishedQuestion,
+  sharePublishedQuestions,
+} from './workerQuestionRevisions';
+import {
   loadWorkerCanonicalQuestionMatcher,
   loadWorkerCanonicalQuestions,
   loadWorkerCanonicalSurveys,
@@ -6,6 +11,7 @@ import {
   mergeWorkerCanonicalSurveyMetadata,
   type WorkerCanonicalMetadataEntry,
 } from './workerCanonicalMetadataHydrationPort';
+import { notePrivateSession } from '../../utilities/worker/workerGroupReadProof';
 import { peekCacheSync } from '../../utilities/cache/cacheScripts';
 import { generateQuestionId } from '../../utilities/shared/questionUtils.mjs';
 import { resolveWorkerCanonicalCacheIdentity } from '../../utilities/survey/workerCanonicalCacheIdentity';
@@ -1479,5 +1485,255 @@ describe('telling a rewritten question in a session with random question IDs', (
     const itsOwnHash = String(generateQuestionId('binary', rewrite, [], false, 99));
     expect(keepsItsContent({ prompt: rewrite, contentHash: itsOwnHash }, derived, contentHash)).toBe(false);
     expect(keepsItsContent({ prompt: PROMPT }, derived, contentHash)).toBe(true);
+  });
+});
+
+describe('published question wording', () => {
+  const account = '0x' + 'a'.repeat(40);
+  const id = '0x' + 'c'.repeat(64);
+  const contentHash = generateQuestionId('multichoice', 'First wording?', ['A', 'B'], true);
+  const initial = {
+    sessionSlug: 'worker-session',
+    sessionId: SESSION_ID,
+    id,
+    contentHash,
+    prompt: 'First wording?',
+    type: 'multichoice',
+    options: ['A', 'B'],
+    singleSelect: true,
+    tags: ['theme'],
+    creator: account,
+  };
+  const input = {
+    sessionSlug: 'worker-session',
+    account,
+    sessionConfig: { ...buildWorkerSessionConfig(), questionIds: 'random', adminAddress: account },
+  };
+  const row = (ref: string, sec: number, authority = 'admin') => {
+    const item = buildListedItem(ref, 'questions', '2026-08-12T12:00:0' + sec + '.000Z');
+    return {
+      ...item,
+      metadata: {
+        ...item.metadata,
+        resourceId: id,
+        uploadAuthority: authority,
+        encrypted: false,
+        payloadAccessControl: { gate: 'none', encryption: 'none' },
+      },
+    };
+  };
+  const setup = () => {
+    const items: unknown[] = [row('current', 2), row('original', 0), row('later-member', 3, 'member')];
+    const payloads: Record<string, Record<string, unknown>> = {
+      current: { ...initial, prompt: 'Second wording?' },
+      original: initial,
+      'later-member': { ...initial, prompt: 'Ignored', uploadAuthority: 'admin' },
+    };
+    const deps = {
+      readCurrentConfig: async () => input.sessionConfig,
+      listSessionStorageRefsPage: jest.fn(async () => ({ items, listComplete: true, cursor: null })),
+      readWorkerCapabilities: jest.fn(async () => ({
+        legacy: false,
+        features: ['storage_read_batch_v1', 'upload_authority_stamps'],
+      })),
+      readSessionStorageBlob: jest.fn(async () => ({ json: async () => initial }) as Response),
+      readSessionStorageBatch: jest.fn(async ({ ids }: { ids: string[] }) => ids.map((id) => payloads[id])),
+      uploadData: jest.fn(async (..._args: unknown[]) => ({
+        storageRef: { backend: 'cloudflare', id: 'new-ref', resource: 'questions' },
+      })),
+    };
+    return { items, payloads, deps };
+  };
+  it('reads older questions as the signed-in person even if an invite can list a subset', async () => {
+    notePrivateSession(WORKER_URL, input.sessionSlug);
+    for (const who of [account, '']) {
+      const { deps } = setup();
+      await loadWorkerCanonicalQuestions({ ...input, account: who }, deps);
+      for (const read of [deps.listSessionStorageRefsPage, deps.readSessionStorageBatch]) {
+        if (who) expect(read).toHaveBeenCalledWith(expect.objectContaining({ preferAnonymous: false }));
+        else expect(read).not.toHaveBeenCalledWith(expect.objectContaining({ preferAnonymous: false }));
+      }
+    }
+  });
+  const privateInput = (groupId = 'north') => {
+    const config = buildWorkerSessionConfig();
+    const profile = config.sessionModeProfile as Record<string, unknown>;
+    const policy = {
+      gate: 'role_gate',
+      encryption: 'none',
+      accessConditions: {
+        match: 'any',
+        conditions: [
+          { kind: 'worker_role', role: 'admin' },
+          { kind: 'worker_group', groupIds: [groupId] },
+        ],
+      },
+    };
+    profile.storage = { backend: 'cloudflare', payloadAccessControl: policy };
+    profile.results = { ...(profile.results as object), visibility: 'participant_aggregate' };
+    profile.export = { scope: 'admin_raw' };
+    config.storageProfile = {
+      ...(config.storageProfile as object),
+      payloadAccessControl: { ...policy, mode: 'worker_sbt_gate' },
+    };
+    return {
+      ...input,
+      sessionConfig: { ...config, adminAddress: account, questionIds: 'random', sessionModeProfile: profile },
+    };
+  };
+  it('never grants an unreviewed group access as a side effect of editing', async () => {
+    const target = privateInput();
+    const { deps } = setup();
+    const [review] = await loadPublishedQuestionWordings(target, deps);
+    const approved = { ...review, shareWithInvitees: true };
+    await expect(
+      correctPublishedQuestion(target, review, 'Another wording?', {
+        ...deps,
+        readCurrentConfig: async () => target.sessionConfig,
+      }),
+    ).rejects.toThrow();
+    await expect(
+      correctPublishedQuestion(target, approved, 'Another wording?', {
+        ...deps,
+        readCurrentConfig: async () => privateInput('east').sessionConfig,
+      }),
+    ).rejects.toThrow();
+    await expect(
+      correctPublishedQuestion(input, approved, 'Another wording?', {
+        ...deps,
+        readCurrentConfig: async () => target.sessionConfig,
+      }),
+    ).rejects.toThrow();
+    expect(deps.uploadData).not.toHaveBeenCalled();
+    await correctPublishedQuestion(target, approved, 'Another wording?', {
+      ...deps,
+      readCurrentConfig: async () => target.sessionConfig,
+    });
+    expect(deps.uploadData).toHaveBeenCalledTimes(1);
+    expect(deps.uploadData.mock.calls[0][2]).toMatchObject({
+      accessConditions: { conditions: [{ role: 'admin' }, { groupIds: ['north'] }] },
+    });
+  });
+  it('shares the reviewed version with the saved groups and never rewrites the answers or fabricates a wording change', async () => {
+    const target = privateInput();
+    const { deps, items, payloads } = setup();
+    const worker = { ...deps, readCurrentConfig: jest.fn(async () => target.sessionConfig) };
+    const [review] = await loadPublishedQuestionWordings(target, worker);
+    expect(review.canShare).toBe(true);
+    await sharePublishedQuestions(target, [review], worker);
+    expect(deps.uploadData).toHaveBeenCalledTimes(1);
+    expect(deps.uploadData).toHaveBeenCalledWith(
+      payloads.current,
+      'json',
+      expect.objectContaining({
+        resource: 'questions',
+        accessConditions: {
+          match: 'any',
+          conditions: [
+            { kind: 'worker_role', role: 'admin' },
+            { kind: 'worker_group', groupIds: ['north'] },
+          ],
+        },
+      }),
+    );
+    const { tags } = deps.uploadData.mock.calls[0][2] as { tags: unknown[] };
+    const shared = row('shared', 4);
+    items.push({ ...shared, metadata: { ...shared.metadata, tags } });
+    payloads.shared = payloads.current;
+    const [after] = await loadPublishedQuestionWordings(target, worker);
+    expect(after.canShare).toBe(false);
+    expect(after.history.map((version) => version.prompt)).toEqual(['First wording?']);
+    await expect(sharePublishedQuestions(target, [after], worker)).rejects.toThrow();
+    expect(deps.uploadData).toHaveBeenCalledTimes(1);
+  });
+  it('requires the same session, group rule, authority and reviewed question before sharing anything', async () => {
+    const target = privateInput();
+    const { deps } = setup();
+    const [review] = await loadPublishedQuestionWordings(target, deps);
+    for (const config of [
+      privateInput('west').sessionConfig,
+      input.sessionConfig,
+      { ...target.sessionConfig, adminAddress: '' },
+      { ...target.sessionConfig, sessionId: '0x' + '5'.repeat(32) },
+      { ...target.sessionConfig, privateSession: 'invite_required' },
+    ]) {
+      await expect(
+        sharePublishedQuestions(target, [review], { ...deps, readCurrentConfig: async () => config }),
+      ).rejects.toThrow();
+    }
+    for (const chosen of [
+      [],
+      [review, review],
+      [review, { ...review, ref: 'stale' }],
+      [{ ...review, ref: 'old' }],
+      [{ ...review, prompt: 'Other wording' }],
+    ]) {
+      await expect(
+        sharePublishedQuestions(target, chosen, { ...deps, readCurrentConfig: async () => target.sessionConfig }),
+      ).rejects.toThrow();
+    }
+    expect(deps.uploadData).not.toHaveBeenCalled();
+  });
+  it('uses the server authority and chronology, preserves ids and changes only the prompt', async () => {
+    const { deps } = setup();
+    const [question] = await loadPublishedQuestionWordings(input, deps);
+    expect(question).toMatchObject({ id, ref: 'current', prompt: 'Second wording?', canEdit: true });
+    expect(question.history.map((item: { prompt: string }) => item.prompt)).toEqual(['First wording?']);
+    expect(await correctPublishedQuestion(input, question, '  Clearer wording? ', deps)).toBe('new-ref');
+    expect(deps.listSessionStorageRefsPage).toHaveBeenCalledTimes(2);
+    expect(deps.uploadData).toHaveBeenCalledWith(
+      { ...initial, prompt: 'Clearer wording?' },
+      'json',
+      expect.objectContaining({
+        workerUrl: WORKER_URL,
+        resource: 'questions',
+        tags: expect.arrayContaining([{ name: 'CE-ResourceId', value: id }]),
+      }),
+    );
+  });
+  it('refuses stale, hidden, signed-out and non-admin corrections before upload', async () => {
+    const { items, deps } = setup();
+    const [question] = await loadPublishedQuestionWordings(input, deps);
+    for (const account of ['', '0x' + 'b'.repeat(40)]) {
+      await expect(correctPublishedQuestion({ ...input, account }, question, 'Edited', deps)).rejects.toThrow();
+    }
+    await expect(correctPublishedQuestion(input, { ...question, ref: 'original' }, 'Edited', deps)).rejects.toThrow();
+    await expect(correctPublishedQuestion(input, question, '  ', deps)).rejects.toThrow();
+    items.push({ hidden: true, metadata: { resource: 'questions', resourceId: id } });
+    expect(await loadPublishedQuestionWordings(input, deps)).toEqual([]);
+    await expect(correctPublishedQuestion(input, question, 'Edited', deps)).rejects.toThrow();
+    expect(deps.uploadData).not.toHaveBeenCalled();
+  });
+  it('never offers to republish locked text, different audiences or a member upload', async () => {
+    const { deps, payloads, items } = setup();
+    for (const field of [
+      { promptEncrypted: true },
+      { groupIds: ['north'] },
+      { accessConditions: {} },
+      { sessionId: 'invalid' },
+    ]) {
+      payloads.current = { ...initial, ...field };
+      items.splice(1);
+      const rows = await loadPublishedQuestionWordings(input, deps);
+      expect(rows.some((item: { canEdit: boolean }) => item.canEdit)).toBe(false);
+    }
+    payloads.current = initial;
+    for (const item of [
+      row('current', 0, 'member'),
+      { ...row('current', 0), metadata: { ...row('current', 0).metadata, encrypted: true } },
+    ]) {
+      items[0] = item;
+      expect((await loadPublishedQuestionWordings(input, deps))[0].canEdit).toBe(false);
+    }
+    items[0] = row('current', 0);
+    deps.readWorkerCapabilities.mockResolvedValue({ legacy: true, features: [] });
+    expect((await loadPublishedQuestionWordings(input, deps))[0].canEdit).toBe(false);
+  });
+  it('does not mint a new question id when the Worker declines a correction', async () => {
+    const { deps } = setup();
+    const [question] = await loadPublishedQuestionWordings(input, deps);
+    deps.uploadData.mockRejectedValueOnce(Object.assign(new Error('refused'), { reason: 'question_content_changed' }));
+    await expect(correctPublishedQuestion(input, question, 'Edited', deps)).rejects.toThrow('refused');
+    expect(deps.uploadData).toHaveBeenCalledTimes(1);
   });
 });

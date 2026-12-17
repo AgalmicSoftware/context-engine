@@ -308,6 +308,29 @@ describe('WorkerSessionGroupsPanel', () => {
     // A Worker from before groups had several admins gives them no powers.
     expect(await toolsFor(GROUP_ADMIN, sessionConfig)).toBeNull();
     expect(await toolsFor(ADMIN, offered)).not.toBeNull();
+    const before = window.location.href;
+    try {
+      window.history.replaceState(null, '', '/group/hosts/admin?sessionSlug=demo-sh');
+      const manage = render(<div>{await toolsFor(ADMIN, offered)}</div>);
+      expect(screen.getByText('Manage Hosts')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Close managing Hosts' }));
+      expect(window.location.pathname + window.location.search).toBe('/group/hosts?sessionSlug=demo-sh');
+      fireEvent.click(screen.getByRole('button', { name: 'Manage Hosts' }));
+      expect(window.location.pathname + window.location.search).toBe('/group/hosts/admin?sessionSlug=demo-sh');
+      manage.unmount();
+      expect(await toolsFor(MEMBER, offered)).toBeNull();
+      group.groupId = 'admin';
+      window.history.replaceState(null, '', '/group/admin?sessionSlug=demo-sh&invite=example#example');
+      const sameName = render(<div>{await toolsFor(ADMIN, offered)}</div>);
+      fireEvent.click(screen.getByRole('button', { name: 'Manage Hosts' }));
+      expect(window.location.pathname + window.location.search + window.location.hash).toBe(
+        '/group/admin/admin?sessionSlug=demo-sh',
+      );
+      sameName.unmount();
+      group.groupId = 'hosts';
+    } finally {
+      window.history.replaceState(null, '', before);
+    }
     const tools = await toolsFor(GROUP_ADMIN.replace('cc', 'CC'), offered);
 
     mockPostSignedAdminWorkerRequest.mockClear();

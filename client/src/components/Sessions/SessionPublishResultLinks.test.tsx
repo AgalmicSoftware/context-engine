@@ -40,6 +40,8 @@ describe('SessionPublishResultLinks', () => {
     const worker = 'https://ce-fair.team.workers.dev';
     const directory = { workerUrl: worker, slug: 'fair', sessionId: '0x' + 'ab'.repeat(16) };
     const full = 'https://contextengine.sh/session/fair?worker=' + encodeURIComponent(worker);
+    const fullAdmin = 'https://contextengine.sh/admin?sessionSlug=fair&worker=' + encodeURIComponent(worker);
+    const copyAdmin = jest.fn();
     const initial = global.fetch;
     global.fetch = jest
       .fn()
@@ -51,9 +53,9 @@ describe('SessionPublishResultLinks', () => {
     try {
       render(
         <SessionPublishResultLinks
-          adminUrl=""
+          adminUrl={fullAdmin}
           adminUrlStatus=""
-          onCopyAdminUrl={jest.fn()}
+          onCopyAdminUrl={copyAdmin}
           publishMetadataDisplayState={metadataDisplayState}
           publishedPendingSbtLinks={[]}
           registerExplorerBaseUrl=""
@@ -65,9 +67,13 @@ describe('SessionPublishResultLinks', () => {
       );
       const retry = await screen.findByRole('button', { name: 'Retry' });
       expect(screen.getByText(full)).toHaveAttribute('href', full);
+      expect(screen.getByTestId(E2E_TESTIDS.WIZARD_ADMIN_URL)).toHaveAttribute('href', fullAdmin);
       fireEvent.click(retry);
       const short = 'https://contextengine.sh/session/fair';
       expect(await screen.findByText(short)).toHaveAttribute('href', short);
+      expect(screen.getByTestId(E2E_TESTIDS.WIZARD_ADMIN_URL)).toHaveAttribute('href', short + '/admin');
+      fireEvent.click(screen.getByTestId(E2E_TESTIDS.WIZARD_ADMIN_URL).nextElementSibling!);
+      expect(copyAdmin).toHaveBeenCalledWith(short + '/admin');
       expect(global.fetch).toHaveBeenCalledTimes(2);
     } finally {
       global.fetch = initial;

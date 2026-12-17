@@ -16,6 +16,15 @@ const mockUpdateMetadataOnChain = jest.fn();
 const mockUpsertRegistryCache = jest.fn();
 const mockReadWallet = jest.fn();
 
+import { defaultSessionSetupProfile, setSessionAccessGroups } from '../setup/sessionSetupProfile';
+const mockWordingList = jest.fn();
+const mockShareQuestions = jest.fn();
+const mockWordingSave = jest.fn();
+jest.mock('../../../domains/surveys/workerQuestionRevisions', () => ({
+  loadPublishedQuestionWordings: (...args: unknown[]) => mockWordingList(...args),
+  sharePublishedQuestions: (...args: unknown[]) => mockShareQuestions(...args),
+  correctPublishedQuestion: (...args: unknown[]) => mockWordingSave(...args),
+}));
 const mockPublishQuestions = jest.fn();
 jest.mock('../../../domains/surveys/workerCanonicalAuthoringPort', () => ({
   workerCanonicalAuthoringPort: { publishQuestions: (...args: unknown[]) => mockPublishQuestions(...args) },
@@ -54,6 +63,7 @@ const mockHasGoogleSignInSwitch = jest.fn();
 const mockGoogleClientId = jest.fn();
 jest.mock('../../../domains/worker/workerRelease', () => ({
   ...(jest.requireActual('../../../domains/worker/workerRelease') as object),
+  readWorkerTakesGroupAccess: async () => true,
   readWorkerCountsAiLimit: (...args: unknown[]) => mockCountsAiLimit(...args),
   readWorkerRunsWorkersAi: (...args: unknown[]) => mockRunsWorkersAi(...args),
   readWorkerKeepsOpenRouterZdr: (...args: unknown[]) => mockKeepsOpenRouterZdr(...args),
@@ -621,7 +631,7 @@ describe('SessionSettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check' }));
     fireEvent.click(screen.getByTestId('ce-template-import-apply'));
 
-    expect(screen.getByTestId('ce-settings-status')).toHaveTextContent('the session keeps its own');
+    expect(screen.getByTestId('ce-settings-status')).toHaveTextContent('keeps its own hosting and access settings');
     expect(screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME)).toHaveValue('From a template');
     expect(screen.getByTestId('ce-setup-summary-questions')).toHaveTextContent('1 question');
     expect(screen.getByTestId('ce-setup-questions-publish')).toHaveTextContent('Add 1 question to the session');
@@ -659,6 +669,209 @@ describe('SessionSettingsPage', () => {
     expect(screen.queryByTestId('ce-setup-questions-publish')).not.toBeInTheDocument();
     // The section stays, with the line that says the question was added.
     expect(board).toHaveAttribute('data-waiting');
+  });
+
+  it('lets an admin select a password group for the whole session, including an unlisted one, only on Save', async () => {
+    const profile = defaultSessionSetupProfile();
+    profile.results.visibility = 'participant_aggregate';
+    const config = workerConfig({ sessionModeProfile: profile, groupJoinChoices: true });
+    const postSignedRequest = jest.fn(async (..._args: unknown[]) => ({
+      data: {
+        sessionId: SESSION_ID,
+        sessionSlug: config.slug,
+        groups: [
+          {
+            groupId: 'north',
+            label: 'North',
+            joinMode: 'group_password',
+            passwordSet: true,
+            listed: false,
+            memberVisibility: 'members',
+          },
+          { groupId: 'open', label: 'Public team', joinMode: 'open', listed: true, memberVisibility: 'session' },
+          {
+            groupId: 'west',
+            label: 'West',
+            joinMode: 'group_password',
+            passwordSet: false,
+            memberVisibility: 'members',
+          },
+        ].map((g) => ({ ...g, sessionSlug: config.slug })),
+      },
+    }));
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(config));
+    const onAccessSaved = jest.fn();
+    renderPage({ sessionConfig: config, postSignedRequest, onAccessSaved });
+    await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+    fireEvent.click(screen.getByTestId('ce-setup-more-access'));
+    expect(postSignedRequest).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose groups' }));
+    const chosen = await screen.findByRole('checkbox', { name: 'North' });
+    expect(screen.getByRole('checkbox', { name: 'Public team' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'West' })).toBeDisabled();
+    expect(postSignedRequest).toHaveBeenCalledWith({
+      action: 'groups/list',
+      path: '/admin/groups/list',
+      body: { sessionId: SESSION_ID },
+    });
+    fireEvent.click(chosen);
+    expect(chosen).toBeChecked();
+    expect(chosen).toBeEnabled();
+    expect(screen.getByText(/Only selected groups and session admins/)).toBeVisible();
+    expect(screen.getByTestId('ce-setup-summary-access')).toHaveTextContent('Group access');
+    expect(screen.getByTestId(E2E_TESTIDS.SETUP_ENCRYPTION)).toBeDisabled();
+    fireEvent.click(chosen);
+    expect(chosen).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep restriction' }));
+    expect(chosen).toBeChecked();
+    expect(posted.some((entry) => String(entry.url).endsWith('/admin/set-config'))).toBe(false);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE));
+    });
+    const write = posted.find((entry) => String(entry.url).endsWith('/admin/set-config'));
+    const rule = {
+      match: 'any',
+      conditions: [
+        { kind: 'worker_role', role: 'admin' },
+        { kind: 'worker_group', groupIds: ['north'] },
+      ],
+    };
+    expect(onAccessSaved).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionModeProfile: expect.objectContaining({
+          storage: expect.objectContaining({
+            payloadAccessControl: expect.objectContaining({ accessConditions: rule }),
+          }),
+        }),
+      }),
+    );
+    expect(write?.body).toMatchObject({
+      config: {
+        sessionModeProfile: {
+          results: { visibility: 'participant_aggregate' },
+          storage: { payloadAccessControl: { accessConditions: rule } },
+        },
+        storageProfile: { payloadAccessControl: { accessConditions: rule } },
+      },
+    });
+  });
+
+  it('reviews all eligible earlier questions with one invite checkbox, leaving restricted items alone', async () => {
+    const profile = defaultSessionSetupProfile();
+    profile.results.visibility = 'participant_aggregate';
+    setSessionAccessGroups(profile, ['north']);
+    const config = workerConfig({ sessionModeProfile: profile, groupJoinChoices: true });
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(config));
+    const one = { id: 'q1', prompt: 'Where do you read?', ref: 'ref1', canEdit: true, canShare: true, history: [] };
+    const two = { ...one, id: 'q2', prompt: 'What should change?', ref: 'ref2' };
+    const locked = { ...one, id: 'q3', prompt: 'Restricted question', canEdit: false, canShare: false };
+    mockWordingList
+      .mockResolvedValueOnce([one, two, locked])
+      .mockResolvedValueOnce([
+        { ...one, canShare: false, ref: 'new-ref' },
+        { ...two, canShare: false, ref: 'newer-ref' },
+        locked,
+      ]);
+    mockShareQuestions.mockResolvedValueOnce(undefined);
+    renderPage({ show: 'questions', sessionConfig: config });
+    fireEvent.click(await screen.findByRole('button', { name: 'Published questions' }));
+    const allow = await screen.findByRole('checkbox', { name: 'Let invitees to north read existing questions' });
+    const panel = within(screen.getByTestId('ce-published-questions'));
+    expect(panel.getAllByRole('checkbox')).toHaveLength(1);
+    expect(allow).not.toBeChecked();
+    expect(panel.queryByRole('button', { name: /Share questions/ })).toBeNull();
+    fireEvent.click(allow);
+    expect(panel.getAllByRole('checkbox')).toHaveLength(1);
+    expect(panel.getByText(/A valid invite link lets people read before signing in/)).toBeVisible();
+    expect(panel.getByRole('button', { name: 'Share questions (2)' })).toBeEnabled();
+    fireEvent.click(allow);
+    expect(panel.queryByRole('button', { name: 'Share questions (2)' })).toBeNull();
+    fireEvent.click(allow);
+    expect(mockShareQuestions).not.toHaveBeenCalled();
+    fireEvent.click(panel.getByRole('button', { name: 'Share questions (2)' }));
+    expect(await screen.findByText('Questions shared with invitees.')).toBeVisible();
+    expect(mockShareQuestions).toHaveBeenCalledWith(expect.objectContaining({ account: ADMIN }), [one, two]);
+    expect(panel.queryByRole('checkbox')).toBeNull();
+    expect(mockWordingSave).not.toHaveBeenCalled();
+  });
+
+  it('requires separate sharing approval when changing an earlier question under a group rule', async () => {
+    const profile = defaultSessionSetupProfile();
+    profile.results.visibility = 'participant_aggregate';
+    setSessionAccessGroups(profile, ['north']);
+    const config = workerConfig({ sessionModeProfile: profile, groupJoinChoices: true });
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(config));
+    const old = {
+      id: 'q1',
+      prompt: 'Where?',
+      ref: 'ref1',
+      canEdit: true,
+      canShare: true,
+      choices: ['Here', 'There'],
+      history: [],
+    };
+    mockWordingList
+      .mockResolvedValueOnce([old])
+      .mockResolvedValueOnce([{ ...old, ref: 'new-ref', prompt: 'Where exactly?', canShare: false }]);
+    mockWordingSave.mockResolvedValueOnce('new-ref');
+    renderPage({ show: 'questions', sessionConfig: config });
+    fireEvent.click(await screen.findByRole('button', { name: 'Published questions' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit wording' }));
+    fireEvent.change(screen.getByLabelText('New wording'), { target: { value: 'Where exactly?' } });
+    const button = screen.getByRole('button', { name: 'Save wording' });
+    expect(button).toBeDisabled();
+    expect(screen.getByText('Here · There')).toBeInTheDocument();
+    const share = screen.getByRole('checkbox', { name: /Share this wording with invitees to north/i });
+    expect(share).not.toBeChecked();
+    fireEvent.click(share);
+    fireEvent.click(button);
+    expect(await screen.findByText('Wording saved.')).toBeVisible();
+    expect(mockWordingSave).toHaveBeenCalledWith(
+      expect.anything(),
+      { ...old, shareWithInvitees: true },
+      'Where exactly?',
+    );
+  });
+
+  it('reviews a wording correction separately from drafts, then shows its history', async () => {
+    const current = { id: 'q1', prompt: 'First wording?', createdAtMs: 1, ref: 'first', canEdit: true, history: [] };
+    mockWordingList
+      .mockResolvedValueOnce([current])
+      .mockResolvedValueOnce([{ ...current, prompt: 'New wording?', ref: 'second', history: [current] }]);
+    mockWordingSave.mockRejectedValueOnce(new Error('question_correction_stale')).mockResolvedValueOnce('second');
+    renderPage({ show: 'questions' });
+    expect(mockWordingList).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Published questions' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit wording' }));
+    const field = screen.getByLabelText('New wording');
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue('First wording?');
+    const publish = screen.getByRole('button', { name: 'Save wording' });
+    expect(publish).toBeDisabled();
+    fireEvent.change(field, { target: { value: 'New wording?' } });
+    expect(mockWordingSave).not.toHaveBeenCalled();
+    expect(publish).toBeEnabled();
+    fireEvent.click(publish);
+    expect(await screen.findByText(/changed since you opened/)).toBeInTheDocument();
+    expect(field).toHaveValue('New wording?');
+    expect(mockWordingSave).toHaveBeenCalledWith(expect.objectContaining({ account: ADMIN }), current, 'New wording?');
+    fireEvent.click(publish);
+    expect(await screen.findByText('Wording saved.')).toBeInTheDocument();
+    expect(screen.getByText('New wording?')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('History'));
+    expect(screen.getByText('First wording?')).toBeInTheDocument();
+    expect(mockPublishQuestions).not.toHaveBeenCalled();
+    expect(posted.some((entry) => String(entry.url).endsWith('/admin/set-config'))).toBe(false);
+  });
+
+  it('shows no correction editor to a participant or a signed-out visitor', async () => {
+    for (const account of [OTHER_ACCOUNT, '']) {
+      const view = renderPage({ show: 'questions', account, loginComplete: !!account });
+      await act(async () => {});
+      expect(screen.queryByText('Published questions')).not.toBeInTheDocument();
+      view.unmount();
+    }
+    expect(mockWordingList).not.toHaveBeenCalled();
   });
 
   it('keeps a question edited while the questions upload', async () => {

@@ -45,11 +45,11 @@ const behind = {
     earlier: false,
   },
 };
-const show = (worker: unknown = upToDate, canReadCounts = false) => {
+const show = (worker: unknown = upToDate, canReadCounts = false, sessionConfig: unknown = config) => {
   const onShow = jest.fn();
   render(
     <AdminOverview
-      sessionConfig={config}
+      sessionConfig={sessionConfig}
       sessionSlug="town-hall"
       sessionId="0x1234567890abcdef1234567890abcdef"
       sessionUrl="https://site.example/session/town-hall"
@@ -117,6 +117,32 @@ test('directs restricted groups to access management instead of copying a bare U
     ] as Awaited<ReturnType<typeof loadPublicWorkerGroups>>);
   const onShow = show();
   fireEvent.click(await screen.findByRole('button', { name: 'Manage access · Fern' }));
+  expect(onShow).toHaveBeenCalledWith('content', 'groups');
+  expect(writeText).not.toHaveBeenCalled();
+});
+
+test('does not offer a bare invite for groups outside a saved access rule', async () => {
+  const sessionModeProfile = {
+    authority: { mode: 'worker_canonical' },
+    encryption: { mode: 'none' },
+    storage: {
+      backend: 'cloudflare',
+      payloadAccessControl: {
+        gate: 'role_gate',
+        encryption: 'none',
+        accessConditions: {
+          match: 'any',
+          conditions: [
+            { kind: 'worker_role', role: 'admin' },
+            { kind: 'worker_group', groupIds: ['salon'] },
+          ],
+        },
+      },
+    },
+    results: { visibility: 'participant_aggregate' },
+  };
+  const onShow = show(upToDate, false, { ...config, sessionModeProfile });
+  fireEvent.click(await screen.findByRole('button', { name: 'Manage access · North Pier' }));
   expect(onShow).toHaveBeenCalledWith('content', 'groups');
   expect(writeText).not.toHaveBeenCalled();
 });

@@ -1291,6 +1291,46 @@ Confirm that `/admin` can resolve:
 - metadata URI, registry chain/address, and sponsored flags for decentralized
   sessions
 
+### Share a session with a group
+
+For a registered session, open `/session/<slug>/admin`. The original full
+admin link still works if the short name is unavailable. A group link with
+`/admin` opens group management. Each person still needs the appropriate role.
+
+On a compatible Session Worker, go to **Settings → Access and identity →
+Choose groups**. Select the groups and save. You may need to sign in again.
+Session admins keep access. A member of any selected group can participate.
+Under **Results visibility**, keep **Each person sees their own answers** if
+only that person and the session admins should see their answers. With
+member-wide results, an invite can show everyone’s answers before sign-in.
+Removing the session restriction does not remove older per-question rules.
+
+- In **Content → Questions → Published questions**, use the pencil and
+  **Save wording** for corrections. Existing answers stay on the same question.
+  Admins can see earlier wording under **History**. If this is the first time
+  sharing a correction with invited readers, review the group name and tick
+  the sharing box before saving. Start a new question for
+  a change of meaning. New interviews use the current wording. If you quoted
+  it in a fixed opening or steering prompt, edit that text separately.
+- Earlier questions can keep their original sign-in rule. To let invitees
+  read them before signing in, tick **Let invitees to [group] read existing
+  questions**. Check the group and count, then click **Share questions**.
+  This publishes copies of eligible earlier questions for invitees and leaves
+  answer visibility unchanged.
+- Under **Content → Groups**, find a group you administer and select **Invite
+  link**. For a group password, enter the current password if asked, then
+  **Copy invite link**. When an encrypted browser copy is available,
+  **Invite link** can copy it directly for the same admin. Send the complete
+  link privately. Only an invite to a group with session access lets people
+  read the session context and shared questions before signing in.
+  They must sign in and join to answer. Copying does not change the password.
+  A local copy is specific to this browser, site, session, group and admin.
+  Keep the original link privately. If it and the password are lost, choose
+  **Change password** and send a new link. Previous links stop working. Members stay.
+
+Restrict access before sharing sensitive material. Changing who can read a
+session cannot take back copies already downloaded.
+
 ### Manage Agent Session Wrapped
 
 Compatible worker-canonical and registry-canonical sessions show an Agent
@@ -1431,7 +1471,7 @@ opens it sees **This draft came from a link** and the differences from their
 own draft before anything is used; after they accept, the button becomes
 **Copy link with my changes** so the draft can travel back. A draft too long for
 an 8,000-character link offers the `.json` download instead. On the settings
-page, an imported template keeps the session's own hosting. In **Admin → Settings**,
+page, an imported template keeps the session's own hosting and access rules. In **Admin → Settings**,
 a template containing only questions leaves the session name, description and
 other settings as you entered them, including edits you haven’t saved.
 

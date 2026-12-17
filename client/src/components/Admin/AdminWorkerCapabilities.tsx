@@ -1,8 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
 import { Button } from 'reactstrap';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons';
-import CETooltip from '../Shared/CETooltip';
 import { buildCloudflareWorkerKeyTemplateUrl } from '../Sessions/cloudflareTokenTemplate';
 import { KNOWN_WORKER_FEATURES } from '../../utilities/worker/workerCapabilities';
 import { WORKER_SELF_UPDATE_FEATURE, type WorkerReleaseTarget } from '../../domains/worker/workerUpdatePlan';
@@ -107,30 +104,35 @@ const AdminWorkerCapabilities = ({
           )}
         </>
       )}
-      {canAdminWorker && updatesItself && (
-        <p className={styles.inlineResourceStatus}>
-          <a href={buildCloudflareWorkerKeyTemplateUrl({ workerName })} target="_blank" rel="noreferrer">
-            {tr('Create a Cloudflare key for someone else')}
-          </a>{' '}
-          <FontAwesomeIcon
-            icon={faExclamationTriangle}
-            id="ce-admin-worker-key-warning"
-            tabIndex={0}
-            style={{ color: 'var(--ce-status-danger)' }}
-            aria-label={tr('Warning')}
-          />
-          <CETooltip
-            placement="right"
-            trigger="hover focus click"
-            target="ce-admin-worker-key-warning"
-            className={styles.tooltipBubble}
-          >
-            {tr(
-              'Choose Specified Workers, select {worker} and choose Editor. Remove any broader permissions. Set Token expiration to 7 days and share the token privately.',
-              { worker: workerName || tr('this session’s Worker') },
-            )}
-          </CETooltip>
-        </p>
+      {canAdminWorker && workerName && (
+        <details className={styles.workerTokens}>
+          <summary>{tr('Share Cloudflare access')}</summary>
+          <p className={styles.inlineResourceStatus}>
+            {tr('In Cloudflare choose Specified Workers, select only {worker} and set the token to expire in 7 days.', {
+              worker: workerName,
+            })}
+          </p>
+          <div>
+            <a
+              href={buildCloudflareWorkerKeyTemplateUrl({ workerName, access: 'view' })}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {tr('Create view-only token')}
+            </a>
+            <span>{tr('Choose Metadata Read-Only to check the deployment and logs.')}</span>
+          </div>
+          <div>
+            <a
+              href={buildCloudflareWorkerKeyTemplateUrl({ workerName, access: 'edit' })}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {tr('Create edit token')}
+            </a>
+            <span>{tr('Choose Editor only for someone you trust to change the Worker.')}</span>
+          </div>
+        </details>
       )}
       {dialog && plan && postSignedRequest && (
         <Suspense fallback={null}>

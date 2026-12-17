@@ -1,3 +1,4 @@
+import { keepNewGroupPassword } from '../../domains/worker/groupLinkCopies';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input, Label } from 'reactstrap';
 import {
@@ -24,6 +25,7 @@ import styles from './AdminPage.module.scss';
 import { displayLocale, tr, trPlural } from '../../utilities/i18n/translate';
 
 type Props = {
+  account?: string;
   group: WorkerGroup;
   sessionId: string;
   sessionSlug: string;
@@ -269,7 +271,15 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
   );
 }
 
-function GroupPassword({ group, sessionId, sessionSlug, workerUrl, postSignedRequest, onGroupChanged }: Props) {
+function GroupPassword({
+  account = '',
+  group,
+  sessionId,
+  sessionSlug,
+  workerUrl,
+  postSignedRequest,
+  onGroupChanged,
+}: Props) {
   // A group with no password starts with a generated one, the strong default; it is
   // selected on focus so the admin can type their own over it. A group that has one
   // starts empty, so the field never looks like the current password; so does one
@@ -296,8 +306,14 @@ function GroupPassword({ group, sessionId, sessionSlug, workerUrl, postSignedReq
     setBusy(true);
     setStatus('');
     try {
+      const passwordCopyId = await keepNewGroupPassword(
+        { sessionId, sessionSlug, workerUrl, account, postSignedRequest },
+        group,
+        password,
+      );
       const saved = await saveWorkerGroupPassword({
         password,
+        passwordCopyId,
         groupId: group.groupId,
         sessionId,
         sessionSlug,

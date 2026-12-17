@@ -23,7 +23,7 @@ type SessionPublishResultLinksProps = {
   adminUrl: string;
   adminUrlStatus: string;
   onCreateAnotherSession?: () => unknown;
-  onCopyAdminUrl: () => void;
+  onCopyAdminUrl: (url: string) => void;
   publishMetadataDisplayState: SessionWizardPublishMetadataDisplayState;
   publishedPendingSbtLinks: PublishedPendingSbtLink[];
   registerExplorerBaseUrl: string;
@@ -33,7 +33,7 @@ type SessionPublishResultLinksProps = {
 };
 
 const SessionPublishResultLinks = ({
-  adminUrl,
+  adminUrl: fullAdminUrl,
   adminUrlStatus,
   onCreateAnotherSession,
   onCopyAdminUrl,
@@ -67,7 +67,9 @@ const SessionPublishResultLinks = ({
     };
   }, [key, workerUrl, slug, sessionId]);
   const settled = directory && registered.key === key;
-  const sessionUrl = settled && registered.ok && fullUrl ? new URL('/session/' + slug, fullUrl).href : fullUrl;
+  const shortUrl = settled && registered.ok && fullUrl ? new URL('/session/' + slug, fullUrl).href : '';
+  const sessionUrl = shortUrl || fullUrl;
+  const adminUrl = shortUrl && fullAdminUrl ? shortUrl + '/admin' : fullAdminUrl;
   const handleCreateAnotherSession = () => {
     try {
       const result = onCreateAnotherSession?.();
@@ -188,7 +190,7 @@ const SessionPublishResultLinks = ({
           <a href={adminUrl} target="_blank" rel="noopener noreferrer" data-testid={E2E_TESTIDS.WIZARD_ADMIN_URL}>
             {adminUrl}
           </a>
-          <Button type="button" size="sm" className={styles.actionButton} onClick={onCopyAdminUrl}>
+          <Button type="button" size="sm" className={styles.actionButton} onClick={() => onCopyAdminUrl(adminUrl)}>
             <FontAwesomeIcon icon={faCopy} /> {tr('Copy')}
           </Button>
         </div>

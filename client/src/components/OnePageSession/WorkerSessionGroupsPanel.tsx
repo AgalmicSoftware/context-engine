@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { workerGroupNavigationPort } from '../../domains/worker/workerGroupNavigationPort';
 import AdminWorkerGroupsPanel from '../Admin/AdminWorkerGroupsPanel';
 import { resolveAdminCapabilities } from '../Admin/adminPageHelpers';
 import { postSignedAdminWorkerRequest } from '../../utilities/worker/signedAdminWorkerRequest';
@@ -75,17 +76,38 @@ const emptyAuthState = (targetKey: string): WorkerGroupsAuthState => ({
   error: '',
 });
 
-// Under a group's page, for those who run it. Opened on request, so viewing the page asks for no signature.
-const WorkerGroupManage = ({ label, children }: { label: string; children: ReactNode }) => {
-  const [open, setOpen] = useState(false);
+// A dedicated group page can open directly at /admin. Inline group cards never change the session URL.
+const WorkerGroupManage = ({ groupId, label, children }: { groupId: string; label: string; children: ReactNode }) => {
+  const onGroupPage = () =>
+    typeof window !== 'undefined' &&
+    workerGroupNavigationPort.readGroupIdFromPath(window.location.pathname) === groupId;
+  const [open, setOpen] = useState(() => onGroupPage() && /\/group\/[^/]+\/admin\/*$/i.test(window.location.pathname));
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (open) button.current?.scrollIntoView?.({ block: 'start' });
+  }, [open]);
+  const toggle = () => {
+    if (onGroupPage()) {
+      const url = new URL(window.location.href);
+      url.pathname = open ? url.pathname.replace(/\/admin\/*$/, '') : url.pathname.replace(/\/*$/, '/admin');
+      // A management link never needs the original invite.
+      url.hash = '';
+      for (const name of Array.from(url.searchParams.keys())) {
+        if (!['sessionSlug', 'sessionName', 'worker'].includes(name)) url.searchParams.delete(name);
+      }
+      window.history.replaceState(window.history.state, '', url);
+    }
+    setOpen(!open);
+  };
   return (
     <div className={styles.workerGroupManage} data-testid="ce-worker-group-manage">
       <button
         type="button"
         className={styles.agentSecondaryButton}
+        ref={button}
         aria-expanded={open}
         aria-label={open ? tr('Close managing {label}', { label }) : tr('Manage {label}', { label })}
-        onClick={() => setOpen((value) => !value)}
+        onClick={toggle}
       >
         {open ? tr('Close') : tr('Manage group')}
       </button>
@@ -374,7 +396,7 @@ const WorkerSessionGroupsPanel = ({
     workerOffersGroupAdmins(config) &&
     normalizedAccount &&
     (adminCapabilities.canAdminWorker || isWorkerGroupAdmin(group, normalizedAccount)) ? (
-      <WorkerGroupManage key={`${targetKey}\n${group.groupId}`} label={group.label}>
+      <WorkerGroupManage key={`${targetKey}\n${group.groupId}`} groupId={group.groupId} label={group.label}>
         <AdminWorkerGroupsPanel
           canAdminWorker={true}
           groupId={group.groupId}

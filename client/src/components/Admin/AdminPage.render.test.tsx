@@ -191,6 +191,7 @@ const renderAdminPage = async ({
   initialSessionId,
   initialRegistryChainId,
   initialSessionConfig,
+  pinWorkerSession,
 }: AdminRenderOptions = {}) => {
   let utils: ReturnType<typeof render> | undefined;
   await act(async () => {
@@ -203,6 +204,7 @@ const renderAdminPage = async ({
         initialSessionId={initialSessionId}
         initialRegistryChainId={initialRegistryChainId}
         initialSessionConfig={initialSessionConfig}
+        pinWorkerSession={pinWorkerSession}
       />,
     );
     await Promise.resolve();
@@ -382,6 +384,17 @@ describe('AdminPage rendered interactions', () => {
       });
       return initialSessionConfig;
     };
+
+    it('keeps a short Admin URL on the verified Worker despite unrelated and same-name cached sessions', async () => {
+      const room = consoleSession();
+      sessionEntries = [
+        ['another', { ...room, slug: 'another' }],
+        [room.slug, { ...room, sessionName: 'Cached' }],
+      ];
+      await renderAdminPage({ initialSessionConfig: room, pinWorkerSession: true });
+      expect(screen.queryByRole('option', { name: /Cached|another/ })).not.toBeInTheDocument();
+      expect(screen.getByText('Town Hall', { exact: false })).toBeInTheDocument();
+    });
 
     it('opens on Overview, keeps the part in the address, and moves along the tabs by keyboard', async () => {
       window.history.replaceState({}, '', '/admin?sessionSlug=town-hall');
@@ -584,8 +597,8 @@ describe('AdminPage rendered interactions', () => {
     // Groups load with a signed request, so they wait until they are asked for.
     expect(screen.queryByTestId('ce-admin-worker-groups')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('ce-admin-content-groups'));
-    expect(screen.getByTestId('ce-admin-worker-groups')).toHaveTextContent(/Native Worker Groups/i);
-    expect(screen.getByTestId('ce-admin-worker-groups')).toHaveTextContent(/Worker-owned participant groups/i);
+    expect(within(screen.getByTestId('ce-admin-worker-groups')).getByText('Groups')).toBeVisible();
+    expect(screen.getByTestId('ce-admin-worker-groups')).not.toHaveTextContent(/Worker-owned participant groups/i);
   });
 
   it('keeps Worker SBT conditions separate from the registry transaction editor', async () => {

@@ -1,3 +1,4 @@
+import { groupInvitePolicy } from '../../utilities/session/sessionGroupAccess';
 import { ethers } from 'ethers';
 import {
   createWorkerGroupPasswordKeys,
@@ -7,10 +8,14 @@ import {
   hashOneUseSecret,
   parseGroupInviteToken,
   WORKER_GROUP_INVITE_FRAGMENT_KEY,
+  WORKER_GROUP_READ_INVITE_HEADER,
   workerGroupPasswordProblem,
 } from '../../../../shared/workerGroupJoin.mjs';
 import { buildWorkerGroupAutoJoinPath } from './workerGroupAutoJoin';
-import { normalizeWorkerCanonicalSessionIdHex } from '../../utilities/session/sessionWorkerDiscovery.js';
+import {
+  fetchWorkerCanonicalSessionBootstrap,
+  normalizeWorkerCanonicalSessionIdHex,
+} from '../../utilities/session/sessionWorkerDiscovery.js';
 import { setWorkerGroupPassword, type PostSignedWorkerGroupRequest } from './workerGroupPorts';
 import { tr } from '../../utilities/i18n/translate';
 
@@ -113,6 +118,37 @@ export const buildWorkerGroupReadHeader = async ({
   const group = groupKey(groupId);
   const proof = await keys.signRead({ password: parsed.password, sessionId: canonical(sessionId), groupId: group });
   return formatWorkerGroupReadInvite({ groupId: group, proof });
+};
+
+// Ask the same public entry point as an invitee. Ignore this browser's
+// held proof and admin sign-in so they cannot make a mistyped password pass.
+export const verifyGroupReadLink = async ({
+  sessionId,
+  sessionSlug,
+  workerUrl,
+  groupId,
+  token,
+}: {
+  sessionId: string;
+  sessionSlug: string;
+  workerUrl: string;
+  groupId: string;
+  token: string;
+}) => {
+  const proof = await buildWorkerGroupReadHeader({ sessionId, groupId, token });
+  if (!proof) return false;
+  const result = await fetchWorkerCanonicalSessionBootstrap({
+    sessionSlug,
+    expectedSessionId: sessionId,
+    workerQueryValue: workerUrl,
+    fetchImpl: (url, init) => {
+      const headers = new Headers(init?.headers);
+      headers.set(WORKER_GROUP_READ_INVITE_HEADER, proof);
+      return fetch(url, { ...init, headers });
+    },
+  });
+  // A session opened to everyone since the page loaded cannot verify a password.
+  return !result.config.privateSession && !!groupInvitePolicy(result.config).audience?.includes(groupId);
 };
 
 /** Sets or replaces a Group Password group's password: only its signer address reaches the Worker. */

@@ -377,6 +377,25 @@ $card-shadow: var(--ce-card-shadow);
   }
 }
 
+.inviteStatus {
+  order: 2;
+}
+.copyInvite {
+  order: 1;
+  padding-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  input {
+    flex: 1 1 210px;
+    min-width: 0;
+    font-size: 1rem;
+  }
+  button {
+    min-height: 40px;
+  }
+}
+
 .heroCardSelect:global(.form-control) {
   min-height: 48px;
   background: transparent;
@@ -1382,5 +1401,39 @@ $card-shadow: var(--ce-card-shadow);
   .heroCardInputActions {
     width: 100%;
     justify-content: flex-end;
+  }
+}
+
+.workerTokens {
+  overflow-wrap: anywhere;
+  margin-top: 0.75rem;
+  summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.75rem;
+    align-items: center;
+    margin-top: 0.65rem;
+  }
+  span {
+    flex: 1 1 13rem;
+  }
+  a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0.4rem 0.75rem;
+    border: 1px solid currentColor;
+    border-radius: 0.3rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  a:hover,
+  a:focus-visible {
+    text-decoration: underline;
   }
 }

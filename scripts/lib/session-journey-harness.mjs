@@ -281,7 +281,7 @@ export const createJourneySession = ({ baseUrl, slug, configure = (config) => co
   const groupsOf = async (wallet) =>
     (await clientFor(wallet).request(`/groups/my-memberships?sessionId=${SESSION_ID}`, { auth: true })).memberships.map((entry) => entry.group.groupId);
   return {
-    appOrigin, slug, clientFor, seedQuestion, workerFetch, requests, faults, createCodeGroup, groupsOf, network,
+    appOrigin, slug, clientFor, adminAction, seedQuestion, workerFetch, requests, faults, createCodeGroup, groupsOf, network,
     sessionUrl: `${appOrigin}/session/${slug}?worker=${encodeURIComponent(WORKER_ORIGIN)}`,
   };
 };

@@ -66,7 +66,10 @@ div.board[data-show='questions'] > [id='ce-setup-questions'] [data-testid='ce-se
 }
 
 // Save stays in reach under a long board.
-div.board > [data-testid='ce-settings-save'] {
+div.board[data-show='questions'] > [data-testid='ce-settings-save'][data-idle] {
+  display: none;
+}
+div.board:not([data-show='questions']) > [data-testid='ce-settings-save'] {
   position: sticky;
   bottom: 12px;
   z-index: 5;
@@ -89,4 +92,97 @@ div.board > [data-testid='ce-settings-save'] {
     grid-column: 1 / -1;
     justify-self: start;
   }
+}
+
+.published,
+.published > article,
+.history {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.published > article {
+  border-top: 1px solid var(--ce-card-border);
+  padding-block: 12px 2px;
+}
+.published summary {
+  cursor: pointer;
+  padding-block: 6px;
+}
+.history {
+  gap: 4px;
+  padding-block: 6px;
+}
+.wording,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.wording > strong {
+  flex: 1;
+  min-width: 0;
+}
+.iconAction {
+  appearance: none;
+  color: var(--ce-panel-text);
+  background: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  border: 0;
+  font-size: 1rem;
+  &:hover:not(:disabled),
+  &:focus-visible {
+    background: var(--ce-control-face);
+  }
+  &:disabled {
+    opacity: 0.45;
+  }
+}
+.published textarea {
+  font-size: 1rem;
+}
+.published textarea:focus {
+  outline-offset: 2px;
+}
+
+div.board .published label,
+div.board .groupAccess label {
+  text-transform: none;
+  letter-spacing: normal;
+  text-align: start;
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+div.board .groupAccess label,
+div.board .published label {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-height: 44px;
+  padding-block: 8px;
+  cursor: pointer;
+}
+
+.choices {
+  display: block;
+  margin-top: 4px;
+}
+.published button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}
+.groupAccess {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.groupAccess > div[role='group'] {
+  min-width: 0;
 }

@@ -3,7 +3,19 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createWorkerAuthRemoteError } from '../../utilities/worker/workerAuthRemoteError';
 import type { PostSignedWorkerGroupRequest, SignedWorkerGroupRequestArgs } from '../../domains/worker/workerGroupPorts';
 import { saveWorkerGroupPassword } from '../../domains/worker/workerGroupSecrets';
+import { keepNewGroupPassword, readGroupLinks } from '../../domains/worker/groupLinkCopies';
+import { copyText } from '../../utilities/ui/copyText';
+jest.mock('../../utilities/ui/copyText', () => ({
+  ...jest.requireActual<typeof import('../../utilities/ui/copyText')>('../../utilities/ui/copyText'),
+  copyText: jest.fn(async () => true),
+}));
 import AdminWorkerGroupsPanel from './AdminWorkerGroupsPanel';
+
+jest.mock('../../domains/worker/groupLinkCopies', () => ({
+  ...jest.requireActual<object>('../../domains/worker/groupLinkCopies'),
+  keepNewGroupPassword: jest.fn(async () => undefined),
+  readGroupLinks: jest.fn(async () => []),
+}));
 
 // Stretching a password takes far too long in jsdom; workerGroupSecrets.test.ts covers the real derivation.
 jest.mock('../../domains/worker/workerGroupSecrets', () => {
@@ -1208,6 +1220,140 @@ describe('AdminWorkerGroupsPanel', () => {
       unmount();
       renderPanel(jest.fn());
       expect(optionLabels()).toEqual(['One-use URLs', 'Group Password', 'Public URL', 'Admin adds members']);
+    });
+
+    it('explains before copying when an invited reader can see member answers', async () => {
+      const post = jest.fn(async () =>
+        respond({ groups: [group({ joinMode: 'group_password', passwordSet: true, listed: true })] }),
+      );
+      const sessionModeProfile = {
+        authority: { mode: 'worker_canonical' },
+        encryption: { mode: 'none' },
+        storage: {
+          backend: 'cloudflare',
+          payloadAccessControl: {
+            gate: 'role_gate',
+            encryption: 'none',
+            accessConditions: {
+              match: 'any',
+              conditions: [
+                { kind: 'worker_role', role: 'admin' },
+                { kind: 'worker_group', groupIds: ['salon'] },
+              ],
+            },
+          },
+        },
+        results: { visibility: 'session_member_full' },
+      };
+      renderPanel(post, { ...CHOICES, sessionModeProfile }, true);
+      expect(await screen.findByRole('button', { name: 'Invite link for Salon' })).toBeVisible();
+      expect(screen.getByText(/Anyone with the invite link can read everyone/)).toBeVisible();
+    });
+
+    it('offers a same-admin local copy before asking for the password and keeps saved passwords out of the panel', async () => {
+      const current = group({
+        joinMode: 'group_password',
+        passwordSet: true,
+        passwordCopyId: 'd'.repeat(32),
+        listed: true,
+      });
+      const post = jest.fn(async () => respond({ groups: [current] }));
+      jest.mocked(readGroupLinks).mockResolvedValueOnce(['lake-stone-forest-moon']);
+      render(
+        <AdminWorkerGroupsPanel
+          canAdminWorker
+          sessionId={SESSION_ID}
+          sessionConfig={CHOICES}
+          sessionSlug="alpha"
+          workerAuthContext={{ account: ADDRESS }}
+          workerUrl="https://session-worker.example"
+          postSignedRequest={post}
+          autoLoad
+        />,
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Invite link for Salon' }));
+      expect(await screen.findByText('Copied')).toBeVisible();
+      expect(readGroupLinks).toHaveBeenCalledWith(
+        expect.objectContaining({ account: ADDRESS }),
+        expect.objectContaining({ groupId: 'salon' }),
+      );
+      expect(screen.queryByLabelText('Current group password')).toBeNull();
+      expect(document.body.textContent).not.toContain('lake-stone');
+    });
+    it('ties a newly saved manual password to its browser copy without uploading the password', async () => {
+      const current = group({ joinMode: 'group_password', passwordSet: false, passwordCopyId: '', listed: true });
+      const post = jest.fn(async ({ action }: Request) =>
+        action === 'groups/list'
+          ? respond({ groups: [current] })
+          : respond({ groupId: 'salon', passwordSet: true, signerSetAt: '2026-11-12T00:00:00.000Z' }),
+      );
+      jest.mocked(keepNewGroupPassword).mockResolvedValueOnce('c'.repeat(32));
+      render(
+        <AdminWorkerGroupsPanel
+          canAdminWorker
+          sessionId={SESSION_ID}
+          sessionConfig={CHOICES}
+          sessionSlug="alpha"
+          workerAuthContext={{ account: ADDRESS }}
+          workerUrl="https://session-worker.example"
+          postSignedRequest={post}
+          autoLoad
+        />,
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Password for Salon' }));
+      fireEvent.change(screen.getByLabelText('New group password'), { target: { value: 'lake-stone-forest-moon' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Set password' }));
+      await screen.findByTestId('ce-admin-worker-group-password-reveal');
+      expect(keepNewGroupPassword).toHaveBeenCalledWith(
+        expect.objectContaining({ account: ADDRESS }),
+        expect.objectContaining({ groupId: 'salon' }),
+        'lake-stone-forest-moon',
+      );
+      expect(post).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'groups/password/set',
+          body: expect.objectContaining({ passwordCopyId: 'c'.repeat(32) }),
+        }),
+      );
+      expect(JSON.stringify(post.mock.calls)).not.toContain('lake-stone');
+    });
+
+    it('copies an existing password invite without resetting the group or sending the password to the Worker', async () => {
+      const post = jest.fn(async ({ action }: Request) => {
+        expect(action).toBe('groups/list');
+        return respond({ groups: [group({ joinMode: 'group_password', passwordSet: true, listed: true })] });
+      });
+      renderPanel(post, CHOICES, true);
+      fireEvent.click(await screen.findByRole('button', { name: 'Invite link for Salon' }));
+      const field = screen.getByLabelText('Current group password');
+      const copy = screen.getByRole('button', { name: 'Copy invite link' });
+      expect(screen.queryByRole('button', { name: 'Invite link for Salon' })).not.toBeInTheDocument();
+      expect(field).toHaveFocus();
+      expect(field).toHaveAttribute('type', 'password');
+      expect(copy).toBeDisabled();
+      fireEvent.change(field, { target: { value: 'sample-moon-copper-train' } });
+      fireEvent.click(copy);
+      expect(await screen.findByText('Copied')).toBeVisible();
+      const link = new URL(jest.mocked(copyText).mock.calls.at(-1)?.[0] as string);
+      expect(link.pathname).toBe('/session/alpha');
+      expect(link.searchParams.get('joinGroup')).toBe('salon');
+      expect(link.searchParams.get('worker')).toBe('https://session-worker.example');
+      expect(link.search).not.toContain('sample-moon-copper-train');
+      expect(decodeURIComponent(link.hash)).toBe('#groupInvite=gp:sample-moon-copper-train');
+      expect(screen.queryByDisplayValue('sample-moon-copper-train')).toBeNull();
+      expect(JSON.stringify(post.mock.calls)).not.toContain('sample-moon-copper-train');
+      expect(post).toHaveBeenCalledTimes(1);
+    });
+    it.each([
+      { joinMode: 'admin_add' },
+      { joinMode: 'one_use' },
+      { joinMode: 'group_password', passwordSet: false },
+      { joinMode: 'group_password', passwordSet: true, joinEndsAt: '2020-04-01T00:00:00.000Z' },
+    ])('never offers a reusable link for %p', async (fields) => {
+      const post = jest.fn(async () => respond({ groups: [group(fields)] }));
+      renderPanel(post, CHOICES, true);
+      expect(await screen.findByText('Salon')).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Invite link for Salon' })).toBeNull();
     });
 
     it('keeps a set password through an edit, and reads the list again when the mode changes', async () => {

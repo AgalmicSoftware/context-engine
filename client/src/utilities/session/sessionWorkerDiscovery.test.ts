@@ -403,6 +403,34 @@ describe('sessionWorkerDiscovery bootstrap fetch', () => {
     expect(isKnownPrivateSession(open, 'session-a')).toBe(true);
   });
 
+  it('forgets only a session sign-in explicitly rejected by the same Worker after access changes', async () => {
+    const rejected = jest.fn();
+    const check = (signedIn?: boolean) => {
+      const reply = (accepted?: boolean) =>
+        new Response(
+          JSON.stringify({
+            ...buildPayload(),
+            privateSession: 'invite_required',
+            signedIn: accepted,
+          }),
+          { status: 200 },
+        );
+      return fetchWorkerCanonicalSessionBootstrap({
+        sessionSlug: 'session-a',
+        workerQueryValue: 'https://session-a.example.workers.dev',
+        fetchImpl: jest.fn().mockResolvedValueOnce(reply(false)).mockResolvedValueOnce(reply(signedIn)),
+        memberToken: () => 'held-session',
+        onRejectedToken: rejected,
+      });
+    };
+    await check(true);
+    await check();
+    expect(rejected).not.toHaveBeenCalled();
+    await check(false);
+    expect(rejected).toHaveBeenCalledTimes(1);
+    expect(rejected).toHaveBeenCalledWith('held-session');
+  });
+
   it('marks a private session’s shell, and asks again with this tab’s sign-in only then', async () => {
     const worker = 'https://session-a.example.workers.dev';
     const shell = { ...buildPayload(), privateSession: 'invite_required' };

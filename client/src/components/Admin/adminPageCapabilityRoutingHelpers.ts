@@ -38,11 +38,9 @@ export const resolveAdminCapabilityRoute = (sessionConfig: SessionConfigLike): A
     selectedWorkerSessionId,
     signedWorkerSessionId: sessionCapabilities.isWorkerCanonical ? selectedWorkerSessionId : '',
     showAdminWorkerGroups,
-    workerGroupsPanelTitle: sessionCapabilities.usesWorkerGroups
-      ? tr('Native Worker Groups')
-      : tr('Worker/agent access groups'),
+    workerGroupsPanelTitle: sessionCapabilities.usesWorkerGroups ? tr('Groups') : tr('Worker/agent access groups'),
     workerGroupsPanelDescription: sessionCapabilities.usesWorkerGroups
-      ? tr('Manage this session’s Worker-owned participant groups.')
+      ? tr('Manage each group, who can join it and its members.')
       : tr('Manage the Worker authorization groups used by agent access. These are separate from registry SBT Groups.'),
   };
 };

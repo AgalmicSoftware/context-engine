@@ -26,6 +26,7 @@ import { DEFAULT_SESSION_SLUG } from '../../variables/appConfig.js';
 import { buildPublicRoute } from '../../utilities/ui/publicUrl.js';
 import { resolveMainSiteSessionRouteContext } from './routeSessionResolution.js';
 import { SessionLoadingSkeleton } from './routeStatusViews.js';
+import { sessionAdminSlug } from './routeConfig';
 import type { AppShell } from './AppShell';
 import type { WorkerCanonicalRouteController } from './workerCanonicalRouteController.js';
 import { tr } from '../../utilities/i18n/translate';
@@ -257,15 +258,36 @@ const resolveWorkerRouteState = ({
 };
 
 export const resolveMainSiteAdminWorkerRoute = ({
+  fullPath = '/admin',
   searchStr,
   controller,
   getVerifiedConfig,
 }: {
+  fullPath?: string;
   searchStr: string;
   controller: WorkerCanonicalRouteController;
   getVerifiedConfig?: typeof getVerifiedWorkerCanonicalSessionBootstrap;
 }): WorkerCanonicalRouteState => {
   const searchParams = new URLSearchParams(searchStr);
+  const slug = sessionAdminSlug(fullPath);
+  if (slug) {
+    // A short link has one authority. Neither query parameters nor a previously visited room can replace it.
+    const known = resolveTrustedBundledWorker(knownSessionConfig(slug));
+    if (
+      !known ||
+      slug !== normalizeSessionSlug(slug) ||
+      ['worker', 'sessionSlug', 'sessionId', 'sessionID', 'chainId', 'chainID'].some((key) => searchParams.has(key))
+    ) {
+      return { ...emptyWorkerRouteState(), kind: 'error', error: tr('Could not check the session. Try again.') };
+    }
+    return resolveWorkerRouteState({
+      searchStr: '?worker=' + encodeURIComponent(known.origin),
+      workerSessionSlug: slug,
+      controller,
+      requireSessionSlug: true,
+      getVerifiedConfig,
+    });
+  }
   return resolveWorkerRouteState({
     searchStr,
     workerSessionSlug: searchParams.get('sessionSlug') || '',

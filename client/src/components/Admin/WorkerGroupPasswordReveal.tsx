@@ -14,7 +14,7 @@ export default function WorkerGroupPasswordReveal({
   workerUrl,
   onDone,
 }: {
-  group: Pick<WorkerGroup, 'groupId' | 'label'>;
+  group: Pick<WorkerGroup, 'groupId' | 'label' | 'passwordCopyId'>;
   password: string;
   sessionSlug: string;
   workerUrl: string;
@@ -61,7 +61,11 @@ export default function WorkerGroupPasswordReveal({
   );
   return (
     <div className={styles.statusItem} data-testid="ce-admin-worker-group-password-reveal">
-      <strong>{tr('Password for {group}. Keep a copy: it isn’t saved anywhere.', { group: group.label })}</strong>
+      <strong>
+        {group.passwordCopyId
+          ? tr('Password for {group}. An encrypted copy is saved in this browser.', { group: group.label })
+          : tr('Password for {group}. Keep a copy: it isn’t saved anywhere.', { group: group.label })}
+      </strong>
       <code ref={passwordRef}>{password}</code>
       <div>
         {button(tr('Copy password'), () => void copy(password, 'Password'))}{' '}

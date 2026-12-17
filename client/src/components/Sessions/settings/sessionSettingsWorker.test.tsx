@@ -10,6 +10,7 @@ const answer =
     Promise.resolve(typeof value === 'function' ? value(...args) : value);
 jest.mock('../../../domains/worker/workerRelease', () => ({
   readWorkerReleaseLabel: (...args: unknown[]) => mockRelease(...args),
+  readWorkerTakesGroupAccess: answer(true),
   readWorkerKeepsDraftText: answer(true),
   readWorkerTakesFeedback: answer(true),
   readWorkerKeepsContextCards: answer(false),
@@ -45,6 +46,7 @@ describe('useSessionSettingsWorker', () => {
     expect(result.current.keepsDraftText).toBeNull();
     await waitFor(() => expect(result.current.release).toBe('0.9.62'));
     expect(result.current).toMatchObject({
+      takesGroupAccess: true,
       keepsDraftText: true,
       takesFeedback: true,
       keepsCards: false,
@@ -75,6 +77,7 @@ describe('useSessionSettingsWorker', () => {
 
 const WORKER: SessionSettingsWorker = {
   release: '0.9.62',
+  takesGroupAccess: true,
   keepsDraftText: false,
   takesFeedback: true,
   hasAgentSwitch: true,

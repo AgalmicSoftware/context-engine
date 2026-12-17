@@ -32,6 +32,7 @@ export type AdminPageProps = {
   ensureLightSbtUniverse?: () => unknown;
   initialSessionId?: unknown;
   initialRegistryChainId?: unknown;
+  pinWorkerSession?: boolean;
   initialSessionConfig?: unknown;
 };
 

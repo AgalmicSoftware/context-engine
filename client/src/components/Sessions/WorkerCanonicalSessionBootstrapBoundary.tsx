@@ -17,7 +17,7 @@ import {
   upsertWorkerCanonicalSessionBootstrap,
 } from '../../utilities/session/sessionWorkerConfigCache.js';
 import { normalizeSessionSlug } from '../../utilities/session/sessionNaming';
-import { heldSessionToken } from '../../utilities/worker/workerAuthTokenCache';
+import { forgetHeldToken, heldSessionToken } from '../../utilities/worker/workerAuthTokenCache';
 import { buildPublicRoute } from '../../utilities/ui/publicUrl.js';
 import setupStyles from './setup/SessionSetup.module.scss';
 import { tr } from '../../utilities/i18n/translate';
@@ -120,6 +120,7 @@ const WorkerCanonicalSessionBootstrapBoundary = ({
               fetchImpl,
               signal: abortController.signal,
               memberToken: heldSessionToken,
+              onRejectedToken: forgetHeldToken,
             });
           } catch (error) {
             const retryCount = Math.min(retryDelaysMs.length, MAX_AUTOMATIC_RETRY_ATTEMPTS);

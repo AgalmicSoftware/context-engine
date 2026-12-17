@@ -111,19 +111,28 @@ test('a Worker without the update route, or a visitor who is not an admin, gets 
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
 });
 
-test('an admin gets a link to make a Cloudflare key for one Worker, with a warning', async () => {
+test('admins choose a named, view-only or edit token without a preselected account-wide grant', async () => {
   worker(['worker_self_update_v1']);
-  render(
+  const { rerender } = render(
     <AdminWorkerCapabilities workerUrl="https://ce-town-hall.example.workers.dev" sessionSlug="sample" {...admin} />,
   );
-  const link = await screen.findByRole('link', { name: 'Create a Cloudflare key for someone else' });
-  const href = link.getAttribute('href') || '';
-  expect(href.startsWith('https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=')).toBe(true);
-  expect(new URL(href).searchParams.get('permissionGroupKeys')).toBe('[{"key":"workers_scripts","type":"edit"}]');
-  expect(new URL(href).searchParams.get('name')).toMatch(/^contextEngine-updateWorker-ce-town-hall-/);
-  expect(screen.getByLabelText('Warning')).toBeInTheDocument();
-  fireEvent.focus(screen.getByLabelText('Warning'));
-  expect(await screen.findByText(/Specified Workers.*ce-town-hall.*Editor.*7 days/)).toBeInTheDocument();
+  fireEvent.click(await screen.findByText('Share Cloudflare access'));
+  for (const [label, action] of [
+    ['Create view-only token', 'inspectWorker'],
+    ['Create edit token', 'updateWorker'],
+  ]) {
+    const link = await screen.findByRole('link', { name: label });
+    const href = link.getAttribute('href') || '';
+    expect(href.startsWith('https://dash.cloudflare.com/?to=/:account/api-tokens&')).toBe(true);
+    expect(href).not.toContain('workers_scripts');
+    expect(new URL(href).searchParams.get('name')).toContain('contextEngine-' + action + '-ce-town-hall-');
+    expect(link).toHaveAttribute('rel', 'noreferrer');
+  }
+  expect(screen.getByText(/Specified Workers.*ce-town-hall.*7 days/)).toBeVisible();
+  expect(screen.getByText(/Metadata Read-Only/)).toBeVisible();
+  expect(screen.getByText(/Editor/)).toBeVisible();
+  rerender(<AdminWorkerCapabilities workerUrl="https://ce-town-hall.example.workers.dev" sessionSlug="sample" />);
+  expect(screen.queryByRole('link', { name: /token/ })).not.toBeInTheDocument();
 });
 
 test('a Worker on its own domain is not offered an update it could not make', async () => {
