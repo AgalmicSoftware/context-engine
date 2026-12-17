@@ -164,6 +164,32 @@ async function visit(browser, viewport) {
   await other.page.getByTestId('ce-private-session-gate').waitFor();
   assert.equal(await other.page.getByText(correction, { exact: true }).count(), 0);
   assert.equal(await other.page.getByText(prompt, { exact: true }).count(), 0);
+  // Replace an existing password through the same UI as a returning admin.
+  // Earlier writes in this one-browser fixture share the sign-in allowance.
+  await page.getByTestId('ce-admin-content-groups').click();
+  await page.getByRole('button', { name: 'Password for ' + label }).click({ timeout: 85000 });
+  const replacement = randomBytes(18).toString('hex');
+  await page.getByLabel('New group password').fill(replacement);
+  const change = page.getByRole('button', { name: 'New password', exact: true });
+  const replace = async () => {
+    page.once('dialog', dialog => dialog.accept());
+    const nonce = page.waitForResponse(response => new URL(response.url()).pathname === '/auth/nonce' && response.request().method() === 'POST');
+    await change.click();
+    return (await nonce).status();
+  };
+  if (await replace() === 429) {
+    assert(!requests[0].some(r => r.path === '/admin/groups/password/set'));
+    await new Promise(resolve => setTimeout(resolve, 61000));
+    assert.equal(await replace(), 200);
+  }
+  const reveal = page.getByTestId('ce-admin-worker-group-password-reveal');
+  await reveal.getByRole('button', { name: 'Done' }).click({ timeout: 85000 });
+  assert.equal(requests[0].filter(r => r.path === '/admin/groups/password/set' && r.status === 200).length, 1);
+  await page.getByRole('button', { name: 'Invite link for ' + label }).click();
+  await page.waitForFunction(() => window.copied.length === 3, undefined, { timeout: 85000 });
+  const next = new URL(await page.evaluate(() => window.copied[2]));
+  assert(decodeURIComponent(next.hash) === '#groupInvite=gp:' + replacement);
+  assert((await session.groupsOf(member.wallet)).includes(groupId));
   assert.deepEqual(errors, []);
   assertNoHiddenFaults(session, requests.flat(), 'Group invite, submission and correction');
 }
@@ -172,7 +198,7 @@ for (const [engine, viewport] of [[chromium, { width: 1280, height: 920 }], [web
   const browser = await engine.launch();
   try {
     await visit(browser, viewport);
-    console.log(engine.name() + ' passed: review, invite, submit, correct and reload');
+    console.log(engine.name() + ' passed: review, invite, submit, correct, reload and change password');
   } finally {
     await browser.close();
   }

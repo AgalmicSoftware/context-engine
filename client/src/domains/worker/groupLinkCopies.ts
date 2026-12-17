@@ -92,8 +92,9 @@ export async function keepNewGroupPassword(target: GroupAdminTarget, group: Pass
 const VERIFIED_PASSWORD_SLOT = 'verified-password';
 export async function keepVerifiedGroupPassword(target: GroupAdminTarget, group: WorkerGroup, password: string) {
   if (!target.account || group.joinMode !== 'group_password' || !group.passwordSet || workerGroupJoinHasEnded(group))
-    return;
+    return false;
   await keepGroupLinks(target, group, [{ id: group.passwordCopyId || VERIFIED_PASSWORD_SLOT, value: password }]);
+  return true;
 }
 
 export async function readPasswordForProof(target: GroupAdminTarget, group: WorkerGroup) {

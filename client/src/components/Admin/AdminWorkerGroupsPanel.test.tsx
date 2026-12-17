@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createWorkerAuthRemoteError } from '../../utilities/worker/workerAuthRemoteError';
 import type { PostSignedWorkerGroupRequest, SignedWorkerGroupRequestArgs } from '../../domains/worker/workerGroupPorts';
 import { saveWorkerGroupPassword } from '../../domains/worker/workerGroupSecrets';
-import { keepNewGroupPassword, readGroupLinks } from '../../domains/worker/groupLinkCopies';
+import { keepNewGroupPassword, keepVerifiedGroupPassword, readGroupLinks } from '../../domains/worker/groupLinkCopies';
 import { copyText } from '../../utilities/ui/copyText';
 jest.mock('../../utilities/ui/copyText', () => ({
   ...jest.requireActual<typeof import('../../utilities/ui/copyText')>('../../utilities/ui/copyText'),
@@ -14,6 +14,7 @@ import AdminWorkerGroupsPanel from './AdminWorkerGroupsPanel';
 jest.mock('../../domains/worker/groupLinkCopies', () => ({
   ...jest.requireActual<object>('../../domains/worker/groupLinkCopies'),
   keepNewGroupPassword: jest.fn(async () => undefined),
+  keepVerifiedGroupPassword: jest.fn(async () => true),
   readGroupLinks: jest.fn(async () => []),
 }));
 
@@ -1222,30 +1223,31 @@ describe('AdminWorkerGroupsPanel', () => {
       expect(optionLabels()).toEqual(['One-use URLs', 'Group Password', 'Public URL', 'Admin adds members']);
     });
 
+    const restrictedProfile = {
+      authority: { mode: 'worker_canonical' },
+      encryption: { mode: 'none' },
+      storage: {
+        backend: 'cloudflare',
+        payloadAccessControl: {
+          gate: 'role_gate',
+          encryption: 'none',
+          accessConditions: {
+            match: 'any',
+            conditions: [
+              { kind: 'worker_role', role: 'admin' },
+              { kind: 'worker_group', groupIds: ['salon'] },
+            ],
+          },
+        },
+      },
+      results: { visibility: 'session_member_full' },
+    };
+
     it('explains before copying when an invited reader can see member answers', async () => {
       const post = jest.fn(async () =>
         respond({ groups: [group({ joinMode: 'group_password', passwordSet: true, listed: true })] }),
       );
-      const sessionModeProfile = {
-        authority: { mode: 'worker_canonical' },
-        encryption: { mode: 'none' },
-        storage: {
-          backend: 'cloudflare',
-          payloadAccessControl: {
-            gate: 'role_gate',
-            encryption: 'none',
-            accessConditions: {
-              match: 'any',
-              conditions: [
-                { kind: 'worker_role', role: 'admin' },
-                { kind: 'worker_group', groupIds: ['salon'] },
-              ],
-            },
-          },
-        },
-        results: { visibility: 'session_member_full' },
-      };
-      renderPanel(post, { ...CHOICES, sessionModeProfile }, true);
+      renderPanel(post, { ...CHOICES, sessionModeProfile: restrictedProfile }, true);
       expect(await screen.findByRole('button', { name: 'Invite link for Salon' })).toBeVisible();
       expect(screen.getByText(/Anyone with the invite link can read everyone/)).toBeVisible();
     });
@@ -1317,6 +1319,100 @@ describe('AdminWorkerGroupsPanel', () => {
       );
       expect(JSON.stringify(post.mock.calls)).not.toContain('lake-stone');
     });
+
+    it('replaces a confirmed group password without a first-save id and only caches the successful change', async () => {
+      const current = group({
+        joinMode: 'group_password',
+        passwordSet: true,
+        passwordCopyId: 'a'.repeat(32),
+        listed: true,
+      });
+      const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+      const post = jest.fn(async ({ action, body }: Request) => {
+        if (action === 'groups/list') return respond({ groups: [current] });
+        if (body?.passwordCopyId) throw new Error('worker_group_password_already_set');
+        return respond({ groupId: 'salon', passwordSet: true, signerSetAt: '2026-11-12T00:00:00.000Z' });
+      });
+      jest.mocked(keepNewGroupPassword).mockResolvedValue('c'.repeat(32));
+      jest.mocked(keepVerifiedGroupPassword).mockClear();
+      render(
+        <AdminWorkerGroupsPanel
+          canAdminWorker
+          sessionId={SESSION_ID}
+          sessionConfig={{ ...CHOICES, sessionModeProfile: restrictedProfile }}
+          sessionSlug="alpha"
+          workerAuthContext={{ account: ADDRESS }}
+          workerUrl="https://session-worker.example"
+          postSignedRequest={post}
+          autoLoad
+        />,
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Password for Salon' }));
+      const next = 'lake-stone-forest-moon';
+      fireEvent.change(screen.getByLabelText('New group password'), { target: { value: next } });
+      const change = screen.getByRole('button', { name: 'New password' });
+      fireEvent.click(change);
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(post.mock.calls.map(([r]) => r.action)).toEqual(['groups/list']);
+      expect(keepVerifiedGroupPassword).not.toHaveBeenCalled();
+      post.mockRejectedValueOnce(new Error('Save refused'));
+      fireEvent.click(change);
+      await waitFor(() => expect(change).toBeEnabled());
+      expect(screen.queryByTestId('ce-admin-worker-group-password-reveal')).toBeNull();
+      expect(keepVerifiedGroupPassword).not.toHaveBeenCalled();
+      fireEvent.click(change);
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
+      expect(post.mock.calls.at(-1)?.[0].body).not.toHaveProperty('passwordCopyId');
+      expect(await screen.findByTestId('ce-admin-worker-group-password-reveal')).toBeVisible();
+      expect(screen.getByText(/An encrypted copy is saved in this browser/)).toBeVisible();
+      expect(keepVerifiedGroupPassword).toHaveBeenCalledTimes(1);
+      expect(keepVerifiedGroupPassword).toHaveBeenCalledWith(
+        expect.objectContaining({ account: ADDRESS }),
+        expect.objectContaining({ groupId: 'salon', passwordCopyId: '' }),
+        next,
+      );
+      const writes = post.mock.calls.map(([r]) => r).filter((r) => r.action === 'groups/password/set');
+      expect(writes).toHaveLength(2);
+      for (const { body } of writes) expect(body).not.toHaveProperty('passwordCopyId');
+      expect(JSON.stringify(writes)).not.toContain(next);
+      jest.mocked(keepNewGroupPassword).mockResolvedValue(undefined);
+    });
+
+    it.each(['unrestricted', 'blocked storage'] as const)(
+      'keeps a replacement available to copy by hand when a browser copy cannot be reused (%s)',
+      async (mode) => {
+        jest.spyOn(window, 'confirm').mockReturnValue(true);
+        const current = group({ joinMode: 'group_password', passwordSet: true, listed: true });
+        const post = jest.fn(async ({ action }: Request) =>
+          action === 'groups/list' ? respond({ groups: [current] }) : respond({ groupId: 'salon', passwordSet: true }),
+        );
+        jest.mocked(keepVerifiedGroupPassword).mockClear();
+        if (mode === 'blocked storage')
+          jest.mocked(keepVerifiedGroupPassword).mockRejectedValueOnce(new Error('blocked'));
+        render(
+          <AdminWorkerGroupsPanel
+            canAdminWorker
+            sessionId={SESSION_ID}
+            sessionConfig={{
+              ...CHOICES,
+              sessionModeProfile: mode === 'blocked storage' ? restrictedProfile : undefined,
+            }}
+            sessionSlug="alpha"
+            workerAuthContext={{ account: ADDRESS }}
+            workerUrl="https://session-worker.example"
+            postSignedRequest={post}
+            autoLoad
+          />,
+        );
+        fireEvent.click(await screen.findByRole('button', { name: 'Password for Salon' }));
+        fireEvent.change(screen.getByLabelText('New group password'), { target: { value: 'silver-lake-morning' } });
+        fireEvent.click(screen.getByRole('button', { name: 'New password' }));
+        const reveal = await screen.findByTestId('ce-admin-worker-group-password-reveal');
+        expect(reveal).toHaveTextContent('Keep a copy');
+        expect(reveal).toHaveTextContent('silver-lake-morning');
+        expect(keepVerifiedGroupPassword).toHaveBeenCalledTimes(mode === 'blocked storage' ? 1 : 0);
+      },
+    );
 
     it('copies an existing password invite without resetting the group or sending the password to the Worker', async () => {
       const post = jest.fn(async ({ action }: Request) => {
@@ -1432,6 +1528,29 @@ describe('AdminWorkerGroupsPanel', () => {
         expect.objectContaining({ password: 'river-stone-lamp-oak-moss', groupId: 'salon', sessionId: SESSION_ID }),
       );
       expect(JSON.stringify(setPassword.body)).not.toContain('river-stone');
+
+      // Leave both a previous reveal and a failed clipboard fallback open across replacement.
+      jest.spyOn(window, 'confirm').mockReturnValue(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Password for Salon' }));
+      const rotate = async (value: string) => {
+        fireEvent.change(screen.getByLabelText('New group password'), { target: { value } });
+        fireEvent.click(screen.getByRole('button', { name: 'New password' }));
+        await screen.findByText(value);
+        expect(screen.getAllByTestId('ce-admin-worker-group-password-reveal')).toHaveLength(1);
+      };
+      await rotate('silver-lake-morning');
+      expect(reveal).not.toBeInTheDocument();
+      jest.mocked(copyText).mockResolvedValueOnce(false);
+      fireEvent.click(screen.getByRole('button', { name: 'Copy link with password' }));
+      expect(((await screen.findByLabelText('Link to copy')) as HTMLInputElement).value).toContain(
+        'silver-lake-morning',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Invite link for Salon' }));
+      const original = await screen.findByLabelText('Current group password');
+      await rotate('mountain-trail-evening');
+      expect(screen.queryByLabelText('Link to copy')).toBeNull();
+      expect(original).not.toBeInTheDocument();
+      expect(screen.queryByText('silver-lake-morning')).toBeNull();
     });
 
     it('makes one-use links shown once and revokes them by hash', async () => {

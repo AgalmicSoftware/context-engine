@@ -232,6 +232,7 @@ const AdminWorkerGroupsPanel = ({
   const [memberAddressDraft, setMemberAddressDraft] = useState('');
   const [invitesGroupId, setInvitesGroupId] = useState('');
   const [adminsGroupId, setAdminsGroupId] = useState('');
+  const [passwordVersions, setPasswordVersions] = useState<Record<string, number>>({});
   const [revealed, setRevealed] = useState<{ group: WorkerGroup; password: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -939,6 +940,7 @@ const AdminWorkerGroupsPanel = ({
                     group.joinMode,
                     group.passwordCopyId,
                     group.passwordSet,
+                    passwordVersions[group.groupId],
                     group.joinEndsAt,
                   ])}
                   group={group}
@@ -1001,7 +1003,18 @@ const AdminWorkerGroupsPanel = ({
             sessionSlug={normalizedSessionSlug}
             workerUrl={normalizedWorkerUrl}
             postSignedRequest={postExactSignedRequest}
-            onGroupChanged={patchGroup}
+            requiresProof={invites.audience?.includes(group.groupId)}
+            passwordVersion={passwordVersions[group.groupId]}
+            onGroupChanged={(patch) => {
+              if (patch.passwordSet) {
+                // Replacing a password invalidates previously displayed links even
+                // if neither response has a copy id. Never use a password as a key.
+                const id = patch.groupId;
+                setRevealed((old) => (old?.group.groupId === id ? null : old));
+                setPasswordVersions((v) => ({ ...v, [id]: (v[id] || 0) + 1 }));
+              }
+              patchGroup(patch);
+            }}
           />
         ) : null;
       })()}
