@@ -1,7 +1,16 @@
 [
   {
+    "release": "0.9.71",
+    "date": "2026-12-17",
+    "canGoBack": true,
+    "changes": [
+      "The website now links to the Privacy Policy and Terms of Service. Existing sessions need no Worker update."
+    ]
+  },
+  {
     "release": "0.9.70",
     "date": "2026-12-16",
+    "commit": "285c225d5297d7094056565d51821047cabe74a8",
     "canGoBack": true,
     "changes": [
       "Interview openings can use questions shared with all signed-in participants. The questions stay private.",
