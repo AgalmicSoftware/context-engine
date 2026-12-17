@@ -107,6 +107,25 @@ class Footer extends React.Component<FooterProps, FooterState> {
     const { isDesktopWindowTheme, startMenuOpen } = this.state;
     const menuRole = isDesktopWindowTheme ? 'menu' : undefined;
     const menuItemRole = isDesktopWindowTheme ? 'menuitem' : undefined;
+    const policyLinks = [
+      { href: '/privacy/', label: tr('Privacy') },
+      { href: '/terms/', label: tr('Terms') },
+    ].map(({ href, label }) => {
+      const link = (
+        <a
+          key={href}
+          href={buildPublicRoute(href)}
+          target="_blank"
+          rel="noopener noreferrer"
+          role={menuItemRole}
+          className={isDesktopWindowTheme ? styles.footerLink : styles.policyLink}
+          onClick={() => this.closeStartMenu()}
+        >
+          {label}
+        </a>
+      );
+      return isDesktopWindowTheme ? <li key={href}>{link}</li> : link;
+    });
 
     return (
       <>
@@ -211,11 +230,13 @@ class Footer extends React.Component<FooterProps, FooterState> {
                   {tr('DOCS')}
                 </NavLink>
               </li>
+              {isDesktopWindowTheme && policyLinks}
               <li id={FOOTER_SESSION_ACTIONS_IDS[0]} className={styles.sessionActions} hidden={isDesktopWindowTheme} />
             </ul>
           </nav>
           <div id={FOOTER_SESSION_ACTIONS_IDS[1]} className={styles.sessionActions} hidden={!isDesktopWindowTheme} />
           <div className={styles.copyright}>
+            {!isDesktopWindowTheme && <span className={styles.policyLinks}>{policyLinks}</span>}
             <span className="copyright-link" data-testid="ce-footer-brand-attribution">
               <span className={styles.copyrightContent}>
                 {/* One link, its words and icon together, to Context Engine's repository; Classic 95's taskbar shows

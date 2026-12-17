@@ -619,6 +619,12 @@ async function inspectRoute(page, baseUrl, routeCase, viewportName) {
     await footerStartButton.click();
     await footerStartMenu.waitFor({ state: 'visible' });
     await footerLink.waitFor({ state: 'visible' });
+    for (const [name, path] of [['Privacy', '/privacy/'], ['Terms', '/terms/']]) {
+      const link = footerStartMenu.getByRole('menuitem', { name, exact: true });
+      await link.waitFor({ state: 'visible' });
+      assert.equal((await link.getAttribute('href')).endsWith(path), true);
+      assert.equal(await link.getAttribute('target'), '_blank');
+    }
     classicFooterMenuState = await footerStartMenu.evaluate((element) => {
       const rect = element.getBoundingClientRect();
       const footerRect = element.closest('footer')?.getBoundingClientRect();
@@ -677,6 +683,10 @@ async function inspectRoute(page, baseUrl, routeCase, viewportName) {
         }),
       }
     : null;
+  if (footerStartMenu) {
+    await page.keyboard.press('Escape');
+    await footerStartMenu.waitFor({ state: 'hidden' });
+  }
   const dockedFooter = routeCase.requiresBottomDockedFooter ? page.locator('footer') : null;
   if (dockedFooter) await dockedFooter.waitFor({ state: 'visible' });
   const classicDockedFooterState = dockedFooter

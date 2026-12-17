@@ -105,6 +105,25 @@ test('verify-public-release-pii passes clean text while warning on public values
   });
 });
 
+test('the release keeps only the approved support address from the policy contact examples', () => {
+  withFixture((rootDir) => {
+    const support = 'context-engine-support@googlegroups.com';
+    const other = `unrelated-group${'@'}googlegroups.com`;
+    const link = `<a href="mailto:${support}">${support}</a>`;
+    const page = 'client/public/privacy/index.html';
+    writeFile(rootDir, page, `${link}\n${other}\n`);
+    const rejected = runScanner(rootDir);
+    assert.notEqual(rejected.status, 0);
+    assert.ok(rejected.stderr.includes(`FAIL email: ${page}:2`));
+
+    execFileSync(process.execPath, [path.join(__dirname, 'scrub-public-pii-text.mjs'), rootDir]);
+    assert.equal(fs.readFileSync(path.join(rootDir, page), 'utf8'), `${link}\n[redacted-email]\n`);
+    const checked = runScanner(rootDir);
+    assert.equal(checked.status, 0, checked.stderr);
+    assert.ok(checked.stderr.includes(`WARN public-email: ${page}:1`));
+  });
+});
+
 test('verify-public-release-pii fails emails, home paths, secrets, PEMs, and private keys', () => {
   withFixture((rootDir) => {
     const email = `owner${'@'}example.test`;

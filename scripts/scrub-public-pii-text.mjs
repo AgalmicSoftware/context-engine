@@ -28,6 +28,7 @@ const emailRe = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const allowedPublicEmails = new Set([
   'agalmicsoftware@protonmail.com',
   'contextengine@protonmail.com',
+  'context-engine-support@googlegroups.com',
 ]);
 const homePathRe = /(?:^|[\s"'(=:{])((?:\/Users|\/home)\/[A-Za-z0-9._-]+(?:\/[^\s"'`<>\\)]*)?)/g;
 const syntheticScannerFixtureAssignment = [
