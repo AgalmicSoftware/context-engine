@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## [0.9.70] - 2026-12-16
+
+- Admin keeps the verified session link when permissions change. Results admins appear as soon as Settings saves their role.
+- Importing a questions-only template in Admin keeps the session name and unsaved edits.
+- Overview can count questions and listed groups after sign-in. A refused sign-in while listing or adding members now shows a countdown and a cancel option.
+- Setup distinguishes a Cloudflare token with no accessible account from one with multiple accounts.
+
+### Session Worker
+
+- A generated interview opening can draw on questions shared by all signed-in participants. Public previews stay separate.
+- Signed-in participants can get the automatic opening question when the session keeps AI for members. Organiser-written openings stay unchanged.
+
 ## [0.9.69] - 2026-12-16
 
 - Create now recognises the Worker it just deployed, even when verification takes a while. A link claimed by another session still requires a different name.

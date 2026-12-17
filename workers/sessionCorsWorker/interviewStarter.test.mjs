@@ -9,7 +9,7 @@ import { DEFAULT_AI_MODEL } from '../../shared/aiDefaults.mjs';
 import { resolveInterviewStarter, dispatchInterviewStarterRequest as boundary } from './interviewStarter.js';
 import { writeStorageResourceHidden } from './storageResourceOwnership.js';
 import { callSessionConfigCoordinator } from './sessionConfigAuthority.js';
-import { PARTICIPANT, harness, idOf } from './contextSourceTestFixture.mjs';
+import { ADMIN, PARTICIPANT, harness, idOf } from './contextSourceTestFixture.mjs';
 import { groupLockedAccess } from '../../shared/sessionContextSources.mjs';
 
 const dispatchInterviewStarterRequest = (args) => boundary({
@@ -388,6 +388,79 @@ test('concurrent first starts share generation', async () => {
   assert.deepEqual(results[0], results[1]);
   assert.equal(f.calls(), 1);
 });
+const meteredFixture = () => {
+  const f = fixture();
+  delete f.args.deps.proxyOpenAI;
+  let calls = 0;
+  f.args.deps.fetch = async () => {
+    calls++;
+    return Response.json({ output_text: 'What matters here?' });
+  };
+  return { ...f, calls: () => calls };
+};
+
+test('two starts while the catalog is loading share one read and one AI charge', async () => {
+  const f = meteredFixture();
+  const load = f.args.deps.loadPublicInterviewQuestions;
+  let reads = 0;
+  let charges = 0;
+  f.args.deps.loadPublicInterviewQuestions = async () => {
+    reads++;
+    if (reads === 1) await new Promise((resolve) => setImmediate(resolve));
+    return load();
+  };
+  const args = { ...f.args, countGeneration: async () => { charges++; } };
+  const openings = await Promise.all([resolveInterviewStarter(args), resolveInterviewStarter(args)]);
+  assert.equal(charges, 1);
+  assert.equal(reads, 1);
+  assert.equal(f.calls(), 1);
+  assert.deepEqual(openings[0], openings[1]);
+});
+
+test('an overlapping slow cache miss cannot start a second opening', async () => {
+  const f = fixture();
+  let lookups = 0;
+  f.args.deps.getKvJson = async () => {
+    if (++lookups === 2) await new Promise((resolve) => setImmediate(resolve));
+    return null;
+  };
+  const both = await Promise.all([resolveInterviewStarter(f.args), resolveInterviewStarter(f.args)]);
+  assert.deepEqual(both[0], both[1]);
+  assert.equal(lookups, 1);
+  assert.equal(f.calls(), 1);
+});
+
+test('one member can generate the shared question when another has reached the daily limit', async () => {
+  const f = meteredFixture();
+  const calls = [];
+  const start = (member, allowed) => resolveInterviewStarter({
+    ...f.args,
+    countGeneration: async () => {
+      calls.push(member);
+      return allowed ? null : new Response(null, { status: 429 });
+    },
+  });
+  const [first, second, third] = await Promise.allSettled([start('a', false), start('b', true), start('c', true)]);
+  assert.equal(first.status, 'rejected');
+  assert.equal(second.status, 'fulfilled');
+  assert.equal(third.status, 'fulfilled');
+  assert.deepEqual(calls, ['a', 'b']);
+  assert.equal(f.calls(), 1);
+});
+
+test('every waiting caller gets the cached opening when regeneration fails', async () => {
+  const f = fixture();
+  f.args.config.interviewMode = { autoRegenerate: true };
+  const initial = await resolveInterviewStarter(f.args);
+  f.setCount(20);
+  f.args.deps.proxyOpenAI = async () => Response.json({}, { status: 500 });
+  const both = await Promise.all([resolveInterviewStarter(f.args), resolveInterviewStarter(f.args)]);
+  for (const value of both) {
+    assert.equal(value.openingPrompt, initial.openingPrompt);
+    assert.ok(value.warning);
+  }
+});
+
 test('a start hiding other questions does not join an opening already being written', async () => {
   const hiding = (f, ids) => ({ ...f.args, config: { ...f.args.config, BLOCKED_QUESTION_IDS: ids } });
   const f = fixture();
@@ -535,7 +608,7 @@ test('starter route resolves anonymous IP daily budgets before generation', asyn
 const origin = 'https://client.example.test';
 const BLOCKED = 'https://127.0.0.1/v1/chat/completions';
 
-const runtimeFixture = async (mode) => {
+const runtimeFixture = async (mode, { membersOnly = false, restrictedBank = false, participantAi = true, interview = true, limit = 2 } = {}) => {
   const values = new Map();
   const kv = { get: async k => (Array.isArray(k) ? new Map(k.map(n => [n, values.get(n) ?? null])) : values.get(k) ?? null), put: async (k, v) => values.set(k, v), delete: async k => values.delete(k),
     list: async ({ prefix = '' } = {}) => ({ keys: [...values.keys()].filter(k => k.startsWith(prefix)).map(name => ({ name })), list_complete: true }) };
@@ -558,6 +631,24 @@ const runtimeFixture = async (mode) => {
   };
   const env = installSessionCoordinatorBinding({ GROUP_KV: kv, CE_STORAGE_INDEX_KV: kv,
     TOKEN_HMAC_SECRET: 'synthetic-secret', CE_STORAGE_ENVELOPE_KEK: 'a'.repeat(64), LOGIN_TRUSTED_ORIGINS: origin });
+  if (membersOnly) {
+    config.workerAuthority.anonymousScopes = [];
+    if (!participantAi) config.workerAuthority.participantScopes = ['storage'];
+    config.interviewMode = { enabled: interview };
+    config.sessionContext = { paragraphs: ['We build paper bridges in pairs.'] };
+    config.limits = { aiPerWalletPerDay: limit };
+    config.adminAddress = ADMIN;
+  }
+  if (restrictedBank) {
+    delete config.sessionContext;
+    const access = { gate: 'role_gate', encryption: 'none', accessConditions: { match: 'any', conditions: [
+      { kind: 'worker_role', role: 'admin' }, { kind: 'agent_grant_scope', scope: 'storage' },
+    ] } };
+    config.storageProfile.payloadAccessControl = access;
+    config.sessionModeProfile.storage.payloadAccessControl = access;
+    config.sessionModeProfile.results.visibility = 'session_member_full';
+    config.sessionModeProfile.export.scope = 'admin_raw';
+  }
   await kv.put('session:fixture:config', JSON.stringify(config));
   await putSessionSecrets(env, 'fixture', { customRpcUrl: mode === 'blocked' ? BLOCKED : 'https://provider.example.test/v1/chat/completions', customRpcKey: 'synthetic-session-key' });
   const runtimeCalls = [];
@@ -576,15 +667,100 @@ const runtimeFixture = async (mode) => {
   const req = (path, body, auth) => worker.fetch(new Request(`https://worker.example${path}`, { method: 'POST',
     headers: { Origin: origin, 'X-Session-Slug': 'fixture', 'Content-Type': 'application/json', ...(auth ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(body) }), env);
-  // Seed one public question so the starter generates.
+  // Seed a question under the session’s actual storage rules.
   const session = { sessionSlug: 'fixture', sessionId, sessionName: 'Fixture' };
   const q = buildQuestionRecord({ creator: wallet.address, type: 'binary', prompt: 'A synthetic question?', session });
   const up = await req('/storage/upload', { backend: 'cloudflare', resource: 'questions', data: q.record, contentType: 'application/json',
     tags: [{ name: 'CE-SessionId', value: sessionId }, { name: 'CE-SessionSlug', value: 'fixture' }, { name: 'CE-Resource', value: 'questions' }, { name: 'CE-ResourceId', value: q.id }] }, true);
   assert.equal(up.status, 200, await up.text());
-  return { req, runtimeCalls };
+  const ask = () => req('/ai', { provider: 'custom', model: config.ai.models.fast, prompt: 'Test' }, true);
+  return { req, ask, runtimeCalls };
 };
 
+test('a member-only question bank can start an interview without making the bank public', async () => {
+  const { req, runtimeCalls } = await runtimeFixture('allowed', { membersOnly: true, restrictedBank: true });
+  const response = await req('/interview/starter', {}, true);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).source, 'generated');
+  assert.match(runtimeCalls[0].init.body, /A synthetic question/);
+  assert.equal((await req('/interview/starter', {}, false)).status, 403);
+  assert.equal((await req('/interview/starter', {}, true)).status, 200);
+  assert.equal(runtimeCalls.length, 1);
+});
+
+test('refresh uses only common participant rights and keeps its cache separate from public openings', async () => {
+  const { args, calls } = fixture();
+  args.config.workerAuthority = { version: 1, participantScopes: ['storage', 'ai'] };
+  args.config.sessionModeProfile = { authority: { mode: 'worker_canonical' }, storage: { backend: 'cloudflare' } };
+  args.config.storageProfile = { backend: 'cloudflare', payloadAccessControl: {
+    gate: 'role_gate', encryption: 'none', accessConditions: {
+      match: 'any', conditions: [{ kind: 'agent_grant_scope', scope: 'storage' }],
+    },
+  } };
+  args.deps.loadPublicInterviewQuestions = async ({ reader }) => {
+    if (!reader) return { questions: [] };
+    assert.deepEqual(reader, { scopes: { storage: true } });
+    return { questions: [{ id: '1', prompt: 'Our shared question?' }] };
+  };
+  const manual = await resolveInterviewStarter({ ...args, refresh: true });
+  assert.equal(manual.source, 'generated');
+  assert.equal((await resolveInterviewStarter(args)).source, 'waiting-for-questions');
+  const member = await resolveInterviewStarter({ ...args, memberStorage: true });
+  assert.equal(member.openingPrompt, manual.openingPrompt);
+  args.config.workerAuthority.participantScopes = ['ai'];
+  assert.equal((await resolveInterviewStarter({ ...args, refresh: true })).source, 'waiting-for-questions');
+  assert.equal(calls(), 1);
+});
+
+test('a signed-in participant gets the shared opening without making session AI public', async () => {
+  const { req, ask, runtimeCalls } = await runtimeFixture('allowed', { membersOnly: true });
+  const start = (signed) => req('/interview/starter', {}, signed);
+  assert.equal((await start(false)).status, 403);
+  assert.equal(runtimeCalls.length, 0);
+
+  const response = await start(true);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).openingPrompt, 'What matters to you?');
+  assert.match(runtimeCalls[0].init.body, /paper bridges in pairs/);
+  assert.equal((await start(false)).status, 403);
+  assert.equal((await start(true)).status, 200, 'a cached opening needs no new AI call');
+  assert.equal(runtimeCalls.length, 1);
+  assert.equal((await ask()).status, 200, 'reading the cache leaves the other call available');
+  assert.equal((await ask()).status, 429);
+});
+
+test('opening generation respects the interview switch and the member’s AI permission', async () => {
+  for (const options of [{ participantAi: false }, { interview: false }]) {
+    const { req, runtimeCalls } = await runtimeFixture('allowed', { membersOnly: true, ...options });
+    assert.equal((await req('/interview/starter', {}, true)).status, 403);
+    assert.equal(runtimeCalls.length, 0);
+  }
+});
+
+test('opening generation uses the same daily AI allowance as other signed-in calls', async () => {
+  const { req, ask, runtimeCalls } = await runtimeFixture('allowed', { membersOnly: true, limit: 1 });
+  assert.equal((await ask()).status, 200);
+  const response = await req('/interview/starter', {}, true);
+  assert.equal(response.status, 429);
+  assert.equal(runtimeCalls.length, 1);
+});
+
+test('a locally refused provider does not use a participant’s AI allowance', async () => {
+  const { req, runtimeCalls } = await runtimeFixture('blocked', { membersOnly: true });
+  for (let i = 0; i < 3; i++) assert.equal((await req('/interview/starter', {}, true)).status, 503);
+  assert.equal(runtimeCalls.length, 0);
+});
+
+test('an automatic opening leaves the last AI request for the interview', async () => {
+  for (const limit of [1, 2]) {
+    const { req, ask, runtimeCalls } = await runtimeFixture('allowed', { membersOnly: true, limit });
+    if (limit > 1) assert.equal((await ask()).status, 200);
+    assert.equal((await req('/interview/starter', {}, true)).status, 429);
+    assert.equal((await ask()).status, 200);
+    assert.equal((await ask()).status, 429);
+    assert.equal(runtimeCalls.length, limit);
+  }
+});
 
 for (const mode of ['blocked', 'redirect', 'allowed']) test(`interview openings use the AI outbound protections (${mode})`, async () => {
   const f = await runtimeFixture(mode);
@@ -595,7 +771,7 @@ for (const mode of ['blocked', 'redirect', 'allowed']) test(`interview openings 
     return Response.json({ choices: [{ message: { content: 'Unsafe fallback' } }] });
   };
   try {
-    const ai = await f.req('/ai', { provider: 'custom', model: 'owner-model', prompt: 'Test' }, true);
+    const ai = await f.ask();
     assert.equal(ai.status, mode === 'allowed' ? 200 : 403);
     f.runtimeCalls.length = 0;
     const starter = await f.req('/interview/starter', {}, false);

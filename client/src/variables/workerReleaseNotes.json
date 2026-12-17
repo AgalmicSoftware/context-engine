@@ -1,7 +1,17 @@
 [
   {
+    "release": "0.9.70",
+    "date": "2026-12-16",
+    "canGoBack": true,
+    "changes": [
+      "Interview openings can use questions shared with all signed-in participants. The questions stay private.",
+      "Signed-in participants can start an interview when the session reserves AI for members."
+    ]
+  },
+  {
     "release": "0.9.69",
     "date": "2026-12-16",
+    "commit": "865da46ad1058367a60b31909affa1bfcd4f2b09",
     "canGoBack": true,
     "changes": [
       "This release fixes new session setup on the website. Existing sessions need no Worker update."

@@ -15,31 +15,36 @@ export function useInterviewFetch(
   sessionSlug: string,
   { account, sessionConfig, context, loginComplete }: InterviewUser,
 ) {
-  // Old Workers and sessions that offer anonymous AI keep their existing voice path.
-  // Use the same signed-in participant for the availability check and the actual call.
+  const policy = sessionConfig?.workerAuthority as Record<string, unknown> | undefined;
+  const conditions = (policy?.loginGate as { conditions?: unknown } | undefined)?.conditions;
+  const loginRequired =
+    Array.isArray(conditions) &&
+    conditions.some((condition) => !!condition && typeof condition === 'object' && !Array.isArray(condition));
+  const membersOnly =
+    policy?.version === 1 &&
+    Array.isArray(policy.participantScopes) &&
+    policy.participantScopes.includes('ai') &&
+    (loginRequired || !(Array.isArray(policy.anonymousScopes) && policy.anonymousScopes.includes('ai')));
+
+  // A fresh copy of the same session must not restart a pending opening.
+  const latest = useRef({ sessionConfig, context });
+  useEffect(() => {
+    latest.current = { sessionConfig, context };
+  }, [sessionConfig, context]);
+
   return useMemo<typeof fetch | undefined>(() => {
-    const policy = sessionConfig?.workerAuthority as Record<string, unknown> | undefined;
-    if (
-      !loginComplete ||
-      !account ||
-      !workerUrl ||
-      policy?.version !== 1 ||
-      !Array.isArray(policy.participantScopes) ||
-      !policy.participantScopes.includes('ai') ||
-      (Array.isArray(policy.anonymousScopes) && policy.anonymousScopes.includes('ai'))
-    )
-      return undefined;
+    if (!membersOnly || !loginComplete || !account || !workerUrl) return undefined;
     return (url, init) =>
       fetchWorkerWithAuth(url, init, {
+        ...latest.current,
         sessionSlug,
-        sessionConfig,
-        context,
         workerUrl,
         requireAccount: String(account),
         allowDemoFallback: false,
-        prompt: init?.method === 'POST',
+        // Loading the opening is a background read, even though the Worker takes a POST.
+        prompt: init?.method === 'POST' && String(url).split('?')[0].endsWith('/realtime/call'),
       });
-  }, [account, loginComplete, workerUrl, sessionConfig, sessionSlug, context]);
+  }, [membersOnly, loginComplete, account, workerUrl, sessionSlug]);
 }
 
 type RecorderState = 'idle' | 'starting' | 'recording' | 'paused' | 'stopping';

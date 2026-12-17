@@ -330,6 +330,27 @@ const putMixedBank = async (put) => {
 };
 const blocked = { ...config, BLOCKED_QUESTION_IDS: ['q7'] };
 
+test('a shared member opening never picks up a group-only or admin question', async () => {
+  const { put, loadFull } = createQuestionStore();
+  await putMixedBank(put);
+  const session = {
+    ...blocked,
+    storageProfile: {
+      ...blocked.storageProfile,
+      payloadAccessControl: {
+        gate: 'role_gate', encryption: 'none',
+        accessConditions: {
+          match: 'any',
+          conditions: [{ kind: 'worker_role', role: 'admin' }, { kind: 'agent_grant_scope', scope: 'storage' }],
+        },
+      },
+    },
+  };
+  const result = await loadFull(session, { reader: { scopes: { storage: true } } });
+  assert.deepEqual(result.questions.map((entry) => entry.id).sort(), ['q1', 'q8']);
+  assert.equal(JSON.stringify(result).includes('SECRET'), false);
+});
+
 test('Cloudflare catalog reads in a batch, and the storage route still refuses each restricted row', async () => {
   const { kv, put, loadFull, reads, batches } = createQuestionStore();
   await putMixedBank(put);

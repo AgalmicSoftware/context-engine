@@ -200,6 +200,9 @@ type SessionTemplateActionsProps = {
   linkBase: string;
 };
 
+export const isQuestionsOnlyTemplate = (named: string[]) =>
+  named.includes('questions') && named.every((key) => key === 'format' || key === 'questions');
+
 // Export, Import (upload or paste) and Copy share link. Nothing here reads or
 // writes secrets: templates hold portable fields only.
 export const SessionTemplateActions = ({
@@ -426,7 +429,11 @@ export const SessionTemplateActions = ({
                     setCandidate(null);
                     setPasted('');
                     setImportOpen(false);
-                    setStatus(tr('Template imported. Review the sections, then save or create.'));
+                    setStatus(
+                      isQuestionsOnlyTemplate(candidate.named)
+                        ? ''
+                        : tr('Template imported. Review the sections, then save or create.'),
+                    );
                   }}
                 >
                   {tr('Use this template')}

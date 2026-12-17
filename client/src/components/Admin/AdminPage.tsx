@@ -2077,6 +2077,11 @@ const AdminPageRuntime = ({
   const partNotices = workerUpdate
     ? { hosting: tr('Worker update available: {release}', { release: workerUpdate }) }
     : {};
+  const applyAdminLists = (lists: Record<string, unknown>, savedTo: string) => {
+    if (initialWorkerCanonicalConfigRef.current)
+      initialWorkerCanonicalConfigRef.current = { ...initialWorkerCanonicalConfigRef.current, ...lists };
+    handleAgentSessionWrappedConfigUpdated({ configPatch: lists, workerUrl: savedTo });
+  };
   const saveAdminRoles = async (address: string, role: AdminRoleChoice) => {
     const savedTo = exactSelectedConfigWorkerUrl;
     if (!savedTo) throw new Error(tr('Worker URL is missing.'));
@@ -2105,9 +2110,7 @@ const AdminPageRuntime = ({
         : {}),
       ...patch,
     };
-    if (initialWorkerCanonicalConfigRef.current)
-      initialWorkerCanonicalConfigRef.current = { ...initialWorkerCanonicalConfigRef.current, ...lists };
-    handleAgentSessionWrappedConfigUpdated({ configPatch: lists, workerUrl: savedTo });
+    applyAdminLists(lists, savedTo);
     setSettingsRevision((revision) => revision + 1);
     notify.success(tr('Admins saved.'));
   };
@@ -2279,7 +2282,9 @@ const AdminPageRuntime = ({
             sessionSlug={normalizeSlug(selectedSlug)}
             sessionId={selectedWorkerSessionId}
             sessionUrl={sessionUrl}
-            workerUrl={baseWorkerUrl || selectedConfigWorkerUrl}
+            workerUrl={settingsWorker || baseWorkerUrl || selectedConfigWorkerUrl}
+            canReadCounts={canAdminWorker && !!settingsWorker}
+            provider={provider}
             account={account || ''}
             worker={workerRelease}
             onShow={showPart}
@@ -2338,6 +2343,9 @@ const AdminPageRuntime = ({
                   embedded
                   show={showsQuestions ? 'questions' : 'settings'}
                   revision={settingsRevision}
+                  onResultsAdminsSaved={(resultsAdminAddresses) =>
+                    applyAdminLists({ resultsAdminAddresses }, settingsWorker)
+                  }
                   account={toStr(account)}
                   provider={provider}
                   network={{ id: Number(network?.id) || undefined }}

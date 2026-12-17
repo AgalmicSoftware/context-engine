@@ -311,7 +311,7 @@ describe('SessionWizard quick path', () => {
       'Multiple accounts are available for this token. Restrict the token to exactly one account and retry.',
       'Choose just one account when you create the Cloudflare token.',
     ],
-    ['No accounts found for token.', 'Choose just one account when you create the Cloudflare token.'],
+    ['No accounts found for token.', 'This token can’t access any Cloudflare accounts.'],
     ['Authentication error', 'Workers Scripts and Workers KV Storage'],
     ['Invalid API Token', 'Workers Scripts and Workers KV Storage'],
     ['Failed to fetch bundle (404).', 'We couldn’t finish setting up hosting.'],

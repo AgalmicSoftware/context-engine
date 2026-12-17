@@ -1,7 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCopy, faExclamationCircle } from '@fortawesome/free-solid-svg-icons';
-import { loadPublicWorkerGroups, type WorkerGroup } from '../../domains/worker/workerGroupPorts';
+import { getCachedWorkerSessionToken, getWorkerSessionToken } from '../../utilities/worker/workerAuth';
+import { loadListedQuestionCount } from '../CommunityTab/communityWorkerListingCounts';
+import {
+  loadPublicWorkerGroups,
+  loadWorkerGroupOverview,
+  type WorkerGroup,
+} from '../../domains/worker/workerGroupPorts';
 import { buildWorkerGroupInviteLink } from '../../domains/worker/workerGroupSecrets';
 import type { WorkerCapabilities } from '../../utilities/worker/workerCapabilities';
 import type { WorkerUpdatePlan } from '../../domains/worker/workerUpdatePlan';
@@ -25,6 +31,8 @@ type Props = {
   sessionUrl: string;
   workerUrl: string;
   account: string;
+  canReadCounts?: boolean;
+  provider?: unknown;
   worker: { capabilities: WorkerCapabilities | null; plan: WorkerUpdatePlan | null };
   /** Opens another part of the console; `item` names what to show there. */
   onShow: (part: ConsolePart, item?: string) => void;
@@ -41,38 +49,74 @@ const AdminOverview = ({
   sessionUrl,
   workerUrl,
   account,
+  canReadCounts = false,
+  provider,
   worker,
   onShow,
 }: Props) => {
-  // Both reads are the ones anyone gets without signing in, so opening the console costs no admin signature.
-  const target = JSON.stringify([workerUrl, sessionSlug, sessionId]);
-  const [questions, setQuestions] = useState<{ target: string; prompts: string[] } | null>(null);
-  const [groups, setGroups] = useState<{ target: string; groups: WorkerGroup[] } | null>(null);
+  // Public previews stay public. If they are restricted, count only what this
+  // admin can list on the verified Worker. A signature requires a click.
+  const target = JSON.stringify([workerUrl, sessionSlug, sessionId, account, canReadCounts]);
+  const [content, setContent] = useState<{
+    target: string;
+    prompts: string[] | null;
+    questionCount: number | null;
+    groups: WorkerGroup[] | null;
+    signIn?: () => void;
+    signingIn?: boolean;
+  } | null>(null);
   useEffect(() => {
     let active = true;
     if (!workerUrl || !sessionSlug) return undefined;
-    void readInterviewKickoffCatalog({ workerUrl, sessionSlug, sessionUrl })
-      .then(({ catalog }) => {
-        const prompts = (Array.isArray(catalog.questions) ? catalog.questions : [])
-          .map((question) => String(record(question).prompt || '').trim())
-          .filter(Boolean);
-        if (active) setQuestions({ target, prompts });
-      })
-      .catch((error: unknown) => {
-        if (active && error instanceof InterviewCatalogEmptyError) setQuestions({ target, prompts: [] });
-      });
-    if (sessionId)
-      void loadPublicWorkerGroups({ workerUrl, sessionId, sessionSlug })
-        .then((list) => {
-          if (active) setGroups({ target, groups: list });
-        })
-        .catch(() => undefined);
+    const load = async () => {
+      const [prompts, groups] = await Promise.all([
+        readInterviewKickoffCatalog({ workerUrl, sessionSlug, sessionUrl })
+          .then(({ catalog }) =>
+            (Array.isArray(catalog.questions) ? catalog.questions : [])
+              .map((question) => String(record(question).prompt || '').trim())
+              .filter(Boolean),
+          )
+          .catch((error: unknown) => (error instanceof InterviewCatalogEmptyError ? [] : null)),
+        sessionId ? loadPublicWorkerGroups({ workerUrl, sessionId, sessionSlug }).catch(() => null) : null,
+      ]);
+      if (!active) return;
+      const preview = { target, prompts, questionCount: prompts?.length ?? null, groups };
+      if ((prompts && groups) || !canReadCounts || !sessionId || !account) return setContent(preview);
+      const context = { account, providerLike: provider };
+      const options = { sessionSlug, sessionConfig, workerUrl, context, allowDemoFallback: false };
+      const count = async (prompt: boolean) => {
+        if (!active) return;
+        if (prompt) setContent({ ...preview, signingIn: true });
+        const token = await (prompt ? getWorkerSessionToken(options) : getCachedWorkerSessionToken(options)).catch(
+          () => '',
+        );
+        if (!active) return;
+        if (!token) {
+          if (prompt) notify.error(tr('Sign-in failed.'));
+          setContent({ ...preview, signIn: () => void count(true) });
+          return;
+        }
+        const [questionCount, listed] = await Promise.all([
+          preview.questionCount ??
+            loadListedQuestionCount({ sessionSlug, sessionConfig, ...context }).catch(() => null),
+          groups ??
+            loadWorkerGroupOverview({ workerUrl, sessionId, sessionSlug, credentialToken: token })
+              .then((overview) => overview.groups)
+              .catch(() => null),
+        ]);
+        if (active) setContent({ ...preview, questionCount, groups: listed });
+      };
+      await count(false);
+    };
+    void load();
     return () => {
       active = false;
     };
-  }, [workerUrl, sessionSlug, sessionId, sessionUrl, target]);
-  const prompts = questions?.target === target ? questions.prompts : null;
-  const groupList = groups?.target === target ? groups.groups : null;
+  }, [workerUrl, sessionSlug, sessionId, sessionUrl, target, canReadCounts, account, sessionConfig, provider]);
+  const loaded = content?.target === target ? content : null;
+  const prompts = loaded?.prompts;
+  const groupList = loaded?.groups;
+  const questionCount = loaded?.questionCount;
   const admins = listConsoleAdmins(sessionConfig);
   const models = record(record(record(sessionConfig).ai).models);
   const model = (role: string) => String(record(models[role]).model || '').trim() || tr('Default');
@@ -111,7 +155,8 @@ const AdminOverview = ({
       <span className={styles.statNote}>{note}</span>
     </div>
   );
-  const count = (list: unknown[] | null) => (list ? String(list.length) : '–');
+  const count = (value?: number | null) =>
+    value != null ? String(value) : !loaded && workerUrl && sessionSlug ? tr('Checking…') : tr('Unavailable');
 
   return (
     <div className={styles.overview} data-testid="ce-admin-overview">
@@ -145,8 +190,8 @@ const AdminOverview = ({
           'questions',
           tr('Questions'),
           tr('Questions'),
-          count(prompts),
-          prompts ? tr('Add, hide or highlight') : tr('Not read'),
+          count(questionCount),
+          questionCount != null ? tr('Add, hide or highlight') : tr('Not read'),
           'content',
           'questions',
         )}
@@ -154,7 +199,7 @@ const AdminOverview = ({
           'groups',
           tr('Groups'),
           tr('Groups'),
-          count(groupList),
+          count(groupList?.length),
           groupList ? tr('In the group list') : tr('Open to see them'),
           'content',
           'groups',
@@ -162,6 +207,13 @@ const AdminOverview = ({
         {stat('admins', tr('Admins'), tr('Admins'), String(admins.length), tr('Full and results admins'), 'admins')}
       </div>
 
+      {loaded?.signIn || loaded?.signingIn ? (
+        <div className={styles.countSignIn}>
+          <button type="button" className={styles.button} disabled={loaded.signingIn} onClick={loaded.signIn}>
+            {loaded.signingIn ? tr('Signing in…') : tr('Sign in to see counts')}
+          </button>
+        </div>
+      ) : null}
       <div className={styles.column}>
         <section className={styles.card}>
           <div className={styles.cardTitleRow}>
@@ -176,11 +228,9 @@ const AdminOverview = ({
                 <li key={`${index}:${prompt}`}>{prompt}</li>
               ))}
             </ul>
-          ) : (
-            <p className={styles.muted}>
-              {prompts ? tr('No questions yet.') : tr('The questions could not be read here.')}
-            </p>
-          )}
+          ) : questionCount === 0 ? (
+            <p className={styles.muted}>{tr('No questions yet.')}</p>
+          ) : null}
           {prompts && prompts.length > SHOWN ? (
             <p className={styles.muted}>{tr('+ {count} more', { count: prompts.length - SHOWN })}</p>
           ) : null}

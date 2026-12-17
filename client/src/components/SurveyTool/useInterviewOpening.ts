@@ -7,11 +7,13 @@ export function useInterviewOpening({
   workerUrl,
   sessionSlug,
   hasQuestions,
+  fetchImpl = globalThis.fetch,
 }: {
   config: unknown;
   workerUrl?: string;
   sessionSlug?: string;
   hasQuestions: boolean;
+  fetchImpl?: typeof fetch;
 }) {
   const settings = normalizeInterviewSettings((config as { interviewMode?: unknown })?.interviewMode);
   const [opening, setOpening] = useState('');
@@ -24,7 +26,7 @@ export function useInterviewOpening({
     let active = true;
     const timeout = setTimeout(() => controller.abort(), 10000);
     setLoading(true);
-    void fetch(`${workerUrl.replace(/\/+$/, '')}/interview/starter?slug=${encodeURIComponent(sessionSlug || '')}`, {
+    void fetchImpl(`${workerUrl.replace(/\/+$/, '')}/interview/starter?slug=${encodeURIComponent(sessionSlug || '')}`, {
       method: 'POST',
       headers: sessionReadHeaders(workerUrl, sessionSlug),
       signal: controller.signal,
@@ -48,7 +50,7 @@ export function useInterviewOpening({
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [workerUrl, sessionSlug, hasQuestions, settings.openingMode]);
+  }, [workerUrl, sessionSlug, hasQuestions, settings.openingMode, fetchImpl]);
   return {
     opening: settings.openingMode === 'owner' ? settings.openingPrompt : opening,
     steeringPrompt: settings.steeringPrompt,

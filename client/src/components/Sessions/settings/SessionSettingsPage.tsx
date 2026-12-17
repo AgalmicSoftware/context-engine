@@ -8,7 +8,11 @@ import SetupSessionAgent from '../setup/SetupSessionAgent';
 import { useContextGroups } from '../../../utilities/docLibrary/useContextGroups';
 import { useSessionContextSources } from '../../../utilities/docLibrary/useSessionContextSources';
 import { templateContextFiles } from '../../../utilities/docLibrary/contextSources';
-import { SessionTemplateActions, SetupQuestionsPublisher } from '../setup/SessionTemplateTools';
+import {
+  isQuestionsOnlyTemplate,
+  SessionTemplateActions,
+  SetupQuestionsPublisher,
+} from '../setup/SessionTemplateTools';
 import { sessionTemplateFromDraft, type SessionTemplateGiven } from '@ce-shared/sessionTemplate.mjs';
 import {
   SetupBasicsSection,
@@ -103,6 +107,7 @@ type SessionSettingsPageProps = {
   show?: 'settings' | 'questions';
   /** Raised by the console when it changes the session's settings itself, so they are read again. */
   revision?: number;
+  onResultsAdminsSaved?: (addresses: string[]) => void;
 };
 
 const CLOSED: Record<SetupSectionKey, boolean> = {
@@ -173,6 +178,7 @@ const SessionSettingsPage = ({
   embedded = false,
   show = 'settings',
   revision = 0,
+  onResultsAdminsSaved,
 }: SessionSettingsPageProps): React.ReactElement => {
   const capabilities = resolveSessionCapabilityProjection(sessionConfig);
   const onChain = capabilities.isRegistryCanonical;
@@ -338,6 +344,7 @@ const SessionSettingsPage = ({
       chainId: Number(network?.id || 1) || 1,
     });
     if (!mounted.current || latestRead.current !== startedAt) return;
+    if (Array.isArray(patch.resultsAdminAddresses)) onResultsAdminsSaved?.(patch.resultsAdminAddresses);
     const outcome = limitsError
       ? tr('Other settings saved. The AI limit wasn’t: {error}', { error: limitsError })
       : tr('Settings saved.');
@@ -425,6 +432,10 @@ const SessionSettingsPage = ({
     named: string[],
     given: SessionTemplateGiven,
   ) => {
+    // A question file has no opinion on the session's name, access or other settings.
+    if (isQuestionsOnlyTemplate(named)) {
+      return { next: onChain ? draft : { ...draft, questions: template.questions }, keptHosting: false };
+    }
     const applied = applyTemplateToSessionSettingsDraft(draft, template);
     const { keptHosting } = applied;
     const next = keepSettingsWorkerRefuses(applied.draft, draft, { ...support.participation, ...support.results });
@@ -457,6 +468,10 @@ const SessionSettingsPage = ({
   const importTemplate = (template: Record<string, unknown>, named: string[], given: SessionTemplateGiven) => {
     const { next, keptHosting } = buildImportedSettingsDraft(template, named, given);
     setDraft(next);
+    if (isQuestionsOnlyTemplate(named)) {
+      setStatus('');
+      return;
+    }
     setStatus(
       keptHosting
         ? tr('Template applied. Its hosting differs from this session’s, which is fixed, so the session keeps its own.')

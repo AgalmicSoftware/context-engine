@@ -460,6 +460,36 @@ describe('SessionSettingsPage', () => {
     },
   );
 
+  it.each([false, true])('imports questions without changing other fields (unsaved edit %s)', async (editing) => {
+    renderPage();
+    await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+    const name = screen.getByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME) as HTMLInputElement;
+    const original = name.value;
+    const info = screen.getByDisplayValue('Before.');
+    const save = screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE);
+    expect(save).toBeDisabled();
+    if (editing) fireEvent.change(info, { target: { value: 'Keep this edit.' } });
+    fireEvent.click(screen.getByTestId('ce-template-import'));
+    fireEvent.change(screen.getByTestId('ce-template-paste'), {
+      target: {
+        value: JSON.stringify({
+          format: 'ce.session-template/v1',
+          questions: [{ type: 'binary', prompt: 'Should we repeat this workshop?' }],
+        }),
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    expect(screen.getByTestId(E2E_TESTIDS.SETUP_TEMPLATE_CHANGES)).not.toHaveTextContent(original);
+    fireEvent.click(screen.getByTestId('ce-template-import-apply'));
+    expect(name).toHaveValue(original);
+    expect(info).toHaveValue(editing ? 'Keep this edit.' : 'Before.');
+    if (editing) expect(save).toBeEnabled();
+    else expect(save).toBeDisabled();
+    expect(screen.queryByText(/review the sections, then save or create/i)).toBeNull();
+    expect(screen.queryByText(/review the changes, then save/i)).toBeNull();
+    expect(screen.getByTestId('ce-setup-questions-publish')).toHaveTextContent('Add 1 question to the session');
+  });
+
   it('imports a template but keeps the session’s fixed hosting, and queues its questions', async () => {
     renderPage();
     await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
@@ -1242,7 +1272,8 @@ describe('SessionSettingsPage', () => {
         workerConfig({ debateAtlas: true, resultsAdminAddresses: [existing.toUpperCase().replace('0X', '0x')] }),
       ),
     );
-    renderPage();
+    const onResultsAdminsSaved = jest.fn();
+    renderPage({ onResultsAdminsSaved });
     await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
     fireEvent.click(screen.getByTestId('ce-setup-more-results'));
     const list = screen.getByTestId('ce-setting-results-admins-list');
@@ -1274,10 +1305,12 @@ describe('SessionSettingsPage', () => {
     const save = screen.getByTestId(E2E_TESTIDS.SESSION_SETTINGS_SAVE);
     expect(save).toHaveTextContent(/^Save$/);
 
+    expect(onResultsAdminsSaved).not.toHaveBeenCalled();
     await act(async () => {
       fireEvent.click(save);
     });
     await waitFor(() => expect(screen.getByTestId('ce-settings-status')).toHaveTextContent('Settings saved.'));
+    expect(onResultsAdminsSaved).toHaveBeenCalledWith([added.toLowerCase()]);
     const write = posted.find((entry) => String(entry.url).endsWith('/admin/set-config'));
     expect(write?.body).toEqual({
       sessionSlug: 'edit-salon',

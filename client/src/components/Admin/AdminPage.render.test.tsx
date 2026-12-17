@@ -90,6 +90,7 @@ jest.mock('../../utilities/worker/corsProxy.js', () => ({
 }));
 
 jest.mock('../../utilities/worker/workerAuth.js', () => ({
+  getCachedWorkerSessionToken: jest.fn(async () => ''),
   buildSiweMessage: (...args: Parameters<typeof mockBuildSiweMessage>) => mockBuildSiweMessage(...args),
   buildSignedAdminActionAuth: (...args: Parameters<typeof mockBuildSignedAdminActionAuth>) =>
     mockBuildSignedAdminActionAuth(...args),
@@ -173,7 +174,13 @@ jest.mock('../Sessions/settings/sessionSettingsSave', () => ({
 }));
 jest.mock('../Sessions/settings/SessionSettingsPage', () => ({
   __esModule: true,
-  default: (props: { show?: string }) => <div data-testid="mock-session-settings" data-show={props.show} />,
+  default: (props: { show?: string; onResultsAdminsSaved?: (list: string[]) => void }) => (
+    <div data-testid="mock-session-settings" data-show={props.show}>
+      <button onClick={() => props.onResultsAdminsSaved?.(['0x00000000000000000000000000000000000000d4'])}>
+        Save results admins
+      </button>
+    </div>
+  ),
 }));
 jest.mock('../SBTs/SBTSelector', () => () => <div data-testid="mock-admin-sbt-selector" />);
 
@@ -469,6 +476,16 @@ describe('AdminPage rendered interactions', () => {
       expect(link.searchParams.get('mode')).toBe('groupRecording');
       // A breakout phone on a fresh device finds the session's Worker from the link.
       expect(link.searchParams.get('worker')).toBe('https://town-hall.example.test');
+    });
+
+    it('shows newly saved results admins in Admins and Overview without reloading the console', async () => {
+      window.history.replaceState({}, '', '/admin?part=settings');
+      await renderAdminPage({ initialSessionConfig: consoleSession() });
+      fireEvent.click(await screen.findByRole('button', { name: 'Save results admins' }));
+      fireEvent.click(screen.getByRole('tab', { name: 'Admins' }));
+      expect(await screen.findAllByTestId('ce-admin-admin-row')).toHaveLength(3);
+      fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
+      expect(await screen.findByTestId('ce-admin-overview-admins')).toHaveTextContent('3');
     });
 
     it('saves a changed admin role as a signed settings change of only the list that changed', async () => {

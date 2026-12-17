@@ -3533,6 +3533,10 @@ export class SessionWriteCoordinator {
         await transaction.put(AUTH_RATE_RECORD_KEY, { ...existing, open });
         return { ok: true, allowed: true, count: current, resetAtMs: effectiveResetAtMs, repeated: true };
       }
+      // Optional AI work cannot spend the last call, even when two starts race.
+      if (route === 'ai' && payload.reserveLast === true && current + 1 >= limit) {
+        return { ok: true, allowed: false, reserved: true, count: current, resetAtMs: effectiveResetAtMs };
+      }
       const count = current + 1;
       const allowed = count <= limit;
       if (key && allowed) open.push({ key, atMs: nowMs, untilMs: nowMs + AUTH_RATE_KEY_LEASE_MS });
@@ -4444,6 +4448,7 @@ export const checkCoordinatedAuthRateLimit = async ({
   windowMs,
   now = Date.now,
   key,
+  reserveLast,
 } = {}) => {
   const nowMs = Number(typeof now === 'function' ? now() : now) || Date.now();
   const normalizedRoute = toTrimmedString(route).toLowerCase();
@@ -4457,6 +4462,7 @@ export const checkCoordinatedAuthRateLimit = async ({
       route: normalizedRoute,
       identity: normalizedIdentity,
       limit,
+      ...(reserveLast ? { reserveLast: true } : {}),
       resetAtMs: nowMs + normalizePositiveSafeInteger(windowMs),
       ...(key === undefined ? {} : { key }),
     },

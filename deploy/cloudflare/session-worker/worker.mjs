@@ -90373,6 +90373,9 @@ ${expiry}`);
             await transaction.put(AUTH_RATE_RECORD_KEY, { ...existing, open });
             return { ok: true, allowed: true, count: current, resetAtMs: effectiveResetAtMs, repeated: true };
           }
+          if (route === "ai" && payload.reserveLast === true && current + 1 >= limit) {
+            return { ok: true, allowed: false, reserved: true, count: current, resetAtMs: effectiveResetAtMs };
+          }
           const count2 = current + 1;
           const allowed = count2 <= limit;
           if (key && allowed) open.push({ key, atMs: nowMs2, untilMs: nowMs2 + AUTH_RATE_KEY_LEASE_MS });
@@ -91225,7 +91228,8 @@ ${expiry}`);
       limit,
       windowMs,
       now = Date.now,
-      key
+      key,
+      reserveLast
     } = {}) => {
       const nowMs2 = Number(typeof now === "function" ? now() : now) || Date.now();
       const normalizedRoute = toTrimmedString10(route).toLowerCase();
@@ -91239,6 +91243,7 @@ ${expiry}`);
           route: normalizedRoute,
           identity: normalizedIdentity,
           limit,
+          ...reserveLast ? { reserveLast: true } : {},
           resetAtMs: nowMs2 + normalizePositiveSafeInteger(windowMs),
           ...key === void 0 ? {} : { key }
         }
@@ -95035,7 +95040,7 @@ var attestRpcEndpointChain = async ({
 } = {}) => {
   const expected = toChainId2(expectedChainId);
   const target = typeof rpcUrl === "string" ? rpcUrl.trim() : "";
-  const cacheKey3 = `${expected}\0${target}`;
+  const cacheKey2 = `${expected}\0${target}`;
   const run2 = async () => {
     if (!expected || !target || typeof rpcRequest2 !== "function") {
       return {
@@ -95074,8 +95079,8 @@ var attestRpcEndpointChain = async ({
     }
   };
   if (!(cache instanceof Map)) return run2();
-  if (!cache.has(cacheKey3)) cache.set(cacheKey3, run2());
-  return cache.get(cacheKey3);
+  if (!cache.has(cacheKey2)) cache.set(cacheKey2, run2());
+  return cache.get(cacheKey2);
 };
 
 // workers/sessionCorsWorker/ethersInterfaceProviderGateBinding.js
@@ -97165,7 +97170,8 @@ var createRateLimitFaucetSupportWithWorkerDeps = ({
     slug,
     address: address3,
     limit,
-    route
+    route,
+    reserveLast
   } = {}) => {
     const numeric = Number(limit || 0);
     if (!numeric || Number.isNaN(numeric) || numeric <= 0) return true;
@@ -97178,12 +97184,13 @@ var createRateLimitFaucetSupportWithWorkerDeps = ({
       route: routeKey,
       identity,
       limit: numeric,
+      ...reserveLast ? { reserveLast: true } : {},
       windowMs: DAY_MS2,
       now: deps?.now
     });
     if (result?.ok !== true) return Number(result?.status) >= 400 && Number(result?.status) < 500 ? false : null;
     const allowed = result.allowed === true;
-    if (!allowed) await recordRateLimitTrip({ env, deps });
+    if (!allowed && !result.reserved) await recordRateLimitTrip({ env, deps });
     return allowed;
   };
   const faucetGateAuthority = (deps?.createFaucetGateAuthorityWithDeps || createFaucetGateAuthorityWithDeps)({
@@ -100388,13 +100395,14 @@ var evaluateAuthenticatedRoutePreflight = async ({
       response: deps?.json?.({ error: `Token missing ${scope} scope.` }, 403, headers2)
     };
   }
-  const count2 = async () => {
+  const count2 = async ({ reserveLast = false } = {}) => {
     const rateAllowed = await deps?.checkRateLimit?.({
       env,
       slug,
       address: address3,
       limit,
-      route
+      route,
+      ...reserveLast ? { reserveLast: true } : {}
     });
     return rateAllowed ? null : rateLimitRefusal(rateAllowed, deps?.json, headers2);
   };
@@ -106186,10 +106194,10 @@ async function handleAdminSkillUpdateRequest({ env = {}, context = {}, input = {
   assertNoSecretShape(payload, "Agent admin skill-update method response must not serialize secrets.");
   return json12(payload, { status: 405 });
 }
-async function loadAdminMetricsCache(env = {}, cacheKey3 = "") {
+async function loadAdminMetricsCache(env = {}, cacheKey2 = "") {
   const kv = env?.AGENT_ACTION_KV;
-  if (!cacheKey3 || !kv || typeof kv.get !== "function") return null;
-  const cached = safeJsonParse(await kv.get(cacheKey3).catch(() => null), null);
+  if (!cacheKey2 || !kv || typeof kv.get !== "function") return null;
+  const cached = safeJsonParse(await kv.get(cacheKey2).catch(() => null), null);
   if (!cached || typeof cached !== "object" || Array.isArray(cached) || cached.ok !== true) return null;
   assertNoSecretShape(cached, "Cached Agent admin metrics must not serialize secrets.");
   return {
@@ -106197,11 +106205,11 @@ async function loadAdminMetricsCache(env = {}, cacheKey3 = "") {
     cached: true
   };
 }
-async function saveAdminMetricsCache(env = {}, cacheKey3 = "", payload = {}) {
+async function saveAdminMetricsCache(env = {}, cacheKey2 = "", payload = {}) {
   const kv = env?.AGENT_ACTION_KV;
-  if (!cacheKey3 || !kv || typeof kv.put !== "function") return;
+  if (!cacheKey2 || !kv || typeof kv.put !== "function") return;
   assertNoSecretShape(payload, "Agent admin metrics cache payload must not serialize secrets.");
-  await kv.put(cacheKey3, JSON.stringify(payload), {
+  await kv.put(cacheKey2, JSON.stringify(payload), {
     expirationTtl: ADMIN_METRICS_CACHE_TTL_SECONDS
   });
 }
@@ -106353,8 +106361,8 @@ async function handleAdminMetricsRequest({ env = {}, context = {} } = {}) {
   const scope = "session";
   const sessionSlug = context.session.sessionSlug;
   const visibleSessionSlugs = /* @__PURE__ */ new Set([sessionSlug]);
-  const cacheKey3 = `${ADMIN_METRICS_CACHE_KV_PREFIX}${env.AGENT_CONTEXT.sessionId}:${env.AGENT_CONTEXT.revision}:${sessionSlug}`;
-  const cached = await loadAdminMetricsCache(env, cacheKey3);
+  const cacheKey2 = `${ADMIN_METRICS_CACHE_KV_PREFIX}${env.AGENT_CONTEXT.sessionId}:${env.AGENT_CONTEXT.revision}:${sessionSlug}`;
+  const cached = await loadAdminMetricsCache(env, cacheKey2);
   if (cached) return json12(cached);
   const computedAt = (/* @__PURE__ */ new Date()).toISOString();
   const snapshot = await buildAdminMetricsSnapshot({
@@ -106392,7 +106400,7 @@ async function handleAdminMetricsRequest({ env = {}, context = {} } = {}) {
     agentOnly
   };
   assertNoSecretShape(payload, "Agent admin metrics response must not serialize secrets.");
-  await saveAdminMetricsCache(env, cacheKey3, payload);
+  await saveAdminMetricsCache(env, cacheKey2, payload);
   return json12(payload);
 }
 function normalizeAdminQuestionDeleteIds(body = {}) {
@@ -111453,12 +111461,140 @@ init_sessionConfigAuthority();
 // workers/sessionCorsWorker/interviewStarter.js
 init_sessionConfigAuthority();
 init_outboundUrlSafetyBinding();
+init_aiRateLimitPolicy();
+
+// workers/sessionCorsWorker/realtimeCallExecution.js
+init_realtimeInterviewConfig();
+var OPENAI_LIVE_SESSIONS_URL = "https://api.openai.com/v1/live/sessions";
+var OPENAI_REALTIME_CALLS_URL = "https://api.openai.com/v1/realtime/calls";
+var trim25 = (value) => String(value == null ? "" : value).trim();
+var isObj30 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+var isInterviewModeEnabled = (config = {}) => {
+  const interview = isObj30(config?.interviewMode || config?.interview) ? config.interviewMode || config.interview : {};
+  return config?.interviewModeEnabled !== false && interview.enabled !== false;
+};
+var buildRealtimeMultipartBody = ({ sdp, session }) => {
+  const boundary = `----context-engine-realtime-${crypto.randomUUID().replace(/-/g, "")}`;
+  const body = [
+    `--${boundary}\r
+`,
+    'Content-Disposition: form-data; name="sdp"\r\n',
+    "Content-Type: application/sdp\r\n\r\n",
+    sdp,
+    `\r
+--${boundary}\r
+`,
+    'Content-Disposition: form-data; name="session"\r\n',
+    "Content-Type: application/json\r\n\r\n",
+    JSON.stringify(session),
+    `\r
+--${boundary}--\r
+`
+  ].join("");
+  return { body, contentType: `multipart/form-data; boundary=${boundary}` };
+};
+var readRealtimeCallRequestPayload = async ({ request } = {}) => {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return { ok: false, status: 400, error: "Invalid JSON." };
+  }
+  if (!isObj30(body)) return { ok: false, status: 400, error: "Invalid JSON." };
+  const sdp = String(body.sdp == null ? "" : body.sdp);
+  const instructions = trim25(body.instructions);
+  if (!sdp || !/^v=0(?:\r?\n|$)/.test(sdp)) return { ok: false, status: 400, error: "Invalid SDP offer." };
+  if (sdp.length > 64e3) return { ok: false, status: 413, error: "SDP offer is too large." };
+  if (!instructions || instructions.length > 32e3) {
+    return { ok: false, status: instructions ? 413 : 400, error: "Interview instructions are missing or too large." };
+  }
+  return { ok: true, payload: { sdp, instructions } };
+};
+var resolveRealtimeConfig = (config = {}) => {
+  const interview = isObj30(config.interviewMode || config.interview) ? config.interviewMode || config.interview : {};
+  const provider = trim25(interview.provider || "openai").toLowerCase();
+  const model = resolveRealtimeInterviewModel(config);
+  return { provider, model };
+};
+var proxyOpenAiRealtimeCall = async ({
+  payload,
+  secrets,
+  config,
+  baseHeaders,
+  deps,
+  constants
+} = {}) => {
+  const fetchImpl = deps?.fetch || fetch;
+  const realtime = resolveRealtimeConfig(config);
+  if (realtime.provider !== "openai") {
+    return deps?.json?.({ error: "Realtime interview voice currently requires the OpenAI provider." }, 400, baseHeaders);
+  }
+  const key = trim25(secrets?.openaiKey);
+  if (!key) {
+    return deps?.json?.({ error: "Server misconfigured: openaiKey is missing." }, 401, baseHeaders);
+  }
+  const live = isLiveInterviewModel(realtime.model);
+  const session = live ? {
+    model: realtime.model,
+    instructions: payload.instructions,
+    store: false,
+    delegation: { type: "client" }
+  } : {
+    type: "realtime",
+    model: realtime.model,
+    output_modalities: ["audio"],
+    instructions: payload.instructions,
+    max_output_tokens: 2048,
+    audio: {
+      input: {
+        transcription: { model: "gpt-transcribe" },
+        turn_detection: {
+          type: "server_vad",
+          create_response: true,
+          interrupt_response: true
+        }
+      }
+    }
+  };
+  const multipart = buildRealtimeMultipartBody({ sdp: payload.sdp, session });
+  const url = live ? constants?.openAiLiveSessionsUrl || OPENAI_LIVE_SESSIONS_URL : constants?.openAiRealtimeCallsUrl || OPENAI_REALTIME_CALLS_URL;
+  const response3 = await fetchImpl(url, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${key}`,
+      "content-type": live ? "application/json" : multipart.contentType
+    },
+    body: live ? JSON.stringify({ session, transport: { type: "webrtc", sdp: payload.sdp } }) : multipart.body
+  });
+  const text13 = await response3.text();
+  if (!response3.ok) {
+    const message = response3.status === 401 || response3.status === 403 ? "OpenAI denied the interview. Ask the session owner to check the Worker key and model access." : response3.status === 429 ? "OpenAI is at its usage limit. Try again later or contact the session owner." : "OpenAI could not connect the interview. Try again or contact the session owner.";
+    return deps?.json?.({ error: message }, response3.status, baseHeaders);
+  }
+  let answerSdp = text13;
+  if (live) {
+    try {
+      answerSdp = JSON.parse(text13)?.transport?.sdp;
+    } catch {
+      answerSdp = "";
+    }
+  }
+  if (typeof answerSdp !== "string" || !/^v=0(?:\r?\n|$)/.test(answerSdp)) {
+    return deps?.json?.({ error: "OpenAI returned an invalid connection answer. Try again." }, 502, baseHeaders);
+  }
+  const headers2 = new Headers(baseHeaders || {});
+  headers2.set("content-type", "application/sdp");
+  headers2.set("cache-control", "no-store");
+  headers2.set("x-interview-protocol", live ? "live" : "realtime");
+  headers2.set("access-control-expose-headers", [headers2.get("access-control-expose-headers"), "x-interview-protocol"].filter(Boolean).join(", "));
+  return new Response(answerSdp, { status: 200, headers: headers2 });
+};
 
 // workers/sessionCorsWorker/anonymousRateLimitPolicy.js
-var isObj30 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+var isObj31 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 var isNonNegativeInteger = (value) => Number.isInteger(value) && value >= 0;
 var resolveAnonymousIpDailyLimit = (config = {}) => {
-  const limits = isObj30(config?.limits) ? config.limits : {};
+  const limits = isObj31(config?.limits) ? config.limits : {};
   return isNonNegativeInteger(limits.perAnonymousIpPerDay) ? limits.perAnonymousIpPerDay : 0;
 };
 
@@ -111467,14 +111603,16 @@ init_interviewSettings();
 init_aiRequestPolicy();
 init_responseKvHelpers();
 init_blockedQuestionIds();
+init_workerCanonicalAuthority();
+init_storageRouteExecution();
 
 // shared/interviewQuestionCatalog.mjs
 init_answerValue();
 init_ratingScale();
 var BINARY_RESPONSE_OPTIONS = ["Agree", "Unsure", "Disagree"];
-var trim25 = (value) => String(value == null ? "" : value).trim();
-var lower12 = (value) => trim25(value).toLowerCase();
-var isObj31 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+var trim26 = (value) => String(value == null ? "" : value).trim();
+var lower12 = (value) => trim26(value).toLowerCase();
+var isObj32 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 var hasRestrictedPrompt = (question = {}) => {
   const visibility = lower12(question.visibility || question.access || question.questionVisibility);
   return Boolean(
@@ -111482,16 +111620,16 @@ var hasRestrictedPrompt = (question = {}) => {
   );
 };
 var normalizeQuestion = (value = {}) => {
-  const question = isObj31(value) ? value : {};
+  const question = isObj32(value) ? value : {};
   const id2 = lower12(question.id || question.questionId);
-  const prompt = trim25(question.prompt || question.question || question.title);
+  const prompt = trim26(question.prompt || question.question || question.title);
   if (!id2 || !prompt || hasRestrictedPrompt(question) || /^(?:\[encrypted\]|encrypted prompt[.!]?(?:\s*connect.+decrypt[.!]?)?|connect(?: wallet)? to decrypt(?: encrypted prompt)?[.!]?)$/i.test(
     prompt
   ))
     return null;
   const type = lower12(question.type || question.questionType || "freeform") || "freeform";
   const rawOptions = question.options || question.choices;
-  const options = type === "binary" ? [...BINARY_RESPONSE_OPTIONS] : (Array.isArray(rawOptions) ? rawOptions : []).map((entry2) => trim25(isObj31(entry2) ? entry2.label || entry2.value : entry2)).filter(Boolean);
+  const options = type === "binary" ? [...BINARY_RESPONSE_OPTIONS] : (Array.isArray(rawOptions) ? rawOptions : []).map((entry2) => trim26(isObj32(entry2) ? entry2.label || entry2.value : entry2)).filter(Boolean);
   const ratingScale = type === "rating" ? normalizeRatingScale(question) : null;
   const ratingStep = ratingStepFor(question);
   const limit = selectionLimit(question);
@@ -111537,9 +111675,9 @@ var READ_BATCH_IDS = 100;
 var MAX_CANDIDATES = 2e3;
 var catalog = (questions = [], incomplete2 = false, refused3 = false) => ({ questions, incomplete: incomplete2, refused: refused3 });
 var retryableReadStatus = (status) => !status || status === 408 || status === 429 || status >= 500;
-var trim26 = (value) => String(value == null ? "" : value).trim();
-var lower13 = (value) => trim26(value).toLowerCase();
-var isObj32 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+var trim27 = (value) => String(value == null ? "" : value).trim();
+var lower13 = (value) => trim27(value).toLowerCase();
+var isObj33 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 var dedupeQuestions = (questions) => normalizePublicInterviewQuestions(questions, MAX_QUESTIONS);
 var payloadQuestionId = (payload) => lower13(payload?.id || payload?.questionId);
 var readJsonResponse = async (response3) => {
@@ -111576,7 +111714,7 @@ var listQuestionRows = async (callStorage) => {
       complete = true;
       break;
     }
-    cursor = trim26(listing.cursor);
+    cursor = trim27(listing.cursor);
     if (!cursor || seenCursors.has(cursor)) break;
     seenCursors.add(cursor);
   }
@@ -111584,11 +111722,11 @@ var listQuestionRows = async (callStorage) => {
 };
 var loadCloudflareQuestions = async ({ env, config, slug, storageRoute: storageRoute2, reader, readInvite, workerOrigin: workerOrigin2 }) => {
   if (typeof storageRoute2 !== "function") return catalog();
-  const origin = trim26(readInvite) && trim26(workerOrigin2) ? trim26(workerOrigin2) : "https://session-worker.invalid";
+  const origin = trim27(readInvite) && trim27(workerOrigin2) ? trim27(workerOrigin2) : "https://session-worker.invalid";
   const requestHeaders = (json13) => {
     const headers2 = new Headers();
     if (json13) headers2.set("content-type", "application/json");
-    if (trim26(readInvite)) headers2.set(WORKER_GROUP_READ_INVITE_HEADER, trim26(readInvite));
+    if (trim27(readInvite)) headers2.set(WORKER_GROUP_READ_INVITE_HEADER, trim27(readInvite));
     return headers2;
   };
   const callStorage = (path, query, body) => storageRoute2({
@@ -111610,7 +111748,7 @@ var loadCloudflareQuestions = async ({ env, config, slug, storageRoute: storageR
     try {
       const response3 = await callStorage("/storage/read", `id=${encodeURIComponent(storageRefId)}`);
       const payload = await readJsonResponse(response3);
-      return { payload: isObj32(payload) ? payload : null, retryable: retryableReadStatus(response3?.status) };
+      return { payload: isObj33(payload) ? payload : null, retryable: retryableReadStatus(response3?.status) };
     } catch {
       return { payload: null, retryable: true };
     }
@@ -111630,7 +111768,7 @@ var loadCloudflareQuestions = async ({ env, config, slug, storageRoute: storageR
       } catch {
         items2 = null;
       }
-      const byId = new Map(Array.isArray(items2) ? items2.filter(isObj32).map((item) => [item.id, item]) : []);
+      const byId = new Map(Array.isArray(items2) ? items2.filter(isObj33).map((item) => [item.id, item]) : []);
       for (const id2 of group) {
         const item = byId.get(id2);
         if (!item || [413, 415].includes(item.status)) {
@@ -111644,7 +111782,7 @@ var loadCloudflareQuestions = async ({ env, config, slug, storageRoute: storageR
           } catch {
             payload = null;
           }
-          reads.set(id2, { payload: isObj32(payload) ? payload : null, retryable: false });
+          reads.set(id2, { payload: isObj33(payload) ? payload : null, retryable: false });
         }
       }
     }
@@ -111657,13 +111795,13 @@ var loadCloudflareQuestions = async ({ env, config, slug, storageRoute: storageR
   const versions = [];
   const legacyVersions = [];
   for (const item of items) {
-    const storageRefId = trim26(item?.storageRef?.id || item?.metadata?.id || item?.id);
+    const storageRefId = trim27(item?.storageRef?.id || item?.metadata?.id || item?.id);
     if (!storageRefId || item?.hidden === true) continue;
     const version2 = {
       resourceId: lower13(item?.metadata?.resourceId),
-      createdAtMs: Date.parse(trim26(item?.metadata?.createdAt)) || 0,
+      createdAtMs: Date.parse(trim27(item?.metadata?.createdAt)) || 0,
       storageRefId,
-      uploader: trim26(item?.metadata?.uploader),
+      uploader: trim27(item?.metadata?.uploader),
       uploadAuthority: item?.metadata?.uploadAuthority
     };
     (version2.resourceId ? versions : legacyVersions).push(version2);
@@ -111696,22 +111834,22 @@ var loadCloudflareQuestions = async ({ env, config, slug, storageRoute: storageR
   );
 };
 var pickContractAddress = (config = {}) => {
-  const contracts = isObj32(config.contracts) ? config.contracts : {};
-  const surveys = isObj32(contracts.surveys) ? contracts.surveys.address : contracts.surveys;
-  return trim26(surveys || contracts.survey || config.surveysAddress || config.surveyAddress);
+  const contracts = isObj33(config.contracts) ? config.contracts : {};
+  const surveys = isObj33(contracts.surveys) ? contracts.surveys.address : contracts.surveys;
+  return trim27(surveys || contracts.survey || config.surveysAddress || config.surveyAddress);
 };
 var pickRpcUrls = (config = {}) => {
-  const chainId = trim26(config.networkChainId || config.registryChainId || config.chainId || "11155420");
-  const rpcConfig = isObj32(config.rpc) ? config.rpc : {};
-  const pathProvider = isObj32(rpcConfig?.providers?.path) ? rpcConfig.providers.path : isObj32(rpcConfig.path) ? rpcConfig.path : {};
-  const byChainMap = isObj32(config.rpcUrlsByChainId) ? config.rpcUrlsByChainId : isObj32(pathProvider.rpcUrlsByChainId) ? pathProvider.rpcUrlsByChainId : {};
+  const chainId = trim27(config.networkChainId || config.registryChainId || config.chainId || "11155420");
+  const rpcConfig = isObj33(config.rpc) ? config.rpc : {};
+  const pathProvider = isObj33(rpcConfig?.providers?.path) ? rpcConfig.providers.path : isObj33(rpcConfig.path) ? rpcConfig.path : {};
+  const byChainMap = isObj33(config.rpcUrlsByChainId) ? config.rpcUrlsByChainId : isObj33(pathProvider.rpcUrlsByChainId) ? pathProvider.rpcUrlsByChainId : {};
   const byChain = byChainMap[chainId];
   const source = [
     ...Array.isArray(byChain) ? byChain : [byChain],
     ...Array.isArray(config.rpcUrls) ? config.rpcUrls : [config.rpcUrl],
     ...Array.isArray(pathProvider.rpcUrls) ? pathProvider.rpcUrls : [pathProvider.rpcUrl]
   ];
-  return [...new Set(source.map(trim26).filter((value) => /^https:\/\//i.test(value)))];
+  return [...new Set(source.map(trim27).filter((value) => /^https:\/\//i.test(value)))];
 };
 var rpc = async ({ rpcUrls, method, params, fetchImpl }) => {
   let lastError;
@@ -111731,9 +111869,9 @@ var rpc = async ({ rpcUrls, method, params, fetchImpl }) => {
   }
   throw lastError || new Error(`No RPC URL succeeded for ${method}.`);
 };
-var wordAt2 = (hex2, index) => trim26(hex2).replace(/^0x/, "").slice(index * 64, index * 64 + 64);
+var wordAt2 = (hex2, index) => trim27(hex2).replace(/^0x/, "").slice(index * 64, index * 64 + 64);
 var decodeQuestionIds = (data = "") => {
-  const clean = trim26(data).replace(/^0x/, "");
+  const clean = trim27(data).replace(/^0x/, "");
   if (clean.length < 128) return [];
   const offsetBytes = Number(BigInt(`0x${wordAt2(clean, 0) || "0"}`));
   const lengthWordIndex = offsetBytes / 32;
@@ -111746,7 +111884,7 @@ var decodeQuestionIds = (data = "") => {
   return ids;
 };
 var base64urlFromHex = (hex2 = "") => {
-  const clean = trim26(hex2).replace(/^0x/, "");
+  const clean = trim27(hex2).replace(/^0x/, "");
   if (!/^[0-9a-fA-F]{64}$/.test(clean)) return "";
   const bytes3 = new Uint8Array(clean.match(/.{2}/g).map((part2) => Number.parseInt(part2, 16)));
   let binary = "";
@@ -111756,7 +111894,7 @@ var base64urlFromHex = (hex2 = "") => {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 };
 var payloadSessionSlug = (payload = {}) => {
-  const session = isObj32(payload.session) ? payload.session : {};
+  const session = isObj33(payload.session) ? payload.session : {};
   for (const candidate of [
     payload.sessionSlug,
     payload.session_slug,
@@ -111787,7 +111925,7 @@ var fetchArweaveQuestion = async (pointer, fetchImpl) => {
       continue;
     }
     const payload = await response3.json().catch(() => null);
-    if (isObj32(payload)) return { payload, retryable: false };
+    if (isObj33(payload)) return { payload, retryable: false };
   }
   return { payload: null, retryable };
 };
@@ -111889,7 +112027,11 @@ init_storageResourceOwnership();
 var OPENING_MAX_TOKENS = 2e3;
 var OPENING_CONTEXT_CHARS = 4e3;
 var inFlight2 = /* @__PURE__ */ new WeakMap();
-var cacheKey2 = (slug) => `session:${slug}:interview-opening`;
+var sharedQuestionReader = (config, authorized) => {
+  if (!authorized || !isWorkerCanonicalSessionConfig(config) || config.scopes?.storage === false || config.workerAuthority?.version !== 1 || !Array.isArray(config.workerAuthority.participantScopes) || !config.workerAuthority.participantScopes.includes("storage")) return null;
+  const access2 = resolvePayloadAccessControl(config);
+  return access2.conditions?.conditions?.some((rule) => rule.kind === "agent_grant_scope" && rule.scope === "storage") ? { scopes: { storage: true } } : null;
+};
 var readHiddenQuestionIds = async ({ env, slug, config }) => {
   const index = getStorageIndexBinding(env);
   const hidden = typeof index?.list === "function" ? await listHiddenStorageResourceIds({ index, slug, resource: "questions" }) : [];
@@ -111916,45 +112058,74 @@ var readOpeningContext = async ({ env, slug, config, deps }) => {
   const { title, notes } = sessionContextNotes(config.sessionContext);
   return buildSessionContextPrompt({ ...material, sessionContext: { title, paragraphs: notes.slice(0, 1) } }).text;
 };
-var resolveInterviewStarter = async ({ env, slug, config, deps = {}, refresh = false }) => {
+var OpeningLimitError = class extends Error {
+  constructor(status) {
+    super("The interview opening reached the session AI limit.");
+    this.unavailable = status === 503;
+  }
+};
+var openingProviderDeps = (deps, countGeneration) => {
+  let permission;
+  const wrap = (send, defaults) => async (url, options) => {
+    const refusal2 = await (permission ?? (permission = Promise.resolve(countGeneration?.())));
+    if (refusal2) throw new OpeningLimitError(refusal2.status);
+    return send(url, { ...options, ...defaults, signal: AbortSignal.timeout(1e4) });
+  };
+  return {
+    ...deps,
+    fetch: wrap(deps.fetch || fetch),
+    safeFetch: deps.safeFetch && wrap(deps.safeFetch, { outboundUrlPolicy: STRICT_HTTPS_NO_CREDENTIALS_POLICY })
+  };
+};
+var resolveInterviewStarter = async ({ env, slug, config, deps = {}, refresh = false, memberStorage = false, countGeneration }) => {
   const settings = normalizeInterviewSettings(config?.interviewMode);
   const withSteeringPrompt = (value) => ({ ...value, steeringPrompt: settings.steeringPrompt });
-  if (config?.interviewModeEnabled === false || config?.interviewMode?.enabled === false)
-    throw new Error("Interview mode is disabled.");
+  if (!isInterviewModeEnabled(config)) throw new Error("Interview mode is disabled.");
   if (refresh && !settings.allowManualRefresh) throw new Error("Manual opening refresh is disabled for this session.");
   if (settings.openingMode === "owner")
     return withSteeringPrompt({ openingPrompt: settings.openingPrompt, source: "owner" });
   if (config.scopes?.ai === false) throw new Error("AI is disabled for this session.");
   const read = deps.getKvJson || getKvJson;
   const write = deps.putKvJson || putKvJson;
-  const [stored, blockedQuestionIds2, contextText] = await Promise.all([
-    read(env, cacheKey2(slug)),
+  const [blockedQuestionIds2, contextText] = await Promise.all([
     readHiddenQuestionIds({ env, slug, config }),
     readOpeningContext({ env, slug, config, deps })
   ]);
-  const contextHash = contextText ? await sha256Hex(contextText) : "";
-  const { contextHash: previousHash, ...previous } = stored || {};
-  const cached = previousHash === contextHash && previous.blockedQuestionIds === blockedQuestionIds2 ? previous : null;
-  if (cached?.openingPrompt && !settings.autoRegenerate && !refresh) return withSteeringPrompt(cached);
-  const { questions, incomplete: incomplete2 } = await (deps.loadPublicInterviewQuestions || loadPublicInterviewQuestions)({
-    env,
-    slug,
-    config,
-    storageRoute: deps.storageRoute,
-    fetch: deps.fetch
-  });
-  if (!questions.length && !contextText)
-    return withSteeringPrompt(cached || { openingPrompt: "", source: incomplete2 ? "discovery-incomplete" : "waiting-for-questions" });
-  if (cached?.openingPrompt && !refresh && !hasInterviewQuestionGrowth(cached.questionCount, questions.length, settings.questionGrowthPercent))
-    return withSteeringPrompt(cached);
+  const reader = sharedQuestionReader(config, refresh || memberStorage);
+  const key = `session:${slug}:interview-opening${reader ? ":members" : ""}`;
+  const material = reader ? JSON.stringify([contextText, resolvePayloadAccessControl(config)]) : contextText;
+  const contextHash = material ? await sha256Hex(material) : "";
   let pending2 = inFlight2.get(env.GROUP_KV);
   if (!pending2) {
     pending2 = /* @__PURE__ */ new Map();
     inFlight2.set(env.GROUP_KV, pending2);
   }
-  const pendingKey = `${slug}:${blockedQuestionIds2}:${contextHash}`;
-  if (pending2.has(pendingKey)) return pending2.get(pendingKey);
+  const pendingKey = JSON.stringify([key, blockedQuestionIds2, contextHash, refresh]);
+  while (pending2.has(pendingKey)) {
+    try {
+      return withSteeringPrompt(await pending2.get(pendingKey));
+    } catch (error) {
+      if (!(error instanceof OpeningLimitError) || error.unavailable) throw error;
+    }
+  }
+  let cached;
   const generation = (async () => {
+    const stored = await read(env, key);
+    const { contextHash: previousHash, ...previous } = stored || {};
+    cached = previousHash === contextHash && previous.blockedQuestionIds === blockedQuestionIds2 ? previous : null;
+    if (cached?.openingPrompt && !settings.autoRegenerate && !refresh) return cached;
+    const { questions, incomplete: incomplete2 } = await (deps.loadPublicInterviewQuestions || loadPublicInterviewQuestions)({
+      env,
+      slug,
+      config,
+      ...reader ? { reader } : {},
+      storageRoute: deps.storageRoute,
+      fetch: deps.fetch
+    });
+    if (!questions.length && !contextText)
+      return cached || { openingPrompt: "", source: incomplete2 ? "discovery-incomplete" : "waiting-for-questions" };
+    if (cached?.openingPrompt && !refresh && !hasInterviewQuestionGrowth(cached.questionCount, questions.length, settings.questionGrowthPercent))
+      return cached;
     const secrets = await deps.getSessionSecrets(env, slug);
     const { provider, model } = resolveSessionAiModel(config, { taskType: "interview-opening" });
     const proxies = {
@@ -111972,11 +112143,7 @@ var resolveInterviewStarter = async ({ env, slug, config, deps = {}, refresh = f
       secrets,
       config,
       auth: { scopes: { ai: true, custom_rpc: true } },
-      deps: {
-        ...deps,
-        fetch: (url, options) => (deps.fetch || fetch)(url, { ...options, signal: AbortSignal.timeout(1e4) }),
-        safeFetch: deps.safeFetch && ((url, options) => deps.safeFetch(url, { ...options, outboundUrlPolicy: STRICT_HTTPS_NO_CREDENTIALS_POLICY, signal: AbortSignal.timeout(1e4) }))
-      },
+      deps: openingProviderDeps(deps, countGeneration),
       payload: {
         model,
         taskType: "interview-opening",
@@ -112008,15 +112175,15 @@ ${contextText}` : ""}`
       blockedQuestionIds: blockedQuestionIds2,
       generatedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
-    await write(env, cacheKey2(slug), { ...value, contextHash });
-    return withSteeringPrompt(value);
-  })();
+    await write(env, key, { ...value, contextHash });
+    return value;
+  })().catch((error) => {
+    if (cached?.openingPrompt && !refresh) return { ...cached, warning: error.message };
+    throw error;
+  });
   pending2.set(pendingKey, generation);
   try {
-    return await generation;
-  } catch (error) {
-    if (cached?.openingPrompt && !refresh) return withSteeringPrompt({ ...cached, warning: error.message });
-    throw error;
+    return withSteeringPrompt(await generation);
   } finally {
     pending2.delete(pendingKey);
   }
@@ -112035,36 +112202,61 @@ var dispatchInterviewStarterRequest = async ({ request, env, slugHint, baseHeade
   if (!config) return deps.json({ error: constants.sessionConfigNotFoundError }, 404, baseHeaders);
   const cors = await deps.getCorsContext({ request, config });
   if (!cors.ok) return cors.response;
-  const privateAccess = await evaluatePrivateSessionAccess({
+  let requester;
+  const resolveRequester = () => requester ?? (requester = deps.resolveOptionalRequester?.({
+    request,
     env,
     slug,
     config,
-    request,
-    resolveRequester: () => deps.resolveOptionalRequester?.({ request, env, slug, config, headers: cors.headers })
-  });
+    headers: cors.headers
+  }));
+  const privateAccess = await evaluatePrivateSessionAccess({ env, slug, config, request, resolveRequester });
   if (!privateAccess.ok) return privateSessionRefusal({ access: privateAccess, json: deps.json, headers: cors.headers });
   const ended = buildSessionEndedResponse({ config, headers: cors.headers, json: deps.json });
   if (ended) return ended;
+  if (!isInterviewModeEnabled(config) || config.scopes?.ai === false)
+    return deps.json({ error: "Interview opening is disabled for this session." }, 403, cors.headers);
+  let countGeneration;
   const access2 = await deps.evaluateAnonymousRouteAccess?.({ slug, config, route: "ai" });
-  if (!access2?.ok)
-    return deps.json(
+  const member = request.headers?.get("authorization")?.trim() ? await resolveRequester() : null;
+  if (access2?.ok) {
+    const rateAllowed = await deps.checkRateLimit({
+      env,
+      slug,
+      address: deps.resolveAnonymousRateIdentity(request),
+      limit: resolveAnonymousIpDailyLimit(config),
+      route: "interview-starter"
+    });
+    if (!rateAllowed) return rateLimitRefusal(rateAllowed, deps.json, cors.headers);
+  } else {
+    if (!member?.address) return deps.json(
       { error: access2?.error || "Interview opening requires access to the session AI." },
       access2?.status || 403,
       cors.headers
     );
-  const rateAllowed = await deps.checkRateLimit({
-    env,
-    slug,
-    address: deps.resolveAnonymousRateIdentity(request),
-    limit: resolveAnonymousIpDailyLimit(config),
-    route: "interview-starter"
-  });
-  if (!rateAllowed) return rateLimitRefusal(rateAllowed, deps.json, cors.headers);
+    const permission = await deps.evaluateAuthenticatedRoutePreflight({
+      env,
+      slug,
+      config,
+      scopes: member.scopes,
+      address: member.address,
+      scope: "ai",
+      route: "ai",
+      headers: cors.headers,
+      limit: resolveAiDailyLimit(config),
+      countLater: true,
+      deps
+    });
+    if (!permission.ok) return permission.response;
+    countGeneration = () => permission.count({ reserveLast: true });
+  }
   try {
     const headers2 = new Headers(cors.headers);
     headers2.set("cache-control", "no-store");
-    return deps.json(await resolveInterviewStarter({ env, slug, config, deps }), 200, headers2);
+    const memberStorage = !!member?.address && member.scopes?.storage === true;
+    return deps.json(await resolveInterviewStarter({ env, slug, config, deps, countGeneration, memberStorage }), 200, headers2);
   } catch (error) {
+    if (error instanceof OpeningLimitError) return rateLimitRefusal(error.unavailable ? null : false, deps.json, cors.headers);
     return deps.json({ error: error.message }, 503, cors.headers);
   }
 };
@@ -112403,7 +112595,7 @@ var FEATURES = Object.freeze([
   "worker_self_update_v1"
 ]);
 var WORKERS_AI_FEATURE = "workers_ai_v1";
-var workerRelease = () => "0.9.69" ? "0.9.69" : null;
+var workerRelease = () => "0.9.70" ? "0.9.70" : null;
 var dispatchWorkerCapabilities = async ({ request, env = {}, headers: headers2 = {} }) => {
   const deployed = FEATURES.filter((feature) => feature !== WORKER_GROUP_READ_CODE_FEATURE || workerGroupCodeReadsOn(env));
   const body = {
@@ -112818,8 +113010,8 @@ var callOptOutStore = (env, slug, operation, payload = {}) => callSessionConfigC
 var callSessionAgentHistoryStore = (env, slug, operation, payload = {}) => callSessionConfigCoordinator({ env, slug, path: `session-agent-history/${operation}`, ...payload });
 var groupIdOf = (value) => typeof value === "string" ? normalizeWorkerGroupId(value) : "";
 var groupAgentChatsOf = (groupId) => ({ groupId: groupIdOf(groupId) });
-var trim27 = (value) => typeof value === "string" ? value.trim() : "";
-var lower14 = (value) => trim27(value).toLowerCase();
+var trim28 = (value) => typeof value === "string" ? value.trim() : "";
+var lower14 = (value) => trim28(value).toLowerCase();
 var clip5 = (value, max) => value.length <= max ? value : `${value.slice(0, Math.max(0, max - 1)).trimEnd()}\u2026`;
 var NOT_ADMITTED = {
   ok: false,
@@ -112890,7 +113082,7 @@ var resultsText = (artifact) => {
   const walk = (value) => {
     if (Array.isArray(value)) return value.forEach(walk);
     if (!value || typeof value !== "object" || value.available === false) return void 0;
-    const own = TEXT_FIELDS.map((field) => trim27(value[field])).filter(Boolean);
+    const own = TEXT_FIELDS.map((field) => trim28(value[field])).filter(Boolean);
     if (own.length) lines.push(own.join(": "));
     return Object.values(value).forEach(walk);
   };
@@ -112907,7 +113099,7 @@ var resultsQuestions = ({ artifact, snapshot, config, hidden = [] }) => {
   };
   walk(artifact?.sections);
   const removed = new Set([...blockedQuestionIds(config), ...hidden].map(lower14));
-  return (Array.isArray(snapshot?.questions) ? snapshot.questions : []).map((question) => ({ id: lower14(question?.id), question: trim27(question?.prompt) })).filter(({ id: id2, question }) => id2 && question && cited.has(id2) && !removed.has(id2));
+  return (Array.isArray(snapshot?.questions) ? snapshot.questions : []).map((question) => ({ id: lower14(question?.id), question: trim28(question?.prompt) })).filter(({ id: id2, question }) => id2 && question && cited.has(id2) && !removed.has(id2));
 };
 var NO_RESULTS = Object.freeze({ text: "", questions: [] });
 var readVisibleResults = async ({ env, slug, config, address: address3, scopes, deps }) => {
@@ -112951,7 +113143,7 @@ var readVisibleResults = async ({ env, slug, config, address: address3, scopes, 
 };
 var scaleText = ({ scale } = {}) => {
   if (!scale) return "";
-  const end = (value, label) => trim27(label) && trim27(label) !== String(value) ? `${value} (${trim27(label)})` : `${value}`;
+  const end = (value, label) => trim28(label) && trim28(label) !== String(value) ? `${value} (${trim28(label)})` : `${value}`;
   return `${end(scale.min, scale.minLabel)} to ${end(scale.max, scale.maxLabel)}`;
 };
 var TOO_MANY_STORED = Symbol("too many stored versions");
@@ -112971,7 +113163,7 @@ var readMemberAnswers = async ({ env, slug, config, optedOut, minAnswers = 1, wr
   if (source.tally) return await memberAnswersFromTally({ env, slug, source, questions, optedOut, minAnswers, ids }) || TOO_MANY_STORED;
   const byQuestion = new Map(questions.map((question) => [
     question.id,
-    { id: lower14(question.id), question: trim27(question.prompt), scale: question.scale, counted: COUNTED_TYPES.has(question.type), answers: [] }
+    { id: lower14(question.id), question: trim28(question.prompt), scale: question.scale, counted: COUNTED_TYPES.has(question.type), answers: [] }
   ]));
   source.snapshot.responses.forEach((response3) => {
     const from = source.participantAddresses?.get(response3.participantId);
@@ -113019,7 +113211,7 @@ var readGroupMembers = async ({ env, slug, sessionId, groupId, budget, light = f
       if (address3) members.push(address3);
       else withoutAddress += 1;
     });
-    const next = trim27(page.nextCursor);
+    const next = trim28(page.nextCursor);
     if (!next) return { groupId, members, withoutAddress };
     if (next === cursor) return null;
     cursor = next;
@@ -113081,14 +113273,14 @@ var TITLE_CHARS = 200;
 var sourcesRead = ({ contextItems, material }) => {
   const { notes, links } = sessionContextNotes(material.sessionContext);
   return contextItems.flatMap(({ part: part2, index }) => {
-    if (part2 === "links") return links[index] ? [{ kind: "session-link", title: clip5(trim27(links[index].label) || trim27(links[index].url), TITLE_CHARS), url: trim27(links[index].url) }] : [];
-    if (part2 === "notes") return notes[index] ? [{ kind: "session-note", title: clip5(trim27(notes[index]).replace(/\s+/g, " "), 80) }] : [];
+    if (part2 === "links") return links[index] ? [{ kind: "session-link", title: clip5(trim28(links[index].label) || trim28(links[index].url), TITLE_CHARS), url: trim28(links[index].url) }] : [];
+    if (part2 === "notes") return notes[index] ? [{ kind: "session-note", title: clip5(trim28(notes[index]).replace(/\s+/g, " "), 80) }] : [];
     const source = material.sources[index];
     if (!source) return [];
     return [{
       kind: source.kind === "link" ? "link" : "file",
-      title: clip5(trim27(source.title), TITLE_CHARS) || "Untitled",
-      ...trim27(source.url) ? { url: trim27(source.url) } : {},
+      title: clip5(trim28(source.title), TITLE_CHARS) || "Untitled",
+      ...trim28(source.url) ? { url: trim28(source.url) } : {},
       ...source.readByAi ? { readByAi: true } : {}
     }];
   });
@@ -113123,7 +113315,7 @@ var askAi = async ({ messages, config, secrets, address: address3, scopes, env, 
   if (!response3.ok) {
     return response3.status === 429 ? { ok: false, status: 429, body: { error: "The session\u2019s AI is busy. Try again shortly." } } : { ok: false, status: 502, body: { error: "The session\u2019s AI couldn\u2019t answer. Try again." } };
   }
-  const answer = clip5(trim27(data?.completion), SESSION_AGENT_LIMITS.answerChars);
+  const answer = clip5(trim28(data?.completion), SESSION_AGENT_LIMITS.answerChars);
   return answer ? { ok: true, answer } : { ok: false, status: 502, body: { error: "The Session Agent gave no answer. Try again." } };
 };
 var storeRequestOf = ({ body, setting, address: address3 }) => {
@@ -113133,11 +113325,11 @@ var storeRequestOf = ({ body, setting, address: address3 }) => {
     return { error: "A stored chat carries your address or no address." };
   }
   if (name !== void 0 && typeof name !== "string") return { error: "A name must be text." };
-  if (trim27(name).length > SESSION_AGENT_LIMITS.nameChars) {
+  if (trim28(name).length > SESSION_AGENT_LIMITS.nameChars) {
     return { error: `A name can be at most ${SESSION_AGENT_LIMITS.nameChars} characters.` };
   }
   if (!sessionAgentStoresChats(setting) || store !== true) return { keep: false };
-  return { keep: true, by: attribution === "address" && canOptOut(address3) ? lower14(address3) : "", name: trim27(name) };
+  return { keep: true, by: attribution === "address" && canOptOut(address3) ? lower14(address3) : "", name: trim28(name) };
 };
 var storeExchange = async ({ env, slug, request, question, reply: reply6, style, adminOnly, lockedTo, signedOut, groupId, deps }) => {
   if (namesSomeone(question)) return { stored: false, why: "This chat wasn\u2019t stored: the question holds an address, an email or a long number." };
@@ -113235,7 +113427,7 @@ var dispatchSessionAgentRoute = async ({ path, body, config, slug, address: addr
   }
   if (ended) return ended;
   if (aiOff) return json13({ error: "AI is turned off for this session.", reason: "ai_disabled" }, 403);
-  const question = trim27(body?.question);
+  const question = trim28(body?.question);
   if (!question) return json13({ error: "Ask a question." }, 400);
   if (question.length > SESSION_AGENT_LIMITS.questionChars) {
     return json13({ error: `A question can be at most ${SESSION_AGENT_LIMITS.questionChars} characters.` }, 400);
@@ -114264,135 +114456,6 @@ init_aiRequestNormalization();
 init_workerGroups();
 init_sessionLifecycle();
 init_workerGroupJoin();
-
-// workers/sessionCorsWorker/realtimeCallExecution.js
-init_realtimeInterviewConfig();
-var OPENAI_LIVE_SESSIONS_URL = "https://api.openai.com/v1/live/sessions";
-var OPENAI_REALTIME_CALLS_URL = "https://api.openai.com/v1/realtime/calls";
-var trim28 = (value) => String(value == null ? "" : value).trim();
-var isObj33 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
-var isInterviewModeEnabled = (config = {}) => {
-  const interview = isObj33(config?.interviewMode || config?.interview) ? config.interviewMode || config.interview : {};
-  return config?.interviewModeEnabled !== false && interview.enabled !== false;
-};
-var buildRealtimeMultipartBody = ({ sdp, session }) => {
-  const boundary = `----context-engine-realtime-${crypto.randomUUID().replace(/-/g, "")}`;
-  const body = [
-    `--${boundary}\r
-`,
-    'Content-Disposition: form-data; name="sdp"\r\n',
-    "Content-Type: application/sdp\r\n\r\n",
-    sdp,
-    `\r
---${boundary}\r
-`,
-    'Content-Disposition: form-data; name="session"\r\n',
-    "Content-Type: application/json\r\n\r\n",
-    JSON.stringify(session),
-    `\r
---${boundary}--\r
-`
-  ].join("");
-  return { body, contentType: `multipart/form-data; boundary=${boundary}` };
-};
-var readRealtimeCallRequestPayload = async ({ request } = {}) => {
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return { ok: false, status: 400, error: "Invalid JSON." };
-  }
-  if (!isObj33(body)) return { ok: false, status: 400, error: "Invalid JSON." };
-  const sdp = String(body.sdp == null ? "" : body.sdp);
-  const instructions = trim28(body.instructions);
-  if (!sdp || !/^v=0(?:\r?\n|$)/.test(sdp)) return { ok: false, status: 400, error: "Invalid SDP offer." };
-  if (sdp.length > 64e3) return { ok: false, status: 413, error: "SDP offer is too large." };
-  if (!instructions || instructions.length > 32e3) {
-    return { ok: false, status: instructions ? 413 : 400, error: "Interview instructions are missing or too large." };
-  }
-  return { ok: true, payload: { sdp, instructions } };
-};
-var resolveRealtimeConfig = (config = {}) => {
-  const interview = isObj33(config.interviewMode || config.interview) ? config.interviewMode || config.interview : {};
-  const provider = trim28(interview.provider || "openai").toLowerCase();
-  const model = resolveRealtimeInterviewModel(config);
-  return { provider, model };
-};
-var proxyOpenAiRealtimeCall = async ({
-  payload,
-  secrets,
-  config,
-  baseHeaders,
-  deps,
-  constants
-} = {}) => {
-  const fetchImpl = deps?.fetch || fetch;
-  const realtime = resolveRealtimeConfig(config);
-  if (realtime.provider !== "openai") {
-    return deps?.json?.({ error: "Realtime interview voice currently requires the OpenAI provider." }, 400, baseHeaders);
-  }
-  const key = trim28(secrets?.openaiKey);
-  if (!key) {
-    return deps?.json?.({ error: "Server misconfigured: openaiKey is missing." }, 401, baseHeaders);
-  }
-  const live = isLiveInterviewModel(realtime.model);
-  const session = live ? {
-    model: realtime.model,
-    instructions: payload.instructions,
-    store: false,
-    delegation: { type: "client" }
-  } : {
-    type: "realtime",
-    model: realtime.model,
-    output_modalities: ["audio"],
-    instructions: payload.instructions,
-    max_output_tokens: 2048,
-    audio: {
-      input: {
-        transcription: { model: "gpt-transcribe" },
-        turn_detection: {
-          type: "server_vad",
-          create_response: true,
-          interrupt_response: true
-        }
-      }
-    }
-  };
-  const multipart = buildRealtimeMultipartBody({ sdp: payload.sdp, session });
-  const url = live ? constants?.openAiLiveSessionsUrl || OPENAI_LIVE_SESSIONS_URL : constants?.openAiRealtimeCallsUrl || OPENAI_REALTIME_CALLS_URL;
-  const response3 = await fetchImpl(url, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${key}`,
-      "content-type": live ? "application/json" : multipart.contentType
-    },
-    body: live ? JSON.stringify({ session, transport: { type: "webrtc", sdp: payload.sdp } }) : multipart.body
-  });
-  const text13 = await response3.text();
-  if (!response3.ok) {
-    const message = response3.status === 401 || response3.status === 403 ? "OpenAI denied the interview. Ask the session owner to check the Worker key and model access." : response3.status === 429 ? "OpenAI is at its usage limit. Try again later or contact the session owner." : "OpenAI could not connect the interview. Try again or contact the session owner.";
-    return deps?.json?.({ error: message }, response3.status, baseHeaders);
-  }
-  let answerSdp = text13;
-  if (live) {
-    try {
-      answerSdp = JSON.parse(text13)?.transport?.sdp;
-    } catch {
-      answerSdp = "";
-    }
-  }
-  if (typeof answerSdp !== "string" || !/^v=0(?:\r?\n|$)/.test(answerSdp)) {
-    return deps?.json?.({ error: "OpenAI returned an invalid connection answer. Try again." }, 502, baseHeaders);
-  }
-  const headers2 = new Headers(baseHeaders || {});
-  headers2.set("content-type", "application/sdp");
-  headers2.set("cache-control", "no-store");
-  headers2.set("x-interview-protocol", live ? "live" : "realtime");
-  headers2.set("access-control-expose-headers", [headers2.get("access-control-expose-headers"), "x-interview-protocol"].filter(Boolean).join(", "));
-  return new Response(answerSdp, { status: 200, headers: headers2 });
-};
-
-// workers/sessionCorsWorker/anonymousRouteDispatch.js
 var resolveDefaultModelForProvider = (provider) => {
   if (provider === "anthropic") return DEFAULT_ANTHROPIC_MODEL;
   if (provider === "openrouter") return "openrouter/auto";
@@ -119195,6 +119258,7 @@ var createWorkerRouteShellWithWorkerDeps = ({
             readCurrentSessionConfig: deps?.readCurrentSessionConfig,
             getCorsContext: deps?.getCorsContext,
             ...routeSelection.kind === "interview-starter" ? {
+              evaluateAuthenticatedRoutePreflight: deps?.evaluateAuthenticatedRoutePreflight,
               getSessionSecrets: deps?.getSessionSecrets,
               safeFetch: deps?.safeFetch,
               isBlockedOutboundUrl: deps?.isBlockedOutboundUrl,

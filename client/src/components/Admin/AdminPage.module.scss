@@ -353,6 +353,14 @@ $card-shadow: var(--ce-card-shadow);
   min-width: 0;
 }
 
+.memberRetry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+
 .groupActions {
   display: flex;
   flex-wrap: wrap;

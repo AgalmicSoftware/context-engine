@@ -797,14 +797,19 @@ const publish = async () => {
   await page.getByTestId('ce-template-export').click();
   const template = JSON.parse(await readFile(await (await downloadTemplate).path(), 'utf8'));
   const templatePrompt = 'Should the group repeat this exercise?';
-  const importQuestions = async (questions) => {
+  const importQuestions = async (questions, settings = template) => {
     await page.getByTestId('ce-template-import').click();
-    await page.getByTestId('ce-template-paste').fill(JSON.stringify({ ...template, questions }));
+    await page.getByTestId('ce-template-paste').fill(JSON.stringify({ ...settings, questions }));
     await page.getByRole('button', { name: 'Check', exact: true }).click();
     await page.getByTestId('ce-template-import-apply').click();
   };
   const addQuestions = page.getByTestId('ce-setup-questions-publish');
-  await importQuestions([5, 10].map((max) => ({ type: 'rating', prompt: 'How useful?', scale: { min: 1, max } })));
+  await importQuestions(
+    [5, 10].map((max) => ({ type: 'rating', prompt: 'How useful?', scale: { min: 1, max } })),
+    { format: template.format },
+  );
+  assert.equal(await page.getByTestId('ce-wizard-session-name').inputValue(), template.sessionName);
+  assert.ok(await page.getByTestId('ce-session-settings-save').isDisabled(), 'A question file leaves settings alone');
   await addQuestions.click();
   // A session made here keeps random question IDs, where two questions that read the same are refused as the same.
   await page.getByTestId('ce-setup-questions-status').filter({ hasText: 'Questions 1 and 2 are the same.' }).waitFor();
