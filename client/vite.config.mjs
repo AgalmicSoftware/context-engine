@@ -243,7 +243,8 @@ const resolvePublicAssetPath = (requestUrl) => {
   }
   const relativePath = pathname.replace(/^\/+/, '');
   if (!relativePath || relativePath === 'index.html') return null;
-  const resolvedPath = path.resolve(publicDir, relativePath);
+  // Match the static host for public directories such as /privacy/ and /terms/.
+  const resolvedPath = path.resolve(publicDir, relativePath.endsWith('/') ? `${relativePath}index.html` : relativePath);
   if (!resolvedPath.startsWith(`${publicDir}${path.sep}`)) return null;
   return fs.existsSync(resolvedPath) && fs.statSync(resolvedPath).isFile() ? resolvedPath : null;
 };

@@ -49,6 +49,30 @@ describe('Footer', () => {
     expect(newLink).toHaveTextContent('NEW');
   });
 
+  it.each([
+    ['Privacy', '/privacy/', 'Privacy Policy'],
+    ['Terms', '/terms/', 'Terms of Service'],
+  ])(
+    'opens %s without leaving the session and serves it without signing in or running JavaScript',
+    (name, href, title) => {
+      renderFooter();
+      const link = screen.getByRole('link', { name });
+      expect(link).toHaveAttribute('href', href);
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+
+      const client = path.resolve(__dirname, '../../..');
+      const home = fs.readFileSync(path.join(client, 'index.html'), 'utf8');
+      expect(home).toContain(`href="__PUBLIC_URL__${href}"`);
+      const html = fs.readFileSync(path.join(client, 'public', href, 'index.html'), 'utf8');
+      const page = new DOMParser().parseFromString(html, 'text/html');
+      expect(page.querySelector('main h1')?.textContent).toBe(title);
+      expect(page.querySelector('script')).toBeNull();
+      expect(page.querySelector('a[href^="mailto:"]')).toBeTruthy();
+      if (name === 'Privacy') expect(page.getElementById('google')?.textContent).toContain('Google');
+    },
+  );
+
   it('renders POSTS immediately after ABOUT', () => {
     const { container } = renderFooter();
     const navItems = Array.from(container.querySelectorAll('nav li > a'));
@@ -91,6 +115,8 @@ describe('Footer', () => {
       renderFooter();
 
       expect(screen.getByRole('link', { name: 'NEW' })).toHaveAttribute('href', '/ce/new');
+      expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/ce/privacy/');
+      expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/ce/terms/');
       expect(screen.getByRole('link', { name: 'ABOUT' })).toHaveAttribute('href', '/ce/about');
       expect(screen.getByRole('link', { name: 'POSTS' })).toHaveAttribute('href', '/ce/posts');
       expect(screen.getByRole('link', { name: 'DOCS' })).toHaveAttribute('href', '/ce/docs');
@@ -240,6 +266,8 @@ describe('Footer', () => {
     expect(screen.getByRole('menuitem', { name: 'POSTS' })).toHaveAttribute('href', '/posts');
     expect(screen.getByRole('menuitem', { name: 'SETTINGS' })).toBeVisible();
     expect(screen.getByRole('menuitem', { name: 'DOCS' })).toHaveAttribute('href', '/docs');
+    expect(screen.getByRole('menuitem', { name: 'Privacy' })).toHaveAttribute('href', '/privacy/');
+    expect(screen.getByRole('menuitem', { name: 'Terms' })).toHaveAttribute('href', '/terms/');
 
     fireEvent.keyDown(document, { key: 'Escape' });
 

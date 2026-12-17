@@ -198,10 +198,11 @@ function isJavaScriptExpressionInitializer(relativePath, value) {
 }
 
 // Intentionally public addresses (e.g. the SECURITY.md vulnerability-reporting
-// contact). Keep in sync with the allowlist in scripts/prepare-public-release.sh.
+// contact). Keep in sync with the allowlist in scripts/scrub-public-pii-text.mjs.
 const allowedPublicEmailAddresses = new Set([
   'agalmicsoftware@protonmail.com',
   'contextengine@protonmail.com',
+  'context-engine-support@googlegroups.com',
 ]);
 
 function scanTextFile(relativePath, text, findings, warnings) {

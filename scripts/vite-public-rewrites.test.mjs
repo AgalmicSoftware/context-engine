@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { PassThrough } from 'node:stream';
+import { text } from 'node:stream/consumers';
 import assert from 'node:assert/strict';
 import viteConfig, {directoryHostingRules} from '../client/vite.config.mjs';
 
@@ -39,6 +41,23 @@ test('the dev and preview servers serve the guide for AI agents at /skill.md, as
     for (const url of ['/agent-guide.md', '/skill.md/more', '/session/demo-sh', '/.well-known/x', '/']) {
       assert.equal(rewrite(hook, url), url);
     }
+  }
+});
+
+test('policy links serve their HTML in development and leave application routes to Vite', async () => {
+  const assets = plugins.find((plugin) => plugin?.name === 'ce-public-assets-compatibility');
+  let serve;
+  assets.configureServer({ middlewares: { use: (handler) => (serve = handler) } });
+  for (const [url, title] of [['/privacy/?lang=en', 'Privacy Policy'], ['/terms/', 'Terms of Service']]) {
+    const res = new PassThrough();
+    res.setHeader = (name, value) => assert.deepEqual([name, value], ['Content-Type', 'text/html; charset=utf-8']);
+    serve({ url }, res, () => assert.fail(`Unexpected app fallback for ${url}`));
+    assert.ok((await text(res)).includes(`<h1>${title}</h1>`));
+  }
+  for (const url of ['/', '/about/', '/session/new/']) {
+    let fellThrough = false;
+    serve({ url }, {}, () => { fellThrough = true; });
+    assert.ok(fellThrough, url);
   }
 });
 

@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## [0.9.71] - 2026-12-17
+
+- Privacy and Terms now open from the footer without leaving a session. Both pages work without signing in or running JavaScript.
+- The Privacy Policy explains what Google sign-in stores, how to keep a login file and how to disconnect.
+
 ## [0.9.70] - 2026-12-16
 
 - Admin keeps the verified session link when permissions change. Results admins appear as soon as Settings saves their role.

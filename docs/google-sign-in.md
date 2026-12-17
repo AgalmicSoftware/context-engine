@@ -46,7 +46,8 @@ The email in the top right shows which Google account they are in.
   other two cards.
 - Signed in, the account button in the top right shows the Google account's
   email in place of the short address. Only that person's browser shows it: the
-  email is kept in the browser and sent nowhere.
+  browser keeps the email locally and can return it to Google to select the
+  same account on renewal or download.
 - The account menu has **Download login file**. It reads the file from Google
   again and saves a copy to the device. With that copy the account signs in by
   "Login with file", with no Google account. See "Keep a copy" below.
@@ -219,20 +220,23 @@ the same both times.
 
 ### 5. Open it to everyone
 
-In **Audience**, choose **Publish app** (status: In production). Because the
-scope is non-sensitive, Google does not require its verification
-review, and any Google account can then sign in.
+In **Branding**, use a public home page that describes the app and links to
+your privacy policy on the same domain. Check both links while signed out.
+The pages at `/privacy/` and `/terms/` describe contextengine.sh. If you host
+your own site, adapt the notices, operator and support contact in
+`client/public/privacy/index.html` and `client/public/terms/index.html` before
+publishing. Explain how the app uses the hidden Drive folder, the login file
+and the email address, and how a person can remove their data.
 
-Until Google has verified your **branding**, its window shows your site's
-address instead of the app's name and logo. To have the name shown, Google asks
-for a home page and a privacy policy on a domain you have proved you own (in
-Google Search Console), with the privacy policy on the same domain as the home
-page. Google says this usually takes two to three business days.
+In **Audience**, choose **Publish app** and check for **In production**.
+A successful sign-in by a test user does not establish public access. Check
+with a Google account outside the test list. A workplace can also restrict
+which apps its accounts use.
 
-The privacy policy should say what this page says: that the site asks for one
-hidden folder in their Google Drive and reads the account's email from it, that the folder
-holds the login file for their account on your site, that the email is shown to
-them and stored only in their browser, and that neither is sent to you.
+Google reviews the app name and logo separately. Confirm the domain in
+Google Search Console and follow the
+[brand verification steps](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification).
+After approval, check whether Google asks you to publish the branding.
 
 ## How it is built
 
