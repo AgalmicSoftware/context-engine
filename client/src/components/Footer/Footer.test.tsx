@@ -52,23 +52,26 @@ describe('Footer', () => {
   it.each([
     ['Privacy', '/privacy/', 'Privacy Policy'],
     ['Terms', '/terms/', 'Terms of Service'],
-  ])('opens %s without leaving the session and serves it without signing in or running JavaScript', (name, href, title) => {
-    renderFooter();
-    const link = screen.getByRole('link', { name });
-    expect(link).toHaveAttribute('href', href);
-    expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  ])(
+    'opens %s without leaving the session and serves it without signing in or running JavaScript',
+    (name, href, title) => {
+      renderFooter();
+      const link = screen.getByRole('link', { name });
+      expect(link).toHaveAttribute('href', href);
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
 
-    const client = path.resolve(__dirname, '../../..');
-    const home = fs.readFileSync(path.join(client, 'index.html'), 'utf8');
-    expect(home).toContain(`href="__PUBLIC_URL__${href}"`);
-    const html = fs.readFileSync(path.join(client, 'public', href, 'index.html'), 'utf8');
-    const page = new DOMParser().parseFromString(html, 'text/html');
-    expect(page.querySelector('main h1')?.textContent).toBe(title);
-    expect(page.querySelector('script')).toBeNull();
-    expect(page.querySelector('a[href^="mailto:"]')).toBeTruthy();
-    if (name === 'Privacy') expect(page.getElementById('google')?.textContent).toContain('Google');
-  });
+      const client = path.resolve(__dirname, '../../..');
+      const home = fs.readFileSync(path.join(client, 'index.html'), 'utf8');
+      expect(home).toContain(`href="__PUBLIC_URL__${href}"`);
+      const html = fs.readFileSync(path.join(client, 'public', href, 'index.html'), 'utf8');
+      const page = new DOMParser().parseFromString(html, 'text/html');
+      expect(page.querySelector('main h1')?.textContent).toBe(title);
+      expect(page.querySelector('script')).toBeNull();
+      expect(page.querySelector('a[href^="mailto:"]')).toBeTruthy();
+      if (name === 'Privacy') expect(page.getElementById('google')?.textContent).toContain('Google');
+    },
+  );
 
   it('renders POSTS immediately after ABOUT', () => {
     const { container } = renderFooter();
