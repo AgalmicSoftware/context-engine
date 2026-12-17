@@ -1431,7 +1431,9 @@ opens it sees **This draft came from a link** and the differences from their
 own draft before anything is used; after they accept, the button becomes
 **Copy link with my changes** so the draft can travel back. A draft too long for
 an 8,000-character link offers the `.json` download instead. On the settings
-page, an imported template keeps the session's own hosting.
+page, an imported template keeps the session's own hosting. In **Admin → Settings**,
+a template containing only questions leaves the session name, description and
+other settings as you entered them, including edits you haven’t saved.
 
 Two link forms carry a template in the URL fragment, which the browser never
 sends to a server:

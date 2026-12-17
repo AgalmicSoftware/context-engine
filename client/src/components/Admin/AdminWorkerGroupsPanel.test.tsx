@@ -80,6 +80,96 @@ describe('AdminWorkerGroupsPanel', () => {
     },
   );
 
+  it.each(['list', 'add', 'cancel', 'switch', 'unmount', 'network', 'refresh', 'refresh-cancel'])(
+    'waits for a refused member sign-in without repeating a completed change (%s)',
+    async (mode) => {
+      jest.useFakeTimers();
+      try {
+        const group = {
+          groupId: 'north',
+          label: 'North',
+          sessionSlug: 'alpha',
+          joinMode: 'admin_add',
+          memberVisibility: 'members',
+        };
+        const data = { sessionId: SESSION_ID, sessionSlug: 'alpha', group };
+        const limited = createWorkerAuthRemoteError({ kind: 'admin_nonce', payload: {}, status: 429 });
+        let reads = 0;
+        let writes = 0;
+        const send = jest.fn(async ({ action }: SignedWorkerGroupRequestArgs) => {
+          if (action === 'groups/list') return { data: { ...data, groups: [group] } };
+          if (action === 'groups/list-members') {
+            if ((++reads === 1 && mode === 'list') || (reads === 2 && mode.startsWith('refresh'))) throw limited;
+            return { data: { ...data, members: [] } };
+          }
+          if (action === 'groups/add-member') {
+            writes++;
+            if (mode === 'network') throw new Error('Connection lost');
+            if (writes === 1 && !mode.startsWith('refresh')) throw limited;
+            return { data: { ...data, member: { sessionSlug: 'alpha' } } };
+          }
+          throw new Error('Unexpected action');
+        });
+        const panel = (id: string) => (
+          <AdminWorkerGroupsPanel
+            canAdminWorker
+            sessionId={id}
+            sessionSlug="alpha"
+            workerUrl="https://session-worker.example"
+            postSignedRequest={send}
+          />
+        );
+        const view = render(panel(SESSION_ID));
+        const click = async (name: string) => {
+          await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name }));
+          });
+        };
+        await click('Refresh');
+        await click('Manage North members');
+        if (mode !== 'list') {
+          fireEvent.change(screen.getByTestId('ce-admin-worker-group-member-address'), { target: { value: ADDRESS } });
+          await click('Add member');
+        }
+        if (mode !== 'network') {
+          expect(screen.getByText(/Retrying in 61s/)).toBeInTheDocument();
+          expect(screen.getByRole('button', { name: 'Cancel' })).toHaveClass(
+            'subtleActionButton',
+            'btn-outline-secondary',
+          );
+          expect(screen.getByRole('button', { name: 'Add member' })).toBeDisabled();
+          await act(async () => {
+            await jest.advanceTimersByTimeAsync(2000);
+          });
+          expect(screen.getByText(/Retrying in 59s/)).toBeInTheDocument();
+        }
+        if (mode === 'switch') view.rerender(panel(OTHER_SESSION_ID));
+        if (mode === 'unmount') view.unmount();
+        if (mode === 'refresh-cancel') {
+          expect(screen.getByText('Member added.')).toBeInTheDocument();
+          await click('Cancel');
+          expect(screen.getByTestId('ce-admin-worker-group-member-address')).toHaveValue('');
+        }
+        if (mode === 'cancel') {
+          await click('Cancel');
+          expect(screen.getByTestId('ce-admin-worker-group-member-address')).toHaveValue(ADDRESS);
+          expect(screen.getByRole('button', { name: 'Add member' })).toBeEnabled();
+        }
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(62000);
+        });
+        expect(screen.queryByText(/Retrying in/)).toBeNull();
+        expect(reads).toBe(mode === 'refresh' ? 3 : ['list', 'add', 'refresh-cancel'].includes(mode) ? 2 : 1);
+        expect(writes).toBe(mode === 'list' ? 0 : mode === 'add' ? 2 : 1);
+        if (mode === 'add' || mode.startsWith('refresh')) {
+          expect(screen.getByText('Member added.')).toBeInTheDocument();
+        }
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
   it('says when signing is rate limited instead of showing an internal code', async () => {
     const postSignedRequest = jest.fn(async () => {
       throw createWorkerAuthRemoteError({ kind: 'admin_nonce', payload: {}, status: 429 });

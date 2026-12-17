@@ -79,7 +79,6 @@ import {
   responseFieldValue,
   type SessionInterviewModalRecord,
 } from './sessionInterviewModalState';
-
 import type { SessionInterviewPanelBaseProps } from './sessionVoiceModeTypes';
 import {
   addsToSavedAnswer,
@@ -167,12 +166,6 @@ export default function SessionInterviewPanel({
     sessionConfig,
     account,
     totalChars: settings.voiceSessionContext ? SESSION_CONTEXT_LIMIT : 0,
-  });
-  const interviewOpening = useInterviewOpening({
-    config: sessionConfig,
-    workerUrl: resolvedWorkerUrl,
-    sessionSlug,
-    hasQuestions: initialQuestions.length > 0,
   });
   const [responderContext, setResponderContext] = useState(kept.responderContext);
   const hasKeptDrafts = kept.drafts.length || kept.suggestedQuestions.length;
@@ -496,12 +489,20 @@ export default function SessionInterviewPanel({
       ? ownAnswers.ready
       : isResponsesCacheReady !== false &&
         (!hasReadinessContextToken || responseReadinessContextToken === activeSubmitContextToken);
-  const suggestedQuestionAuthoringState = resolveSuggestedQuestionAuthoringState({
-    account,
-    loginComplete,
-    sessionConfig,
+  const answered = (questionId: string) =>
+    hasDraftValue(responseFieldValue(existingResponsesRef.current, 'answers', questionId));
+  const startingFresh = isOpen && !isInterviewBusy && !transcript.trim() && questions.length > 0;
+  const interviewOpening = useInterviewOpening({
+    fetchImpl: interviewFetch,
+    config: sessionConfig,
+    workerUrl: resolvedWorkerUrl,
     sessionSlug,
+    hasQuestions:
+      startingFresh &&
+      (!authenticatedForSubmit || responseStateReadyForSubmit) &&
+      !questions.some((q) => answered(q.id)),
   });
+  const suggestedQuestionAuthoringState = resolveSuggestedQuestionAuthoringState({ ...user, sessionSlug });
   const generatedGroupRecommendationState = useSessionInterviewGroupRecommendations({
     active: joinMatchingGroups && !isInterviewBusy && !mapping,
     request: groupRecommendationRequest,
@@ -940,8 +941,6 @@ export default function SessionInterviewPanel({
       prefillPacket && (!prefillPacket.questionSetHash || validatedPrefillRef.current === prefillPacket)
         ? scopeInterviewPrefillToQuestions(prefillPacket, questions, voiceContext)
         : null;
-    const answered = (questionId: string) =>
-      hasDraftValue(responseFieldValue(existingResponsesRef.current, 'answers', questionId));
     // The interviewer never hears a hidden draft's guess, nor a draft for an answered question.
     const shown = (draft: InterviewDraftResponse) => !isDraftConcealed(draft.questionId) && !answered(draft.questionId);
     const importedDrafts = validatedPrefillPacket

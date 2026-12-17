@@ -297,6 +297,7 @@ export const createWorkerRouteShellWithWorkerDeps = ({
             readCurrentSessionConfig: deps?.readCurrentSessionConfig,
             getCorsContext: deps?.getCorsContext,
             ...(routeSelection.kind === 'interview-starter' ? {
+              evaluateAuthenticatedRoutePreflight: deps?.evaluateAuthenticatedRoutePreflight,
               getSessionSecrets: deps?.getSessionSecrets,
               safeFetch: deps?.safeFetch,
               isBlockedOutboundUrl: deps?.isBlockedOutboundUrl,

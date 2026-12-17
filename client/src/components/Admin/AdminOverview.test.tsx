@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import AdminOverview from './AdminOverview';
-import { loadPublicWorkerGroups } from '../../domains/worker/workerGroupPorts';
+import { getCachedWorkerSessionToken, getWorkerSessionToken } from '../../utilities/worker/workerAuth';
+import { listSessionStorageRefsPage } from '../../utilities/storage/storageClient';
+import { loadPublicWorkerGroups, loadWorkerGroupOverview } from '../../domains/worker/workerGroupPorts';
 import {
   InterviewCatalogEmptyError,
   readInterviewKickoffCatalog,
@@ -9,7 +11,13 @@ import {
 jest.mock('../../domains/worker/workerGroupPorts', () => ({
   ...jest.requireActual<object>('../../domains/worker/workerGroupPorts'),
   loadPublicWorkerGroups: jest.fn(),
+  loadWorkerGroupOverview: jest.fn(),
 }));
+jest.mock('../../utilities/worker/workerAuth', () => ({
+  getCachedWorkerSessionToken: jest.fn(),
+  getWorkerSessionToken: jest.fn(),
+}));
+jest.mock('../../utilities/storage/storageClient', () => ({ listSessionStorageRefsPage: jest.fn() }));
 jest.mock('../SurveyTool/sessionInterviewCatalogValidation', () => ({
   ...jest.requireActual<object>('../SurveyTool/sessionInterviewCatalogValidation'),
   readInterviewKickoffCatalog: jest.fn(),
@@ -37,7 +45,7 @@ const behind = {
     earlier: false,
   },
 };
-const show = (worker: unknown = upToDate) => {
+const show = (worker: unknown = upToDate, canReadCounts = false) => {
   const onShow = jest.fn();
   render(
     <AdminOverview
@@ -47,6 +55,7 @@ const show = (worker: unknown = upToDate) => {
       sessionUrl="https://site.example/session/town-hall"
       workerUrl={WORKER}
       account={ADMIN}
+      canReadCounts={canReadCounts}
       worker={worker as Parameters<typeof AdminOverview>[0]['worker']}
       onShow={onShow}
     />,
@@ -57,6 +66,7 @@ const writeText = jest.fn().mockResolvedValue(undefined);
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(getCachedWorkerSessionToken).mockResolvedValue('');
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   jest.mocked(readInterviewKickoffCatalog).mockResolvedValue({
     ticket: '',
@@ -139,6 +149,60 @@ test('says so when a session has no questions, and points to Content when its gr
   show();
   expect(await screen.findByText('No questions yet.')).toBeInTheDocument();
   expect(screen.getByTestId('ce-admin-overview-questions')).toHaveTextContent('0');
-  expect(screen.getByTestId('ce-admin-overview-groups')).toHaveTextContent('–');
+  expect(screen.getByTestId('ce-admin-overview-groups')).toHaveTextContent('Unavailable');
   expect(screen.getByText('This session’s groups are listed under Content.')).toBeInTheDocument();
+});
+
+test.each([true, false])(
+  'counts member-only content without asking for a signature on mount (already signed in: %s)',
+  async (signed) => {
+    jest.mocked(readInterviewKickoffCatalog).mockRejectedValue(new Error('sign_in_required'));
+    jest.mocked(loadPublicWorkerGroups).mockRejectedValue(new Error('refused'));
+    jest.mocked(getCachedWorkerSessionToken).mockResolvedValue(signed ? 'member' : '');
+    jest.mocked(getWorkerSessionToken).mockResolvedValue('member');
+    jest.mocked(loadWorkerGroupOverview).mockResolvedValue({
+      groups: [
+        { groupId: 'north', label: 'North', joinMode: 'open', sessionSlug: 'town-hall', memberVisibility: 'members' },
+      ],
+      memberships: [],
+    });
+    jest.mocked(listSessionStorageRefsPage).mockResolvedValue({
+      listComplete: true,
+      items: ['one', 'one', 'two', 'hidden'].map((resourceId) => ({
+        metadata: { resourceId, hidden: resourceId === 'hidden' },
+      })),
+    } as Awaited<ReturnType<typeof listSessionStorageRefsPage>>);
+    show(upToDate, true);
+    if (!signed) {
+      const signIn = await screen.findByRole('button', { name: 'Sign in to see counts' });
+      expect(getWorkerSessionToken).not.toHaveBeenCalled();
+      expect(loadWorkerGroupOverview).not.toHaveBeenCalled();
+      expect(listSessionStorageRefsPage).not.toHaveBeenCalled();
+      fireEvent.click(signIn);
+    }
+    await waitFor(() => expect(screen.getByTestId('ce-admin-overview-questions')).toHaveTextContent('2'));
+    await waitFor(() => expect(screen.getByTestId('ce-admin-overview-groups')).toHaveTextContent('1'));
+    expect(getWorkerSessionToken).toHaveBeenCalledTimes(signed ? 0 : 1);
+    expect(loadWorkerGroupOverview).toHaveBeenCalledWith(
+      expect.objectContaining({ workerUrl: WORKER, credentialToken: 'member' }),
+    );
+    expect(listSessionStorageRefsPage).toHaveBeenCalledTimes(1);
+    expect(listSessionStorageRefsPage).toHaveBeenCalledWith(
+      expect.objectContaining({ resource: 'questions', prompt: false }),
+    );
+    expect(screen.queryByText('The questions could not be read here.')).toBeNull();
+    expect(screen.queryByText('No questions yet.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign in to see counts' })).toBeNull();
+  },
+);
+
+test('an unverified destination never requests a signed count or reports an empty room on failure', async () => {
+  jest.mocked(readInterviewKickoffCatalog).mockRejectedValue(new Error('refused'));
+  jest.mocked(loadPublicWorkerGroups).mockRejectedValue(new Error('refused'));
+  show();
+  await waitFor(() => expect(screen.getByTestId('ce-admin-overview-questions')).toHaveTextContent('Unavailable'));
+  expect(screen.getByTestId('ce-admin-overview-groups')).toHaveTextContent('Unavailable');
+  expect(getCachedWorkerSessionToken).not.toHaveBeenCalled();
+  expect(getWorkerSessionToken).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: 'Sign in to see counts' })).toBeNull();
 });

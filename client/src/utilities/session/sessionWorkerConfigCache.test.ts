@@ -57,6 +57,49 @@ describe('sessionWorkerConfigCache', () => {
     expect(localStorage.getItem('dg:sessionRegistryCache:v1')).toBe(registrySentinel);
   });
 
+  it('keeps the verified Worker identity across Admin changes and the next bootstrap', () => {
+    const config = {
+      slug: 'cloud-session',
+      sessionId: '0x00112233445566778899aabbccddeeff',
+      corsWorkerUrl: 'https://worker.example',
+      sessionModeProfile: { authority: { mode: 'worker_canonical' } },
+      sessionName: 'Town hall',
+    };
+    const bootstrap = {
+      slug: config.slug,
+      sessionIdHex: config.sessionId,
+      workerOrigin: config.corsWorkerUrl,
+      configRevision: 'revision-1',
+      config,
+    };
+    const first = upsertWorkerCanonicalSessionBootstrap(bootstrap);
+    const save = (url: string) =>
+      upsertCachedSessionWorkerConfig({
+        slug: config.slug,
+        sessionConfig: config,
+        config: { corsWorkerUrl: url, sessionName: 'Revised', allowOrigins: ['https://app.example'] },
+      });
+
+    expect(save(config.corsWorkerUrl)).toMatchObject({ allowOrigins: ['https://app.example'] });
+    const record = () => readSessionWorkerConfigCache().bySession[first.cacheKey];
+    expect(record()).toMatchObject({
+      workerOrigin: config.corsWorkerUrl,
+      authorityMode: 'worker_canonical',
+      canonicalConfig: config,
+    });
+    // Only a verified bootstrap can replace an existing pin.
+    expect(save('https://other.example')).toBeNull();
+    expect(record().config.corsWorkerUrl).toBe(config.corsWorkerUrl);
+
+    const next = upsertWorkerCanonicalSessionBootstrap({
+      ...bootstrap,
+      configRevision: 'revision-2',
+      config: { ...config, sessionName: 'Revised' },
+    });
+    expect(next.status).toBe('cached');
+    expect(next.config?.sessionName).toBe('Revised');
+  });
+
   it('notifies mounted catalogs only after a successful Worker cache write', () => {
     const readDuringNotification = jest.fn(() => readSessionWorkerConfigCache());
     window.addEventListener(SESSION_WORKER_CONFIG_CACHE_UPDATED_EVENT, readDuringNotification);

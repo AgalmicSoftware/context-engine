@@ -123,6 +123,15 @@ export const listsEveryAnswer = (sessionConfig: unknown): boolean => {
   return visibility === 'public_full_if_storage_public' || visibility === 'session_member_full';
 };
 
+/** A count for Admin, without reading answers, surveys or question text. */
+export const loadListedQuestionCount = async (
+  input: Pick<WorkerListingCountsInput, 'sessionSlug' | 'sessionConfig' | 'account' | 'providerLike'>,
+) =>
+  countShown(
+    await listAll('questions', { ...input, everyAnswerListed: false }, listSessionStorageRefsPage),
+    settingsHiddenQuestionIds(input.sessionConfig),
+  );
+
 /** Rejects only when nothing could be read; otherwise each count is its own listing's, or null. */
 export const loadWorkerListingCounts = async (
   input: WorkerListingCountsInput,

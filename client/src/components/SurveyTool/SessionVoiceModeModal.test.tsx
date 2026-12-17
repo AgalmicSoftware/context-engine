@@ -336,11 +336,33 @@ describe('SessionVoiceModeModal', () => {
     await screen.findByLabelText('Pause interview');
     const request = mockedStartSessionRealtimeInterview.mock.calls[0][0].fetchImpl;
     expect(request).toEqual(expect.any(Function));
+    expect(require('./useInterviewOpening').useInterviewOpening).toHaveBeenCalledWith(
+      expect.objectContaining({ fetchImpl: request, hasQuestions: true }),
+    );
     expect(jest.mocked(useInterviewReadiness)).toHaveBeenCalledWith(
       baseProps.workerUrl,
       baseProps.sessionSlug,
       request,
     );
+  });
+
+  it('never requests a late opening after the interview has started while saved answers load', async () => {
+    mockVoiceRound('');
+    const view = render(<SessionVoiceModeModal {...baseProps} mode="interview" isResponsesCacheReady={false} />);
+    const hook = require('./useInterviewOpening').useInterviewOpening;
+    expect(hook).not.toHaveBeenCalledWith(expect.objectContaining({ hasQuestions: true }));
+    fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_START));
+    await screen.findByLabelText('Pause interview');
+    view.rerender(<SessionVoiceModeModal {...baseProps} mode="interview" isResponsesCacheReady />);
+    expect(hook).not.toHaveBeenCalledWith(expect.objectContaining({ hasQuestions: true }));
+  });
+
+  it('skips the automatic opening when this participant has already answered a question', () => {
+    const existingResponseSlice = { answers: { q1: { value: 'My previous answer' } } };
+    render(<SessionVoiceModeModal {...baseProps} mode="interview" existingResponseSlice={existingResponseSlice} />);
+    const hook = require('./useInterviewOpening').useInterviewOpening;
+    expect(hook).toHaveBeenCalledWith(expect.objectContaining({ hasQuestions: false }));
+    expect(hook).not.toHaveBeenCalledWith(expect.objectContaining({ hasQuestions: true }));
   });
 
   it('reports unusable voice context before starting the recorder', async () => {

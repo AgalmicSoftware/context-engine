@@ -54,13 +54,14 @@ export const evaluateAuthenticatedRoutePreflight = async ({
     };
   }
 
-  const count = async () => {
+  const count = async ({ reserveLast = false } = {}) => {
     const rateAllowed = await deps?.checkRateLimit?.({
       env,
       slug,
       address,
       limit,
       route,
+      ...(reserveLast ? { reserveLast: true } : {}),
     });
     return rateAllowed ? null : rateLimitRefusal(rateAllowed, deps?.json, headers);
   };

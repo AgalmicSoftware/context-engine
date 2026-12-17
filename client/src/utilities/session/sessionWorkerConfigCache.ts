@@ -686,6 +686,17 @@ export const upsertCachedSessionWorkerConfig = ({
   const cacheKey = buildCacheKeyFromIdentity(identity);
   const slugKey = buildSlugCacheKey(identity.slug);
   const existingRecord = store.bySession[cacheKey] || (cacheKey !== slugKey ? store.bySession[slugKey] : null);
+  // An Admin save refreshes a subset of fields, not the verified bootstrap.
+  // Keep the pin and its revision until the next verified Worker response.
+  const record = store.bySession[cacheKey] as WorkerCanonicalBootstrapRecord | undefined;
+  const pinned = record?.authorityMode === 'worker_canonical' ? record : null;
+  if (
+    pinned &&
+    (identity.slug !== pinned.slug ||
+      parseWorkerCanonicalOrigin(normalizedConfig?.corsWorkerUrl) !== pinned.workerOrigin)
+  ) {
+    return null;
+  }
   if (!normalizedConfig) {
     delete store.bySession[cacheKey];
     if (cacheKey !== slugKey) delete store.bySession[slugKey];
@@ -694,12 +705,13 @@ export const upsertCachedSessionWorkerConfig = ({
   }
   if (cacheKey !== slugKey) delete store.bySession[slugKey];
   store.bySession[cacheKey] = {
+    ...pinned,
     config: normalizedConfig,
     cachedAtMs: Date.now(),
     writeNonce: normalizeWriteNonce(existingRecord?.writeNonce, 0) + 1,
     slug: identity.slug,
     sessionIdHex: identity.sessionIdHex,
-    registryChainId: identity.registryChainId,
+    registryChainId: pinned ? 0 : identity.registryChainId,
     fieldPresence: detectWorkerConfigFieldPresence(config),
   };
   writeStore(finalizeStore(store.bySession));

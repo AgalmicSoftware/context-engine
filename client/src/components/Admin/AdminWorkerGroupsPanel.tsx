@@ -57,7 +57,8 @@ import WorkerGroupAdminsEditor from './WorkerGroupAdminsEditor';
 import WorkerGroupInvitesPanel from './WorkerGroupInvitesPanel';
 import WorkerGroupPasswordReveal from './WorkerGroupPasswordReveal';
 import SavedGroupLinks from './SavedGroupLinks';
-import { waitOutSignInLimit } from '../../utilities/worker/signInLimitWait';
+import { useWaitSeconds } from '../SurveyTool/useWaitSeconds';
+import { SIGN_IN_LIMIT_WINDOW_MS, waitOutSignInLimit } from '../../utilities/worker/signInLimitWait';
 import styles from './AdminPage.module.scss';
 import { displayLocale, tr } from '../../utilities/i18n/translate';
 
@@ -218,6 +219,9 @@ const AdminWorkerGroupsPanel = ({
   const latestEditDraft = useRef(editDraft);
   latestEditDraft.current = editDraft;
   const memberRequest = useRef(0);
+  const [memberWait, setMemberWait] = useState<{ controller: AbortController; label: string } | null>(null);
+  const elapsed = useWaitSeconds(memberWait ? 'members' : '');
+  useEffect(() => () => memberWait?.controller.abort(), [memberWait]);
   const [memberGroupId, setMemberGroupId] = useState('');
   const [members, setMembers] = useState<WorkerGroupMember[]>([]);
   const [memberNextCursor, setMemberNextCursor] = useState('');
@@ -244,22 +248,33 @@ const AdminWorkerGroupsPanel = ({
     async (args) => {
       try {
         const send = () => postSignedRequest({ ...args, workerUrl: normalizedWorkerUrl });
-        if (args?.action !== 'groups/list' && args?.action !== 'groups/invites/list') return await send();
+        const member = args.action === 'groups/list-members' || args.action === 'groups/add-member';
+        if (!member && args.action !== 'groups/list' && args.action !== 'groups/invites/list') return await send();
         const generation = targetGenerationRef.current;
-        const current = () => mounted.current && targetGenerationRef.current === generation;
+        const request = memberRequest.current;
+        const controller = member ? new AbortController() : null;
+        const current = () =>
+          mounted.current &&
+          targetGenerationRef.current === generation &&
+          (!member || request === memberRequest.current);
         return await waitOutSignInLimit(
           () => {
             if (!current()) throw new Error('target_changed');
             return send();
           },
           {
+            signal: controller?.signal,
             onWaiting: (waiting) => {
-              if (current())
-                setStatus(
-                  waiting
-                    ? tr('The Session Worker takes five sign-ins a minute. Waiting a minute, then carrying on…')
-                    : '',
-                );
+              if (!current()) return;
+              if (controller) {
+                const label = args.action === 'groups/add-member' ? tr('Add member') : tr('Refresh');
+                return setMemberWait(waiting ? { controller, label } : null);
+              }
+              setStatus(
+                waiting
+                  ? tr('The Session Worker takes five sign-ins a minute. Waiting a minute, then carrying on…')
+                  : '',
+              );
             },
           },
         );
@@ -346,6 +361,7 @@ const AdminWorkerGroupsPanel = ({
     setEditingGroupId('');
     setEditDraft(emptyDraft());
     memberRequest.current++;
+    setMemberWait(null);
     setMemberGroupId('');
     setMembers([]);
     setMemberNextCursor('');
@@ -507,11 +523,12 @@ const AdminWorkerGroupsPanel = ({
 
   // Only the most recent selection can update the member list, even for A → B → A.
   const beginMemberRequest = () => {
+    setMemberWait(null);
     const request = ++memberRequest.current;
-    return () => request === memberRequest.current && isCurrentTarget(targetKey, targetGeneration);
+    return () => mounted.current && request === memberRequest.current && isCurrentTarget(targetKey, targetGeneration);
   };
 
-  const loadMembers = async (groupId: string, cursor = '', currentRequest = beginMemberRequest()) => {
+  const loadMembers = async (groupId: string, cursor = '', currentRequest = beginMemberRequest(), savedStatus = '') => {
     if (groupId !== memberGroupId) {
       setMemberGroupId(groupId);
       setMembers([]);
@@ -519,7 +536,8 @@ const AdminWorkerGroupsPanel = ({
       setMemberAddressDraft('');
     }
     setBusy(true);
-    setStatus('');
+    // The change is already saved, even if the admin cancels the wait for the refreshed list.
+    setStatus(savedStatus);
     try {
       const payload = await listWorkerGroupMembers({
         groupId,
@@ -528,7 +546,7 @@ const AdminWorkerGroupsPanel = ({
         sessionSlug: normalizedSessionSlug,
         postSignedRequest: postExactSignedRequest,
       });
-      if (!currentRequest()) return false;
+      if (!currentRequest()) return;
       const nextMembers = normalizeWorkerGroupMembersAdminPayload(payload, normalizedSessionSlug);
       setMembers((current) => {
         if (!cursor) return nextMembers;
@@ -544,11 +562,10 @@ const AdminWorkerGroupsPanel = ({
         ];
       });
       setMemberNextCursor(String(asRecord(payload).nextCursor || ''));
-      return true;
     } catch (error) {
-      if (!currentRequest()) return false;
-      setStatus(error instanceof Error ? error.message : tr('Could not load group members.'));
-      return false;
+      if (!currentRequest()) return;
+      const failure = error instanceof Error ? error.message : tr('Could not load group members.');
+      setStatus([savedStatus, failure].filter(Boolean).join(' '));
     } finally {
       if (currentRequest()) setBusy(false);
     }
@@ -575,10 +592,12 @@ const AdminWorkerGroupsPanel = ({
       else await removeWorkerGroupMember(args);
       if (!currentRequest()) return;
       if (mode === 'add') setMemberAddressDraft((current) => (current === address ? '' : current));
-      const refreshed = await loadMembers(memberGroupId, '', currentRequest);
-      if (refreshed && currentRequest()) {
-        setStatus(mode === 'add' ? tr('Member added.') : tr('Member removed.'));
-      }
+      await loadMembers(
+        memberGroupId,
+        '',
+        currentRequest,
+        mode === 'add' ? tr('Member added.') : tr('Member removed.'),
+      );
     } catch (error) {
       if (!currentRequest()) return;
       setStatus(error instanceof Error ? error.message : tr('Worker group member request failed.'));
@@ -1127,6 +1146,11 @@ const AdminWorkerGroupsPanel = ({
         </div>
       ) : null}
 
+      {status ? (
+        <div className={styles.statusNote} role="status">
+          {status}
+        </div>
+      ) : null}
       {memberGroupId ? (
         <div>
           <div className={styles.panelSubtitle}>
@@ -1141,6 +1165,7 @@ const AdminWorkerGroupsPanel = ({
             <Input
               data-testid="ce-admin-worker-group-member-address"
               value={memberAddressDraft}
+              disabled={!!memberWait}
               placeholder="0x…"
               onChange={(event) => setMemberAddressDraft(event.target.value)}
             />
@@ -1148,6 +1173,28 @@ const AdminWorkerGroupsPanel = ({
               {tr('Add member')}
             </Button>
           </div>
+          {memberWait && (
+            <div className={styles.memberRetry}>
+              <span role="timer">
+                {memberWait.label} ·{' '}
+                {tr('Retrying in {seconds}s', { seconds: Math.max(0, SIGN_IN_LIMIT_WINDOW_MS / 1000 - elapsed) })}
+              </span>
+              <Button
+                className={styles.subtleActionButton}
+                size="sm"
+                color="secondary"
+                outline
+                onClick={() => {
+                  memberRequest.current++;
+                  memberWait.controller.abort();
+                  setMemberWait(null);
+                  setBusy(false);
+                }}
+              >
+                {tr('Cancel')}
+              </Button>
+            </div>
+          )}
           {members.map((member) => {
             const address = memberAddress(member);
             return (
@@ -1184,8 +1231,6 @@ const AdminWorkerGroupsPanel = ({
           ) : null}
         </div>
       ) : null}
-
-      {status ? <div className={styles.statusNote}>{status}</div> : null}
     </section>
   );
 };

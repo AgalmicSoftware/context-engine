@@ -101,7 +101,10 @@ export const withSessionWizardDeployHelperWorkersDevStatus = (message = '', depl
 // Keep the helper's full diagnostics in Hosting. Only a known token error
 // should suggest changing the token or be cleared when it changes.
 export const cloudflareTokenHint = (status: string): string => {
-  if (/^(Multiple accounts are available for this token|No accounts found for token)\b/i.test(status)) {
+  if (/^No accounts found for token\b/i.test(status)) {
+    return tr('This token can’t access any Cloudflare accounts. Create a token for your hosting account.');
+  }
+  if (/^Multiple accounts are available for this token\b/i.test(status)) {
     return tr('Choose just one account when you create the Cloudflare token.');
   }
   if (/^(Invalid API Token|Authentication error|Invalid access token)\.?$/i.test(status)) {

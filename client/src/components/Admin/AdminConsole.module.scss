@@ -357,6 +357,10 @@ $tint-strong: color-mix(in srgb, var(--ce-panel-text) 12%, transparent);
   gap: 16px;
 }
 
+.countSignIn {
+  grid-column: 1 / -1;
+}
+
 .statCard {
   @include card;
   position: relative;
@@ -390,6 +394,7 @@ $tint-strong: color-mix(in srgb, var(--ce-panel-text) 12%, transparent);
   font-size: 1.5rem;
   font-weight: 700;
   line-height: 1.2;
+  overflow-wrap: anywhere;
   text-align: left;
 }
 

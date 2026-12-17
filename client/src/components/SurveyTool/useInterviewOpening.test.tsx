@@ -1,5 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useInterviewOpening } from './useInterviewOpening';
+import { useInterviewFetch } from './useSessionInterviewRecorder';
+import * as workerAuth from '../../utilities/worker/workerAuth';
 import {
   holdSignIn,
   holdSignInAndProof,
@@ -27,6 +29,96 @@ it('waits for questions and loads a Worker-cached opening without credentials in
     signal: expect.any(AbortSignal),
   });
 });
+it('requests a members-only opening through the interview’s signed request and clears it on sign-out', async () => {
+  const fetchImpl = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ openingPrompt: 'Which bridge?' }) });
+  global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 403 });
+  const { result, rerender } = renderHook(
+    (signed: boolean) => useInterviewOpening({ ...options, fetchImpl: signed ? fetchImpl : undefined }),
+    { initialProps: true },
+  );
+  await waitFor(() => expect(result.current.opening).toBe('Which bridge?'));
+  expect(fetchImpl).toHaveBeenCalledWith('https://worker.example/interview/starter?slug=demo', {
+    method: 'POST',
+    headers: {},
+    signal: expect.any(AbortSignal),
+  });
+  expect(global.fetch).not.toHaveBeenCalled();
+  rerender(false);
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(result.current.opening).toBe('');
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+});
+
+it('uses signed voice when a login condition overrides anonymous AI access', () => {
+  const policy = { version: 1, participantScopes: ['ai'], anonymousScopes: ['ai'] };
+  const { result, rerender } = renderHook(
+    (conditions: unknown[]) =>
+      useInterviewFetch(options.workerUrl, options.sessionSlug, {
+        account: 'test-member',
+        loginComplete: true,
+        sessionConfig: { workerAuthority: { ...policy, loginGate: { conditions } } },
+      }),
+    { initialProps: [] as unknown[] },
+  );
+  expect(result.current).toBeUndefined();
+  rerender([{ kind: 'worker_group', groupIds: ['north'] }]);
+  expect(result.current).toEqual(expect.any(Function));
+  rerender([]);
+  expect(result.current).toBeUndefined();
+});
+
+it('keeps opening and readiness checks quiet and asks for sign-in only when starting the call', async () => {
+  const account = 'test-member';
+  const sessionConfig = { workerAuthority: { version: 1, participantScopes: ['ai'], anonymousScopes: [] } };
+  const signed = jest.spyOn(workerAuth, 'fetchWorkerWithAuth').mockResolvedValue({ ok: true } as Response);
+  try {
+    const { result } = renderHook(() =>
+      useInterviewFetch(options.workerUrl, options.sessionSlug, { account, sessionConfig, loginComplete: true }),
+    );
+    const request = result.current!;
+    await request(options.workerUrl + '/resource-presence?interview=1');
+    await request(options.workerUrl + '/interview/starter?slug=demo', { method: 'POST' });
+    await request(options.workerUrl + '/realtime/call?slug=demo', { method: 'POST' });
+    expect(signed.mock.calls.map(([, , opts]) => opts?.prompt)).toEqual([false, false, true]);
+    for (const [, , opts] of signed.mock.calls) {
+      expect(opts).toMatchObject({ requireAccount: account, sessionSlug: 'demo', allowDemoFallback: false });
+    }
+  } finally {
+    signed.mockRestore();
+  }
+});
+
+it('keeps a single request across equivalent session updates and checks again on a change of participant', async () => {
+  const signed = jest.spyOn(workerAuth, 'fetchWorkerWithAuth').mockResolvedValue({
+    ok: true,
+    json: async () => ({ openingPrompt: 'Which bridge?' }),
+  } as Response);
+  try {
+    const { result, rerender } = renderHook(
+      (account: string) => {
+        const sessionConfig = { workerAuthority: { version: 1, participantScopes: ['ai'], anonymousScopes: [] } };
+        const fetchImpl = useInterviewFetch(options.workerUrl, options.sessionSlug, {
+          account,
+          sessionConfig,
+          loginComplete: true,
+        });
+        return fetchImpl;
+      },
+      { initialProps: 'first' },
+    );
+    const first = result.current!;
+    await first(options.workerUrl + '/interview/starter', { method: 'POST' });
+    rerender('first');
+    expect(result.current).toBe(first);
+    rerender('second');
+    expect(result.current).not.toBe(first);
+    await result.current!(options.workerUrl + '/interview/starter', { method: 'POST' });
+    expect(signed.mock.calls.map(([, , opts]) => opts?.requireAccount)).toEqual(['first', 'second']);
+  } finally {
+    signed.mockRestore();
+  }
+});
+
 it('sends an older Worker no sign-in for the opening of a session not known private', async () => {
   const release = holdSignIn(options.workerUrl, 'demo');
   global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ openingPrompt: 'Why?' }) });
