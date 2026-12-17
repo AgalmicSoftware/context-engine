@@ -244,6 +244,13 @@ jest.mock('../DocumentLibrary/SessionDocumentsPage', () => {
   };
 });
 
+jest.mock('../OnePageSession/PrivateSessionGate', () => ({
+  __esModule: true,
+  default: ({ sessionSlug, workerUrl }) => (
+    <div data-testid="ce-private-session-gate" data-worker={workerUrl} data-slug={sessionSlug} />
+  ),
+}));
+
 jest.mock('../OnePageSession/OnePageSession', () => {
   const React = require('react');
   return {
@@ -1357,6 +1364,48 @@ describe('AppShell route render smoke', () => {
     expect(mockAdminPage.mock.calls[mockAdminPage.mock.calls.length - 1][0]?.ensureLightSbtUniverse).toBe(
       subject.ensureLightSbtUniverse,
     );
+  });
+
+  it('asks for sign-in on a private admin link before mounting the console', async () => {
+    const workerOrigin = 'https://admin-worker.example.com';
+    const sessionId = '0xabcdefabcdefabcdefabcdefabcdefab';
+    const workerConfig = {
+      slug: 'admin-worker',
+      sessionId,
+      configRevision: 'admin-revision-1',
+      corsWorkerUrl: workerOrigin,
+      sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+    };
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          privateSession: 'invite_required',
+          signedIn: false,
+          sessionSlug: workerConfig.slug,
+          config: workerConfig,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const subject = createSubject({
+      path: '/admin',
+      search:
+        `?sessionId=${sessionId}&sessionSlug=${workerConfig.slug}` + `&worker=${encodeURIComponent(workerOrigin)}`,
+      sessionConfig: null,
+    });
+
+    const view = render(subject.render());
+
+    expect(await screen.findByTestId('ce-worker-canonical-bootstrap-status')).toBeInTheDocument();
+    await waitFor(() => expect(subject.state.sessionPathResolutionNonce).toBeGreaterThan(0));
+    view.rerender(subject.render());
+
+    expect(await screen.findByTestId(E2E_TESTIDS.PAGE_ADMIN_ROOT)).toBeInTheDocument();
+    const entry = await screen.findByTestId('ce-private-session-gate');
+    expect(entry).toHaveAttribute('data-worker', workerOrigin);
+    expect(entry).toHaveAttribute('data-slug', workerConfig.slug);
+    expect(screen.queryByTestId('mock-admin-page')).not.toBeInTheDocument();
   });
 
   it('fresh-loads a worker-canonical admin link without registry lookup', async () => {
@@ -3641,6 +3690,26 @@ describe('AppShell route render smoke', () => {
     expect(subject._registryBootstrapPromise).toBeNull();
     expect(subject._registryBootstrapScopeKey).toBe('');
   });
+
+  it.each([
+    ['/session/library-workshop/admin', ''],
+    ['/admin', '?sessionSlug=library-workshop&worker=https%3A%2F%2Fworkshop.example.org'],
+    ['/group/volunteers/admin', '?sessionSlug=library-workshop'],
+  ])(
+    'keeps the Worker admin URL %s off the on-chain registry while its session is unresolved',
+    async (path, search) => {
+      const subject = stubMainSiteMountSideEffects(
+        createSubject({ path, search, activeSessionSlug: 'library-workshop', sessionConfig: null }),
+      );
+      subject.getDisplaySessionChainId = jest.fn(() => null);
+      subject.getDisplaySessionCfg = jest.fn(() => null);
+      await act(async () => {
+        await subject.componentDidMount();
+      });
+      expect(subject.resolveSessionPathSlug).not.toHaveBeenCalled();
+      expect(loadGroupRegistryCache).not.toHaveBeenCalled();
+    },
+  );
 
   it('does not bootstrap an on-chain registry RPC for a canonical pure Worker Group detail route', async () => {
     const workerConfig = buildSessionConfig({

@@ -173,6 +173,7 @@ const AdminPageRuntime = ({
   ensureLightSbtUniverse,
   initialSessionId,
   initialRegistryChainId,
+  pinWorkerSession = false,
   initialSessionConfig,
 }: AdminPageProps) => {
   const initialWorkerCanonicalConfigRef = useRef<AdminSessionConfigLike | null>(null);
@@ -187,12 +188,16 @@ const AdminPageRuntime = ({
       initialWorkerCanonicalConfigRef.current = candidate;
     }
   }
-  const mergeInitialWorkerCanonicalSession = useCallback((entries: AdminSessionRegistryEntry[] = []) => {
-    const initialConfig = initialWorkerCanonicalConfigRef.current;
-    const initialSlug = normalizeSlug(initialConfig?.slug);
-    if (!initialConfig || !initialSlug || entries.some(([slug]) => slug === initialSlug)) return entries;
-    return [[initialSlug, initialConfig] as AdminSessionRegistryEntry, ...entries];
-  }, []);
+  const mergeInitialWorkerCanonicalSession = useCallback(
+    (entries: AdminSessionRegistryEntry[] = []) => {
+      const initialConfig = initialWorkerCanonicalConfigRef.current;
+      const initialSlug = normalizeSlug(initialConfig?.slug);
+      if (!initialConfig || !initialSlug) return pinWorkerSession ? [] : entries;
+      const verified: AdminSessionRegistryEntry = [initialSlug, initialConfig];
+      return pinWorkerSession ? [verified] : [verified, ...entries.filter(([slug]) => slug !== initialSlug)];
+    },
+    [pinWorkerSession],
+  );
   const [sessions, setSessions] = useState<AdminSessionRegistryEntry[]>(() => mergeInitialWorkerCanonicalSession([]));
   const [selectedSlug, setSelectedSlug] = useState('');
   const [ignoreRequestedSession, setIgnoreRequestedSession] = useState(false);
@@ -2077,10 +2082,17 @@ const AdminPageRuntime = ({
   const partNotices = workerUpdate
     ? { hosting: tr('Worker update available: {release}', { release: workerUpdate }) }
     : {};
-  const applyAdminLists = (lists: Record<string, unknown>, savedTo: string) => {
-    if (initialWorkerCanonicalConfigRef.current)
-      initialWorkerCanonicalConfigRef.current = { ...initialWorkerCanonicalConfigRef.current, ...lists };
-    handleAgentSessionWrappedConfigUpdated({ configPatch: lists, workerUrl: savedTo });
+  const applyWorkerSettings = (patch: Record<string, unknown>, savedTo: string) => {
+    const initial = initialWorkerCanonicalConfigRef.current;
+    if (!savedTo || savedTo !== exactSelectedConfigWorkerUrl) return;
+    if (
+      initial &&
+      normalizeSlug(initial.slug) === normalizeSlug(selectedSlug) &&
+      normalizeWorkerUrl(initial.corsWorkerUrl) === savedTo &&
+      initial.sessionId === selectedConfig?.sessionId
+    )
+      initialWorkerCanonicalConfigRef.current = { ...initial, ...patch };
+    handleAgentSessionWrappedConfigUpdated({ configPatch: patch, workerUrl: savedTo });
   };
   const saveAdminRoles = async (address: string, role: AdminRoleChoice) => {
     const savedTo = exactSelectedConfigWorkerUrl;
@@ -2110,7 +2122,7 @@ const AdminPageRuntime = ({
         : {}),
       ...patch,
     };
-    applyAdminLists(lists, savedTo);
+    applyWorkerSettings(lists, savedTo);
     setSettingsRevision((revision) => revision + 1);
     notify.success(tr('Admins saved.'));
   };
@@ -2173,7 +2185,7 @@ const AdminPageRuntime = ({
           )}
         </div>
         <div className={layout.headerSession}>
-          {availableSessions.length > 0 ? (
+          {availableSessions.length > 0 && !pinWorkerSession ? (
             <Input
               type="select"
               value={selectedSlug}
@@ -2342,9 +2354,15 @@ const AdminPageRuntime = ({
                   key={JSON.stringify([settingsWorker, normalizeSlug(selectedSlug), signedWorkerSessionId])}
                   embedded
                   show={showsQuestions ? 'questions' : 'settings'}
+                  postSignedRequest={
+                    canAdminWorker && settingsWorker
+                      ? (args) => postSignedAdminRequest({ ...args, workerUrl: settingsWorker })
+                      : undefined
+                  }
+                  onAccessSaved={(patch) => applyWorkerSettings(patch, settingsWorker)}
                   revision={settingsRevision}
                   onResultsAdminsSaved={(resultsAdminAddresses) =>
-                    applyAdminLists({ resultsAdminAddresses }, settingsWorker)
+                    applyWorkerSettings({ resultsAdminAddresses }, settingsWorker)
                   }
                   account={toStr(account)}
                   provider={provider}

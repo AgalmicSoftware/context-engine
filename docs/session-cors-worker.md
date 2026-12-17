@@ -1903,12 +1903,15 @@ the backup. When a reply to the update is lost and a retry is answered
 `update_already_current`, the earlier try went through and the dialog goes on
 to that comparison. The card offers the update only to a Worker on its
 `workers.dev` address, where the Worker can name its own script. **Go back** is offered to the pinned release only when every
-release since has `canGoBack: true` in that file. **Create a Cloudflare key for
-someone else** opens Cloudflare's form for an account-owned token with Workers
-Scripts edit. Choose **Specified Workers**, select only this session's
-Worker and choose **Editor**. Clear any broader permissions. Set **Token
-expiration** to **7 days** and share the temporary token privately. Keep
-the original setup token, AI keys and recovery key private.
+release since has `canGoBack: true` in that file.
+
+In **Admin → Hosting → Share Cloudflare access**, choose a view-only token to
+check deployment details, or an edit token for someone you trust to deploy
+code. The link suggests a token name. In Cloudflare select **Specified
+Workers**, choose only the session’s Worker, then choose **Metadata Read-Only**
+for checks or **Editor** for updates. Confirm the summary lists only that
+Worker, set the token to expire in seven days and share it privately.
+Keep the original setup token, AI keys and recovery key private.
 
 ### Encrypted Envelope Archive
 

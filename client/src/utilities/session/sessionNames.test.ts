@@ -68,6 +68,18 @@ it('has no source for an on-chain session or a Worker from before names', async 
   expect(await resolveSessionNamesSource(options())).toBeNull();
 });
 
+it('does not request participant names while the private session still needs admission', async () => {
+  const source = await resolveSessionNamesSource({
+    ...options(A),
+    sessionConfig: { privateSession: 'invite_required' },
+  });
+  expect(source?.enabled).toBe(false);
+  expect(await source?.readAll()).toEqual({});
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(readWorkerCapabilities).not.toHaveBeenCalled();
+  expect((await resolveSessionNamesSource(options(A)))?.enabled).toBe(true);
+});
+
 it("shows and sets no names once the session's admins turn them off", async () => {
   const source = await resolveSessionNamesSource({ ...options(A), sessionConfig: { namesEnabled: false } });
   expect(source?.enabled).toBe(false);

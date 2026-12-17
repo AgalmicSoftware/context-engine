@@ -1,6 +1,8 @@
 /** @file SessionFacts.tsx: a session's settings in a few plain lines, in the words of their sections. */
 import React, { useEffect, useMemo, useState } from 'react';
 
+import { knownSessionConfig } from '../../../utilities/session/knownSessionsFile';
+import { resolveWorkerCanonicalSessionIdHex } from '../../../utilities/session/sessionWorkerDiscovery';
 import { buildSessionSettingsDraft } from './sessionSettingsEdits';
 import { summarizeAccess, summarizeHosting, summarizeResults } from '../setup/SetupPolicySections';
 import { summarizeGroups, summarizeParticipation } from '../setup/SetupContentSections';
@@ -102,8 +104,23 @@ const linkWorker = (config: unknown) =>
   resolveSessionCapabilityProjection(config).isWorkerCanonical ? asRecord(config).corsWorkerUrl : '';
 
 /** The console's address for a session. */
-export const buildSessionConsoleUrl = (sessionSlug: string, config: unknown): string =>
-  buildSessionWizardAdminUrl({ sessionSlug, workerOrigin: linkWorker(config) });
+export const buildSessionConsoleUrl = (
+  sessionSlug: string,
+  config: unknown,
+  workerOrigin = linkWorker(config),
+): string => {
+  const id = resolveWorkerCanonicalSessionIdHex(config);
+  const known = knownSessionConfig(sessionSlug);
+  if (
+    id &&
+    known &&
+    resolveWorkerCanonicalSessionIdHex(known) === id &&
+    known.corsWorkerUrl === toStr(workerOrigin).replace(/\/+$/, '')
+  ) {
+    return buildSessionWizardSessionUrl({ slug: sessionSlug }) + '/admin';
+  }
+  return buildSessionWizardAdminUrl({ sessionSlug, workerOrigin });
+};
 
 /** The About page's address for a session. */
 export const buildSessionAboutUrl = (sessionSlug: string, config: unknown): string => {

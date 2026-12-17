@@ -2193,8 +2193,8 @@ const SessionWizard = ({
     }, 2500);
   };
 
-  const handleCopyAdminUrl = async () => {
-    const url = toStr(adminUrl).trim();
+  const handleCopyAdminUrl = async (adminLink: string) => {
+    const url = toStr(adminLink).trim();
     if (!url) {
       setAdminUrlStatus(tr('Admin URL unavailable yet.'));
       return;

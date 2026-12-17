@@ -1,3 +1,4 @@
+import { WORKER_GROUP_READ_PROOF_V2_FEATURE } from '@ce-shared/workerGroupJoin.mjs';
 import { ANALYSIS_CARD_FEATURE } from '@ce-shared/analysisCardSaved.mjs';
 import {
   GPT_LIVE_1_1_FEATURE,
@@ -22,6 +23,18 @@ export const readWorkerReleaseLabel = async (
   if (!workerOrigin) return '';
   const found = await readWorkerCapabilities(workerOrigin, sessionSlug, fetchImpl ? { fetchImpl } : {});
   return found.unavailable ? '' : found.release || WORKER_RELEASE_UNREPORTED;
+};
+
+// The first proof version bound to an individual Worker postdates the
+// whole-session group gate. Don't offer a privacy promise to older Workers.
+export const readWorkerTakesGroupAccess = async (
+  workerOrigin: string,
+  sessionSlug: string,
+  fetchImpl?: typeof fetch,
+): Promise<boolean> => {
+  if (!workerOrigin) return false;
+  const { features } = await readWorkerCapabilities(workerOrigin, sessionSlug, fetchImpl ? { fetchImpl } : {});
+  return features.includes('worker_groups') && features.includes(WORKER_GROUP_READ_PROOF_V2_FEATURE);
 };
 
 /** Whether the Session Worker keeps AI draft text for admins (0.9.6 on); null when it can't be read. */

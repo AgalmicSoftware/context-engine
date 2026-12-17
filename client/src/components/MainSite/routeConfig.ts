@@ -34,6 +34,16 @@ export const KNOWN_ROUTE_PREFIXES = new Set([
   'docs',
 ]);
 
+export const sessionAdminSlug = (path: string): string =>
+  /^\/session\/([^/?#]+)\/admin\/?(?:[?#]|$)/.exec(path)?.[1] || '';
+
+// Group and registered session shortcuts are resolved by the Session Worker.
+// A bare /admin still supports the on-chain registry.
+export const isWorkerAdminRoute = (path: string, search: string): boolean =>
+  !!sessionAdminSlug(path) ||
+  /^\/group\/[^/?#]+\/admin\/?(?:[?#]|$)/.test(path) ||
+  (/^\/admin\/?$/.test(path) && new URLSearchParams(search).has('worker'));
+
 /** Routes that render without waiting for cache hydration */
 export function isStaticNonCacheRoute(path: string) {
   return (
@@ -49,6 +59,7 @@ export function isStaticNonCacheRoute(path: string) {
     path === '/contracts' ||
     path === '/contracts/' ||
     path.startsWith('/contracts/') ||
+    isWorkerAdminRoute(path, '') ||
     path === '/admin' ||
     path === '/admin/' ||
     path === '/sponsor' ||

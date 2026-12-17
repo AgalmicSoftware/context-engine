@@ -172,7 +172,7 @@ import {
   SESSION_FALLBACK_REDIRECT_STORAGE_KEY_PREFIX,
 } from '../../utilities/cache/sessionCacheConstants.js';
 import { buildMainSiteCacheManagerReadyStatePatch } from '../../utilities/session/mainSiteUtils.js';
-import { isStaticNonCacheRoute } from './routeConfig.js';
+import { isStaticNonCacheRoute, isWorkerAdminRoute } from './routeConfig.js';
 import { createMainSiteRouteRenderers } from './mainSiteRouteRenderers.js';
 import { createMainSiteSessionScanPolicy } from './mainSiteSessionScanPolicyBinding.js';
 import {
@@ -2174,7 +2174,8 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
     }
     const bootstrapSessionConfig = this.getDisplaySessionCfg(slug);
     const bootstrapClaimsWorkerAuthority = claimsWorkerCanonicalAuthority(bootstrapSessionConfig);
-    if (slug && !this.getDisplaySessionChainId(slug) && !bootstrapClaimsWorkerAuthority) {
+    const workerAdmin = isWorkerAdminRoute(bootstrapPath, currentSearch);
+    if (!workerAdmin && slug && !this.getDisplaySessionChainId(slug) && !bootstrapClaimsWorkerAuthority) {
       this.resolveSessionPathSlug(slug);
     }
     // Track the canonical active group chain id to detect changes without wallet involvement.
@@ -2194,7 +2195,7 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
       }) !== null;
     const shouldBootstrapRegistry =
       !hasExplicitSessionTarget || activeProjection.isRegistryCanonical || activeProjection.hasOnChainComponent;
-    if (shouldBootstrapRegistry) {
+    if (!workerAdmin && shouldBootstrapRegistry) {
       try {
         const lit = getGlobalLitHooks();
         const bootstrapChainIds = resolveSessionRegistryBootstrapChainIds({

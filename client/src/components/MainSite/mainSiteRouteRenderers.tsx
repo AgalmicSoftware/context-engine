@@ -28,7 +28,7 @@ import {
   composeMainSiteWalletViewProps,
 } from './mainSiteViewProps.js';
 import { NotFoundRoute as NotFoundRouteRaw, removeHashQueryParam } from './routeStatusViews';
-import { QUESTION_RESULTS_RE, SURVEY_RESULTS_RE, VALID_SURVEY_ID_RE } from './routeConfig.js';
+import { QUESTION_RESULTS_RE, SURVEY_RESULTS_RE, VALID_SURVEY_ID_RE, sessionAdminSlug } from './routeConfig.js';
 import { resolveMainSiteRouteMatch } from './routeTable.js';
 import { renderMainSiteRouteView } from './mainSiteRouteViewMap.js';
 import { renderMainSiteSbtCreateRoute } from './mainSiteSbtCreateRoute';
@@ -158,6 +158,37 @@ const SurveyPage = asMainSiteRouteComponent(SurveyPageRaw);
 const SurveyTool = asMainSiteRouteComponent(SurveyToolRaw);
 const TagPage = asMainSiteRouteComponent(TagPageRaw);
 const UserPage = asMainSiteRouteComponent(UserPageRaw);
+
+const privateSessionEntry = (
+  host: MainSiteRouteRendererHost,
+  config: Record<string, unknown> | null,
+  slug: string,
+  workerOrigin: string,
+  fullPath: string,
+  rootId: string,
+) => {
+  const privateSession = config?.privateSession;
+  if (config && (privateSession === 'invite_required' || privateSession === 'invite_invalid')) {
+    return (
+      <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading Session...')} />} resetKey={fullPath}>
+        <div data-testid={rootId}>
+          <PrivateSessionGate
+            sessionSlug={normalizeSessionSlug(config.slug || slug)}
+            sessionId={resolveWorkerCanonicalSessionIdHex(config)}
+            workerUrl={workerOrigin || config.corsWorkerUrl || ''}
+            shell={privateSession}
+            sessionConfig={config}
+            account={host.props.account}
+            provider={host.props.provider}
+            toggleLoginModal={(loginModalIsOpen?: boolean) => host.props.toggleLoginModal(loginModalIsOpen)}
+          />
+        </div>
+      </InitialRouteBoundary>
+    );
+  }
+
+  return null;
+};
 
 export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) => ({
   workerCanonicalRoutes: getWorkerCanonicalRouteController(host),
@@ -336,7 +367,7 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
   _renderAdminRoute: (ctx: RouteRenderCtx) => {
     const { fullPath, requestedSessionId, requestedChainId, searchStr } = ctx;
     const workerCanonicalRoutes = getWorkerCanonicalRouteController(host);
-    const workerRoute = resolveMainSiteAdminWorkerRoute({ searchStr, controller: workerCanonicalRoutes });
+    const workerRoute = resolveMainSiteAdminWorkerRoute({ fullPath, searchStr, controller: workerCanonicalRoutes });
     const workerInterruption =
       renderWorkerCanonicalRouteError(workerRoute) ||
       renderWorkerCanonicalRouteBootstrap(
@@ -355,10 +386,20 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
         ),
       );
     if (workerInterruption) return workerInterruption;
+    const entry = privateSessionEntry(
+      host,
+      workerRoute.sessionConfig,
+      workerRoute.workerSessionSlug,
+      workerRoute.workerOrigin,
+      fullPath,
+      E2E_TESTIDS.PAGE_ADMIN_ROOT,
+    );
+    if (entry) return entry;
     return (
       <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading Admin...')} />} resetKey={fullPath}>
         <div data-testid={E2E_TESTIDS.PAGE_ADMIN_ROOT}>
           <AdminPage
+            pinWorkerSession={!!sessionAdminSlug(fullPath)}
             account={host.props.account}
             provider={host.props.provider}
             network={host.props.network}
@@ -1222,25 +1263,15 @@ export const createMainSiteRouteRenderers = (host: MainSiteRouteRendererHost) =>
 
     // A private session's Worker sends a shell to a visitor it can't admit: every page of the session shows only
     // the way in, so nothing loads, or saves, from a config without the session in it.
-    const privateSession = effectiveSessionConfig.privateSession;
-    if (privateSession === 'invite_required' || privateSession === 'invite_invalid') {
-      return (
-        <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading Session...')} />} resetKey={fullPath}>
-          <div data-testid={E2E_TESTIDS.PAGE_SESSION_ROOT}>
-            <PrivateSessionGate
-              sessionSlug={normalizeSessionSlug(effectiveSessionConfig.slug || slug)}
-              sessionId={resolveWorkerCanonicalSessionIdHex(effectiveSessionConfig)}
-              workerUrl={workerOrigin || effectiveSessionConfig.corsWorkerUrl || ''}
-              shell={privateSession}
-              sessionConfig={effectiveSessionConfig}
-              account={host.props.account}
-              provider={host.props.provider}
-              toggleLoginModal={(loginModalIsOpen?: boolean) => host.props.toggleLoginModal(loginModalIsOpen)}
-            />
-          </div>
-        </InitialRouteBoundary>
-      );
-    }
+    const entry = privateSessionEntry(
+      host,
+      effectiveSessionConfig,
+      slug,
+      workerOrigin,
+      fullPath,
+      E2E_TESTIDS.PAGE_SESSION_ROOT,
+    );
+    if (entry) return entry;
 
     if (isDocsRoute) {
       const resolvedSlug = normalizeSessionSlug(effectiveSessionConfig.slug || slug);

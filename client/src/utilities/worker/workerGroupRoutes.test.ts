@@ -87,6 +87,11 @@ describe('workerGroupRoutes', () => {
 
   it('reads only canonical Worker Group detail paths', () => {
     expect(readWorkerGroupIdFromPath('/group/reviewers%20%2F%20public?sessionSlug=demo-sh')).toBe('reviewers / public');
+    expect(readWorkerGroupIdFromPath('/group/reviewers/admin?sessionSlug=room')).toBe('reviewers');
+    expect(readWorkerGroupIdFromPath('/group/reviewers/admin/extra')).toBe('');
+    expect(buildWorkerGroupsPath({ groupId: 'hosts', sessionSlug: 'room', admin: true })).toBe(
+      '/group/hosts/admin?sessionSlug=room',
+    );
     expect(readWorkerGroupIdFromPath('/groups/reviewers')).toBe('');
     expect(readWorkerGroupIdFromPath('/group/reviewers/extra')).toBe('');
     expect(readWorkerGroupIdFromPath('/group/%E0%A4%A')).toBe('');

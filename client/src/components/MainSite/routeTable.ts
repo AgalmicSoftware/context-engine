@@ -1,4 +1,4 @@
-import { KNOWN_ROUTE_PREFIXES, VALID_SURVEY_ID_RE, isStaticNonCacheRoute } from './routeConfig.js';
+import { KNOWN_ROUTE_PREFIXES, VALID_SURVEY_ID_RE, isStaticNonCacheRoute, sessionAdminSlug } from './routeConfig.js';
 import { isOnOrWithinRoutePath } from './routePathHelpers.js';
 import { getSbtAddressFromPath, getUserAddressFromPath, isSbtListRoutePath } from './sbtRoutePathHelpers.js';
 
@@ -164,7 +164,7 @@ const routeDefinitions: RouteDefinition[] = [
   },
   {
     key: 'admin',
-    match: ({ fullPath }) => fullPath === '/admin',
+    match: ({ pathWithoutQuery }) => isExactRoute(pathWithoutQuery, '/admin') || !!sessionAdminSlug(pathWithoutQuery),
   },
   {
     key: 'sponsor',
@@ -202,7 +202,10 @@ export function resolveMainSiteRouteMatch({
       : null);
   const sbtAddress = getSbtAddressFromPath(pathWithoutQuery, { isAddress });
   const isWorkerGroupDetailRoute =
-    firstPathSegment === 'group' && pathSegments.length === 2 && !!pathSegments[1] && !sbtAddress;
+    firstPathSegment === 'group' &&
+    !!pathSegments[1] &&
+    !sbtAddress &&
+    (pathSegments.length === 2 || (pathSegments.length === 3 && pathSegments[2] === 'admin'));
   const isSbtsListRoute = isSbtListRoutePath(pathWithoutQuery) || isWorkerGroupDetailRoute;
   const isSbtDetailRoute = !!sbtAddress || pathWithoutQuery.startsWith('/sbt/');
   const isUserProfileRoute = !!getUserAddressFromPath(fullPath, { isAddress });

@@ -1,4 +1,4 @@
-import { resolveWorkerCanonicalStorageTarget } from '../../domains/surveys/workerCanonicalAuthoringPort';
+import { resolveWorkerCanonicalStorageTarget } from '../../domains/surveys/workerCanonicalStorageTarget';
 import {
   initCacheManager,
   listNamespaceSlugsSync,

@@ -509,6 +509,7 @@ export class SBTsPage extends Component<SBTsPageProps, SBTsPageState> {
       try {
         const canonicalPath = isWorkerCanonicalGroup
           ? workerGroupNavigationPort.buildPath({
+              admin: onWorkerGroupDetailRoute && parts[2] === 'admin',
               groupId:
                 workerGroupId ||
                 (typeof window !== 'undefined'

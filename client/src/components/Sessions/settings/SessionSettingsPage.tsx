@@ -25,10 +25,13 @@ import {
 } from '../setup/SetupContentSections';
 import { SetupAccessSection, SetupHostingSection, SetupResultsSection } from '../setup/SetupPolicySections';
 import { SetupBoard, SetupField, type SetupSectionKey } from '../setup/SetupPrimitives';
+import type { PostSignedWorkerGroupRequest } from '../../../domains/worker/workerGroupPorts';
+import { SettingsGroupAccess } from './SettingsGroupAccess';
+import { PublishedQuestions } from './PublishedQuestions';
 import board from './SettingsBoard.module.scss';
 import { editSessionSetupProfile } from '../setup/sessionSetupProfile';
 import { asRecord, type SetupDraft } from '../setup/setupSectionTypes';
-import { buildSessionWizardAdminUrl, buildSessionWizardSessionUrl } from '../sessionWizardUrlSupport';
+import { buildSessionWizardSessionUrl } from '../sessionWizardUrlSupport';
 import { canonicalizeSessionWizardJson } from '../sessionWizardCanonicalJson';
 import { setValueAtPath } from '../sessionWizardGateUtils';
 import { buildTxExplorerUrl } from '../../Admin/adminPageHelpers';
@@ -87,6 +90,7 @@ import { trRich } from '../../../utilities/i18n/translateRich';
 
 // The card by a session's title loads through this page, whose code it shares, so it adds no file of its own to
 // what every page lists to load.
+import { buildSessionConsoleUrl } from './SessionFacts';
 export { SessionFactsCard } from './SessionFacts';
 
 type SessionSettingsPageProps = {
@@ -107,7 +111,9 @@ type SessionSettingsPageProps = {
   /** Embedded, which sections show: all but Questions, or Questions alone. Save shows with either. */
   show?: 'settings' | 'questions';
   /** Raised by the console when it changes the session's settings itself, so they are read again. */
+  postSignedRequest?: PostSignedWorkerGroupRequest;
   revision?: number;
+  onAccessSaved?: (patch: Record<string, unknown>) => void;
   onResultsAdminsSaved?: (addresses: string[]) => void;
 };
 
@@ -177,8 +183,10 @@ const SessionSettingsPage = ({
   fetchImpl,
   about = false,
   embedded = false,
+  postSignedRequest,
   show = 'settings',
   revision = 0,
+  onAccessSaved,
   onResultsAdminsSaved,
 }: SessionSettingsPageProps): React.ReactElement => {
   const capabilities = resolveSessionCapabilityProjection(sessionConfig);
@@ -223,13 +231,17 @@ const SessionSettingsPage = ({
   const latestRead = useRef(0);
   const mounted = useRef(false);
   const refresh = useCallback(
-    async (submitted?: SetupDraft, limitsFailed = false) => {
+    async (submitted?: SetupDraft, limitsFailed = false, applied?: Record<string, unknown>) => {
       if (!capabilities.isWorkerCanonical || !workerOrigin || !mounted.current) return;
       const read = ++latestRead.current;
       const bootstrap = await fetchSessionSettingsBootstrap({ sessionSlug, workerOrigin, fetchImpl });
       if (!mounted.current || read !== latestRead.current) return;
-      // Without one it sends only its shell, which must not stand in for the config already shown.
-      if (bootstrap.config.privateSession && savedRef.current && !savedRef.current.privateSession) return;
+      // Changing access can end this sign-in. Keep the acknowledged edits, never the empty shell.
+      if (bootstrap.config.privateSession && savedRef.current && !savedRef.current.privateSession) {
+        if (applied)
+          adopt(limitsFailed ? { ...applied, limits: savedRef.current.limits } : applied, submitted, limitsFailed);
+        return;
+      }
       upsertWorkerCanonicalSessionBootstrap({
         slug: bootstrap.sessionSlug,
         sessionIdHex: bootstrap.sessionId,
@@ -333,7 +345,7 @@ const SessionSettingsPage = ({
   const sessionUrl = buildSessionWizardSessionUrl({ slug: sessionSlug, workerOrigin: linkWorker });
   // An admin edits settings in the console's Settings part: /settings sends them there once the sign-in is known.
   const consoleUrl = (part: string, worker = linkWorker, open = '') => {
-    const url = new URL(buildSessionWizardAdminUrl({ sessionSlug, workerOrigin: worker }));
+    const url = new URL(buildSessionConsoleUrl(sessionSlug, saved, worker));
     url.searchParams.set('part', part);
     if (open) url.searchParams.set('open', open);
     return url.toString();
@@ -361,12 +373,15 @@ const SessionSettingsPage = ({
       chainId: Number(network?.id || 1) || 1,
     });
     if (!mounted.current || latestRead.current !== startedAt) return;
+    if (patch.sessionModeProfile || patch.storageProfile) {
+      onAccessSaved?.({ sessionModeProfile: after.sessionModeProfile, storageProfile: after.storageProfile });
+    }
     if (Array.isArray(patch.resultsAdminAddresses)) onResultsAdminsSaved?.(patch.resultsAdminAddresses);
     const outcome = limitsError
       ? tr('Other settings saved. The AI limit wasn’t: {error}', { error: limitsError })
       : tr('Settings saved.');
     // On a partial save the unsaved AI limit stays as typed, ready to save again.
-    const reload = refresh(draft, !!limitsError);
+    const reload = refresh(draft, !!limitsError, after);
     const read = latestRead.current;
     try {
       await reload;
@@ -491,7 +506,7 @@ const SessionSettingsPage = ({
     }
     setStatus(
       keptHosting
-        ? tr('Template applied. Its hosting differs from this session’s, which is fixed, so the session keeps its own.')
+        ? tr('Template applied. This session keeps its own hosting and access settings.')
         : tr('Template applied. Review the changes, then save.'),
     );
   };
@@ -685,15 +700,23 @@ const SessionSettingsPage = ({
                           }))
                         }
                       />
-                      <p className={styles.hint}>
-                        {trRich('Questions already in the session are edited on the <link>session page</link>.', {
-                          link: (words) => (
-                            <a data-app-link href={sessionUrl}>
-                              {words}
-                            </a>
-                          ),
-                        })}
-                      </p>
+                      {editing && saved && embedded && capabilities.isWorkerCanonical && (
+                        <PublishedQuestions
+                          groups={groups}
+                          key={JSON.stringify([
+                            workerOrigin,
+                            sessionSlug,
+                            facts.sessionId,
+                            account,
+                            saved.sessionModeProfile,
+                            saved.configRevision,
+                          ])}
+                          account={account}
+                          providerLike={provider}
+                          sessionSlug={sessionSlug}
+                          sessionConfig={saved}
+                        />
+                      )}
                     </>
                   )}
                   {openSections.questions || (embedded && show === 'questions') ? (
@@ -731,6 +754,24 @@ const SessionSettingsPage = ({
               {...support.policy}
               {...support.access}
               editProfile={editProfile}
+              groupAccess={
+                editing &&
+                embedded &&
+                !onChain &&
+                saved &&
+                postSignedRequest &&
+                worker.takesGroupAccess &&
+                support.groups.groupCeilingSupported ? (
+                  <SettingsGroupAccess
+                    key={JSON.stringify([sessionSlug, workerOrigin, facts.sessionId, account])}
+                    profile={draft.sessionModeProfile}
+                    editProfile={editProfile}
+                    sessionSlug={sessionSlug}
+                    sessionId={resolveWorkerCanonicalSessionIdHex(saved)}
+                    postSignedRequest={postSignedRequest}
+                  />
+                ) : null
+              }
               gates={
                 onChain || usesSbtDefaults(draft) ? (
                   <SettingsSbtFields draft={draft} onChange={updateDraft} onChain={onChain} />
@@ -829,7 +870,14 @@ const SessionSettingsPage = ({
                 <SettingsFeedbackField draft={draft} onChange={updateDraft} />
               </SettingsFeedbackPanel>
             ) : null}
-            <section className={styles.section} aria-labelledby="ce-settings-save-title" data-testid="ce-settings-save">
+            <section
+              className={styles.section}
+              aria-labelledby="ce-settings-save-title"
+              data-testid="ce-settings-save"
+              data-idle={
+                !hasChanges && !pending.error && !saving && !status && !conflicts.length && !retrySync ? '' : undefined
+              }
+            >
               <h2 id="ce-settings-save-title" className={styles.sectionTitle}>
                 {tr('Save')}
               </h2>

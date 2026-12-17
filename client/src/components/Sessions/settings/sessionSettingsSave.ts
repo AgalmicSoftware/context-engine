@@ -1,7 +1,7 @@
 import { adminSessionRegistryPorts } from '../../../domains/sessions/registry/sessionRegistryAdminPorts';
 import { buildSignedAdminActionAuth } from '../../../utilities/worker/workerAuth';
 import { postSignedAdminWorkerRequest } from '../../../utilities/worker/signedAdminWorkerRequest';
-import { heldSessionToken } from '../../../utilities/worker/workerAuthTokenCache';
+import { forgetHeldToken, heldSessionToken } from '../../../utilities/worker/workerAuthTokenCache';
 import { fetchWorkerCanonicalSessionBootstrap } from '../../../utilities/session/sessionWorkerDiscovery';
 import { asRecord, text } from '../setup/setupSectionTypes';
 import {
@@ -52,6 +52,7 @@ export const fetchSessionSettingsBootstrap = ({
     sessionSlug,
     workerQueryValue: workerOrigin,
     memberToken: heldSessionToken,
+    onRejectedToken: forgetHeldToken,
     ...(fetchImpl ? { fetchImpl } : {}),
   });
 

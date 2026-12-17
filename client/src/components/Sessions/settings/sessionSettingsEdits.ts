@@ -40,7 +40,7 @@ import { canonicalizeSessionWizardJson } from '../sessionWizardCanonicalJson';
 import { resolveSessionCapabilityProjection } from '../../../utilities/session/sessionCapabilityProjection';
 import { resolveSessionWizardAutoFeatureBySessionSlug } from '../sessionWizardAiConfig';
 import { normalizeSessionWizardContext } from '../sessionWizardWriteNormalization';
-import { MEMBER_RESULTS } from '../setup/sessionSetupProfile';
+import { hasGroupAccessRule, isSessionModeProfile, MEMBER_RESULTS } from '../setup/sessionSetupProfile';
 import { asRecord, text, type SetupDraft } from '../setup/setupSectionTypes';
 import { AI_DAILY_LIMIT_LABEL, formatAiDailyLimit, getAiDailyLimitInputError } from '../aiDailyLimit';
 import { buildSessionSettingsChainDraft, editedChainValues } from './sessionSettingsChain';
@@ -558,7 +558,14 @@ export const applyTemplateToSessionSettingsDraft = (
     next[key] = clone(template[key]);
   });
   const profile = template.sessionModeProfile;
-  const sameHosting = !!profile && authorityOf(profile) === authorityOf(draft.sessionModeProfile);
+  // A group id belongs to one session. A template cannot grant access to
+  // a different group with the same id, or clear the host's restriction.
+  const namesGroups = (value: unknown) => isSessionModeProfile(value) && hasGroupAccessRule(value);
+  const sameHosting =
+    !!profile &&
+    authorityOf(profile) === authorityOf(draft.sessionModeProfile) &&
+    !namesGroups(draft.sessionModeProfile) &&
+    !namesGroups(profile);
   if (sameHosting) {
     // Agent access is fixed on this page, as in its Hosting section.
     const own = asRecord(asRecord(draft.sessionModeProfile).surfaces);

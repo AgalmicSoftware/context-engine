@@ -26,6 +26,8 @@ type FetchBootstrapOptions = WorkerOriginOptions & {
   workerQueryValue: unknown;
   /** This tab's sign-in for the session, sent only when the Worker answers with a private session's shell. */
   memberToken?: (workerOrigin: string, sessionSlug: string) => string;
+  /** A change of access can sign people out before their local expiry. */
+  onRejectedToken?: (token: string) => void;
 };
 
 /** Why a private session's Worker sent only its shell: no invite proof came, or the one sent doesn't admit. */
@@ -554,6 +556,7 @@ export const fetchWorkerCanonicalSessionBootstrap = async ({
   workerQueryValue,
   environment = runtimeEnvironment(),
   memberToken,
+  onRejectedToken,
 }: FetchBootstrapOptions): Promise<WorkerCanonicalSessionBootstrap> => {
   // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
   if (typeof fetchImpl !== 'function') throw new Error('Worker bootstrap fetch is unavailable.');
@@ -566,7 +569,14 @@ export const fetchWorkerCanonicalSessionBootstrap = async ({
   notePrivateSession(workerOrigin, canonicalSlug);
   // A private session admits its members and admins by their sign-in; other sessions never see it here.
   const token = memberToken?.(workerOrigin, canonicalSlug) || '';
-  return token ? requestWorkerCanonicalSessionBootstrap({ ...request, token }) : bootstrap;
+  return token
+    ? requestWorkerCanonicalSessionBootstrap({
+        ...request,
+        expectedSessionId: bootstrap.sessionId,
+        token,
+        onRejectedToken,
+      })
+    : bootstrap;
 };
 
 const requestWorkerCanonicalSessionBootstrap = async ({
@@ -577,6 +587,7 @@ const requestWorkerCanonicalSessionBootstrap = async ({
   signal,
   environment,
   token = '',
+  onRejectedToken,
 }: {
   fetchImpl: typeof fetch;
   workerOrigin: string;
@@ -585,6 +596,7 @@ const requestWorkerCanonicalSessionBootstrap = async ({
   signal?: AbortSignal;
   environment: DiscoveryEnvironment;
   token?: string;
+  onRejectedToken?: (token: string) => void;
 }): Promise<WorkerCanonicalSessionBootstrap> => {
   const bootstrapUrl = buildSessionWorkerBootstrapUrl(workerOrigin, canonicalSlug, { environment });
   let response: Response;
@@ -649,12 +661,16 @@ const requestWorkerCanonicalSessionBootstrap = async ({
     throw new Error('Worker bootstrap response was not valid JSON.');
   }
   try {
-    return validateWorkerCanonicalSessionBootstrap(payload, {
+    const bootstrap = validateWorkerCanonicalSessionBootstrap(payload, {
       expectedSlug: canonicalSlug,
       workerOrigin,
       expectedSessionId,
       environment,
     });
+    if (token && bootstrap.config.privateSession && (payload as UnknownRecord).signedIn === false) {
+      onRejectedToken?.(token);
+    }
+    return bootstrap;
   } catch (error) {
     // i18n-ignore: technical detail matched by describeWorkerSessionBootstrapError
     const message = error instanceof Error ? error.message : 'Worker bootstrap validation failed.';

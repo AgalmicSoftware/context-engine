@@ -1,3 +1,5 @@
+import { keepNewGroupPassword } from '../../domains/worker/groupLinkCopies';
+import { groupInvitePolicy } from '../../utilities/session/sessionGroupAccess';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, FormGroup, Input, Label } from 'reactstrap';
 import {
@@ -56,6 +58,7 @@ import WorkerGroupRemovalAuthHelp, {
 import WorkerGroupAdminsEditor from './WorkerGroupAdminsEditor';
 import WorkerGroupInvitesPanel from './WorkerGroupInvitesPanel';
 import WorkerGroupPasswordReveal from './WorkerGroupPasswordReveal';
+import AdminGroupInviteLink from './AdminGroupInviteLink';
 import SavedGroupLinks from './SavedGroupLinks';
 import { useWaitSeconds } from '../SurveyTool/useWaitSeconds';
 import { SIGN_IN_LIMIT_WINDOW_MS, waitOutSignInLimit } from '../../utilities/worker/signInLimitWait';
@@ -204,6 +207,7 @@ const AdminWorkerGroupsPanel = ({
   sessionName,
   groupId: onlyGroupId = '',
 }: AdminWorkerGroupsPanelProps) => {
+  const invites = groupInvitePolicy(sessionConfig);
   const defaultGroupTags = useMemo(() => normalizeWorkerGroupDefaultTags(sessionConfig), [sessionConfig]);
   const offersChoices = workerOffersGroupJoinChoices(sessionConfig);
   const offersGroupAdmins = workerOffersGroupAdmins(sessionConfig);
@@ -228,6 +232,7 @@ const AdminWorkerGroupsPanel = ({
   const [memberAddressDraft, setMemberAddressDraft] = useState('');
   const [invitesGroupId, setInvitesGroupId] = useState('');
   const [adminsGroupId, setAdminsGroupId] = useState('');
+  const [passwordVersions, setPasswordVersions] = useState<Record<string, number>>({});
   const [revealed, setRevealed] = useState<{ group: WorkerGroup; password: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -428,14 +433,20 @@ const AdminWorkerGroupsPanel = ({
         // The group exists before its password does; until the password is set, it admits no one.
         try {
           const created = savedGroup(result);
+          const passwordCopyId = await keepNewGroupPassword(
+            target,
+            { groupId: String(created.groupId), joinMode: 'group_password' },
+            password,
+          );
           const saved = await saveWorkerGroupPassword({
             password,
+            passwordCopyId,
             groupId: String(created.groupId),
             sessionId: normalizedSessionId,
             sessionSlug: normalizedSessionSlug,
             postSignedRequest: postExactSignedRequest,
           });
-          passwordSaved = { ...created, passwordSet: saved.passwordSet } as WorkerGroup;
+          passwordSaved = { ...created, ...saved } as WorkerGroup;
           return { ...result, group: passwordSaved };
         } catch {
           return result;
@@ -836,6 +847,12 @@ const AdminWorkerGroupsPanel = ({
                 })}
               </span>
             ) : null}
+            {ready &&
+              invites.sharesAnswers &&
+              invites.admits(group.groupId) &&
+              (group.joinMode === 'group_password' || group.joinMode === 'one_use') && (
+                <span>{tr('Anyone with the invite link can read everyone’s answers before signing in.')}</span>
+              )}
             <div className={styles.groupActions}>
               <Button
                 className={styles.subtleActionButton}
@@ -872,7 +889,8 @@ const AdminWorkerGroupsPanel = ({
                   </Button>{' '}
                 </>
               ) : null}
-              {voiceEnabled &&
+              {invites.admits(group.groupId) &&
+              voiceEnabled &&
               ready &&
               signedAccount &&
               (group.joinMode === 'one_use' || (group.joinMode === 'group_password' && group.passwordCopyId)) ? (
@@ -904,10 +922,32 @@ const AdminWorkerGroupsPanel = ({
                     }
                     onClick={() => setInvitesGroupId((current) => (current === group.groupId ? '' : group.groupId))}
                   >
-                    {group.joinMode === 'one_use' ? tr('Invites') : tr('Password')}
+                    {group.joinMode === 'one_use'
+                      ? tr('Invites')
+                      : group.passwordSet
+                        ? tr('Change password')
+                        : tr('Password')}
                   </Button>{' '}
                 </>
               ) : null}
+              {ready && invites.admits(group.groupId) && (
+                <AdminGroupInviteLink
+                  key={JSON.stringify([
+                    targetKey,
+                    invites.audience,
+                    invites.sharesAnswers,
+                    group.groupId,
+                    group.joinMode,
+                    group.passwordCopyId,
+                    group.passwordSet,
+                    passwordVersions[group.groupId],
+                    group.joinEndsAt,
+                  ])}
+                  group={group}
+                  target={target}
+                  requiresProof={!!invites.audience?.length}
+                />
+              )}
               <Button
                 className={styles.dangerActionButton}
                 size="sm"
@@ -956,13 +996,25 @@ const AdminWorkerGroupsPanel = ({
         const group = groups.find((candidate) => candidate.groupId === invitesGroupId);
         return group && workerGroupNeedsSecret(group) ? (
           <WorkerGroupInvitesPanel
-            key={`${group.groupId}\n${group.joinMode}`}
+            account={signedAccount}
+            key={JSON.stringify([targetKey, group.groupId, group.joinMode])}
             group={group}
             sessionId={normalizedSessionId}
             sessionSlug={normalizedSessionSlug}
             workerUrl={normalizedWorkerUrl}
             postSignedRequest={postExactSignedRequest}
-            onGroupChanged={patchGroup}
+            requiresProof={invites.audience?.includes(group.groupId)}
+            passwordVersion={passwordVersions[group.groupId]}
+            onGroupChanged={(patch) => {
+              if (patch.passwordSet) {
+                // Replacing a password invalidates previously displayed links even
+                // if neither response has a copy id. Never use a password as a key.
+                const id = patch.groupId;
+                setRevealed((old) => (old?.group.groupId === id ? null : old));
+                setPasswordVersions((v) => ({ ...v, [id]: (v[id] || 0) + 1 }));
+              }
+              patchGroup(patch);
+            }}
           />
         ) : null;
       })()}

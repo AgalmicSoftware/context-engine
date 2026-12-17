@@ -91,18 +91,19 @@ export const buildCloudflareTokenTemplateUrl = ({
 };
 
 const CLOUDFLARE_ACCOUNT_API_TOKENS_URL = 'https://dash.cloudflare.com/?to=/:account/api-tokens';
-const CLOUDFLARE_WORKER_KEY_NAME_PREFIX = 'contextEngine-updateWorker-';
 
-/**
- * Cloudflare's form for an account-owned token that may edit Workers, for an organiser to hand to whoever updates
- * the session's Worker. Only an account-owned token can be limited to chosen Workers, and Cloudflare's link cannot
- * choose them: the organiser picks the Worker on the form.
- */
-export const buildCloudflareWorkerKeyTemplateUrl = ({ workerName }: { workerName?: unknown } = {}): string => {
+// The dashboard takes a name but leaves selection of a specific Worker to its owner.
+// Never substitute the account-wide Workers Scripts permission for an individual Worker.
+export const buildCloudflareWorkerKeyTemplateUrl = ({
+  workerName,
+  access,
+}: {
+  workerName: string;
+  access: 'view' | 'edit';
+}): string => {
+  const prefix = access === 'view' ? 'contextEngine-inspectWorker-' : 'contextEngine-updateWorker-';
   const timestamp = formatTokenTimestamp();
-  const room = CLOUDFLARE_TOKEN_NAME_MAX_LENGTH - CLOUDFLARE_WORKER_KEY_NAME_PREFIX.length - timestamp.length - 1;
-  const name = `${CLOUDFLARE_WORKER_KEY_NAME_PREFIX}${compactTokenNameSlug(toStr(workerName).trim() || 'session', room)}-${timestamp}`;
-  const permissions = JSON.stringify([{ key: 'workers_scripts', type: 'edit' }]);
-  // `:account` is Cloudflare's own placeholder: the dashboard asks which account, so it stays unencoded.
-  return `${CLOUDFLARE_ACCOUNT_API_TOKENS_URL}&permissionGroupKeys=${encodeURIComponent(permissions)}&name=${encodeURIComponent(name)}`;
+  const room = CLOUDFLARE_TOKEN_NAME_MAX_LENGTH - prefix.length - timestamp.length - 1;
+  const name = prefix + compactTokenNameSlug(workerName, room) + '-' + timestamp;
+  return CLOUDFLARE_ACCOUNT_API_TOKENS_URL + '&permissionGroupKeys=%5B%5D&name=' + encodeURIComponent(name);
 };

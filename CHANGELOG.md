@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## [0.9.74] - 2026-12-17
+
+- Add `/admin` to a registered session or group link to open its admin tools. Cloudflare token links now distinguish viewing a deployment from editing it.
+- Session admins can limit participation to groups, share eligible earlier questions with those groups’ invitees and correct wording with a history of changes. Existing answers keep their question IDs and visibility.
+- Group admins can copy a password invite from Admin. This browser remembers an encrypted copy for the admin who saved it.
+
 ## [0.9.73] - 2026-12-17
 
 - A background retry for questions that require sign-in no longer triggers an unhandled browser error. Participants can still load the questions after signing in.

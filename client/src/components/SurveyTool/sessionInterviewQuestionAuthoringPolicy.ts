@@ -1,4 +1,4 @@
-import { resolveWorkerCanonicalAuthoringTarget } from '../../domains/surveys/workerCanonicalAuthoringPort';
+import { resolveWorkerCanonicalAuthoringTarget } from '../../domains/surveys/workerCanonicalStorageTarget';
 import { resolveSessionCapabilityProjection } from '../../utilities/session/sessionCapabilityProjection';
 import {
   normalizeSessionStorageConfig,

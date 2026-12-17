@@ -85,8 +85,12 @@ export const useSessionNames = (options: SessionNamesOptions): SessionNamesState
   const loadSeq = useRef(0);
   latest.current = options;
   const { sessionSlug, account } = options;
-  const config = options.sessionConfig as { namesEnabled?: unknown; namesPublic?: unknown } | null;
-  const namesOff = config?.namesEnabled === false;
+  const config = options.sessionConfig as {
+    namesEnabled?: unknown;
+    namesPublic?: unknown;
+    privateSession?: unknown;
+  } | null;
+  const namesOff = config?.namesEnabled === false || !!config?.privateSession;
   // A session's config can arrive after the view: reload once it names a Worker.
   const workerUrl = getUsableSessionWorkerUrl({
     slug: sessionSlug,

@@ -1,7 +1,12 @@
-import { resolveSessionCapabilityProjection } from '../../utilities/session/sessionCapabilityProjection';
-import { canonicalizeSessionSlug } from '../../utilities/session/canonicalSessionContext';
-import { resolveWorkerCanonicalSessionIdHex } from '../../utilities/session/sessionWorkerDiscovery';
-import { getUsableSessionWorkerUrl } from '../../utilities/session/sessionWorkerAvailability';
+import { utils } from 'ethers';
+import { sessionAccessGroups } from '../../utilities/session/sessionGroupAccess';
+import type { SessionModeProfile } from '../../utilities/session/sessionModeProfile';
+import {
+  type WorkerCanonicalAuthoringTarget,
+  QUESTION_AUDIENCE_TAG,
+  resolveWorkerCanonicalAuthoringTarget,
+  resolveWorkerCanonicalStorageTarget,
+} from './workerCanonicalStorageTarget';
 import { uploadDataToSessionStorage } from '../../utilities/storage/storageClient';
 import {
   STORAGE_BACKENDS,
@@ -9,18 +14,10 @@ import {
   normalizeStorageRef,
   type StorageRef,
 } from '../../utilities/storage/storageRefs';
-import { usesCloudflareSessionStorage } from '../../utilities/storage/sessionStorageConfig';
 import { tr } from '../../utilities/i18n/translate';
 import { newQuestionId, withQuestionContentHash } from '../../utilities/shared/questionUtils.mjs';
 
 type UnknownRecord = Record<string, unknown>;
-
-export type WorkerCanonicalAuthoringTarget = {
-  sessionConfig: UnknownRecord;
-  sessionId: string;
-  sessionSlug: string;
-  workerUrl: string;
-};
 
 type WorkerCanonicalAuthoringInput = {
   account?: unknown;
@@ -66,10 +63,6 @@ export type WorkerCanonicalSurveyAuthoringResult = WorkerCanonicalQuestionsAutho
   surveyStorageRef: StorageRef;
   /** The survey's question ids as stored, when a question went under another id than its draft's. */
   storedQuestionIds?: unknown[];
-};
-
-type WorkerCanonicalStorageTargetOptions = {
-  requirePureWorkerCanonical?: boolean;
 };
 
 const isRecord = (value: unknown): value is UnknownRecord =>
@@ -129,49 +122,77 @@ const buildStorageTags = ({
   { name: 'CE-ResourceId', value: resourceId },
 ];
 
-export const resolveWorkerCanonicalStorageTarget = (
-  { sessionConfig, sessionSlug }: Pick<WorkerCanonicalAuthoringInput, 'sessionConfig' | 'sessionSlug'> = {},
-  { requirePureWorkerCanonical = false }: WorkerCanonicalStorageTargetOptions = {},
-): WorkerCanonicalAuthoringTarget => {
-  const config = requireRecord(sessionConfig, 'worker_authoring_session_config_missing');
-  const requestedSlug = canonicalizeSessionSlug(sessionSlug);
-  const configuredSlug = canonicalizeSessionSlug(config.slug);
-  const projection = resolveSessionCapabilityProjection(config);
-  if (!projection.profileValid || !projection.isWorkerCanonical) {
-    throw new Error('worker_storage_requires_valid_worker_canonical_session');
-  }
-  if (requirePureWorkerCanonical && !projection.isPureWorkerCanonical) {
-    throw new Error('worker_authoring_requires_pure_worker_canonical_session');
-  }
-  if (!requestedSlug || configuredSlug !== requestedSlug) {
-    throw new Error('worker_authoring_exact_session_slug_required');
-  }
-  const sessionId = resolveWorkerCanonicalSessionIdHex(config);
-  if (!sessionId) throw new Error('worker_authoring_exact_session_identity_required');
-  if (
-    !usesCloudflareSessionStorage(config, { resource: STORAGE_RESOURCE_KEYS.QUESTIONS }) ||
-    !usesCloudflareSessionStorage(config, { resource: STORAGE_RESOURCE_KEYS.SURVEYS })
-  ) {
-    throw new Error('worker_authoring_cloudflare_question_and_survey_storage_required');
-  }
-  const workerUrl = getUsableSessionWorkerUrl({
-    slug: requestedSlug,
-    sessionConfig: config,
-    allowSharedFallback: false,
-    requireExactWorkerSession: true,
-  });
-  if (!workerUrl) throw new Error('worker_authoring_exact_worker_origin_required');
+// The label only prevents repeat sharing. The Worker enforces the explicit
+// per-question rule as well as whichever session rule applies when it is read.
+export const questionAudience = (config: UnknownRecord) => {
+  const profile = config.sessionModeProfile as SessionModeProfile | undefined;
+  const groups = profile && sessionAccessGroups(profile);
+  if (!groups?.length || config.privateSession) return null;
   return {
-    sessionConfig: config,
-    sessionId,
-    sessionSlug: requestedSlug,
-    workerUrl,
+    key: utils.id(JSON.stringify([...groups].sort())),
+    accessConditions: profile?.storage.payloadAccessControl?.accessConditions,
   };
 };
 
-export const resolveWorkerCanonicalAuthoringTarget = (
-  input: Pick<WorkerCanonicalAuthoringInput, 'sessionConfig' | 'sessionSlug'> = {},
-): WorkerCanonicalAuthoringTarget => resolveWorkerCanonicalStorageTarget(input);
+const uploadQuestionVersion = (
+  target: WorkerCanonicalAuthoringTarget,
+  context: Pick<WorkerCanonicalAuthoringInput, 'account' | 'providerLike'>,
+  questionId: string,
+  payload: UnknownRecord,
+  uploadData: UploadData,
+  revision = false,
+  audience = questionAudience(target.sessionConfig),
+) =>
+  uploadData(payload, 'json', {
+    sessionSlug: target.sessionSlug,
+    sessionConfig: target.sessionConfig,
+    context,
+    workerUrl: target.workerUrl,
+    // New questions use the Worker's session default. Only revisions need an explicit rule.
+    ...(revision && audience ? { accessConditions: audience.accessConditions } : {}),
+    tags: [
+      ...buildStorageTags({
+        resource: STORAGE_RESOURCE_KEYS.QUESTIONS,
+        resourceId: questionId,
+        sessionId: target.sessionId,
+        sessionSlug: target.sessionSlug,
+      }),
+      ...(audience ? [{ name: QUESTION_AUDIENCE_TAG, value: audience.key }] : []),
+    ],
+    contentType: 'application/json',
+    resource: STORAGE_RESOURCE_KEYS.QUESTIONS,
+  });
+
+// A correction keeps the id and the first wording's content hash. It must
+// never take the new-question path that can retry under a different id.
+export const uploadQuestionRevision = async (
+  input: WorkerCanonicalAuthoringInput,
+  previous: UnknownRecord,
+  change: { prompt: string } | { shareWithInvitees: true },
+  uploadData: UploadData = uploadDataToSessionStorage,
+): Promise<string> => {
+  const target = resolveWorkerCanonicalStorageTarget(input);
+  const id = String(previous.id || '');
+  const audience = questionAudience(target.sessionConfig);
+  const sharing = 'shareWithInvitees' in change;
+  if (
+    !id ||
+    previous.sessionSlug !== target.sessionSlug ||
+    (sharing ? !audience : !change.prompt.trim() || change.prompt.trim() === previous.prompt)
+  )
+    throw new Error('invalid_question_correction');
+  const payload = sharing ? previous : { ...previous, prompt: change.prompt.trim() };
+  const stored = await uploadQuestionVersion(
+    target,
+    { account: input.account, providerLike: input.providerLike },
+    id,
+    payload,
+    uploadData,
+    true,
+    audience,
+  );
+  return requireStorageRef(stored, STORAGE_RESOURCE_KEYS.QUESTIONS).id;
+};
 
 const uploadQuestions = async ({
   account,
@@ -218,23 +239,7 @@ const uploadQuestions = async ({
       });
       return {
         payload,
-        sent: uploadData(payload, 'json', {
-          sessionSlug: target.sessionSlug,
-          sessionConfig: target.sessionConfig,
-          context: {
-            account,
-            providerLike,
-          },
-          workerUrl: target.workerUrl,
-          tags: buildStorageTags({
-            resource: STORAGE_RESOURCE_KEYS.QUESTIONS,
-            resourceId: questionId,
-            sessionId: target.sessionId,
-            sessionSlug: target.sessionSlug,
-          }),
-          contentType: 'application/json',
-          resource: STORAGE_RESOURCE_KEYS.QUESTIONS,
-        }),
+        sent: uploadQuestionVersion(target, { account, providerLike }, questionId, payload, uploadData),
       };
     };
     let questionId = draftQuestionId;

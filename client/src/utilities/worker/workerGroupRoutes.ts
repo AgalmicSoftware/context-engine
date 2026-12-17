@@ -14,11 +14,13 @@ const normalizeListRoot = (rootPath: unknown): string => {
 
 export const buildWorkerGroupsPath = ({
   groupId = '',
+  admin = false,
   rootPath = '/groups',
   sessionSlug,
   workerUrl,
 }: {
   groupId?: unknown;
+  admin?: boolean;
   rootPath?: unknown;
   sessionSlug: unknown;
   workerUrl?: string;
@@ -28,7 +30,7 @@ export const buildWorkerGroupsPath = ({
   const usesLegacyHashRoute = ADDRESS_SHAPED_WORKER_GROUP_ID_RE.test(normalizedGroupId);
   const path =
     normalizedGroupId && !usesLegacyHashRoute
-      ? buildPublicRoute(`/group/${encodeURIComponent(normalizedGroupId)}`)
+      ? buildPublicRoute(`/group/${encodeURIComponent(normalizedGroupId)}${admin ? '/admin' : ''}`)
       : buildPublicRoute(normalizeListRoot(rootPath));
   const hash = usesLegacyHashRoute ? `${WORKER_GROUP_HASH_PREFIX}${encodeURIComponent(normalizedGroupId)}` : '';
   if (!slug) return `${path}${hash}`;
@@ -86,7 +88,12 @@ export const readWorkerGroupIdFromPath = (path: unknown): string => {
     .split('#')[0]
     .split('/')
     .filter(Boolean);
-  if (String(parts[0] || '').toLowerCase() !== 'group' || !parts[1] || parts.length !== 2) return '';
+  if (
+    String(parts[0] || '').toLowerCase() !== 'group' ||
+    !parts[1] ||
+    !(parts.length === 2 || (parts.length === 3 && parts[2] === 'admin'))
+  )
+    return '';
   try {
     return decodeURIComponent(parts[1]).trim();
   } catch {

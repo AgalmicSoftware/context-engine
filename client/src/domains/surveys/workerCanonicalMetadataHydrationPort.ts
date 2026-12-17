@@ -14,6 +14,7 @@ import {
   readSessionStorageBatch,
   readSessionStorageBlob,
 } from '../../utilities/storage/storageClient';
+import { isKnownPrivateSession } from '../../utilities/worker/workerGroupReadProof';
 import { type WorkerCapabilities, readWorkerCapabilities } from '../../utilities/worker/workerCapabilities';
 import {
   STORAGE_BACKENDS,
@@ -22,7 +23,7 @@ import {
   normalizeStorageRef,
   type StorageRef,
 } from '../../utilities/storage/storageRefs';
-import { resolveWorkerCanonicalStorageTarget } from './workerCanonicalAuthoringPort';
+import { resolveWorkerCanonicalStorageTarget, QUESTION_AUDIENCE_TAG } from './workerCanonicalStorageTarget';
 import {
   WORKER_CANONICAL_CACHE_SCOPE_KEY,
   type WorkerCanonicalCacheIdentity,
@@ -39,14 +40,14 @@ type WorkerStoragePage = {
   listComplete: boolean;
 };
 
-type WorkerCanonicalMetadataHydrationDeps = {
+export type WorkerCanonicalMetadataHydrationDeps = {
   listSessionStorageRefsPage?: (options: UnknownRecord) => Promise<WorkerStoragePage>;
   readSessionStorageBlob?: (options: UnknownRecord) => Promise<Response>;
   readSessionStorageBatch?: (options: UnknownRecord & { ids: string[] }) => Promise<unknown[]>;
   readWorkerCapabilities?: (workerUrl: string, slug: string) => Promise<WorkerCapabilities>;
 };
 
-type WorkerCanonicalMetadataHydrationInput = {
+export type WorkerCanonicalMetadataHydrationInput = {
   account?: unknown;
   providerLike?: unknown;
   sessionConfig?: unknown;
@@ -61,6 +62,9 @@ export type WorkerCanonicalMetadataRow = {
   payload: UnknownRecord;
   storageRef: StorageRef;
   storageRefId: string;
+  /** Only set when an admin reads published wording for a correction. */
+  correctable?: boolean;
+  audienceKey?: string;
   // Server-recorded upload authority; absent stamps have ordinary precedence.
   uploadAuthority?: string | null;
 };
@@ -206,6 +210,7 @@ const readPayloadResourceId = (payload: UnknownRecord, resource: WorkerCanonical
 };
 
 type ListedStorageRef = {
+  metadata: UnknownRecord;
   createdAtMs: number;
   storageRef: StorageRef;
   uploadAuthority: string | null;
@@ -238,6 +243,7 @@ const normalizeListedStorageRef = (
   }
   const createdAtMs = Date.parse(readString(metadata.createdAt || storageRef.createdAt));
   return {
+    metadata,
     createdAtMs: Number.isFinite(createdAtMs) && createdAtMs > 0 ? createdAtMs : 0,
     storageRef,
     uploadAuthority: typeof metadata.uploadAuthority === 'string' ? metadata.uploadAuthority : null,
@@ -271,10 +277,11 @@ const payloadMatchesTarget = (
   );
 };
 
-const loadWorkerCanonicalMetadata = async (
+export const loadWorkerCanonicalMetadata = async (
   resource: WorkerCanonicalMetadataResource,
   input: WorkerCanonicalMetadataHydrationInput = {},
   deps: WorkerCanonicalMetadataHydrationDeps = {},
+  purpose: 'hydrate' | 'wording' = 'hydrate',
 ): Promise<WorkerCanonicalMetadataListing> => {
   const target = resolveWorkerCanonicalStorageTarget({
     sessionConfig: input.sessionConfig,
@@ -286,16 +293,24 @@ const loadWorkerCanonicalMetadata = async (
     account: input.account,
     providerLike: input.providerLike,
   };
+  // A valid invitation can return a successful, shorter list. Older questions
+  // can still require a sign-in, so use the member's authority from the start.
+  const readTarget = {
+    sessionSlug: target.sessionSlug,
+    sessionConfig: target.sessionConfig,
+    context,
+    workerUrl: target.workerUrl,
+    ...(input.account && (purpose === 'wording' || isKnownPrivateSession(target.workerUrl, target.sessionSlug))
+      ? { preferAnonymous: false }
+      : {}),
+  };
   const listedItems: UnknownRecord[] = [];
   const seenCursors = new Set<string>();
   let cursor: string | null = null;
 
   for (let pageIndex = 0; pageIndex < MAX_METADATA_LIST_PAGES; pageIndex += 1) {
     const page = await listPage({
-      sessionSlug: target.sessionSlug,
-      sessionConfig: target.sessionConfig,
-      context,
-      workerUrl: target.workerUrl,
+      ...readTarget,
       resource,
       cursor,
       limit: METADATA_LIST_PAGE_SIZE,
@@ -317,15 +332,18 @@ const loadWorkerCanonicalMetadata = async (
     }
   }
 
-  const cachedStorageRefIds = readCachedStorageRefIds(
-    resource,
-    input.sessionSlug,
-    resolveWorkerCanonicalCacheIdentity({
-      sessionConfig: target.sessionConfig,
-      sessionSlug: target.sessionSlug,
-      reader: input.account,
-    }),
-  );
+  const cachedStorageRefIds =
+    purpose === 'wording'
+      ? new Set<string>()
+      : readCachedStorageRefIds(
+          resource,
+          input.sessionSlug,
+          resolveWorkerCanonicalCacheIdentity({
+            sessionConfig: target.sessionConfig,
+            sessionSlug: target.sessionSlug,
+            reader: input.account,
+          }),
+        );
   const hiddenIds = new Set<string>();
   const uniqueItems: ListedStorageRef[] = [];
   const seenStorageRefs = new Set<string>();
@@ -343,7 +361,7 @@ const loadWorkerCanonicalMetadata = async (
   });
 
   const toRow = (
-    { createdAtMs, storageRef, uploadAuthority }: ListedStorageRef,
+    { createdAtMs, storageRef, uploadAuthority, metadata }: ListedStorageRef,
     payload: unknown,
   ): WorkerCanonicalMetadataRow | null => {
     if (!isRecord(payload) || !payloadMatchesTarget(payload, target)) return null;
@@ -358,6 +376,33 @@ const loadWorkerCanonicalMetadata = async (
     }
     const id = readPayloadResourceId(payload, resource);
     if (!id || hiddenIds.has(id)) return null;
+    if (purpose === 'wording') {
+      // Keep the original JSON. A cache row has extra compatibility fields
+      // that must never be written back to the session.
+      const access = isRecord(metadata.payloadAccessControl) ? metadata.payloadAccessControl : {};
+      const correctable =
+        uploadAuthority === 'admin' &&
+        metadata.resourceId === id &&
+        payload.id === id &&
+        metadata.encrypted === false &&
+        access.encryption === 'none' &&
+        ![payload, metadata, access].some((row) => row.groupIds || row.accessConditions || row.groupId) &&
+        typeof payload.prompt === 'string' &&
+        !!payload.prompt.trim() &&
+        questionPayloadMatchesId(input.sessionConfig)(id, payload) !== null;
+      const tags = Array.isArray(metadata.tags) ? metadata.tags.filter(isRecord) : [];
+      const audienceKey = readString(tags.find((tag) => tag.name === QUESTION_AUDIENCE_TAG)?.value);
+      return {
+        createdAtMs,
+        id,
+        payload,
+        storageRef,
+        storageRefId: storageRef.id,
+        uploadAuthority,
+        correctable,
+        audienceKey,
+      };
+    }
     const compatiblePayload = attachStorageRefCompatibilityFields(
       {
         ...payload,
@@ -382,12 +427,6 @@ const loadWorkerCanonicalMetadata = async (
   };
   // A Worker that reads up to a hundred items in one request gets them that way;
   // older Workers are read one item at a time, a few at once.
-  const readTarget = {
-    sessionSlug: target.sessionSlug,
-    sessionConfig: target.sessionConfig,
-    context,
-    workerUrl: target.workerUrl,
-  };
   const batched =
     uniqueItems.length > 0 &&
     (

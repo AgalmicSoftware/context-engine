@@ -16,6 +16,7 @@ import {
   readWorkerSessionAgentOptions,
   readWorkerShowsPublicNames,
   readWorkerTakesDataNote,
+  readWorkerTakesGroupAccess,
   readWorkerTakesFeedback,
   readWorkerTakesGptLive11,
   readWorkerTakesManualInput,
@@ -37,6 +38,7 @@ export type SessionSettingsWorker = {
   release: string;
   /** Whether it keeps AI draft text for admins; null while unknown, which leaves the setting as it is. */
   keepsDraftText: boolean | null;
+  takesGroupAccess: boolean;
   /** Whether it takes feedback about the app; an older one shows no Feedback section here or button on the session page. */
   takesFeedback: boolean;
   /** Whether it has the agent access switch. */
@@ -74,6 +76,7 @@ export type SessionSettingsWorker = {
 
 const UNKNOWN: SessionSettingsWorker = {
   release: '',
+  takesGroupAccess: false,
   keepsDraftText: null,
   takesFeedback: false,
   hasAgentSwitch: false,
@@ -111,6 +114,7 @@ export const useSessionSettingsWorker = (
         if (!stale) setWorker((prev) => ({ ...prev, [key]: value }));
       });
     read('release', readWorkerReleaseLabel);
+    read('takesGroupAccess', readWorkerTakesGroupAccess);
     read('keepsDraftText', readWorkerKeepsDraftText);
     read('takesFeedback', readWorkerTakesFeedback);
     read('keepsCards', readWorkerKeepsContextCards);

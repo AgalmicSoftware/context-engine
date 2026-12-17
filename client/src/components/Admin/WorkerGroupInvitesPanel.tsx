@@ -1,3 +1,4 @@
+import { keepNewGroupPassword, keepVerifiedGroupPassword } from '../../domains/worker/groupLinkCopies';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input, Label } from 'reactstrap';
 import {
@@ -24,6 +25,9 @@ import styles from './AdminPage.module.scss';
 import { displayLocale, tr, trPlural } from '../../utilities/i18n/translate';
 
 type Props = {
+  requiresProof?: boolean;
+  passwordVersion?: number;
+  account?: string;
   group: WorkerGroup;
   sessionId: string;
   sessionSlug: string;
@@ -269,7 +273,17 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
   );
 }
 
-function GroupPassword({ group, sessionId, sessionSlug, workerUrl, postSignedRequest, onGroupChanged }: Props) {
+function GroupPassword({
+  requiresProof,
+  passwordVersion,
+  account = '',
+  group,
+  sessionId,
+  sessionSlug,
+  workerUrl,
+  postSignedRequest,
+  onGroupChanged,
+}: Props) {
   // A group with no password starts with a generated one, the strong default; it is
   // selected on focus so the admin can type their own over it. A group that has one
   // starts empty, so the field never looks like the current password; so does one
@@ -281,13 +295,13 @@ function GroupPassword({ group, sessionId, sessionSlug, workerUrl, postSignedReq
     setPassword(next);
     setGenerated(next);
   };
-  const [revealed, setRevealed] = useState('');
+  const [revealed, setRevealed] = useState<{ password: string; savedInBrowser: boolean }>();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const problem = workerGroupPasswordProblem(password);
   const save = async () => {
     if (
-      group.passwordSet &&
+      group.passwordSet !== false &&
       !window.confirm(
         tr('Replace the password? The old one, and every link that carries it, stops working. Members stay.'),
       )
@@ -296,15 +310,25 @@ function GroupPassword({ group, sessionId, sessionSlug, workerUrl, postSignedReq
     setBusy(true);
     setStatus('');
     try {
+      const target = { sessionId, sessionSlug, workerUrl, account, postSignedRequest };
+      // A copy id means "set only if empty" on installed Workers. Only the
+      // confirmed replacement omits it and updates the proof cache after saving.
+      const replacing = group.passwordSet !== false;
+      const passwordCopyId = replacing ? undefined : await keepNewGroupPassword(target, group, password);
       const saved = await saveWorkerGroupPassword({
         password,
+        passwordCopyId,
         groupId: group.groupId,
         sessionId,
         sessionSlug,
         postSignedRequest,
       });
+      const savedInBrowser = replacing
+        ? !!requiresProof &&
+          (await keepVerifiedGroupPassword(target, { ...group, ...saved }, password).catch(() => false))
+        : Boolean(passwordCopyId);
       onGroupChanged(saved);
-      setRevealed(password);
+      setRevealed({ password, savedInBrowser });
       setPassword('');
     } catch (error) {
       setStatus(error instanceof Error ? error.message : tr('Could not set the password.'));
@@ -340,11 +364,13 @@ function GroupPassword({ group, sessionId, sessionSlug, workerUrl, postSignedReq
       {password && problem ? <div className={styles.panelSubtitle}>{problem}</div> : null}
       {revealed ? (
         <WorkerGroupPasswordReveal
+          key={passwordVersion}
           group={group}
-          password={revealed}
+          password={revealed.password}
+          savedInBrowser={revealed.savedInBrowser}
           sessionSlug={sessionSlug}
           workerUrl={workerUrl}
-          onDone={() => setRevealed('')}
+          onDone={() => setRevealed(undefined)}
         />
       ) : null}
       {status ? (

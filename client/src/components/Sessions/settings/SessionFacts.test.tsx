@@ -1,8 +1,10 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 
+import { rememberDirectorySession } from '../../../utilities/session/knownSessionsFile';
 import { SESSION_MODE_PRESET_IDS, cloneSessionModePreset } from '../../../utilities/session/sessionModeProfile';
 import {
+  buildSessionConsoleUrl,
   buildSessionAboutUrl,
   buildSessionFacts,
   describeSessionRole,
@@ -183,4 +185,19 @@ describe('SessionFactsCard', () => {
     expect(link.getAttribute('href')).toContain('/admin?sessionSlug=town-hall&worker=');
     await screen.findByText('Session Worker on Cloudflare · 0.9.61');
   });
+});
+
+it('shortens admin links only for the matching session and Worker', () => {
+  const sessionId = '0x' + 'b'.repeat(32);
+  const slug = 'registered-hall';
+  rememberDirectorySession(slug, { worker: WORKER, sessionId });
+  const config = workerConfig({ slug, sessionId, corsWorkerUrl: WORKER });
+  expect(new URL(buildSessionConsoleUrl(slug, config)).pathname).toBe('/session/registered-hall/admin');
+  for (const other of [
+    { sessionId: '0x' + 'c'.repeat(32) },
+    { sessionId: '' },
+    { corsWorkerUrl: 'https://other.example' },
+  ]) {
+    expect(new URL(buildSessionConsoleUrl(slug, { ...config, ...other })).pathname).toBe('/admin');
+  }
 });

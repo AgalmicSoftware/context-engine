@@ -1,8 +1,5 @@
-import {
-  publishWorkerCanonicalQuestions,
-  publishWorkerCanonicalSurvey,
-  resolveWorkerCanonicalAuthoringTarget,
-} from './workerCanonicalAuthoringPort';
+import { resolveWorkerCanonicalAuthoringTarget } from './workerCanonicalStorageTarget';
+import { publishWorkerCanonicalQuestions, publishWorkerCanonicalSurvey } from './workerCanonicalAuthoringPort';
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
 import { generateQuestionId } from '../../utilities/shared/questionUtils.mjs';
 
@@ -402,6 +399,33 @@ describe('workerCanonicalAuthoringPort in a session with random question IDs', (
   type Deps = NonNullable<Parameters<typeof publishWorkerCanonicalQuestions>[1]>;
   const publish = (questions: unknown[], uploadData: Deps['uploadData'], sessionConfig = randomIdsConfig()) =>
     publishWorkerCanonicalQuestions({ questions, sessionConfig, sessionSlug: 'worker-session' }, { uploadData });
+
+  it('marks newly published group questions with their audience without overriding the Worker’s upload rule', async () => {
+    const config = randomIdsConfig();
+    const policy = {
+      gate: 'role_gate',
+      encryption: 'none',
+      accessConditions: {
+        match: 'any',
+        conditions: [
+          { kind: 'worker_role', role: 'admin' },
+          { kind: 'worker_group', groupIds: ['east'] },
+        ],
+      },
+    };
+    config.sessionModeProfile.results.visibility = 'participant_aggregate';
+    config.sessionModeProfile.export.scope = 'admin_raw';
+    config.sessionModeProfile.storage.payloadAccessControl = policy;
+    config.storageProfile.payloadAccessControl = { ...policy, mode: 'worker_sbt_gate' };
+    const uploadData = jest.fn().mockResolvedValue(storedAs('cf_question'));
+    await publish([{ id: hash('a'), prompt: 'Do we need more benches?', type: 'binary' }], uploadData, config);
+    const options = uploadData.mock.calls[0][2];
+    expect(options.tags).toContainEqual({
+      name: 'CE-QuestionAudience',
+      value: expect.stringMatching(/^0x[0-9a-f]{64}$/),
+    });
+    expect(options).not.toHaveProperty('accessConditions');
+  });
 
   it('sends a readable question with its content hash and a locked one with none', async () => {
     const uploadData = jest.fn().mockResolvedValue(storedAs('cf_question'));

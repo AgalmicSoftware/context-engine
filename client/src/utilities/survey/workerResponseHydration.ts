@@ -16,7 +16,7 @@ import { isWorkerSignInNeededError } from '../worker/workerAuth';
 import { isWorkerCanonicalSessionConfig } from '../session/sessionCapabilityProjection';
 import { canonicalizeSessionSlug } from '../session/canonicalSessionContext';
 import { normalizeWorkerCanonicalSessionIdHex } from '../session/sessionWorkerDiscovery';
-import { resolveWorkerCanonicalStorageTarget } from '../../domains/surveys/workerCanonicalAuthoringPort';
+import { resolveWorkerCanonicalStorageTarget } from '../../domains/surveys/workerCanonicalStorageTarget';
 import {
   WORKER_CANONICAL_CACHE_SCOPE_KEY,
   type WorkerCanonicalCacheIdentity,

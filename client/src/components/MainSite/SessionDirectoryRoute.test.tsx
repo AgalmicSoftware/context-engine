@@ -40,3 +40,20 @@ test('an existing registry session works offline without querying the directory'
   expect(screen.getByLabelText('Answer')).toBeVisible();
   expect(global.fetch).not.toHaveBeenCalled();
 });
+
+test('group admin links without a Worker find the named directory session', async () => {
+  global.fetch = jest.fn().mockResolvedValue({
+    status: 200,
+    json: async () => ({ worker: 'https://town.team.workers.dev', sessionId: '0x' + '45'.repeat(16) }),
+  });
+  render(
+    <SessionDirectoryRoute path="/group/volunteers/admin" search="?sessionSlug=registered-town">
+      <span>Group tools</span>
+    </SessionDirectoryRoute>,
+  );
+  expect(await screen.findByText('Group tools')).toBeVisible();
+  expect(global.fetch).toHaveBeenCalledWith(
+    '/session-directory/v1/sessions/registered-town',
+    expect.objectContaining({ method: 'GET' }),
+  );
+});

@@ -156,6 +156,9 @@ const sources = new Map<string, SessionNamesSource>();
  * since a Worker that keeps names must not be taken for one that doesn't.
  */
 export const resolveSessionNamesSource = async (options: SessionNamesOptions): Promise<SessionNamesSource | null> => {
+  // While the Worker is only showing a sign-in screen there is no names
+  // directory to read, even for a locally connected account.
+  if (asRecord(options.sessionConfig).privateSession) return NAMES_OFF;
   const base = getUsableSessionWorkerUrl({
     slug: options.sessionSlug,
     sessionConfig: options.sessionConfig,

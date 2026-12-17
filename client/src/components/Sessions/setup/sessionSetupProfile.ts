@@ -9,6 +9,9 @@ import {
   type SessionModeResultsVisibility,
 } from '../../../utilities/session/sessionModeProfile';
 
+import { hasGroupAccessRule, sessionAccessGroups } from '../../../utilities/session/sessionGroupAccess';
+export { hasGroupAccessRule, sessionAccessGroups };
+
 // The quick path's profile: Worker-canonical, passkey-first, optional surfaces off,
 // unencrypted answers, and every answer shown to signed-in session members. Every
 // option on the page edits a copy of it.
@@ -75,8 +78,26 @@ const hasSbtRule = (profile: SessionModeProfile): boolean =>
     document?.conditions?.some((condition) => condition.kind === 'sbt_onchain'),
   );
 
+export const setSessionAccessGroups = (profile: SessionModeProfile, ids: string[]) => {
+  if (sessionAccessGroups(profile) === null) return;
+  profile.storage.payloadAccessControl = ids.length
+    ? {
+        gate: 'role_gate',
+        encryption: 'none',
+        accessConditions: {
+          match: 'any',
+          conditions: [
+            { kind: 'worker_role', role: 'admin' },
+            { kind: 'worker_group', groupIds: [...new Set(ids)] },
+          ],
+        },
+      }
+    : defaultCloudflarePayloadAccess(profile);
+};
+
 // Public results are offered only for unencrypted answers.
-export const supportsPublicResults = (profile: SessionModeProfile): boolean => profile.encryption.mode === 'none';
+export const supportsPublicResults = (profile: SessionModeProfile): boolean =>
+  profile.encryption.mode === 'none' && !hasGroupAccessRule(profile);
 
 // Only the Session Worker can hold answers to signed-in members.
 export const supportsMemberResults = (profile: SessionModeProfile): boolean =>
@@ -123,6 +144,7 @@ const clearUnusedChain = (profile: SessionModeProfile) => {
 };
 
 export const setResultsVisibility = (profile: SessionModeProfile, visibility: SessionModeResultsVisibility) => {
+  if (visibility === PUBLIC_RESULTS && hasGroupAccessRule(profile)) return;
   profile.results.visibility = visibility;
   if (visibility === PUBLIC_RESULTS && profile.storage.backend === 'cloudflare' && supportsPublicResults(profile)) {
     profile.storage.payloadAccessControl = { gate: 'none', encryption: 'none' };

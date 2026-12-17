@@ -1,3 +1,4 @@
+import { groupInvitePolicy } from '../../utilities/session/sessionGroupAccess';
 import { useEffect, useState, type ReactNode } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCopy, faExclamationCircle } from '@fortawesome/free-solid-svg-icons';
@@ -117,6 +118,8 @@ const AdminOverview = ({
   const prompts = loaded?.prompts;
   const groupList = loaded?.groups;
   const questionCount = loaded?.questionCount;
+  const invites = groupInvitePolicy(sessionConfig);
+  const canCopy = (group: WorkerGroup) => group.joinMode === 'open' && invites.admits(group.groupId);
   const admins = listConsoleAdmins(sessionConfig);
   const models = record(record(record(sessionConfig).ai).models);
   const model = (role: string) => String(record(models[role]).model || '').trim() || tr('Default');
@@ -234,12 +237,10 @@ const AdminOverview = ({
           {prompts && prompts.length > SHOWN ? (
             <p className={styles.muted}>{tr('+ {count} more', { count: prompts.length - SHOWN })}</p>
           ) : null}
-          {sessionUrl ? (
-            <p className={styles.muted}>
-              <a href={sessionUrl} data-app-link>
-                {tr('Edit questions on the session page')}
-              </a>
-            </p>
+          {canReadCounts && workerUrl && questionCount !== 0 ? (
+            <button type="button" className={styles.button} onClick={() => onShow('content', 'questions')}>
+              {tr('Manage published questions')}
+            </button>
           ) : null}
         </section>
 
@@ -285,15 +286,13 @@ const AdminOverview = ({
                     type="button"
                     className={styles.button}
                     aria-label={
-                      group.joinMode === 'open'
+                      canCopy(group)
                         ? tr('Copy the link to {group}', { group: group.label })
                         : tr('Manage access') + ' · ' + group.label
                     }
-                    onClick={() =>
-                      group.joinMode === 'open' ? void copyGroupLink(group) : onShow('content', 'groups')
-                    }
+                    onClick={() => (canCopy(group) ? void copyGroupLink(group) : onShow('content', 'groups'))}
                   >
-                    {group.joinMode === 'open' ? (
+                    {canCopy(group) ? (
                       <>
                         {tr('Copy')} <FontAwesomeIcon icon={faCopy} />
                       </>

@@ -1612,6 +1612,7 @@ class UserPage extends Component<any, any> {
 
   sessionNamesKey = (): string => {
     const options = this.sessionNamesOptions();
+    if ((options.sessionConfig as { privateSession?: unknown } | null)?.privateSession) return '';
     const workerUrl = options.sessionSlug
       ? getUsableSessionWorkerUrl({
           slug: options.sessionSlug,

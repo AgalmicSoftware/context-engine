@@ -29,6 +29,7 @@ import {
   MEMBER_RESULTS,
   PUBLIC_RESULTS,
   effectiveEnvelopeConditions,
+  hasGroupAccessRule,
   isSessionModeProfile,
   setEncryptionMode,
   setEnvelopeConditions,
@@ -247,7 +248,8 @@ export const summarizeAccess = (draft: SetupSectionProps['draft']): string => {
     profile.encryption.mode === 'none'
       ? tr('not encrypted')
       : tr('encrypted by {method}', { method: ENCRYPTION_LABELS[profile.encryption.mode] });
-  return `${tr('{methods} sign-in', { methods: signInMethods(profile) })} · ${encryption}`;
+  const summary = tr('{methods} sign-in', { methods: signInMethods(profile) }) + ' · ' + encryption;
+  return hasGroupAccessRule(profile) ? tr('Group access') + ' · ' + summary : summary;
 };
 
 const PERMISSION_LABELS: Record<string, string> = { worker_roles: tr('Session roles'), sbt_onchain: tr('SBT holders') };
@@ -440,6 +442,7 @@ const EnvelopeRules = ({
 
 type AccessProps = PolicyProps & {
   /** On-chain sessions: the SBT gates panel. */
+  groupAccess?: React.ReactNode;
   gates?: React.ReactNode;
   /** True where this site offers Google sign-in and the session's Worker keeps the choice to leave it out. */
   googleSignInSupported?: boolean;
@@ -455,6 +458,7 @@ export const SetupAccessSection = ({
   conflicts,
   editProfile,
   registryChainId,
+  groupAccess = null,
   gates = null,
   googleSignInSupported = false,
   googleSignInSiteConfigured = true,
@@ -503,6 +507,7 @@ export const SetupAccessSection = ({
             : tr('This site has no Google sign-in configured.')}
         </p>
       ) : null}
+      {groupAccess}
       <SetupFact
         id="ce-setup-permissions"
         label={tr('Permissions')}
@@ -547,6 +552,7 @@ export const SetupAccessSection = ({
           type="select"
           value={profile.encryption.mode}
           aria-describedby={setupHelpId('ce-setup-encryption')}
+          disabled={mode === 'edit' && hasGroupAccessRule(profile) && profile.encryption.mode === 'none'}
           data-testid={E2E_TESTIDS.SETUP_ENCRYPTION}
           onChange={(event) => editProfile((next) => setEncryptionMode(next, event.target.value, registryChainId))}
         >

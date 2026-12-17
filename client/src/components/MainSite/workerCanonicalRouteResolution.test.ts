@@ -10,7 +10,7 @@ import { sessionRegistryReadsPort } from '../../domains/sessions/registry/sessio
 import type { WorkerCanonicalRouteController } from './workerCanonicalRouteController';
 import { upsertWorkerCanonicalSessionBootstrap } from '../../utilities/session/sessionWorkerConfigCache';
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
-import { KNOWN_SESSION_CONFIGS } from '../../utilities/session/knownSessionsFile';
+import { KNOWN_SESSION_CONFIGS, rememberDirectorySession } from '../../utilities/session/knownSessionsFile';
 import { getSessionEntryRedirect } from './sessionEntryRedirect';
 
 const FIXTURE_SLUG = 'fixture-session';
@@ -488,6 +488,59 @@ describe('workerCanonicalRouteResolution', () => {
       );
 
       expect(result).toMatchObject({ kind: 'bootstrap', sessionConfig: null, expectedSessionId: FIXTURE_SESSION_ID });
+    });
+  });
+
+  it('pins the directory or bundled session before showing the admin console', () => {
+    rememberDirectorySession('registered-room', { worker: FIXTURE_WORKER, sessionId: FIXTURE_SESSION_ID });
+    for (const slug of ['registered-room', FIXTURE_SLUG]) {
+      const route = { fullPath: '/session/' + slug + '/admin/', searchStr: '?part=content&open=groups', controller };
+      expect(resolveMainSiteAdminWorkerRoute(route)).toMatchObject({
+        kind: 'bootstrap',
+        workerOrigin: FIXTURE_WORKER,
+        workerSessionSlug: slug,
+        expectedSessionId: FIXTURE_SESSION_ID,
+      });
+      const verified = { ...controller, hasVerifiedRoute: () => true };
+      const config = { slug, sessionId: FIXTURE_SESSION_ID, corsWorkerUrl: FIXTURE_WORKER };
+      expect(
+        resolveMainSiteAdminWorkerRoute({ ...route, controller: verified, getVerifiedConfig: () => config }),
+      ).toMatchObject({
+        kind: 'verified',
+        sessionConfig: config,
+      });
+      expect(
+        resolveMainSiteAdminWorkerRoute({
+          ...route,
+          controller: verified,
+          getVerifiedConfig: () => ({ ...config, sessionId: '0x' + 'c'.repeat(32) }),
+        }),
+      ).toMatchObject({
+        kind: 'bootstrap',
+        sessionConfig: null,
+        expectedSessionId: FIXTURE_SESSION_ID,
+      });
+      for (const searchStr of [
+        '?worker=https://other.example',
+        '?sessionSlug=other',
+        '?sessionID=other',
+        '?chainId=1',
+      ]) {
+        expect(resolveMainSiteAdminWorkerRoute({ ...route, searchStr }).kind).toBe('error');
+      }
+    }
+    const missing = { fullPath: '/session/unknown-room/admin', searchStr: '', controller };
+    expect(resolveMainSiteAdminWorkerRoute(missing).kind).toBe('error');
+    expect(
+      resolveMainSiteAdminWorkerRoute({
+        ...missing,
+        fullPath: '/admin',
+        searchStr: '?sessionSlug=unknown-room&worker=' + encodeURIComponent(FIXTURE_WORKER),
+      }),
+    ).toMatchObject({
+      kind: 'bootstrap',
+      workerOrigin: FIXTURE_WORKER,
+      workerSessionSlug: 'unknown-room',
     });
   });
 
