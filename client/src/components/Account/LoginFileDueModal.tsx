@@ -14,6 +14,7 @@ import {
   readGoogleKeptAccount,
   rememberGoogleKeptAccount,
 } from '../../utilities/session/googleSignIn';
+import { startGoogleTabSignIn } from '../../utilities/session/googleTab';
 import { tr } from '../../utilities/i18n/translate';
 import { trRich } from '../../utilities/i18n/translateRich';
 
@@ -72,6 +73,17 @@ const LoginFileDueModal = ({ account, onSignedIn, onClose }: LoginFileDueModalPr
   useEffect(() => () => googleRequest.current?.abort(), []);
   const signInWithGoogle = async () => {
     const googleWindow = openGoogleWindow();
+    if (!googleWindow && googleAccount) {
+      // Leave an in-progress Submit alone. The tab can restore answers but must never submit on return.
+      if (!window.confirm(tr('Open Google in this tab? Review your answers and press Submit again when you return.')))
+        return;
+      try {
+        startGoogleTabSignIn(googleClientId(), undefined, googleAccount);
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : tr('Google did not sign you in. Try again.'));
+      }
+      return;
+    }
     const request = new AbortController();
     googleRequest.current = request;
     setBusy(true);

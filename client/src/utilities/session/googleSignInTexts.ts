@@ -5,6 +5,7 @@
 // log-in window can tell these from a passkey's own errors without loading it.
 export type GoogleSignInReason =
   | 'window_blocked'
+  | 'storage_unavailable'
   | 'cancelled'
   | 'timed_out'
   | 'refused'
@@ -14,6 +15,7 @@ export type GoogleSignInReason =
   | 'no_file';
 
 export const GOOGLE_SIGN_IN_TEXT: Record<GoogleSignInReason, string> = {
+  storage_unavailable: 'Google sign-in needs storage for this tab. Allow site data or choose another way to sign in.',
   window_blocked: 'Your browser blocked the Google window. Allow pop-ups for this site, then try again.',
   cancelled: 'Google sign-in was stopped.',
   timed_out: 'Google did not answer. Try again.',

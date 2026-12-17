@@ -904,32 +904,35 @@ describe('PasskeyEoaWalletClient', () => {
     expect(client.isUnlocked()).toBe(true);
   });
 
-  it('routes passkey provider balance reads through the cached read provider', async () => {
-    const readProvider = {
-      getBalance: jest.fn().mockResolvedValue(ethers.BigNumber.from(5)),
-    };
-    const readProviderFactory = jest.fn((_chainId?: number) => readProvider);
-    const client = new PasskeyEoaWalletClient({
-      config: derivedConfig,
-      storage: createMemoryWalletStorage(),
-      credentials: makeCredentials(),
-      sessionClient: makeSessionClient(),
-      readProviderFactory,
-      privateKeyFactory: () => {
-        throw new Error('derived mode must not generate a random key');
-      },
-    });
+  it.each([false, true])(
+    'routes balance reads through the cached read provider (loaded on demand = %s)',
+    async (lazy) => {
+      const readProvider = {
+        getBalance: jest.fn().mockResolvedValue(ethers.BigNumber.from(5)),
+      };
+      const readProviderFactory = jest.fn((_chainId?: number) => (lazy ? Promise.resolve(readProvider) : readProvider));
+      const client = new PasskeyEoaWalletClient({
+        config: derivedConfig,
+        storage: createMemoryWalletStorage(),
+        credentials: makeCredentials(),
+        sessionClient: makeSessionClient(),
+        readProviderFactory,
+        privateKeyFactory: () => {
+          throw new Error('derived mode must not generate a random key');
+        },
+      });
 
-    await expect(
-      client.request({
-        method: 'eth_getBalance',
-        params: [ADDRESS, 'latest'],
-      }),
-    ).resolves.toBe('0x5');
+      await expect(
+        client.request({
+          method: 'eth_getBalance',
+          params: [ADDRESS, 'latest'],
+        }),
+      ).resolves.toBe('0x5');
 
-    expect(readProviderFactory).toHaveBeenCalledWith(11155420);
-    expect(readProvider.getBalance).toHaveBeenCalledWith(ADDRESS, 'latest');
-  });
+      expect(readProviderFactory).toHaveBeenCalledWith(11155420);
+      expect(readProvider.getBalance).toHaveBeenCalledWith(ADDRESS, 'latest');
+    },
+  );
 
   it('falls back through cached read provider configs for unsupported raw read methods', async () => {
     const firstProvider = {

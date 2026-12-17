@@ -3,6 +3,14 @@ import { createLoginPasskeyActions, type LoginPasskeyActionsDeps } from './login
 const ADDRESS = '0x00000000000000000000000000000000000000aa';
 const mockSignInWithGoogle = jest.fn();
 const mockOpenGoogleWindow = jest.fn();
+const mockStartInTab = jest.fn();
+const mockPreferTab = jest.fn();
+const mockEditor = jest.fn();
+jest.mock('../../utilities/session/googleTab', () => ({
+  googleTabMayLoseEdits: () => mockEditor(),
+  preferGoogleTab: () => mockPreferTab(),
+  startGoogleTabSignIn: (...args: unknown[]) => mockStartInTab(...args),
+}));
 const mockCloseGoogleWindow = jest.fn();
 const mockRemember = jest.fn();
 const mockForget = jest.fn();
@@ -51,9 +59,38 @@ const makeActions = () => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockKept = null;
+  mockPreferTab.mockReturnValue(false);
+  mockEditor.mockReturnValue(false);
 });
 
 describe('Continue with Google, in the log-in window', () => {
+  it.each([true, false])('starts in the same tab on a phone or a blocked popup (mobile = %s)', async (mobile) => {
+    mockPreferTab.mockReturnValue(mobile);
+    mockOpenGoogleWindow.mockReturnValue(null);
+    const { actions, deps } = makeActions();
+    await actions.handleGoogleSignIn();
+    expect(mockOpenGoogleWindow).toHaveBeenCalledTimes(mobile ? 0 : 1);
+    expect(mockStartInTab).toHaveBeenCalledWith('client-1');
+    expect(mockSignInWithGoogle).not.toHaveBeenCalled();
+    expect(deps.changeAccount).not.toHaveBeenCalled();
+    expect(deps.updateLoginInfo).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('only leaves a blocked editor when confirmed (%s)', async (approved) => {
+    mockEditor.mockReturnValue(true);
+    mockOpenGoogleWindow.mockReturnValue(null);
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(approved);
+    try {
+      const { actions, deps } = makeActions();
+      await expect(actions.handleGoogleSignIn()).resolves.toBe(false);
+      expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/keys.*files.*unsaved/));
+      expect(mockStartInTab).toHaveBeenCalledTimes(approved ? 1 : 0);
+      expect(deps.changeAccount).not.toHaveBeenCalled();
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
   it("opens Google's window in the press, signs in as a login file does, and remembers the email", async () => {
     const googleWindow = { name: 'google' };
     mockOpenGoogleWindow.mockReturnValue(googleWindow);

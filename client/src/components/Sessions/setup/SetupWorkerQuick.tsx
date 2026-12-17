@@ -17,6 +17,7 @@ type SetupWorkerQuickProps = {
   deployStatus: string;
   deployStatusIsError: boolean;
   deployDisabled: boolean;
+  onSignIn?: () => void;
   /** Deploys before Create, to check the Worker first. Create deploys anyway. */
   onDeploy: () => void;
 };
@@ -31,6 +32,7 @@ const SetupWorkerQuick = ({
   deployStatus,
   deployStatusIsError,
   deployDisabled,
+  onSignIn,
   onDeploy,
 }: SetupWorkerQuickProps): React.ReactElement => (
   <>
@@ -42,6 +44,11 @@ const SetupWorkerQuick = ({
       </p>
     ) : (
       <>
+        {onSignIn && !token && (
+          <button type="button" className={styles.button} onClick={onSignIn} data-testid="ce-setup-sign-in-early">
+            {tr('Sign in before entering keys')}
+          </button>
+        )}
         <SetupField
           inline
           id="ce-setup-cloudflare-token"

@@ -53,6 +53,8 @@ export const startupPreloadPlugin = () => ({
   transformIndexHtml: {
     enforce: 'post',
     transform: (html, ctx) =>
-      ctx.bundle ? addStartupPreloads(html, { bundle: ctx.bundle, entryFileName: ctx.chunk?.fileName }) : html,
+      ctx.bundle && ctx.path === '/index.html'
+        ? addStartupPreloads(html, { bundle: ctx.bundle, entryFileName: ctx.chunk?.fileName })
+        : html,
   },
 });

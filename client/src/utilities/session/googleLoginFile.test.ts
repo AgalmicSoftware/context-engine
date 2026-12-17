@@ -1,6 +1,9 @@
+import { takeGoogleAnswer, sendGooglePopupReply } from './googleOAuth';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createLoginFile, openLoginFile } from '../../wallet/keystore/loginFile';
+import { rememberGoogleKeptAccount, readGoogleKeptAccount, forgetGoogleKeptAccount } from './googleSignIn';
+import { startGoogleTabSignIn } from './googleTab';
+import { createLoginFile, openLoginFile, LoginFileOtherAccountError } from '../../wallet/keystore/loginFile';
 import {
   GOOGLE_CALLBACK_PATH,
   GOOGLE_CHANNEL,
@@ -328,6 +331,46 @@ describe('signing in with Google', () => {
     expect(drive.calls.every(({ url }) => new URL(url).hostname === 'www.googleapis.com')).toBe(true);
   });
 
+  it.each(['missing', 'different'])(
+    'offers a new account choice after a %s Google file on renewal',
+    async (failure) => {
+      const previous = global.fetch;
+      const expectedAddress = '0x' + '1'.repeat(40);
+      try {
+        rememberGoogleKeptAccount({ address: expectedAddress, email: '[redacted-email]' });
+        const drive = makeDrive(
+          failure === 'missing' ? [] : [{ id: 'a', createdTime: '2026-12-14T10:00:01Z', text: createLoginFile().text }],
+        );
+        global.fetch = drive.fetchImpl as typeof fetch;
+        const signInWithLoginFile = jest.fn(async () => {
+          throw new LoginFileOtherAccountError();
+        });
+        await expect(
+          signInWithGoogle({
+            expectedAddress,
+            tabAnswer: { accessToken: 'synthetic', scope: FOLDER_SCOPE },
+            signInWithLoginFile,
+          }),
+        ).rejects.toMatchObject({ reason: 'no_file' });
+        expect(drive.calls.every((call) => call.method === 'GET')).toBe(true);
+        expect(signInWithLoginFile).toHaveBeenCalledTimes(failure === 'missing' ? 0 : 1);
+        let target = '';
+        startGoogleTabSignIn(
+          'test',
+          (link) => {
+            target = link;
+          },
+          readGoogleKeptAccount(expectedAddress)!,
+        );
+        expect(new URL(target).searchParams.get('prompt')).toBe('select_account');
+        expect(new URL(target).searchParams.has('login_hint')).toBe(false);
+      } finally {
+        global.fetch = previous;
+        sessionStorage.clear();
+        forgetGoogleKeptAccount();
+      }
+    },
+  );
   it('makes no file where the page already shows an account, and passes that account to the wallet', async () => {
     const drive = makeDrive();
     const signInWithLoginFile = jest.fn();
@@ -403,30 +446,29 @@ describe('signing in with Google', () => {
 });
 
 describe("the page Google's window comes back to", () => {
-  const script = fs.readFileSync(path.resolve(__dirname, '../../../public/oauth/google-callback.js'), 'utf8');
-  const html = fs.readFileSync(path.resolve(__dirname, '../../../public/oauth/google-callback.html'), 'utf8');
+  const html = fs.readFileSync(path.resolve(__dirname, '../../../oauth/google-callback.html'), 'utf8');
 
-  it('hands the answer to the tab that asked, takes it out of its address, and closes', () => {
+  it('takes the answer out of the address before replying to the window that asked', () => {
     const listener = new FakeChannel(GOOGLE_CHANNEL);
     const heard: unknown[] = [];
     listener.onmessage = ({ data }) => heard.push(data);
     const page = {
       location: { hash: `#state=abc&access_token=token-1&scope=${FOLDER_SCOPE}`, pathname: '/x' },
       history: { replaceState: jest.fn() },
-      close: jest.fn(),
     };
-    new Function('window', 'BroadcastChannel', 'URLSearchParams', script)(page, FakeChannel, URLSearchParams);
-    expect(heard).toEqual([{ state: 'abc', accessToken: 'token-1', scope: FOLDER_SCOPE, error: '' }]);
+    const answer = takeGoogleAnswer(page as unknown as Window);
     expect(page.history.replaceState).toHaveBeenCalledWith(null, '', '/x');
-    expect(page.close).toHaveBeenCalled();
+    sendGooglePopupReply(answer);
+    expect(heard).toEqual([{ state: 'abc', accessToken: 'token-1', scope: FOLDER_SCOPE, error: '' }]);
   });
 
-  it('runs one script file of the site itself, and none written into the page', () => {
-    // The site's Content-Security-Policy runs no script written into a page.
-    expect(html.match(/<script\b[^>]*>/g)).toEqual(['<script src="/oauth/google-callback.js">']);
+  it('runs only the dedicated callback entry, without inline or third-party scripts', () => {
+    expect(html.match(/<script\b[^>]*>/g)).toEqual([
+      '<script type="module" src="/src/utilities/session/googleCallback.ts">',
+    ]);
     expect(html).not.toMatch(/\son[a-z]+=/i);
+    expect(html).toContain('name="referrer" content="no-referrer"');
     expect(GOOGLE_CALLBACK_PATH).toBe('/oauth/google-callback.html');
-    expect(script).toContain(`'${GOOGLE_CHANNEL}'`);
   });
 });
 

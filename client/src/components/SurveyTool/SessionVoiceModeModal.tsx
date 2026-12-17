@@ -15,6 +15,8 @@ import SessionVoiceModeChooser, { SessionVoiceModeHelp } from './SessionVoiceMod
 import SessionVoicePrefillCard from './SessionVoicePrefillCard';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { VOICE_DIALOG_NOTICE_SLOT_ID } from '../../utilities/ui/voiceDialogNoticeSlot';
+import { GOOGLE_INTERVIEW_RETURN } from '../../utilities/session/googleTab';
+import { WAIT_MS } from '../../utilities/session/googleOAuth';
 import { useKeptRecording } from '../../utilities/audio/useRecordingChunkQueue';
 import { orderInterviewQuestionPool } from './sessionInterviewQuestionOrder';
 import { normalizeInterviewSettings } from '../../../../shared/interviewSettings.mjs';
@@ -100,18 +102,40 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
   // under review here, and a link carrying different evidence starts afresh.
   const sessionSlug = props.sessionSlug || '';
   const owner = keptReviewOwner(props.account, Boolean(props.loginComplete));
+  const scope = JSON.stringify([sessionSlug, props.sessionConfig?.sessionId, props.workerUrl]);
+  // Only the tab and account that just completed Google sign-in may offer its active signed-out review.
+  const [returning] = useState(() => {
+    try {
+      const entry = JSON.parse(sessionStorage.getItem(GOOGLE_INTERVIEW_RETURN) || 'null');
+      const age = Date.now() - entry?.started;
+      if (typeof entry?.scope === 'string' && age >= 0 && age < WAIT_MS)
+        return entry as { scope: string; since: number; account: string; started: number };
+    } catch {
+      /* Tab storage may be disabled. */
+    }
+    return null;
+  });
+  useEffect(() => {
+    if (returning?.scope !== scope || owner === 'browser') return;
+    try {
+      sessionStorage.removeItem(GOOGLE_INTERVIEW_RETURN);
+    } catch {
+      /* No persistent fallback. */
+    }
+  }, [returning, scope, owner]);
   // Whether a kept review belongs with what is open now: a code, or a link with other evidence, is a new interview.
   const fitsLink = (kept: RestoredReview) =>
     !claim && (!prefillPacket || JSON.stringify(kept.review.packet) === JSON.stringify(prefillPacket));
-  // Answers copied from a browser where sign-in failed arrive as a signed-out review. On a phone already signed in
-  // it is still offered, asking first, while the account has none of its own; an ordinary signed-out review is not.
-  const copiedReview = () => {
-    const found = owner === 'browser' ? null : readKeptReview(sessionSlug, 'browser');
-    return found?.copied ? found : null;
-  };
+  // A copied review normally gives way to an account's own one. After signing in from an open
+  // interview, offer that exact tab's changes first. If both drafts exist, let the person choose.
+  const afterGoogle = returning?.scope === scope && owner === 'account:' + returning.account;
   const readKept = () => {
     if (!sessionSlug) return null;
-    const kept = claim ? null : readKeptReview(sessionSlug, owner) || copiedReview();
+    const now = Date.now();
+    const current = afterGoogle && now - returning.started < WAIT_MS;
+    const local = claim || owner === 'browser' ? null : readKeptReview(sessionSlug, 'browser', now, current);
+    if (current && local && local.since === returning.since && fitsLink(local)) return { ...local, copied: true };
+    const kept = claim ? null : readKeptReview(sessionSlug, owner, now, current) || (local?.copied ? local : null);
     if (kept && fitsLink(kept)) return kept;
     // A phone may be shared: a new interview from a link or a code ends the one kept signed out on it.
     if (owner === 'browser' && (claim || prefillPacket)) clearKeptReview(sessionSlug, 'browser');
@@ -124,17 +148,25 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
   // One kept signed out may be someone else's, so nothing of it shows until they choose to continue it.
   const [continued, setContinued] = useState<RestoredReview | null>(null);
   const askFirst = restored?.owner === 'browser' && continued !== restored;
+  const alternative = useMemo(
+    () => (askFirst && afterGoogle ? readKeptReview(sessionSlug, owner) : null),
+    [askFirst, afterGoogle, owner, sessionSlug],
+  );
+  const chooseAccountDraft = () => {
+    clearKeptReview(sessionSlug, 'browser');
+    setKeptReview(alternative);
+  };
   // Whose key holds the review on screen, which the panel updates as it keeps it.
   const keptForRef = useRef('');
   // App navigation unmounts the dialog without pagehide. Flush here, since
   // replacing just the inner panel can mean an intentional discard or new link.
   const flushOnExit = useRef<(() => void) | null>(null);
   React.useLayoutEffect(() => () => flushOnExit.current?.(), []);
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     // One kept for another account is never left on screen; it stays kept for them. Signing in keeps your own.
     const holder = keptForRef.current || keptReview?.owner || '';
     // Signing in before choosing leaves the signed-out one unshown, and looks for the account's own.
-    if (askFirst && owner !== 'browser') setKeptReview(readKept());
+    if (afterGoogle || (askFirst && owner !== 'browser')) setKeptReview(readKept());
     else if ((keptReview || owner !== 'browser') && holder && holder !== owner && holder !== 'browser') {
       flushOnExit.current = null;
       keptForRef.current = '';
@@ -146,7 +178,7 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
     }
     // Only a change of who is signed in, or of session, looks again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [owner, sessionSlug]);
+  }, [owner, sessionSlug, afterGoogle]);
   // A code scanned, or a link with other evidence opened, starts a new interview, which ends the kept one.
   useEffect(() => {
     if (keptReview && !restored) {
@@ -261,18 +293,22 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
                   </span>
                 </ModalHeader>
                 <ModalBody>
-                  <p>{tr('This device has an unsubmitted interview review.')}</p>
+                  <p>
+                    {alternative
+                      ? tr('You have two interview drafts. Choose one to keep. The other will be discarded.')
+                      : tr('This device has an unsubmitted interview review.')}
+                  </p>
                   <div className={styles.sessionInterviewActions}>
                     <Button color="primary" onClick={() => setContinued(restored)}>
-                      {tr('Continue it')}
+                      {alternative ? tr('Keep this tab’s draft') : tr('Continue it')}
                     </Button>
                     <Button
                       color="secondary"
                       outline
                       className={styles.sessionInterviewKeptDiscard}
-                      onClick={leaveInterview}
+                      onClick={alternative ? chooseAccountDraft : leaveInterview}
                     >
-                      {tr('Discard and start fresh')}
+                      {alternative ? tr('Keep account draft') : tr('Discard and start fresh')}
                     </Button>
                   </div>
                 </ModalBody>
@@ -281,7 +317,7 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
               <>
                 <VoiceModeUnjoinedGroupsContext.Provider value={setGroupsUnjoined}>
                   <KeptInterviewReviewContext.Provider
-                    value={{ sessionSlug, owner, restored, keptFor: keptForRef, flushOnExit }}
+                    value={{ sessionSlug, scope, owner, restored, keptFor: keptForRef, flushOnExit }}
                   >
                     <SessionInterviewPanel
                       key={`${interviewKey}:${prefillIdentity}:${restored ? 'kept' : ''}`}

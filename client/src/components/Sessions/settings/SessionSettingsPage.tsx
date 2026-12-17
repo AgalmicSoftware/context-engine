@@ -82,6 +82,7 @@ import { AnalysisCardChoice } from '../setup/SetupAiSection';
 import SettingsResultsAdminsField from './SettingsResultsAdminsField';
 import SessionColorSchemeScope from '../../MainSite/SessionColorSchemeScope';
 import { tr } from '../../../utilities/i18n/translate';
+import { useGoogleSettingsReturn } from './useGoogleSettingsReturn';
 import { trRich } from '../../../utilities/i18n/translateRich';
 
 // The card by a session's title loads through this page, whose code it shares, so it adds no file of its own to
@@ -186,6 +187,8 @@ const SessionSettingsPage = ({
   const workerOrigin = toStr(workerOriginProp || sessionConfig?.corsWorkerUrl).trim();
   const [saved, setSaved] = useState<Record<string, unknown> | null>(sessionConfig);
   const savedRef = useRef(saved);
+  // A cached config can still name a former admin. Wait for this Worker's reply before restoring any edits.
+  const confirmedSettings = useRef<Record<string, unknown> | null>(null);
   const [draft, setDraft] = useState<SetupDraft>(() => buildSessionSettingsDraft(sessionConfig));
   const [openSections, setOpenSections] = useState(CLOSED);
   const [status, setStatus] = useState('');
@@ -204,7 +207,7 @@ const SessionSettingsPage = ({
     enabled: isSessionAdmin(saved, account) && (capabilities.isWorkerCanonical || onChain),
   });
   // Only the editor shows the About page's reader the settings: everyone else, and the About page, read them.
-  const editing = !about && isSessionAdmin(saved, account);
+  const editing = !about && loginComplete && isSessionAdmin(saved, account);
   // The groups a Session Agent audience can name.
   const groups = useContextGroups({ sessionSlug, sessionConfig: saved, account, enabled: !onChain });
 
@@ -234,6 +237,7 @@ const SessionSettingsPage = ({
         configRevision: bootstrap.configRevision,
         config: bootstrap.config,
       });
+      confirmedSettings.current = bootstrap.config;
       adopt(bootstrap.config, submitted, limitsFailed);
     },
     [adopt, capabilities.isWorkerCanonical, fetchImpl, sessionSlug, workerOrigin],
@@ -273,6 +277,19 @@ const SessionSettingsPage = ({
     }
   }, [draft, saved, onChain]);
   const facts = readRegistryFacts(saved);
+  useGoogleSettingsReturn({
+    account,
+    enabled: !about && editable,
+    ready: onChain || confirmedSettings.current === saved,
+    editing,
+    loginComplete,
+    saving,
+    scope: JSON.stringify([sessionSlug, facts.sessionId, workerOrigin, facts.registryChainId]),
+    saved,
+    draft,
+    setDraft,
+    setStatus,
+  });
   const support = settingsSectionSupport({ saved, worker, onChain, workerOrigin });
   const needsContractCheck = onChain && contractsNeedChecking(saved, draft);
   const chainBlocker = !onChain

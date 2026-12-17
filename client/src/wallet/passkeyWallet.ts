@@ -17,7 +17,6 @@ import type {
 } from './types.js';
 import { PASSKEY_WALLET_CAPABILITIES, getPasskeyWalletConfig } from './config.js';
 import { chainHexId, chainHttpRpc, chainHttpRpcNoPath, getChainById, getDefaultChainId } from '../variables/chains.js';
-import { getReadProviderForChain } from '../utilities/web3/rpcProviders.js';
 import { createPasskeyCredential } from './passkey/createCredential.js';
 import { authenticatePasskeyCredential } from './passkey/authenticateCredential.js';
 import { bufferToBase64URL, base64URLToBuffer, randomBase64Url } from './passkey/encoding.js';
@@ -277,7 +276,13 @@ export class PasskeyEoaWalletClient {
     this.credentials = deps.credentials;
     this.sessionClientFactory = deps.sessionClientFactory || createWorkerSoftSessionClient;
     this.sessionClient = deps.sessionClient || this.sessionClientFactory();
-    this.readProviderFactory = deps.readProviderFactory || getReadProviderForChain;
+    // Finishing Google sign-in only needs the login file. Load chain providers on the first RPC read.
+    this.readProviderFactory =
+      deps.readProviderFactory ||
+      (async (chainId) => {
+        const { getReadProviderForChain } = await import('../utilities/web3/rpcProviders.js');
+        return getReadProviderForChain(chainId);
+      });
     this.privateKeyFactory = deps.privateKeyFactory || createRandomEoaPrivateKey;
     this.now = deps.now || (() => Date.now());
   }
@@ -1002,7 +1007,7 @@ export class PasskeyEoaWalletClient {
   }
 
   private async requestReadOnlyRpc(method: string, params: unknown[] = []): Promise<unknown> {
-    const provider = this.readProvider() as ReadOnlyRpcProvider;
+    const provider = (await this.readProvider()) as ReadOnlyRpcProvider;
     switch (method) {
       case 'eth_blockNumber':
         return ethers.utils.hexValue(await provider.getBlockNumber());

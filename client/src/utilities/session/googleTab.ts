@@ -1,0 +1,143 @@
+import type { GoogleKeptAccount } from './googleSignIn';
+import { buildGoogleAuthorizeUrl, GOOGLE_CALLBACK_PATH, GoogleSignInError, randomState, WAIT_MS } from './googleOAuth';
+
+// The tab keeps its destination. Only an opaque nonce travels to Google. Invite codes, drafts and
+// other fragments are handled by their original session flows and are never copied into this request.
+const REQUEST = 'ce:googleTab:v1';
+export const GOOGLE_TAB_LEAVE = 'ce:google-tab-leave';
+export const GOOGLE_SETTINGS_DRAFT = 'ce:googleSettings:v1';
+
+export const GOOGLE_INTERVIEW_RETURN = 'ce:googleInterview:v1';
+// Points to the current review in its existing browser cache. No transcript or answers travel with sign-in.
+export type InterviewPointer = { scope: string; since: number };
+export type GoogleLeaveDetail = { interview?: InterviewPointer };
+type GoogleReturn = { destination: string; expectedAddress?: string; interview?: InterviewPointer; started: number };
+
+export const rememberGoogleInterviewReturn = (request: GoogleReturn, address: string) => {
+  if (!request.interview) return;
+  try {
+    sessionStorage.setItem(
+      GOOGLE_INTERVIEW_RETURN,
+      JSON.stringify({ ...request.interview, started: request.started, account: address.toLowerCase() }),
+    );
+  } catch {
+    // The original draft is still in its usual browser cache, even if this tab has filled up.
+  }
+};
+
+export const clearGoogleTabDrafts = () => {
+  try {
+    window.sessionStorage.removeItem(GOOGLE_SETTINGS_DRAFT);
+    window.sessionStorage.removeItem(GOOGLE_INTERVIEW_RETURN);
+    window.sessionStorage.removeItem(REQUEST);
+  } catch {
+    // This browser has disabled tab storage.
+  }
+};
+const PREFIX = 'tab.';
+const routingKeys = ['sessionId', 'sessionSlug', 'joinGroup', 'group', 'part', 'open', 'tab', 'question'];
+
+const returnAddress = (address: string): string => {
+  const url = new URL(address);
+  if (
+    url.origin !== window.location.origin ||
+    url.username ||
+    url.password ||
+    url.pathname.startsWith('//') ||
+    url.pathname === GOOGLE_CALLBACK_PATH
+  ) {
+    throw new GoogleSignInError('refused');
+  }
+  const target = new URL(url.origin);
+  target.pathname = url.pathname;
+  for (const key of routingKeys) {
+    const value = url.searchParams.get(key);
+    if (value) target.searchParams.set(key, value);
+  }
+  const mode = url.searchParams.get('mode');
+  if (mode === 'interview' || mode === 'voice' || mode === 'groupRecording') target.searchParams.set('mode', mode);
+  const worker = url.searchParams.get('worker');
+  if (worker) {
+    const endpoint = new URL(worker);
+    if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+      throw new GoogleSignInError('refused');
+    }
+    target.searchParams.set('worker', endpoint.origin + endpoint.pathname.replace(/\/$/, ''));
+  }
+  return target.href;
+};
+
+export const isGoogleTabReply = (state: string) => state.startsWith(PREFIX);
+
+// Let editors stay open next to Google's window when possible. Only a blocked window should
+// interrupt an organiser entering API keys or choosing files.
+export const googleTabMayLoseEdits = (): boolean =>
+  /(?:^|\/)(?:new|admin|settings|edit|create)(?:\/|$)/i.test(window.location.pathname);
+
+export const preferGoogleTab = (): boolean =>
+  !googleTabMayLoseEdits() && !!window.matchMedia?.('(max-width: 760px), (pointer: coarse)').matches;
+
+export const startGoogleTabSignIn = (
+  clientId: string,
+  navigate: (url: string) => void = (url) => window.location.assign(url),
+  renewal?: GoogleKeptAccount,
+): void => {
+  if (!clientId || window.self !== window.top) throw new GoogleSignInError('refused');
+  const state = PREFIX + randomState();
+  const destination = new URL(returnAddress(window.location.href));
+  const authorization = buildGoogleAuthorizeUrl({
+    clientId,
+    origin: window.location.origin,
+    state,
+    loginHint: renewal?.email,
+  });
+  const expectedAddress = renewal?.address;
+  if (renewal && !/^0x[0-9a-f]{40}$/i.test(expectedAddress || '')) throw new GoogleSignInError('refused');
+  try {
+    clearGoogleTabDrafts();
+    // A mounted editor can stop navigation if its draft cannot be kept.
+    const detail: GoogleLeaveDetail = {};
+    if (!window.dispatchEvent(new CustomEvent(GOOGLE_TAB_LEAVE, { cancelable: true, detail }))) throw new Error();
+    if (detail.interview) destination.searchParams.set('mode', 'interview');
+    const request = JSON.stringify({
+      state,
+      clientId,
+      destination: destination.href,
+      expectedAddress,
+      started: Date.now(),
+      interview: detail.interview,
+    });
+    window.sessionStorage.setItem(REQUEST, request);
+    if (window.sessionStorage.getItem(REQUEST) !== request) throw new Error();
+  } catch {
+    clearGoogleTabDrafts();
+    throw new GoogleSignInError('storage_unavailable');
+  }
+  try {
+    navigate(authorization);
+  } catch {
+    clearGoogleTabDrafts();
+    throw new GoogleSignInError('google_unreachable');
+  }
+};
+
+/** Only the initiating tab can finish. Consume its request before loading the wallet or contacting Drive. */
+export const takeGoogleTabReturn = (state: string, clientId: string): GoogleReturn | null => {
+  try {
+    const saved = JSON.parse(window.sessionStorage.getItem(REQUEST) || 'null');
+    if (!saved || !/^tab\.[0-9a-f]{64}$/.test(state) || saved.state !== state) return null;
+    window.sessionStorage.removeItem(REQUEST);
+    const age = Date.now() - saved.started;
+    if (!clientId || saved.clientId !== clientId || !Number.isFinite(age) || age < 0 || age >= WAIT_MS) return null;
+    const { expectedAddress } = saved;
+    if (expectedAddress !== undefined && !/^0x[0-9a-f]{40}$/i.test(expectedAddress)) return null;
+    return {
+      destination: returnAddress(saved.destination),
+      expectedAddress,
+      started: saved.started,
+      interview: saved.interview,
+    };
+  } catch {
+    return null;
+  }
+};

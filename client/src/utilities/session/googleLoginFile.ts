@@ -15,76 +15,35 @@
 // What passes through this page is a Google access token, good for about an hour, that opens that one folder.
 // It is used here and dropped: never stored, never sent to a Session Worker or anywhere but Google.
 
-import { createLoginFile, loginFileName, openLoginFile } from '../../wallet/keystore/loginFile';
-import { closeGoogleWindow } from './googleSignIn';
-import { GOOGLE_SIGN_IN_TEXT, type GoogleSignInReason } from './googleSignInTexts';
+import {
+  createLoginFile,
+  loginFileName,
+  openLoginFile,
+  LoginFileOtherAccountError,
+} from '../../wallet/keystore/loginFile';
+import { closeGoogleWindow, readGoogleKeptAccount, rememberGoogleKeptAccount } from './googleSignIn';
+import type { GoogleSignInReason } from './googleSignInTexts';
+
+import {
+  buildGoogleAuthorizeUrl,
+  GOOGLE_CHANNEL,
+  GoogleSignInError,
+  googleAccessToken,
+  randomState,
+  WAIT_MS,
+  type GoogleAnswer,
+} from './googleOAuth';
 
 export type { GoogleSignInReason };
+export { buildGoogleAuthorizeUrl, GOOGLE_CALLBACK_PATH, GOOGLE_CHANNEL, GoogleSignInError } from './googleOAuth';
 
-export const GOOGLE_CALLBACK_PATH = '/oauth/google-callback.html';
-/** The same-origin channel Google's window answers on (client/public/oauth/google-callback.js). */
-export const GOOGLE_CHANNEL = 'ce-google-signin';
-
-const AUTHORIZE_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const DRIVE_ABOUT_URL = 'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)';
 const DRIVE_FILES_URL = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_UPLOAD_URL = 'https://www.googleapis.com/upload/drive/v3/files';
-/** The folder Google keeps for this site alone: hidden in Drive, and closed to every other app. */
-const FOLDER_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
-// The folder is the one permission asked for. Asked together with "who you are" (openid, email), Google shows
-// it as a box that starts unticked, and a first sign-in that leaves it so has nowhere to keep the file. Asked
-// alone it is a plain yes or no, and Drive itself says whose folder it is.
-const SCOPES = [FOLDER_SCOPE];
 /** The one name the login file has in that folder. */
 export const GOOGLE_LOGIN_FILE_NAME = 'context-engine-login.json';
 // A login file is a few hundred bytes; something far larger is not one.
 const MAX_FILE_BYTES = 64 * 1024;
-const WAIT_MS = 5 * 60 * 1000;
-
-export class GoogleSignInError extends Error {
-  reason: GoogleSignInReason;
-
-  constructor(reason: GoogleSignInReason) {
-    super(GOOGLE_SIGN_IN_TEXT[reason]);
-    this.name = 'GoogleSignInError';
-    this.reason = reason;
-  }
-}
-
-const randomState = (): string => {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-};
-
-/** Google's sign-in address for this site: its own page, asked for an access token and nothing else. */
-export const buildGoogleAuthorizeUrl = ({
-  clientId,
-  origin,
-  state,
-  loginHint = '',
-}: {
-  clientId: string;
-  origin: string;
-  state: string;
-  /** The email this browser last signed in with here: Google then goes straight to that account. */
-  loginHint?: string;
-}): string => {
-  const params = new URLSearchParams({
-    client_id: clientId,
-    redirect_uri: `${origin}${GOOGLE_CALLBACK_PATH}`,
-    response_type: 'token',
-    scope: SCOPES.join(' '),
-    state,
-  });
-  // Google asks which account unless one is named. Only a signed-in page names one, its own (the 7-day renewal
-  // and the file's download); the log-in window never does, so a shared computer's last person is not taken.
-  if (loginHint) params.set('login_hint', loginHint);
-  else params.set('prompt', 'select_account');
-  return `${AUTHORIZE_URL}?${params.toString()}`;
-};
-
-type GoogleAnswer = { state?: unknown; accessToken?: unknown; scope?: unknown; error?: unknown };
-
 /**
  * Sends `googleWindow` (opened in the press, by openGoogleWindow) to Google and waits for its answer: an access
  * token for the person's folder. An answer that does not carry this request's own `state` is not ours (another
@@ -127,20 +86,12 @@ export const requestGoogleAccess = ({
     channel.onmessage = (event: MessageEvent<GoogleAnswer>) => {
       const answer = event.data && typeof event.data === 'object' ? event.data : {};
       if (answer.state !== state) return;
-      if (typeof answer.accessToken !== 'string' || !answer.accessToken) {
-        fail(answer.error === 'access_denied' ? 'cancelled' : 'refused');
-        return;
+      try {
+        const token = googleAccessToken(answer);
+        finish(() => resolve(token));
+      } catch (error) {
+        finish(() => reject(error));
       }
-      // Google lets the person untick the folder and still sign in; without it there is nowhere to keep the file.
-      // Where the answer names what was granted, that is checked here; where it names nothing, Google's refusal
-      // of the folder says the same a moment later.
-      const granted = typeof answer.scope === 'string' ? answer.scope.split(/\s+/).filter(Boolean) : [];
-      if (granted.length && !granted.includes(FOLDER_SCOPE)) {
-        fail('folder_not_allowed');
-        return;
-      }
-      const token = answer.accessToken;
-      finish(() => resolve(token));
     };
     timer = setTimeout(() => fail('timed_out'), waitMs);
     if (signal?.aborted) {
@@ -282,10 +233,11 @@ type GoogleFileRequest = {
 
 // Without `createFileText`, a Google account that keeps no login file is not given one.
 const fetchGoogleLoginFile = async (
-  { clientId, googleWindow, loginHint, signal, fetchImpl = fetch }: GoogleFileRequest,
+  request: GoogleFileRequest | { tabAnswer: GoogleAnswer },
   createFileText?: () => string,
 ): Promise<{ email: string; text: string }> => {
-  const token = await requestGoogleAccess({ clientId, googleWindow, loginHint, signal });
+  const { signal, fetchImpl = fetch } = 'tabAnswer' in request ? {} : request;
+  const token = 'tabAnswer' in request ? googleAccessToken(request.tabAnswer) : await requestGoogleAccess(request);
   const [email, file] = await Promise.all([
     readGoogleEmail(token, fetchImpl),
     fetchOrCreateGoogleLoginFile({ token, createFileText, fetchImpl }),
@@ -306,7 +258,7 @@ export const signInWithGoogle = async ({
   signInWithLoginFile,
   expectedAddress = '',
   ...request
-}: GoogleFileRequest & {
+}: (GoogleFileRequest | { tabAnswer: GoogleAnswer }) & {
   /** The wallet's own sign-in with a login file. */
   signInWithLoginFile: (
     text: string,
@@ -315,12 +267,25 @@ export const signInWithGoogle = async ({
   ) => Promise<unknown>;
   expectedAddress?: string;
 }): Promise<{ address: string; email: string }> => {
-  const { email, text } = await fetchGoogleLoginFile(
-    request,
-    expectedAddress ? undefined : () => createLoginFile().text,
-  );
-  const address = await signInWithLoginFile(text, undefined, expectedAddress ? { expectedAddress } : undefined);
-  return { address: String(address), email };
+  try {
+    const { email, text } = await fetchGoogleLoginFile(
+      request,
+      expectedAddress ? undefined : () => createLoginFile().text,
+    );
+    const address = await signInWithLoginFile(text, undefined, expectedAddress ? { expectedAddress } : undefined);
+    return { address: String(address), email };
+  } catch (error) {
+    // A renewal can only reopen the original account. Let Google ask again instead of repeating a stale hint.
+    if (
+      expectedAddress &&
+      (error instanceof LoginFileOtherAccountError ||
+        (error instanceof GoogleSignInError && error.reason === 'no_file'))
+    ) {
+      if (readGoogleKeptAccount(expectedAddress)) rememberGoogleKeptAccount({ address: expectedAddress, email: '' });
+      throw new GoogleSignInError('no_file');
+    }
+    throw error;
+  }
 };
 
 /**
