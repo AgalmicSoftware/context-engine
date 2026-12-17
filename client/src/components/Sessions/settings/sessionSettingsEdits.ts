@@ -520,6 +520,11 @@ export const rebaseSessionSettingsDraft = (
   };
 };
 
+// A returning editor may have started typing while the Worker was confirming access.
+// The newest edit wins, then the draft from before sign-in, then the current saved value.
+export const mergeReturningSettings = (current: SetupDraft, base: SetupDraft, returned: SetupDraft): SetupDraft =>
+  rebaseValue(current, base, returned, 2) as SetupDraft;
+
 // The template fields the edit page applies; slug, Worker and hosting stay.
 const TEMPLATE_FIELDS = [
   'sessionName',

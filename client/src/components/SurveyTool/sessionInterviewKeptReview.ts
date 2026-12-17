@@ -6,6 +6,7 @@
  * Another browser, such as Safari after a chat app's own browser, has its own storage and starts empty.
  */
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { GOOGLE_TAB_LEAVE, type GoogleLeaveDetail } from '../../utilities/session/googleTab';
 import type { InterviewDraftResponse, InterviewPrefillPacket } from './sessionInterview';
 import type { HiddenInterviewDraft } from './sessionInterviewHiddenDrafts';
 import { displayResponderContext } from './sessionInterviewModalState';
@@ -115,7 +116,12 @@ const emptyReview = (packet: InterviewPrefillPacket | null): KeptInterviewReview
 });
 
 /** This owner's kept review for this session, if there is one that hasn't run out. */
-export const readKeptReview = (sessionSlug: string, owner: string, now = Date.now()): RestoredReview | null => {
+export const readKeptReview = (
+  sessionSlug: string,
+  owner: string,
+  now = Date.now(),
+  pending = false,
+): RestoredReview | null => {
   const store = storage();
   if (!store || !sessionSlug.trim()) return null;
   try {
@@ -129,7 +135,9 @@ export const readKeptReview = (sessionSlug: string, owner: string, now = Date.no
         ) as InterviewDraftResponse[])
       : [];
     const transcript = text(review.transcript);
-    if (!drafts.length && !transcript.trim()) return null;
+    // A prefill opened before sign-in can still be waiting on the session's questions.
+    if (!drafts.length && !transcript.trim() && !(pending && (review.packet || text(review.responderContext).trim())))
+      return null;
     // The packet as this page held it, which a link read or a paste had already checked. One that has lost its
     // shape would break the review, so the whole record is dropped instead.
     const packet = review.packet;
@@ -198,6 +206,7 @@ export const clearKeptReview = (sessionSlug: string, owner: string) => {
  * `keptFor`, whose key holds the review on screen now, so Discard clears that one.
  */
 export type KeptReviewSource = {
+  scope: string;
   sessionSlug: string;
   owner: string;
   restored: RestoredReview | null;
@@ -283,8 +292,19 @@ export const useKeptInterviewReview = (packet: InterviewPrefillPacket | null, cl
     const flush = () => writeRef.current();
     const flushOnExit = sourceRef.current?.flushOnExit;
     if (flushOnExit) flushOnExit.current = flush;
+    const beforeGoogle = (event: Event) => {
+      const current = sourceRef.current;
+      if (!current || !latest.current.review || !current.sessionSlug) return;
+      flush();
+      // Stop rather than lose the last change if the browser could not keep it.
+      if (storedFor.current !== current.owner || keptJson.current !== latest.current.json)
+        return event.preventDefault();
+      (event as CustomEvent<GoogleLeaveDetail>).detail.interview = { scope: current.scope, since: since.current };
+    };
+    window.addEventListener(GOOGLE_TAB_LEAVE, beforeGoogle);
     window.addEventListener('pagehide', flush);
     return () => {
+      window.removeEventListener(GOOGLE_TAB_LEAVE, beforeGoogle);
       if (flushOnExit?.current === flush) flushOnExit.current = null;
       clearTimeout(timer.current);
       window.removeEventListener('pagehide', flush);

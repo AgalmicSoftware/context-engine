@@ -15,6 +15,10 @@ jest.mock('../../wallet/passkeyWallet.js', () => ({
 }));
 
 const mockGoogleSignIn = jest.fn();
+const mockRenewInTab = jest.fn();
+jest.mock('../../utilities/session/googleTab', () => ({
+  startGoogleTabSignIn: (...args: unknown[]) => mockRenewInTab(...args),
+}));
 const mockOpenGoogleWindow = jest.fn();
 const mockCloseGoogleWindow = jest.fn();
 let mockGoogleClientId = '';
@@ -53,12 +57,36 @@ describe('LoginFileDueModal', () => {
   beforeEach(() => {
     mockSignIn.mockReset();
     mockGoogleSignIn.mockReset();
-    mockOpenGoogleWindow.mockReset();
+    mockRenewInTab.mockReset();
+    mockOpenGoogleWindow.mockReset().mockReturnValue({ name: 'google' });
     mockCloseGoogleWindow.mockReset();
     mockRememberGoogle.mockReset();
     mockGoogleClientId = '';
     mockGoogleKept = null;
   });
+
+  it.each([false, true])(
+    'offers the same account a tab if Google is blocked, with no automatic submit (accept = %s)',
+    async (accept) => {
+      mockGoogleClientId = 'client-1';
+      mockGoogleKept = { address: ACCOUNT, email: '[redacted-email]' };
+      mockOpenGoogleWindow.mockReturnValue(null);
+      const confirm = jest.spyOn(window, 'confirm').mockReturnValue(accept);
+      try {
+        const { onSignedIn } = renderModal();
+        await act(async () => {
+          fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+        });
+        expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/submit again/i));
+        expect(mockRenewInTab).toHaveBeenCalledTimes(accept ? 1 : 0);
+        if (accept) expect(mockRenewInTab).toHaveBeenCalledWith('client-1', undefined, mockGoogleKept);
+        expect(onSignedIn).not.toHaveBeenCalled();
+        expect(mockGoogleSignIn).not.toHaveBeenCalled();
+      } finally {
+        confirm.mockRestore();
+      }
+    },
+  );
 
   it('offers Google to an account kept with Google, beside the file, and takes that account only', async () => {
     mockGoogleClientId = 'client-1';

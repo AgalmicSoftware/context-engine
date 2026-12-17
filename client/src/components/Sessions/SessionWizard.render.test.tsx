@@ -696,6 +696,17 @@ describe('SessionWizard rendered validation', () => {
     expect(policy).toHaveValue('admin_only');
   });
 
+  it('offers sign-in before key entry and removes the offer after login', async () => {
+    const toggleLoginModal = jest.fn();
+    const { unmount } = renderSessionWizard({ loginComplete: false, toggleLoginModal });
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in before entering keys' }));
+    expect(toggleLoginModal).toHaveBeenCalledWith(true);
+    unmount();
+    renderLoggedInSessionWizard();
+    await screen.findByTestId(E2E_TESTIDS.WIZARD_CLOUDFLARE_API_TOKEN);
+    expect(screen.queryByRole('button', { name: 'Sign in before entering keys' })).not.toBeInTheDocument();
+  });
+
   it('jumps past optional sections and sets up OpenRouter text without changing participant voice', async () => {
     renderSessionWizard();
     const name = await screen.findByTestId(E2E_TESTIDS.WIZARD_SESSION_NAME);

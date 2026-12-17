@@ -1,6 +1,9 @@
 import { PasskeysUnavailableError } from '../../wallet/passkey/unavailable';
 import { buildPasskeyWalletNetwork } from './passkeyLoginRestore';
 import { tr } from '../../utilities/i18n/translate';
+import { googleTabMayLoseEdits, preferGoogleTab, startGoogleTabSignIn } from '../../utilities/session/googleTab';
+import { GoogleSignInError } from '../../utilities/session/googleOAuth';
+import { GOOGLE_SIGN_IN_TEXT } from '../../utilities/session/googleSignInTexts';
 import {
   closeGoogleWindow,
   forgetGoogleKeptAccount,
@@ -205,11 +208,30 @@ export const createLoginPasskeyActions = (deps: LoginPasskeyActionsDeps): LoginP
   // Google's window, while one is open: Cancel closes it and stops waiting for it.
   let googleRequest: AbortController | null = null;
 
-  // The login file is read from the person's Google account (made there the first time), then signs in as a
-  // chosen file does. Google's window is opened first, in the press: a browser opens one only then.
+  const startInTab = (): Promise<boolean> => {
+    if (
+      googleTabMayLoseEdits() &&
+      !window.confirm(
+        tr('Open Google in this tab? You may need to re-enter keys, select files again or redo unsaved changes.'),
+      )
+    )
+      return Promise.resolve(false);
+    try {
+      startGoogleTabSignIn(googleClientId());
+    } catch (error) {
+      const message = error instanceof GoogleSignInError ? error.message : GOOGLE_SIGN_IN_TEXT.refused;
+      // i18n-ignore: the log-in window matches this status by its English prefix.
+      deps.setStatus({ passkeyWalletStatusMessage: `Login failed: ${message}`, passkeyWalletStatusTone: 'error' });
+    }
+    // The callback signs in. Don't mark this page as signed in or leave a spinner on Back.
+    return Promise.resolve(false);
+  };
+
   const handleGoogleSignIn = (): Promise<boolean> => {
-    const googleWindow = openGoogleWindow();
     googleRequest?.abort();
+    // If we need a window, open it in the press itself, before anything is awaited.
+    const googleWindow = preferGoogleTab() ? null : openGoogleWindow();
+    if (!googleWindow) return startInTab();
     const request = new AbortController();
     googleRequest = request;
     return runPasskeyWalletAction({

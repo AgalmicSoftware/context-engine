@@ -9,6 +9,7 @@ import { clearAllWorkerSessionTokens } from '../worker/workerAuth';
 import { forgetRememberedGroups } from '../worker/rememberedGroups';
 import { logoutPasskeyWallet } from '../../wallet/passkeyWallet';
 import { clearAllAgentClientLoginEnvelopes } from './agentClientLogin';
+import { clearGoogleTabDrafts } from './googleTab';
 import { forgetGoogleKeptAccount } from './googleSignIn';
 
 export const CLIENT_AUTH_LOGOUT_EVENT = 'ce-client-auth-logout';
@@ -44,6 +45,7 @@ export const logoutClientAuth = async ({
   // must not rehydrate the account while the wallet finishes disconnecting.
   markUserExplicitlyDisconnected();
   clearSurveyDraftsForAccount(store.getState().profile?.account);
+  clearGoogleTabDrafts();
   let walletDisconnected = Promise.resolve();
   try {
     walletDisconnected = Promise.resolve(disconnectWallet()).catch((error) => {

@@ -3125,6 +3125,7 @@ const SessionWizard = ({
       hostingQuick={
         sessionModeRequirements.usesWorkerRuntime && !canUseSponsoredAutoDeployNow ? (
           <SetupWorkerQuick
+            onSignIn={!loginComplete && toggleLoginModal ? () => toggleLoginModal(true) : undefined}
             slug={toStr(draft.slug || resolvedActiveSessionSlug).trim()}
             token={toStr(deployForm.apiToken)}
             onTokenChange={(apiToken) => {

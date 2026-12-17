@@ -51,6 +51,7 @@ const GOOGLE_WINDOW_NAME = 'ce-google-signin';
  */
 export const openGoogleWindow = (): Window | null => {
   try {
+    if (typeof BroadcastChannel === 'undefined') return null;
     return window.open('', GOOGLE_WINDOW_NAME, 'popup=yes,width=500,height=650');
   } catch {
     return null;

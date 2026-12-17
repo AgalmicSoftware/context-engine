@@ -1,9 +1,9 @@
 const readRawPublicEnv = (key: string): string => {
   try {
-    if (typeof process !== 'undefined' && process?.env) {
-      const value = process.env[key];
-      if (typeof value === 'string' && value !== '') return value;
-    }
+    // Vite replaces process.env at build time. Shared page imports can run
+    // before the app installs the process global, or without it on sign-in.
+    const value = process.env[key];
+    if (typeof value === 'string' && value !== '') return value;
   } catch (e) {
     void e; /* fallback: public env lookup. */
   }

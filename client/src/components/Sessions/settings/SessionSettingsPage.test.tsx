@@ -5,6 +5,7 @@ import { E2E_TESTIDS } from '../../../utilities/e2eTestIds.js';
 import { SESSION_MODE_PRESET_IDS, cloneSessionModePreset } from '../../../utilities/session/sessionModeProfile';
 import { WorkerSignInNeededError } from '../../../utilities/worker/workerAuth';
 import SessionSettingsPage from './SessionSettingsPage';
+import { startGoogleTabSignIn, takeGoogleTabReturn } from '../../../utilities/session/googleTab';
 import { isSessionAdmin } from '../../../utilities/session/sessionCapabilityProjection';
 
 const mockFetchBootstrap = jest.fn();
@@ -145,6 +146,119 @@ describe('SessionSettingsPage', () => {
     global.fetch = originalFetch;
   });
 
+  it.each(['same', 'different admin', 'different Worker', 'different session', 'revoked', 'expired'])(
+    'recovers only this admin’s edits after a Google return (%s)',
+    async (scenario) => {
+      window.history.replaceState(null, '', '/admin?part=settings');
+      try {
+        const first = renderPage();
+        await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+        fireEvent.change(screen.getByTestId('ce-wizard-session-info'), { target: { value: 'Unsaved idea' } });
+        expect(sessionStorage.length).toBe(0);
+        let destination = '';
+        startGoogleTabSignIn('editor-test', (link) => {
+          destination = link;
+        });
+        expect(destination).not.toContain('Unsaved');
+        expect(localStorage.getItem('ce:googleTab:v1')).toBeNull();
+        const state = new URL(destination).searchParams.get('state')!;
+        first.unmount();
+        expect(takeGoogleTabReturn(state, 'editor-test')).toBeTruthy();
+        if (scenario === 'expired') {
+          const key = 'ce:googleSettings:v1';
+          const entry = JSON.parse(sessionStorage.getItem(key)!);
+          sessionStorage.setItem(key, JSON.stringify({ ...entry, started: Date.now() - 301000 }));
+        }
+        const account = scenario === 'different admin' ? OTHER_ACCOUNT : ADMIN;
+        const workerOrigin = scenario === 'different Worker' ? 'https://other.example.test' : WORKER;
+        const saved = workerConfig({
+          adminAddress: scenario === 'revoked' ? OTHER_ACCOUNT : account,
+          sessionName: 'Updated by another organiser',
+          corsWorkerUrl: workerOrigin,
+          ...(scenario === 'different session' ? { sessionId: '0x' + '22'.repeat(16) } : {}),
+        });
+        mockFetchBootstrap.mockResolvedValue(bootstrapOf(saved));
+        mockUpsertBootstrap.mockClear();
+        const second = renderPage({
+          account,
+          workerOrigin,
+          sessionConfig: scenario === 'revoked' ? workerConfig() : saved,
+        });
+        if (scenario === 'revoked') expect(screen.getByTestId('ce-wizard-session-info')).toHaveValue('Before.');
+        await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+        if (scenario === 'revoked') {
+          expect(screen.queryByTestId('ce-wizard-session-info')).toBeNull();
+        } else {
+          expect(screen.getByTestId('ce-wizard-session-info')).toHaveValue(
+            scenario === 'same' ? 'Unsaved idea' : 'Before.',
+          );
+          expect(screen.getByTestId('ce-wizard-session-name')).toHaveValue('Updated by another organiser');
+        }
+        expect(mockSignAdminAction).not.toHaveBeenCalled();
+        expect(posted.some(({ url }) => String(url).includes('set-config'))).toBe(false);
+        second.unmount();
+        renderPage();
+        expect(screen.getByTestId('ce-wizard-session-info')).toHaveValue('Before.');
+      } finally {
+        sessionStorage.clear();
+        window.history.replaceState(null, '', '/');
+      }
+    },
+  );
+
+  it('keeps typing while it checks access for settings that came back from Google', async () => {
+    try {
+      window.history.replaceState(null, '', '/admin?part=settings');
+      const first = renderPage();
+      await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+      fireEvent.change(screen.getByTestId('ce-wizard-session-info'), { target: { value: 'Before the trip' } });
+      let target = '';
+      startGoogleTabSignIn('test', (link) => {
+        target = link;
+      });
+      first.unmount();
+      expect(takeGoogleTabReturn(new URL(target).searchParams.get('state')!, 'test')).toBeTruthy();
+      let resolveBootstrap: (value: unknown) => void = () => {};
+      mockFetchBootstrap.mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveBootstrap = resolve;
+        }),
+      );
+      renderPage();
+      expect(screen.getByTestId('ce-wizard-session-info')).toHaveValue('Before.');
+      fireEvent.change(screen.getByTestId('ce-wizard-session-name'), { target: { value: 'Typed after returning' } });
+      await act(async () => {
+        resolveBootstrap(bootstrapOf(workerConfig()));
+      });
+      expect(screen.getByTestId('ce-wizard-session-name')).toHaveValue('Typed after returning');
+      expect(screen.getByTestId('ce-wizard-session-info')).toHaveValue('Before the trip');
+    } finally {
+      sessionStorage.clear();
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
+  it('hides unsaved settings between signing out and another admin signing in', async () => {
+    const config = workerConfig({ adminAddresses: [ADMIN, OTHER_ACCOUNT] });
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(config));
+    const original = renderPage({ sessionConfig: config });
+    await waitFor(() => expect(mockUpsertBootstrap).toHaveBeenCalled());
+    fireEvent.change(screen.getByTestId('ce-wizard-session-info'), { target: { value: 'First admin only' } });
+    const next = (
+      <SessionSettingsPage
+        embedded
+        account={OTHER_ACCOUNT}
+        loginComplete={false}
+        sessionSlug="edit-salon"
+        sessionConfig={config}
+        workerOrigin={WORKER}
+      />
+    );
+    original.rerender(next);
+    expect(screen.queryByTestId('ce-wizard-session-info')).toBeNull();
+    original.rerender(React.cloneElement(next, { loginComplete: true }));
+    expect(screen.getByTestId('ce-wizard-session-info')).toHaveValue('Before.');
+  });
   it('keeps the saved Google sign-in opt-out under Access and identity in Settings', async () => {
     const saved = workerConfig({ googleSignInEnabled: false });
     mockHasGoogleSignInSwitch.mockResolvedValue(true);

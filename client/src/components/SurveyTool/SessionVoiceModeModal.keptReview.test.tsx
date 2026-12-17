@@ -1,3 +1,8 @@
+import {
+  startGoogleTabSignIn,
+  takeGoogleTabReturn,
+  rememberGoogleInterviewReturn,
+} from '../../utilities/session/googleTab';
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import SessionVoiceModeModal from './SessionVoiceModeModal';
@@ -380,6 +385,92 @@ it('clears a freshly started account review from the screen on account switch an
 describe('a review kept signed out, on a phone that may be shared', () => {
   const signedOut = { account: '', loginComplete: false };
   const keptSignedOut = async () => (await startReview(signedOut, 'browser')).unmount();
+
+  it.each(['after editing', 'before questions arrive'])(
+    'offers only this tab’s unsubmitted interview after Google (%s)',
+    async (phase) => {
+      window.history.replaceState(null, '', '/session/demo');
+      try {
+        const pending = phase === 'before questions arrive';
+        const view = pending
+          ? render(React.cloneElement(modal(signedOut, prefillPacket), { questionPool: [] }))
+          : await startReview(signedOut, 'browser');
+        if (!pending) fireEvent.change(answer('b2'), { target: { value: 'Disagree' } });
+        let address = '';
+        startGoogleTabSignIn('test', (url) => {
+          address = url;
+        });
+        expect(address + JSON.stringify(sessionStorage)).not.toMatch(/Disagree|Synthetic context|Statement one/);
+        view.unmount();
+        const request = takeGoogleTabReturn(new URL(address).searchParams.get('state')!, 'test')!;
+        expect(new URL(request.destination).searchParams.get('mode')).toBe('interview');
+        rememberGoogleInterviewReturn(request, alice);
+        render(modal());
+        expect(document.body.textContent).not.toMatch(/Disagree|Synthetic context|Statement one/);
+        fireEvent.click(await screen.findByRole('button', { name: 'Continue it' }));
+        await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
+        expect(answer('b2')).toHaveValue(pending ? 'Agree' : 'Disagree');
+        expect(onSubmitResponses).not.toHaveBeenCalled();
+      } finally {
+        sessionStorage.clear();
+        window.history.replaceState(null, '', '/');
+      }
+    },
+  );
+  it.each(['another account', 'another Worker', 'expired', 'cancelled'])(
+    'keeps signed-out edits private on return (%s)',
+    async (scenario) => {
+      try {
+        const view = await startReview(signedOut, 'browser');
+        let address = '';
+        startGoogleTabSignIn('test', (url) => {
+          address = url;
+        });
+        view.unmount();
+        const request = takeGoogleTabReturn(new URL(address).searchParams.get('state')!, 'test')!;
+        if (scenario === 'expired') request.started -= 301000;
+        if (scenario !== 'cancelled') rememberGoogleInterviewReturn(request, alice);
+        const now = modal({ account: scenario === 'another account' ? bob : alice });
+        render(scenario === 'another Worker' ? React.cloneElement(now, { workerUrl: 'https://other.example' }) : now);
+        expect(screen.queryByText('Continue it')).not.toBeInTheDocument();
+        expect(document.body.textContent).not.toMatch(/Disagree|Synthetic context|Statement one/);
+        expect(kept('browser')).toContain('Disagree');
+      } finally {
+        sessionStorage.clear();
+      }
+    },
+  );
+
+  it.each(['tab', 'account', 'Worker loads later'])('asks which Google draft to keep (%s)', async (choice) => {
+    try {
+      (await startReview()).unmount();
+      const view = await startReview(signedOut, 'browser');
+      fireEvent.change(answer('b2'), { target: { value: 'Disagree' } });
+      let address = '';
+      startGoogleTabSignIn('test', (url) => {
+        address = url;
+      });
+      view.unmount();
+      const request = takeGoogleTabReturn(new URL(address).searchParams.get('state')!, 'test')!;
+      rememberGoogleInterviewReturn(request, alice);
+      if (choice === 'Worker loads later') {
+        const pending = render(React.cloneElement(modal(), { workerUrl: undefined }));
+        pending.rerender(modal());
+      } else render(modal());
+      expect(document.body.textContent).not.toMatch(/Disagree|Synthetic context|Statement one/);
+      const useAccount = choice === 'account';
+      fireEvent.click(
+        await screen.findByRole('button', { name: useAccount ? 'Keep account draft' : 'Keep this tab’s draft' }),
+      );
+      await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
+      expect(answer('b2')).toHaveValue(useAccount ? 'Agree' : 'Disagree');
+      await waitFor(() => expect(kept('browser')).toBeNull());
+      expect(kept('account:' + alice)).toContain('Disagree');
+      expect(onSubmitResponses).not.toHaveBeenCalled();
+    } finally {
+      sessionStorage.clear();
+    }
+  });
 
   it('asks first and shows nothing of it until they continue', async () => {
     await keptSignedOut();

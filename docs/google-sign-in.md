@@ -12,13 +12,13 @@ A [login file](passkey-wallet.md#login-file-sign-in-without-a-passkey) holds the
 12 words an account's key comes from. Normally the person saves it to their
 device and chooses it again to sign in. With Google, the site keeps it for them:
 
-1. The person presses **Continue with Google**. Google's own window opens and
+1. The person presses **Continue with Google**. Google's own page opens and
    asks which Google account to use and, the first time, for permission to
    "see, create, and delete its own configuration data in your Google Drive".
-2. Google sends the window back to the site with an access token: a pass, good
-   for about an hour, that opens one hidden folder in that person's Google
-   Drive. Google keeps one such folder per app and per Google account; no other
-   app can open it, and it holds nothing else of the person's Drive.
+2. Google returns to the site with an access token. For about an hour,
+   that token opens one hidden folder in that person's Google Drive.
+   Google keeps a separate folder for each app and Google account.
+   Other apps cannot open it.
 3. The site looks in that folder for the login file.
    - **None there (first time):** the browser makes a new login file at random,
      saves it to the folder, and reads it back.
@@ -39,11 +39,27 @@ The email in the top right shows which Google account they are in.
 ### What the site shows
 
 - The log-in window opens on "Choose a sign-in method", with one card for each
-  way in: **Google**, **Passkey** and **Login file**. The Google card opens
-  Google's window. A (?) in its top corner says: "Your login file is kept in
+  way in: **Google**, **Passkey** and **Login file**. On a phone, a session
+  opens Google in the same tab and returns you to the session. On desktop,
+  Google opens in a separate window when the browser allows it.
+  The help button on the Google card says "Your login file is kept in
   your Google account. Anyone with access to that Google account can sign in."
   A site with no Google client, and a session that left Google out, show the
   other two cards.
+- In setup, choose **Sign in before entering keys** to avoid typing keys twice.
+  Setup and Admin try a separate window first. If it is blocked, you can
+  cancel and stay on the form. If you continue, keep this tab open. The
+  browser keeps ordinary setup fields and unsent answers in this tab.
+  Re-enter API keys and group passwords and choose local files again.
+- If you sign in while reviewing an interview, select **Continue it** to
+  reopen the draft you started while signed out. This works in the same
+  tab. If your account also has an interview draft, choose which draft to
+  keep. Nothing is submitted automatically. If a link hasn't opened yet, keep
+  the original link so you can reopen it after signing in.
+- In Admin, only the same admin returning to the same session and Worker
+  within five minutes can recover unsaved Settings changes through this
+  flow. Review them before pressing Save. Finish separate tasks such as
+  uploading files or managing invitations before leaving.
 - Signed in, the account button in the top right shows the Google account's
   email in place of the short address. Only that person's browser shows it: the
   browser keeps the email locally and can return it to Google to select the
@@ -54,6 +70,8 @@ The email in the top right shows which Google account they are in.
 - The browser stays signed in for 7 days, as with any login file, then asks
   again. For an account kept with Google, the "LOGIN FILE" window that opens at
   a Submit offers **Continue with Google** beside **Login with file**.
+  If the browser blocks the window, you can finish in the same tab with
+  the original account. Check the draft and press Submit again on return.
 - Signed out, Google always asks which Google account to use; the site names
   none. Only the signed-in page names its own account's, for the 7-day renewal
   and the download.
@@ -247,8 +265,10 @@ After approval, check whether Google asks you to publish the branding.
 - `client/src/utilities/session/googleLoginFile.ts`, loaded on the press:
   Google's sign-in address, waiting for its answer, and the folder's three calls
   (list, create, read) and one for the account's email.
-- `client/public/oauth/google-callback.html` and `google-callback.js`: the page
-  Google sends its window back to.
+- `client/oauth/google-callback.html` and `googleCallback.ts` handle both
+  return paths at the same registered URL. Run `node scripts/google-sign-in-smoke.mjs`
+  against the built client. Add `--webkit` for WebKit. The smoke test supplies
+  local replies for Google, Drive and the session without using an account.
 
 Points that are easy to get wrong:
 
@@ -259,10 +279,15 @@ Points that are easy to get wrong:
   for older apps; it has announced no end date. If it is withdrawn, the
   replacement is Google's own sign-in script served from a separate subdomain
   that holds no account data.
-- **The window is opened before anything is awaited.** Browsers open a window
+- **The tab keeps the destination.** Only a random state travels to Google.
+  The tab verifies it once against its five-minute request, drops the
+  callback URL parameters and restores the session on this site. It never
+  stores Google's access token. Keys, files and link fragments stay out
+  of the return address.
+- **A separate window opens on the press.** Browsers open a window
   only in answer to a press, so the empty window opens first and is sent to
   Google once the code has loaded.
-- **The answer is matched by a random `state`.** The callback page passes
+- **The popup matches a random `state`.** The callback page passes
   Google's answer to the waiting tab over a `BroadcastChannel`, which only pages
   of the same site share, then removes it from its own address and closes. The
   waiting tab takes only an answer that carries the `state` it made (256 random

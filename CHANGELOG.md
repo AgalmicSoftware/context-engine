@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## [0.9.72] - 2026-12-17
+
+- On mobile session pages, Google sign-in returns to the same tab. Browsers that block the desktop window can also use this route.
+- Organisers can sign in before entering keys. Admin can recover unsaved Settings changes after returning with the same account, then review and save them.
+
 ## [0.9.71] - 2026-12-17
 
 - Privacy and Terms now open from the footer without leaving a session. Both pages work without signing in or running JavaScript.

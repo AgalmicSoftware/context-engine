@@ -20,6 +20,7 @@ const deploymentEnvKeys = [
   'REACT_APP_CE_WORKER_RELEASE_MANIFEST_URL',
   'REACT_APP_CE_DEFAULT_EMBEDDED_DEPLOY_HELPER_ENABLED',
   'REACT_APP_CE_DEFAULT_THEME',
+  'REACT_APP_CE_GOOGLE_CLIENT_ID',
 ];
 
 // Evaluate the actual browser chunks in a fresh realm, including their static
@@ -27,7 +28,7 @@ const deploymentEnvKeys = [
 const browserEvaluator = `
   import fs from 'node:fs';
   import vm from 'node:vm';
-  const { chunks, entry } = JSON.parse(fs.readFileSync(0, 'utf8'));
+  const { chunks, entry, clientId } = JSON.parse(fs.readFileSync(0, 'utf8'));
   let resolveBoot;
   const boot = new Promise(resolve => { resolveBoot = resolve; });
   const root = { dataset: {}, style: {} };
@@ -56,6 +57,20 @@ const browserEvaluator = `
     CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options?.detail; } },
     __ceReportBoot: resolveBoot,
   };
+  if (clientId) {
+    // A cancelled Google request should get back to its session on a self-hosted
+    // site. The callback loads directly, with no globals from the main page.
+    const state = 'tab.' + 'a'.repeat(64);
+    const destination = 'https://browser.example.test/session/sample';
+    const back = { hidden: true };
+    const status = { set textContent(message) { resolveBoot({ message, href: back.href }); } };
+    document.getElementById = id => ({ back, status })[id];
+    browser.location = new URL('/oauth/google-callback.html?error=access_denied&state=' + state, destination);
+    browser.history = { replaceState: () => {} };
+    browser.sessionStorage.getItem = key => key === 'ce:googleTab:v1'
+      ? JSON.stringify({ state, destination, clientId, started: Date.now() })
+      : null;
+  }
   browser.window = browser;
   const context = vm.createContext(browser);
   if (vm.runInContext('typeof process', context) !== 'undefined') throw new Error('Process leaked into browser realm');
@@ -135,15 +150,31 @@ const evaluateBuiltEntry = async (overrides = {}) => {
     build: { ...config.build, write: false, modulePreload: false },
   });
   const chunks = Object.fromEntries(result.output.filter((item) => item.type === 'chunk').map((item) => [item.fileName, item.code]));
-  const entry = result.output.find((item) => item.type === 'chunk' && item.isEntry).fileName;
-  const evaluated = spawnSync(process.execPath, ['--experimental-vm-modules', '--input-type=module', '-e', browserEvaluator], {
-    input: JSON.stringify({ chunks, entry }),
-    encoding: 'utf8',
-    timeout: 10000,
-    maxBuffer: 1024 * 1024,
-  });
-  assert.equal(evaluated.status, 0, evaluated.stderr || String(evaluated.error || 'Browser evaluation failed'));
-  return JSON.parse(evaluated.stdout);
+  // A multi-page build can emit the Google return page before the main app.
+  const entries = result.output.filter((item) => item.type === 'chunk' && item.isEntry);
+  const page = (file) => entries.find((item) => item.facadeModuleId === path.join(clientDir, file));
+  const entry = page('index.html')?.fileName;
+  const callback = page('oauth/google-callback.html')?.fileName;
+  assert.ok(entry, 'The application entry is missing');
+  assert.ok(callback, 'The Google return page is missing');
+  assert.notEqual(entry, callback);
+  const evaluatePage = (file, clientId) => {
+    const evaluated = spawnSync(process.execPath, ['--experimental-vm-modules', '--input-type=module', '-e', browserEvaluator], {
+      input: JSON.stringify({ chunks, entry: file, clientId }),
+      encoding: 'utf8',
+      timeout: 10000,
+      maxBuffer: 1024 * 1024,
+    });
+    assert.equal(evaluated.status, 0, evaluated.stderr || String(evaluated.error || 'Browser evaluation failed'));
+    return JSON.parse(evaluated.stdout);
+  };
+  if (overrides.REACT_APP_CE_GOOGLE_CLIENT_ID) {
+    assert.deepEqual(evaluatePage(callback, overrides.REACT_APP_CE_GOOGLE_CLIENT_ID), {
+      message: 'Google sign-in was stopped.',
+      href: 'https://browser.example.test/session/sample',
+    });
+  }
+  return evaluatePage(entry);
 };
 
 const assertRelease = (config, commit) => {
@@ -165,6 +196,7 @@ test('built browser entry reads hosted release and self-hosted deployment overri
     REACT_APP_CE_SHARED_WORKER_URL: 'https://worker.self-host.example.test/',
     REACT_APP_CE_DEFAULT_EMBEDDED_DEPLOY_HELPER_ENABLED: 'false',
     REACT_APP_CE_DEFAULT_THEME: 'classic-95',
+    REACT_APP_CE_GOOGLE_CLIENT_ID: 'sample.apps.googleusercontent.com',
   });
   assertRelease(config, commit);
   assert.equal(config.DEPLOY_HELPER_URL, 'https://deploy.self-host.example.test/');

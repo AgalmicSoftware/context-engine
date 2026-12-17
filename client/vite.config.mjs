@@ -394,6 +394,18 @@ const sourceCommonJsCompatibilityPlugin = () => ({
 const walletProfileBundleGuardPlugin = (walletRuntimeProfile) => ({
   name: 'ce-wallet-profile-bundle-guard',
   apply: 'build',
+  enforce: 'pre',
+  // The optional connector's label lives in the shared translations. Emit the matching
+  // catalogue before Vite hashes it, keeping the passkey-only asset check strict.
+  load(id) {
+    if (walletRuntimeProfile.metaMaskConnectorEnabled || !id.endsWith('.json?url')) return null;
+    const file = path.normalize(id.slice(0, -4));
+    if (path.dirname(file) !== path.join(srcDir, 'locales')) return null;
+    const catalogue = JSON.parse(fs.readFileSync(file, 'utf8'));
+    delete catalogue['Open Crypto Login (RainbowKit)'];
+    const ref = this.emitFile({ type: 'asset', name: path.basename(file), source: JSON.stringify(catalogue) });
+    return 'export default import.meta.ROLLUP_FILE_URL_' + ref + ';';
+  },
   generateBundle(_outputOptions, bundle) {
     const moduleIds = Object.values(bundle).flatMap((output) =>
       output.type === 'chunk' ? Object.keys(output.modules) : [],
@@ -706,7 +718,7 @@ export default defineConfig(({ mode }) => {
       emptyOutDir: true,
       manifest: 'vite-bundle-manifest.json',
       rollupOptions: {
-        input: path.resolve(__dirname, 'index.html'),
+        input: [path.resolve(__dirname, 'index.html'), path.resolve(__dirname, 'oauth/google-callback.html')],
         output: {
           manualChunks: resolveManualChunk,
         },
