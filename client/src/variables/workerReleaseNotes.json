@@ -1,7 +1,16 @@
 [
   {
+    "release": "0.9.73",
+    "date": "2026-12-17",
+    "canGoBack": true,
+    "changes": [
+      "The website handles a second request for questions while you’re signed out. Existing sessions need no Worker update."
+    ]
+  },
+  {
     "release": "0.9.72",
     "date": "2026-12-17",
+    "commit": "eef422cbca3fba2c342d814c918fa247d5330205",
     "canGoBack": true,
     "changes": [
       "Mobile participants can sign in with Google in the same tab. Existing sessions need no Worker update."

@@ -2139,18 +2139,18 @@ export const createSessionQuestionCacheController = (
       if (hasPendingRerun) {
         const pendingOpts = _questionInitPending[initRunKey];
         delete _questionInitPending[initRunKey];
-        const rerunTimer = setTimeout(() => {
+        const rerunTimer = setTimeout(async () => {
           if (_destroyed) return;
           try {
             if (!isMounted()) return;
             const queued = pendingOpts || rerunOpts;
             // A rerun must not take readiness back from a newer load.
-            initializeQuestionCacheForGroup(
+            await initializeQuestionCacheForGroup(
               slug,
               readiness.allows(initRunKey) ? queued : { ...queued, background: true },
             );
-          } catch (e: unknown) {
-            mainSiteLog.warn('MainSite: fallback', e);
+          } catch (error: unknown) {
+            mainSiteLog.warn('Deferred question cache rerun failed', { slug, error });
           }
         }, 0);
         _continuationTimers.push(rerunTimer);
