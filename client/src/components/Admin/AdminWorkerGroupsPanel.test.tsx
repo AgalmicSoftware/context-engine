@@ -1414,6 +1414,83 @@ describe('AdminWorkerGroupsPanel', () => {
       },
     );
 
+    it('copies a registered group invite without the Worker address, including from Saved links', async () => {
+      const worker = 'https://salon.team.workers.dev';
+      const previous = global.fetch;
+      const enabled = process.env.REACT_APP_CE_SESSION_DIRECTORY;
+      process.env.REACT_APP_CE_SESSION_DIRECTORY = 'true';
+      const lookup = jest
+        .fn()
+        .mockResolvedValue({ status: 200, json: async () => ({ worker, sessionId: SESSION_ID }) });
+      global.fetch = lookup;
+      const current = group({
+        joinMode: 'group_password',
+        passwordSet: true,
+        listed: true,
+        passwordCopyId: 'a'.repeat(32),
+      });
+      const post = jest.fn(async () =>
+        respond({
+          groups: [
+            current,
+            group({ groupId: 'garden', label: 'Garden', joinMode: 'open', memberVisibility: 'session' }),
+          ],
+        }),
+      );
+      const password = 'orange + violet & lime';
+      jest.mocked(readGroupLinks).mockResolvedValueOnce([password]).mockResolvedValueOnce([password]);
+      try {
+        render(
+          <AdminWorkerGroupsPanel
+            canAdminWorker
+            sessionId={SESSION_ID}
+            sessionConfig={{ ...CHOICES, sessionDirectory: 'link' }}
+            sessionSlug="alpha"
+            workerAuthContext={{ account: ADDRESS }}
+            workerUrl={worker}
+            postSignedRequest={post}
+            autoLoad
+            voiceEnabled
+          />,
+        );
+        fireEvent.click(await screen.findByRole('button', { name: 'Invite link for Salon' }));
+        expect(await screen.findByText('Copied')).toBeVisible();
+        const expected =
+          window.location.origin + '/session/alpha?joinGroup=salon#groupInvite=' + encodeURIComponent('gp:' + password);
+        expect(copyText).toHaveBeenLastCalledWith(expected);
+        fireEvent.click(screen.getByRole('button', { name: 'Saved links' }));
+        expect(await screen.findByRole('textbox', { name: 'Copy the link to Salon' })).toHaveValue(expected);
+        await act(async () => {
+          fireEvent.click(screen.getByRole('button', { name: 'Copy link 1' }));
+        });
+        expect(copyText).toHaveBeenLastCalledWith(expected);
+        await act(async () => {
+          fireEvent.click(screen.getByRole('button', { name: 'Invite link for Garden' }));
+        });
+        expect(copyText).toHaveBeenLastCalledWith(window.location.origin + '/session/alpha?joinGroup=garden');
+        expect(lookup).toHaveBeenCalledTimes(1);
+        expect(lookup).toHaveBeenCalledWith(
+          '/session-directory/v1/sessions/alpha',
+          expect.objectContaining({
+            method: 'GET',
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer',
+            redirect: 'error',
+          }),
+        );
+        expect(JSON.stringify(lookup.mock.calls)).not.toContain(password);
+        expect(readGroupLinks).toHaveBeenLastCalledWith(
+          expect.objectContaining({ workerUrl: worker }),
+          expect.anything(),
+        );
+        expect(post).toHaveBeenCalledTimes(1);
+      } finally {
+        global.fetch = previous;
+        if (enabled === undefined) delete process.env.REACT_APP_CE_SESSION_DIRECTORY;
+        else process.env.REACT_APP_CE_SESSION_DIRECTORY = enabled;
+      }
+    });
+
     it('copies an existing password invite without resetting the group or sending the password to the Worker', async () => {
       const post = jest.fn(async ({ action }: Request) => {
         expect(action).toBe('groups/list');

@@ -21,6 +21,7 @@ import { copyText } from '../../utilities/ui/copyText';
 import { notify } from '../../utilities/ui/notify.js';
 import { listConsoleAdmins } from './AdminAdminsPanel';
 import { describeAdminRole } from './adminPageHelpers';
+import { useInviteWorkerHint } from './useInviteWorkerHint';
 import type { ConsolePart } from './AdminConsoleTabs';
 import styles from './AdminConsole.module.scss';
 import { tr, trPlural } from '../../utilities/i18n/translate';
@@ -127,8 +128,9 @@ const AdminOverview = ({
   const release = capabilities?.release || '';
   const update = plan?.update?.release || '';
 
+  const inviteWorker = useInviteWorkerHint({ sessionSlug, sessionId, workerUrl }, sessionConfig);
   const copyGroupLink = async (group: WorkerGroup) => {
-    const link = buildWorkerGroupInviteLink({ sessionSlug, groupId: group.groupId, workerUrl });
+    const link = buildWorkerGroupInviteLink({ sessionSlug, groupId: group.groupId, workerUrl: inviteWorker });
     if (await copyText(link)) notify.success(tr('Copied to clipboard'));
     else notify.error(tr("Copying isn't allowed here. Copy the link yourself: {link}", { link }));
   };

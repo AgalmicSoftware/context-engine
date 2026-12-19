@@ -69,6 +69,38 @@ it('says why a password joiners couldn’t type can’t be set', () => {
   expect(postSignedRequest).not.toHaveBeenCalled();
 });
 
+it('keeps the same one-use invite when a registration is confirmed after generation', async () => {
+  const writeText = jest.fn(async (_text: string) => {});
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  const props = {
+    group: { ...group, joinMode: 'one_use' } as WorkerGroup,
+    sessionId: `0x${'1'.repeat(32)}`,
+    sessionSlug: 'alpha',
+    workerUrl: 'https://worker.example',
+    postSignedRequest: jest.fn(),
+    onGroupChanged: jest.fn(),
+  };
+  const view = render(<WorkerGroupInvitesPanel {...props} />);
+  fireEvent.change(screen.getByLabelText('How many'), { target: { value: '1' } });
+  const generate = screen.getByRole('button', { name: 'Create one-use links' });
+  await waitFor(() => expect(generate).toBeEnabled());
+  fireEvent.click(generate);
+  const copy = await screen.findByRole('button', { name: 'Copy all' });
+  await act(async () => {
+    fireEvent.click(copy);
+  });
+  const first = new URL(writeText.mock.calls[0][0]);
+  expect(first.searchParams.get('worker')).toBe(props.workerUrl);
+  expect(first.searchParams.get('joinGroup')).toBe('salon');
+  expect(first.hash).toMatch(/^#groupInvite=.+/);
+  view.rerender(<WorkerGroupInvitesPanel {...props} inviteWorker="" />);
+  await act(async () => {
+    fireEvent.click(copy);
+  });
+  first.searchParams.delete('worker');
+  expect(writeText.mock.calls[1][0]).toBe(first.href);
+});
+
 it('says copying the fresh links was refused and points to the export', async () => {
   refuseCopying();
   render(

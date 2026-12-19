@@ -105,6 +105,12 @@ async function requestEntry(slug: string, fetchImpl: typeof fetch, claim?: Entry
 export const directoryAvailable = async (slug: string, signal: AbortSignal) =>
   (await requestEntry(slug, fetch, undefined, signal)) === null;
 
+// Checking a link for an explicit Worker must never change where the current tab routes that name.
+export const directoryMatches = async ({ slug, workerUrl, sessionId }: DirectoryIdentity, signal: AbortSignal) => {
+  const entry = await requestEntry(slug, fetch, undefined, signal);
+  return !!entry && entry !== 'taken' && entry.worker === workerUrl && entry.sessionId === sessionId;
+};
+
 export const lookupDirectory = async (slug: string, fetchImpl = fetch, signal?: AbortSignal) => {
   const entry = await requestEntry(slug, fetchImpl, undefined, signal);
   if (entry === 'taken' || !entry) return null;

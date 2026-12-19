@@ -1312,18 +1312,22 @@ Removing the session restriction does not remove older per-question rules.
   the sharing box before saving. Start a new question for
   a change of meaning. New interviews use the current wording. If you quoted
   it in a fixed opening or steering prompt, edit that text separately.
-- Earlier questions can keep their original sign-in rule. To let invitees
-  read them before signing in, tick **Let invitees to [group] read existing
-  questions**. Check the group and count, then click **Share questions**.
-  This publishes copies of eligible earlier questions for invitees and leaves
-  answer visibility unchanged.
+- Earlier questions can keep their original sign-in rule. In **Published questions**,
+  check the group name and count before ticking **Let invitees to [group] read
+  existing questions**. Ticking starts sharing immediately. Wait for **Questions
+  shared with invitees**. If sharing stops partway through, refresh the list and
+  check the remaining count. If only some questions are eligible, look for
+  **Included when sharing** below each one. Answer visibility stays the same.
 - Under **Content → Groups**, find a group you administer and select **Invite
   link**. For a group password, enter the current password if asked, then
   **Copy invite link**. When an encrypted browser copy is available,
   **Invite link** can copy it directly for the same admin. Send the complete
-  link privately. Only an invite to a group with session access lets people
-  read the session context and shared questions before signing in.
-  They must sign in and join to answer. Copying does not change the password.
+  link privately. A Group Password link to an authorised group lets people
+  read the session context and shared questions before signing in. One-use
+  links may require sign-in.
+  They must sign in and join to answer. Test the invitation in a fresh private
+  window before sending it. If you see a sign-in suggestion instead of questions,
+  check the group and earlier questions in Admin. Copying does not change the password.
   A local copy is specific to this browser, site, session, group and admin.
   Keep the original link privately. If it and the password are lost, choose
   **Change password** and send a new link. Previous links stop working. Members stay.
@@ -1686,6 +1690,12 @@ A green check means the name is available. Create registers the name,
 Worker origin and session ID after verifying the settings. This does not
 add the session to the public picker. If registration fails, share the
 full link. A different session cannot replace an existing entry.
+
+When Admin copies a group invitation, it leaves out `worker=` if the site’s
+directory or bundled session list confirms the same name, Worker and session
+ID. When it cannot confirm the match, including while the check is pending,
+it keeps the full address. Keep the entire invitation private, including the
+part after `#`.
 
 Sites can [deploy their own directory](../deploy/cloudflare/session-directory/README.md).
 The repo’s `known-sessions.json` takes precedence for existing entries, which look like this

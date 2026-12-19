@@ -756,7 +756,7 @@ describe('SessionSettingsPage', () => {
     });
   });
 
-  it('reviews all eligible earlier questions with one invite checkbox, leaving restricted items alone', async () => {
+  it('shares eligible earlier questions in one tick, leaving restricted items alone', async () => {
     const profile = defaultSessionSetupProfile();
     profile.results.visibility = 'participant_aggregate';
     setSessionAccessGroups(profile, ['north']);
@@ -772,27 +772,86 @@ describe('SessionSettingsPage', () => {
         { ...two, canShare: false, ref: 'newer-ref' },
         locked,
       ]);
-    mockShareQuestions.mockResolvedValueOnce(undefined);
+    let confirm!: () => void;
+    mockShareQuestions.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        confirm = resolve;
+      }),
+    );
     renderPage({ show: 'questions', sessionConfig: config });
     fireEvent.click(await screen.findByRole('button', { name: 'Published questions' }));
-    const allow = await screen.findByRole('checkbox', { name: 'Let invitees to north read existing questions' });
+    const allow = await screen.findByRole('checkbox', { name: 'Let invitees to north read existing questions (2)' });
     const panel = within(screen.getByTestId('ce-published-questions'));
     expect(panel.getAllByRole('checkbox')).toHaveLength(1);
     expect(allow).not.toBeChecked();
     expect(panel.queryByRole('button', { name: /Share questions/ })).toBeNull();
-    fireEvent.click(allow);
-    expect(panel.getAllByRole('checkbox')).toHaveLength(1);
-    expect(panel.getByText(/A valid invite link lets people read before signing in/)).toBeVisible();
-    expect(panel.getByRole('button', { name: 'Share questions (2)' })).toBeEnabled();
-    fireEvent.click(allow);
-    expect(panel.queryByRole('button', { name: 'Share questions (2)' })).toBeNull();
-    fireEvent.click(allow);
+    expect(allow).toHaveAccessibleDescription(/Shares immediately. Group Password links allow reading before sign-in/);
+    expect(panel.getAllByText('Included when sharing')).toHaveLength(2);
+    expect(screen.getByText(locked.prompt).closest('article')).not.toHaveTextContent('Included when sharing');
     expect(mockShareQuestions).not.toHaveBeenCalled();
-    fireEvent.click(panel.getByRole('button', { name: 'Share questions (2)' }));
+    fireEvent.click(allow);
+    expect(allow).toBeDisabled();
+    expect(allow).toBeChecked();
+    expect(panel.getByText('Sharing questions…')).toBeVisible();
+    expect(panel.queryByRole('button', { name: /Share questions/ })).toBeNull();
+    expect(panel.queryByText('Questions shared with invitees.')).toBeNull();
+    expect(mockShareQuestions).toHaveBeenCalledTimes(1);
+    await act(async () => confirm());
     expect(await screen.findByText('Questions shared with invitees.')).toBeVisible();
     expect(mockShareQuestions).toHaveBeenCalledWith(expect.objectContaining({ account: ADMIN }), [one, two]);
     expect(panel.queryByRole('checkbox')).toBeNull();
     expect(mockWordingSave).not.toHaveBeenCalled();
+  });
+
+  it('confirms a successful share on a second read without repeating the write', async () => {
+    const profile = defaultSessionSetupProfile();
+    setSessionAccessGroups(profile, ['north']);
+    const config = workerConfig({ sessionModeProfile: profile, groupJoinChoices: true });
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(config));
+    const question = { id: 'q1', prompt: 'Which book?', ref: 'ref1', canEdit: true, canShare: true, history: [] };
+    mockWordingList
+      .mockResolvedValueOnce([question])
+      .mockRejectedValueOnce(new Error('interrupted'))
+      .mockResolvedValueOnce([{ ...question, ref: 'new-ref', canShare: false }]);
+    mockShareQuestions.mockResolvedValueOnce(undefined);
+    renderPage({ show: 'questions', sessionConfig: config });
+    fireEvent.click(await screen.findByRole('button', { name: 'Published questions' }));
+    const allow = await screen.findByRole('checkbox', { name: /Let invitees to north read existing questions/ });
+    expect(screen.queryByText('Included when sharing')).not.toBeInTheDocument();
+    fireEvent.click(allow);
+    expect(await screen.findByText('Questions shared with invitees.')).toBeVisible();
+    expect(screen.queryByText(/Couldn’t confirm all/)).toBeNull();
+    expect(mockShareQuestions).toHaveBeenCalledTimes(1);
+    expect(mockWordingList).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows only the unconfirmed questions on retry and never repeats the share automatically', async () => {
+    const profile = defaultSessionSetupProfile();
+    setSessionAccessGroups(profile, ['north']);
+    const config = workerConfig({ sessionModeProfile: profile, groupJoinChoices: true });
+    mockFetchBootstrap.mockResolvedValue(bootstrapOf(config));
+    const first = { id: 'q1', prompt: 'Which book?', ref: 'ref1', canEdit: true, canShare: true, history: [] };
+    const other = { ...first, id: 'q2', prompt: 'Which author?', ref: 'ref2' };
+    const shared = { ...first, ref: 'new-ref', canShare: false };
+    mockWordingList
+      .mockResolvedValueOnce([first, other])
+      .mockResolvedValueOnce([shared, other])
+      .mockResolvedValueOnce([shared, { ...other, ref: 'latest', canShare: false }]);
+    mockShareQuestions.mockRejectedValueOnce(new Error('interrupted')).mockResolvedValueOnce(undefined);
+    renderPage({ show: 'questions', sessionConfig: config });
+    fireEvent.click(await screen.findByRole('button', { name: 'Published questions' }));
+    const allow = await screen.findByRole('checkbox', { name: /Let invitees to north read existing questions \(2\)/ });
+    expect(screen.queryByText('Included when sharing')).not.toBeInTheDocument();
+    fireEvent.click(allow);
+    const retry = await screen.findByRole('checkbox', { name: /Let invitees to north read existing questions \(1\)/ });
+    expect(retry).not.toBeChecked();
+    expect(screen.getByText(/Couldn’t confirm all questions/)).toBeVisible();
+    expect(screen.getByText('Included when sharing').closest('article')).toHaveTextContent(other.prompt);
+    expect(mockShareQuestions).toHaveBeenCalledTimes(1);
+    fireEvent.click(retry);
+    expect(await screen.findByText('Questions shared with invitees.')).toBeVisible();
+    expect(screen.queryByText('Included when sharing')).not.toBeInTheDocument();
+    expect(mockShareQuestions).toHaveBeenLastCalledWith(expect.objectContaining({ account: ADMIN }), [other]);
   });
 
   it('requires separate sharing approval when changing an earlier question under a group rule', async () => {

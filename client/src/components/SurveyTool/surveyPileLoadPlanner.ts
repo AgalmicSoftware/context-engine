@@ -76,6 +76,7 @@ export const buildPileLoadProgressState = ({
 };
 
 export const buildPileEmptyProbePlan = ({
+  workerListingComplete = false,
   cacheHasLoaded = true,
   isQuestionCacheReady = false,
   recentRateLimit = false,
@@ -91,6 +92,7 @@ export const buildPileEmptyProbePlan = ({
   emptyReadyProbeStartedAtMs = 0,
   nowMs = Date.now(),
 }: {
+  workerListingComplete?: boolean;
   cacheHasLoaded?: boolean | null;
   isQuestionCacheReady?: boolean;
   recentRateLimit?: boolean;
@@ -152,7 +154,9 @@ export const buildPileEmptyProbePlan = ({
   }
 
   const nextProbeStartedAtMs = probeStartedAtMs || currentNowMs;
-  const emptyProbeWindowMs = progressIndicatesDefinitiveEmpty ? 0 : 20000;
+  // A completed Worker list is authoritative for this reader. It has no
+  // second metadata feed to wait for, even when the list is empty.
+  const emptyProbeWindowMs = workerListingComplete || progressIndicatesDefinitiveEmpty ? 0 : 20000;
   const probeAgeMs = Math.max(0, currentNowMs - nextProbeStartedAtMs);
 
   if (probeAgeMs < emptyProbeWindowMs) {

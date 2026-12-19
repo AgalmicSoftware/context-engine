@@ -205,6 +205,7 @@ export const createJourneySession = ({ baseUrl, slug, configure = (config) => co
   const requestScope = new AsyncLocalStorage();
   const network = { kvDelayMs: 0 };
   const config = configure(buildSessionConfig({ slug, baseUrl: appOrigin, admin: admin.wallet.address }));
+  const workerOrigin = config.corsWorkerUrl;
   const groupKv = createLimitedKv(requestScope, network);
   groupKv.values.set(`session:${slug}:config`, JSON.stringify(config));
   const env = installSessionCoordinatorBinding({
@@ -235,7 +236,7 @@ export const createJourneySession = ({ baseUrl, slug, configure = (config) => co
   const clients = new Map();
   const clientFor = (wallet) => {
     if (!clients.has(wallet.address)) {
-      clients.set(wallet.address, createWorkerClient({ workerOrigin: WORKER_ORIGIN, slug, trustedOrigins: [appOrigin], wallet, fetchImpl: workerFetch }));
+      clients.set(wallet.address, createWorkerClient({ workerOrigin, slug, trustedOrigins: [appOrigin], wallet, fetchImpl: workerFetch }));
     }
     return clients.get(wallet.address);
   };
@@ -264,7 +265,7 @@ export const createJourneySession = ({ baseUrl, slug, configure = (config) => co
     const signedBody = await createSignedSiweBody({
       worker, env, wallet: admin.wallet, sessionSlug: slug, sessionId: SESSION_ID, adminAction: action, audience: appOrigin, body,
     });
-    const response = await workerFetch(`${WORKER_ORIGIN}/admin/${action}`, {
+    const response = await workerFetch(`${workerOrigin}/admin/${action}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', Origin: appOrigin }, body: JSON.stringify(signedBody),
     });
     const value = await response.json();
@@ -282,7 +283,7 @@ export const createJourneySession = ({ baseUrl, slug, configure = (config) => co
     (await clientFor(wallet).request(`/groups/my-memberships?sessionId=${SESSION_ID}`, { auth: true })).memberships.map((entry) => entry.group.groupId);
   return {
     appOrigin, slug, clientFor, adminAction, seedQuestion, workerFetch, requests, faults, createCodeGroup, groupsOf, network,
-    sessionUrl: `${appOrigin}/session/${slug}?worker=${encodeURIComponent(WORKER_ORIGIN)}`,
+    workerOrigin, sessionUrl: `${appOrigin}/session/${slug}?worker=${encodeURIComponent(workerOrigin)}`,
   };
 };
 
@@ -329,7 +330,7 @@ export const openPersonContext = async (browser, session, { fixture, viewport, o
     const request = route.request();
     const url = new URL(request.url());
     if (url.origin === session.appOrigin) return route.continue();
-    if (url.origin !== WORKER_ORIGIN) return route.abort();
+    if (url.origin !== session.workerOrigin) return route.abort();
     const record = { method: request.method(), path: url.pathname, search: url.search, startedAt: performance.now(), status: 0, planned: false };
     browserRequests.push(record);
     const override = await onWorkerRequest?.({ request, url, record });

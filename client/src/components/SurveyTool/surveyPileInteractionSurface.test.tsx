@@ -10,7 +10,7 @@ import {
   buildPileFooterClassName,
   buildPileSubmitButtonClassName,
   renderPileInteractionSurface,
-  requiresQuestionStorageLogin,
+  questionAccessNotice,
   resolvePileCardStatusClassName,
   resolvePileFilterButtonStyle,
   resolvePileFilterIconStyle,
@@ -708,9 +708,9 @@ it('brings the submit error into view when it appears or changes, since it start
 
 it('explains protected question storage when signed out without replacing genuine public errors', () => {
   const config = { storageProfile: { backend: 'cloudflare', payloadAccessControl: { gate: 'role_gate' } } };
-  expect(requiresQuestionStorageLogin(config, false)).toBe(true);
-  expect(requiresQuestionStorageLogin(config, true)).toBe(false);
-  expect(requiresQuestionStorageLogin({}, false)).toBe(false);
+  expect(questionAccessNotice(config, false)).toBe('signIn');
+  expect(questionAccessNotice(config, true)).toBeUndefined();
+  expect(questionAccessNotice({}, false)).toBeUndefined();
   // An invite holder reads a private session's questions signed out.
   const worker = 'https://salon.example.workers.dev';
   const privateConfig = { ...config, corsWorkerUrl: `${worker}/`, slug: 'salon' };
@@ -721,22 +721,24 @@ it('explains protected question storage when signed out without replacing genuin
     header: `rxc:0x${'ab'.repeat(65)}`,
   });
   try {
-    expect(requiresQuestionStorageLogin(privateConfig, false)).toBe(false);
-    expect(requiresQuestionStorageLogin({ ...privateConfig, slug: 'other' }, false)).toBe(true);
+    expect(questionAccessNotice(privateConfig, false)).toBe('invite');
+    expect(questionAccessNotice(privateConfig, true)).toBeUndefined();
+    expect(questionAccessNotice({ ...privateConfig, slug: 'other' }, false)).toBe('signIn');
   } finally {
     forgetGroupReadHeader(worker, 'salon');
   }
   expect(
-    requiresQuestionStorageLogin(
-      { storageProfile: { backend: 'cloudflare', payloadAccessControl: { gate: 'none' } } },
-      false,
-    ),
-  ).toBe(false);
+    questionAccessNotice({ storageProfile: { backend: 'cloudflare', payloadAccessControl: { gate: 'none' } } }, false),
+  ).toBeUndefined();
   const { rerender } = render(
-    renderPileInteractionSurface({ ...buildBaseProps(), hasError: true, requiresStorageLogin: true }),
+    renderPileInteractionSurface({ ...buildBaseProps(), hasError: true, accessNotice: 'signIn' }),
   );
   expect(screen.getByText('Sign in to view this session’s questions.')).toBeVisible();
   expect(screen.queryByText(/Cache initialization error/)).not.toBeInTheDocument();
-  rerender(renderPileInteractionSurface({ ...buildBaseProps(), hasError: true, requiresStorageLogin: false }));
+  rerender(renderPileInteractionSurface({ ...buildBaseProps(), hasError: true, accessNotice: 'invite' }));
   expect(screen.getByText(/Cache initialization error/)).toBeVisible();
+  expect(screen.queryByText(/Sign in to join the group/)).toBeNull();
+  rerender(renderPileInteractionSurface({ ...buildBaseProps(), isStillLoading: true, accessNotice: 'invite' }));
+  expect(screen.getByText(/Loading\.\.\./)).toBeVisible();
+  expect(screen.queryByText(/Sign in to join the group/)).toBeNull();
 });

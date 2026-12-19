@@ -35,11 +35,17 @@ const holdsInviteProof = (config: unknown): boolean => {
   return !!readGroupReadHeader(String(corsWorkerUrl || ''), String(slug || ''));
 };
 
-export const requiresQuestionStorageLogin = (config: unknown, signedIn: boolean): boolean =>
-  !signedIn &&
-  usesCloudflareSessionStorage(config, { resource: 'questions' }) &&
-  !usesPublicReadCloudflareStorage(config, { resource: 'questions' }) &&
-  !holdsInviteProof(config);
+type QuestionAccessNotice = 'signIn' | 'invite';
+
+export const questionAccessNotice = (config: unknown, signedIn: boolean): QuestionAccessNotice | undefined => {
+  if (
+    signedIn ||
+    !usesCloudflareSessionStorage(config, { resource: 'questions' }) ||
+    usesPublicReadCloudflareStorage(config, { resource: 'questions' })
+  )
+    return;
+  return holdsInviteProof(config) ? 'invite' : 'signIn';
+};
 
 const ACTIVE_GREEN = 'var(--ce-status-success)';
 
@@ -114,7 +120,7 @@ type PileEmptyStateProps = {
   hasTerminalScanError: boolean;
   scanErrorMessage: string;
   hasError: boolean;
-  requiresStorageLogin?: boolean;
+  accessNotice?: QuestionAccessNotice;
   isStillLoading: boolean;
   loadingElapsedSec: number;
   hydrateDone: number;
@@ -144,7 +150,7 @@ export type PileInteractionSurfaceProps = {
   hasTerminalScanError: boolean;
   scanErrorMessage: string;
   hasError: boolean;
-  requiresStorageLogin?: boolean;
+  accessNotice?: QuestionAccessNotice;
   isStillLoading: boolean;
   hydrateDone: number;
   hydrateDiscovered: number;
@@ -569,7 +575,7 @@ const renderPileEmptyState = ({
   hasTerminalScanError,
   scanErrorMessage,
   hasError,
-  requiresStorageLogin,
+  accessNotice,
   isStillLoading,
   loadingElapsedSec,
   hydrateDone,
@@ -583,7 +589,7 @@ const renderPileEmptyState = ({
   showGatedEmptyState,
   gatedEmptyPanel,
 }: PileEmptyStateProps): React.ReactNode => {
-  if (requiresStorageLogin) {
+  if (accessNotice === 'signIn') {
     return (
       <div role="status">
         <div>{tr('Sign in to view this session’s questions.')}</div>
@@ -672,6 +678,14 @@ const renderPileEmptyState = ({
     return gatedEmptyPanel;
   }
 
+  if (accessNotice === 'invite') {
+    return (
+      <div role="status">
+        {tr('No questions are visible with this invite. Sign in to join the group and check again.')}
+      </div>
+    );
+  }
+
   return tr('No questions available.');
 };
 
@@ -745,7 +759,7 @@ export const renderPileInteractionSurface = ({
   hasTerminalScanError,
   scanErrorMessage,
   hasError,
-  requiresStorageLogin,
+  accessNotice,
   isStillLoading,
   hydrateDone,
   hydrateDiscovered,
@@ -815,7 +829,7 @@ export const renderPileInteractionSurface = ({
             hasTerminalScanError,
             scanErrorMessage,
             hasError,
-            requiresStorageLogin,
+            accessNotice,
             isStillLoading,
             loadingElapsedSec,
             hydrateDone,

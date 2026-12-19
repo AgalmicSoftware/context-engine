@@ -6,11 +6,11 @@
   "files": {
     "worker.mjs": {
       "bytes": 5717427,
-      "sha256": "ac5487cc741478b82e1f923409b9fa5359963048010391404ddac43ae3706039"
+      "sha256": "3ea08b82e2098afd7967804b65437be56901be38ffca005616c0bc2f2694d912"
     },
     "wrangler.jsonc": {
       "bytes": 1171,
-      "sha256": "83fe590f97a082a77dd36e4da2b2960c21cc3f84bacbfb8172722f2137ebf698"
+      "sha256": "96de157d5fa7589baabad24ba011d1234df72a0ed76fe184c9f3699e163b879d"
     },
     "package.json": {
       "bytes": 1799,
@@ -33,5 +33,5 @@
       "sha256": "c42f8978b12334dff7d62f1767182b734be990ad9e5abb960b8e819306166330"
     }
   },
-  "packageSha256": "eb8a6fdd22167c5d6829fab3b9d446069d76973e9b9f28b97f0f7cc02578ae78"
+  "packageSha256": "0e5b1c32faa94001f02911b676278bd2a11962401e913846a1db0f7dcf90d6e2"
 }

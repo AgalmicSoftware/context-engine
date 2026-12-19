@@ -45,7 +45,12 @@ const behind = {
     earlier: false,
   },
 };
-const show = (worker: unknown = upToDate, canReadCounts = false, sessionConfig: unknown = config) => {
+const show = (
+  worker: unknown = upToDate,
+  canReadCounts = false,
+  sessionConfig: unknown = config,
+  workerUrl = WORKER,
+) => {
   const onShow = jest.fn();
   render(
     <AdminOverview
@@ -53,7 +58,7 @@ const show = (worker: unknown = upToDate, canReadCounts = false, sessionConfig: 
       sessionSlug="town-hall"
       sessionId="0x1234567890abcdef1234567890abcdef"
       sessionUrl="https://site.example/session/town-hall"
-      workerUrl={WORKER}
+      workerUrl={workerUrl}
       account={ADMIN}
       canReadCounts={canReadCounts}
       worker={worker as Parameters<typeof AdminOverview>[0]['worker']}
@@ -145,6 +150,28 @@ test('does not offer a bare invite for groups outside a saved access rule', asyn
   fireEvent.click(await screen.findByRole('button', { name: 'Manage access · North Pier' }));
   expect(onShow).toHaveBeenCalledWith('content', 'groups');
   expect(writeText).not.toHaveBeenCalled();
+});
+
+test('copies an open group’s short link from Overview after verifying the registration', async () => {
+  const initial = process.env.REACT_APP_CE_SESSION_DIRECTORY;
+  const original = global.fetch;
+  const worker = 'https://town.team.workers.dev';
+  process.env.REACT_APP_CE_SESSION_DIRECTORY = 'true';
+  global.fetch = jest.fn().mockResolvedValue({
+    status: 200,
+    json: async () => ({ worker, sessionId: '0x1234567890abcdef1234567890abcdef' }),
+  });
+  try {
+    show(upToDate, false, { ...config, sessionDirectory: 'link' }, worker);
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy the link to North Pier' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const link = new URL(writeText.mock.calls[0][0]);
+    expect(link.pathname + link.search).toBe('/session/town-hall?joinGroup=north-pier');
+  } finally {
+    global.fetch = original;
+    if (initial === undefined) delete process.env.REACT_APP_CE_SESSION_DIRECTORY;
+    else process.env.REACT_APP_CE_SESSION_DIRECTORY = initial;
+  }
 });
 
 test('copies an open group’s link', async () => {

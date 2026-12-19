@@ -21,10 +21,12 @@ import styles from './AdminPage.module.scss';
 // Copying an invitation never sets or rotates a password on the Worker.
 export default function AdminGroupInviteLink({
   target,
+  inviteWorker,
   group,
   requiresProof,
 }: {
   target: GroupAdminTarget;
+  inviteWorker: string;
   group: WorkerGroup;
   requiresProof: boolean;
 }) {
@@ -70,7 +72,7 @@ export default function AdminGroupInviteLink({
         if (remember) await keepVerifiedGroupPassword(target, group, current).catch(() => {});
       }
       if (check !== request.current || workerGroupJoinHasEnded(group)) return;
-      const link = buildWorkerGroupInviteLink({ sessionSlug, workerUrl, groupId, token });
+      const link = buildWorkerGroupInviteLink({ sessionSlug, workerUrl: inviteWorker, groupId, token });
       const copied = await copyText(link);
       if (check !== request.current) return;
       setPassword('');

@@ -29,7 +29,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faWindowClose } from '@fortawesome/free-solid-svg-icons';
 
 // Reactstrap components
-import { Button, Card, CardHeader, CardFooter, Modal } from 'reactstrap';
+import { Button, Card, CardBody, CardHeader, CardFooter, Modal } from 'reactstrap';
 
 import SessionChipSelector from '../Shared/SessionChipSelector';
 import GlobalSessionSelector from '../Shared/GlobalSessionSelector';
@@ -91,6 +91,7 @@ import {
 } from '../../utilities/session/sessionScanScope.js';
 import { clearCacheNamespace, initCacheManager } from '../../utilities/cache/cacheScripts.js';
 import { toStr } from '../../utilities/shared/primitives.js';
+import { shortSessionAddress } from '../../utilities/session/sessionNames';
 import {
   derivePrimarySessionSlugFromList,
   normalizeGlobalSessionSelection,
@@ -943,6 +944,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
 
     try {
       this.setStateIfMounted({
+        firstModalAfterLogin: false,
         sendingTestFunds: true,
         sentTxHash: '',
         testFundsStatusMessage: '',
@@ -1004,6 +1006,12 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
 
   isCurrentPasskeyWalletAction = (actionId: number): boolean =>
     this._isMounted && actionId === this._passkeyWalletActionId;
+
+  // An explicit sign-in closes the dialog. Restoring an account or opening an AI prompt keeps it open.
+  shouldCloseAfterSignIn = () =>
+    this.props.loginModalToggled &&
+    !this.state.agentPromptRequested &&
+    this._purposefulPasskeyActionId === this._passkeyWalletActionId;
 
   _lastAuthResetGeneration = -1;
   resetClientAuthState = () => {
@@ -1095,17 +1103,10 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     }
     if (this.props.loginComplete && !prevProps.loginComplete) {
       needsBalanceCheck = true;
-      const completedPurposefulPasskeyAction =
-        this._purposefulPasskeyActionId !== null && this._purposefulPasskeyActionId === this._passkeyWalletActionId;
+      const closeAfterSignIn = this.shouldCloseAfterSignIn();
       this._purposefulPasskeyActionId = null;
-
-      // Regression guard: restoring a saved passkey session can complete while
-      // Settings is open. Only an explicit Create/Login click owns auto-close.
-      if (completedPurposefulPasskeyAction) {
+      if (closeAfterSignIn) {
         this.setStateIfMounted({ firstModalAfterLogin: true });
-      }
-      // Opened by a link for the AI prompt, it stays open: the prompt to copy appears once signed in.
-      if (completedPurposefulPasskeyAction && this.props.loginModalToggled && !this.state.agentPromptRequested) {
         if (this._autoCloseTimer) clearTimeout(this._autoCloseTimer);
         this._autoCloseTimer = setTimeout(() => {
           this._autoCloseTimer = null;
@@ -2852,8 +2853,17 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
         : this.props.loginInProgress || this.props.loginComplete
           ? tr('ACCOUNT')
           : tr('CONNECT');
-    const modalContent = this.getModalDisplay();
-    const settingsFooterContent = this.props.loginComplete ? this.getSettingsDisplay() : null;
+    // A private session can reload as soon as sign-in finishes. Don't start loading
+    // the profile and agent panels for a dialog already on its way out.
+    const confirming = this.props.loginComplete && (this.shouldCloseAfterSignIn() || this.state.firstModalAfterLogin);
+    const modalContent = confirming ? (
+      <CardBody className="text-center" role="status">
+        {tr('You’re signed in as {account}.', { account: shortSessionAddress(this.props.account) })}
+      </CardBody>
+    ) : (
+      this.getModalDisplay()
+    );
+    const settingsFooterContent = this.props.loginComplete && !confirming ? this.getSettingsDisplay() : null;
     const preLoginFooterContent =
       !this.props.loginComplete && !this.props.loginInProgress ? this.getPreLoginSettingsDisplay() : null;
 

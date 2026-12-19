@@ -1,4 +1,5 @@
 import { isPendingQuestionMetadataPlaceholder } from './surveyQuestionMetadataPlaceholders.js';
+import { WORKER_CANONICAL_CACHE_SCOPE_KEY } from '../../utilities/survey/workerCanonicalCacheReader';
 
 type UnknownRecord = Record<string, unknown>;
 type PileScopeQuestionCacheItem = UnknownRecord & {
@@ -29,6 +30,7 @@ export type PileScopeCacheSnapshot = {
   allQuestions: UnknownRecord[];
   highlightedQuestionIds: Set<string>;
   pendingMetadataCount: number;
+  workerListingComplete: boolean;
 };
 
 const EMPTY_SCOPE_CACHE_SNAPSHOT = (): PileScopeCacheSnapshot => ({
@@ -36,6 +38,7 @@ const EMPTY_SCOPE_CACHE_SNAPSHOT = (): PileScopeCacheSnapshot => ({
   allQuestions: [],
   highlightedQuestionIds: new Set<string>(),
   pendingMetadataCount: 0,
+  workerListingComplete: false,
 });
 
 export const buildPileResponseCounts = ({
@@ -89,6 +92,7 @@ export const loadPileScopeCacheSnapshot = async ({
   }
 
   const snapshot = EMPTY_SCOPE_CACHE_SNAPSHOT();
+  snapshot.workerListingComplete = networkId === WORKER_CANONICAL_CACHE_SCOPE_KEY && scopeSlugs.length > 0;
   const versions = {};
   const seenQuestionIds = new Set<string>();
 
@@ -103,6 +107,7 @@ export const loadPileScopeCacheSnapshot = async ({
         ? (questionsCache[networkId] as PileScopeNetworkCache)
         : { questions: {}, questionResponses: {} };
 
+    snapshot.workerListingComplete &&= networkCache.workerMetadataHydrationStatus === 'complete';
     snapshot.pendingMetadataCount += Object.keys(networkCache?.pendingQuestionMetadata || {}).length;
     getHighlightedQuestionIdsSet(scopeSlug).forEach((questionId) => {
       snapshot.highlightedQuestionIds.add(String(questionId || '').toLowerCase());

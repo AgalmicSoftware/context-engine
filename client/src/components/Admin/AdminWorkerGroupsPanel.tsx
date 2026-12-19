@@ -60,6 +60,7 @@ import WorkerGroupInvitesPanel from './WorkerGroupInvitesPanel';
 import WorkerGroupPasswordReveal from './WorkerGroupPasswordReveal';
 import AdminGroupInviteLink from './AdminGroupInviteLink';
 import SavedGroupLinks from './SavedGroupLinks';
+import { useInviteWorkerHint } from './useInviteWorkerHint';
 import { useWaitSeconds } from '../SurveyTool/useWaitSeconds';
 import { SIGN_IN_LIMIT_WINDOW_MS, waitOutSignInLimit } from '../../utilities/worker/signInLimitWait';
 import styles from './AdminPage.module.scss';
@@ -323,6 +324,7 @@ const AdminWorkerGroupsPanel = ({
     account: signedAccount,
     postSignedRequest: postExactSignedRequest,
   };
+  const inviteWorker = useInviteWorkerHint(target, sessionConfig);
   const loadGroups = useCallback(async () => {
     if (!ready) return false;
     const requestTargetKey = targetKey;
@@ -736,7 +738,7 @@ const AdminWorkerGroupsPanel = ({
       group={revealed.group}
       password={revealed.password}
       sessionSlug={normalizedSessionSlug}
-      workerUrl={normalizedWorkerUrl}
+      workerUrl={inviteWorker}
       onDone={() => setRevealed(null)}
     />
   ) : null;
@@ -905,6 +907,7 @@ const AdminWorkerGroupsPanel = ({
                   ])}
                   group={group}
                   target={target}
+                  inviteWorker={inviteWorker}
                 />
               ) : null}
               {offersChoices && workerGroupNeedsSecret(group) ? (
@@ -945,6 +948,7 @@ const AdminWorkerGroupsPanel = ({
                   ])}
                   group={group}
                   target={target}
+                  inviteWorker={inviteWorker}
                   requiresProof={!!invites.audience?.length}
                 />
               )}
@@ -1002,6 +1006,7 @@ const AdminWorkerGroupsPanel = ({
             sessionId={normalizedSessionId}
             sessionSlug={normalizedSessionSlug}
             workerUrl={normalizedWorkerUrl}
+            inviteWorker={inviteWorker}
             postSignedRequest={postExactSignedRequest}
             requiresProof={invites.audience?.includes(group.groupId)}
             passwordVersion={passwordVersions[group.groupId]}
