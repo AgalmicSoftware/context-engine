@@ -1,7 +1,16 @@
 [
   {
+    "release": "0.9.75",
+    "date": "2026-12-18",
+    "canGoBack": true,
+    "changes": [
+      "Admins can share earlier questions in one step and copy shorter invites for registered sessions. Existing sessions need no Worker update."
+    ]
+  },
+  {
     "release": "0.9.74",
     "date": "2026-12-17",
+    "commit": "8178c86c8742cec6ebbd04cfc097ff8315b264c7",
     "canGoBack": true,
     "changes": [
       "Admins can restrict sessions to groups, share questions with invitees, copy invite links and correct published wording. Existing sessions need no Worker update."

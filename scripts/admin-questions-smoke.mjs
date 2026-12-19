@@ -14,10 +14,15 @@ const groupId = 'library-volunteers';
 const label = 'Library volunteers';
 const prompt = 'How could we improve our library?';
 const correction = 'How could we improve our local library?';
+const registered = process.argv.includes('--directory');
+// Intercepted by the harness. A directory record must name a workers.dev origin.
+const workerOrigin = registered ? 'https://library.example.workers.dev' : WORKER_ORIGIN;
 
 // A session with a question published before a group requirement was added.
 const prepare = async (password) => {
   const session = createJourneySession({ baseUrl, slug, configure(config) {
+    config.corsWorkerUrl = workerOrigin;
+    config.sessionDirectory = registered ? 'link' : 'off';
     config.answerStore = 'coordinator-v1';
     config.questionIds = 'random';
     config.groupCreationPolicy = 'admin_only';
@@ -36,7 +41,7 @@ const prepare = async (password) => {
   await session.adminAction('groups/create', { group: { groupId, label, joinMode: 'group_password', listed: true } });
   const signer = await createWorkerGroupPasswordKeys(ethers).signerOf({ password, sessionId: SESSION_ID, groupId });
   await session.adminAction('groups/password/set', { groupId, signer });
-  const { config } = await (await session.workerFetch(WORKER_ORIGIN + '/session-config?slug=' + slug, { headers: { Origin: baseUrl, 'X-Session-Slug': slug } })).json();
+  const { config } = await (await session.workerFetch(workerOrigin + '/session-config?slug=' + slug, { headers: { Origin: baseUrl, 'X-Session-Slug': slug } })).json();
   const accessConditions = { match: 'any', conditions: [{ kind: 'worker_role', role: 'admin' }, { kind: 'worker_group', groupIds: [groupId] }] };
   const gate = { ...config.sessionModeProfile.storage.payloadAccessControl, accessConditions };
   await session.adminAction('set-config', { config: {
@@ -62,9 +67,16 @@ async function visit(browser, viewport) {
   const { session, original } = await prepare(password);
   const errors = [];
   const requests = [];
+  const lookups = [];
   const open = async (name) => {
     const fixture = passkeyFixture(name);
     const { context, browserRequests } = await openPersonContext(browser, session, { fixture, viewport });
+    await context.route(baseUrl + '/session-directory/**', route => {
+      const req = route.request();
+      if (req.url() === baseUrl + '/session-directory/v1/listed') return route.fulfill({ json: [] });
+      lookups.push({ name, method: req.method(), url: req.url(), referrer: req.headers().referer });
+      return route.fulfill({ json: { worker: workerOrigin, sessionId: SESSION_ID } });
+    });
     requests.push(browserRequests);
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
@@ -73,7 +85,7 @@ async function visit(browser, viewport) {
   const admin = await open('admin');
   const { page } = admin;
   await page.addInitScript(interceptCopy);
-  const adminUrl = baseUrl + '/admin?sessionSlug=' + slug + '&sessionId=' + SESSION_ID + '&worker=' + encodeURIComponent(WORKER_ORIGIN) + '&part=content&open=';
+  const adminUrl = baseUrl + '/admin?sessionSlug=' + slug + '&sessionId=' + SESSION_ID + '&worker=' + encodeURIComponent(workerOrigin) + '&part=content&open=';
   await page.goto(adminUrl + 'questions');
   const gate = page.getByTestId('ce-private-session-gate');
   await gate.waitFor();
@@ -84,13 +96,39 @@ async function visit(browser, viewport) {
   if (await again.isVisible()) await again.click();
   await published.click();
   const list = page.getByTestId('ce-published-questions');
-  await list.getByRole('checkbox', { name: 'Let invitees to ' + label + ' read existing questions' }).check();
+  const share = list.getByRole('checkbox', { name: 'Let invitees to ' + label + ' read existing questions (1)' });
+  await share.waitFor();
   assert.equal(await list.getByRole('checkbox').count(), 1);
-  await list.getByText(new RegExp(label)).first().waitFor();
+  assert.equal(await list.getByRole('button', { name: /Share questions/ }).count(), 0);
   await assertNoSidewaysScroll(page, 'Review questions');
+  // A valid password does not change an older question's sign-in rule.
+  const before = await open('before');
+  const invite = new URL(baseUrl + '/session/' + slug);
+  invite.searchParams.set('joinGroup', groupId);
+  if (!registered) invite.searchParams.set('worker', workerOrigin);
+  invite.hash = 'groupInvite=' + encodeURIComponent('gp:' + password);
+  const listing = before.page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/storage/list' && url.searchParams.get('resource') === 'questions' && response.status() === 200;
+  });
+  await before.page.goto(invite.href);
+  assert.equal((await (await listing).json()).items.length, 0);
+  const notice = before.page.getByText(/Sign in to join the group and check again/);
+  await notice.waitFor({ timeout: 6500 });
+  const inset = await notice.evaluate((node) => {
+    const text = document.createRange();
+    text.selectNodeContents(node);
+    const box = text.getBoundingClientRect();
+    const card = node.parentElement.getBoundingClientRect();
+    return Math.min(box.left - card.left, card.right - box.right);
+  });
+  assert(inset >= 12, 'The sign-in guidance should have space on both sides inside the card');
+  assert.equal(await before.page.getByText(prompt, { exact: true }).count(), 0);
+  await assertNoSidewaysScroll(before.page, 'Invite before sharing');
+  await before.page.context().close();
   const uploads = () => requests[0].filter(r => r.path === '/storage/upload' && r.status === 200).length;
   assert.equal(uploads(), 0);
-  await list.getByRole('button', { name: 'Share questions (1)' }).click();
+  await share.check();
   await list.getByText('Questions shared with invitees.').waitFor();
   assert.equal(uploads(), 1);
   assert.equal(await list.getByText('History').count(), 0);
@@ -109,9 +147,10 @@ async function visit(browser, viewport) {
   await copy.click();
   await page.getByText('Copied', { exact: true }).waitFor();
   const link = new URL(await page.evaluate(() => window.copied[0]));
+  assert(link.href === invite.href, 'The same invitation must work after sharing');
   assert.equal(link.origin, baseUrl);
   assert.equal(link.searchParams.get('joinGroup'), groupId);
-  assert.equal(link.searchParams.get('worker'), WORKER_ORIGIN);
+  assert.equal(link.searchParams.get('worker'), registered ? null : workerOrigin);
   assert(!link.search.includes(password));
   assert(decodeURIComponent(link.hash) === '#groupInvite=gp:' + password);
 
@@ -121,13 +160,20 @@ async function visit(browser, viewport) {
   assert(await page.evaluate(() => window.copied[0] === window.copied[1]));
   assert(!requests[0].some(r => r.path === '/admin/groups/password/set'));
 
+  const visitor = await open('signed-out');
+  await visitor.page.goto(session.sessionUrl);
+  await visitor.page.getByTestId('ce-private-session-gate').waitFor();
+  assert.equal(await visitor.page.getByText(prompt, { exact: true }).count(), 0);
+  await visitor.page.context().close();
+  // Open the copied link in a completely new profile with no remembered Worker.
   const member = await open('member');
-  await member.page.goto(session.sessionUrl);
-  await member.page.getByTestId('ce-private-session-gate').waitFor();
-  assert.equal(await member.page.getByText(prompt, { exact: true }).count(), 0);
   await member.page.goto(link.href);
   await member.page.getByText(prompt, { exact: true }).first().waitFor();
   assert(!member.page.url().includes(password));
+  if (registered) {
+    assert(lookups.some(r => r.name === 'admin') && lookups.some(r => r.name === 'member'));
+    assert(lookups.every(r => r.method === 'GET' && !r.referrer && r.url === baseUrl + '/session-directory/v1/sessions/' + slug));
+  } else assert.equal(lookups.length, 0);
   await createPasskey(member.page, member.wallet);
   const answer = 'A larger range of books.';
   const text = member.page.getByRole('textbox').first();
@@ -188,6 +234,7 @@ async function visit(browser, viewport) {
   await page.getByRole('button', { name: 'Invite link for ' + label }).click();
   await page.waitForFunction(() => window.copied.length === 3, undefined, { timeout: 85000 });
   const next = new URL(await page.evaluate(() => window.copied[2]));
+  assert.equal(next.searchParams.get('worker'), registered ? null : workerOrigin);
   assert(decodeURIComponent(next.hash) === '#groupInvite=gp:' + replacement);
   assert((await session.groupsOf(member.wallet)).includes(groupId));
   assert.deepEqual(errors, []);

@@ -606,6 +606,7 @@ describe('LoginAndSettingsModal cache clearing performance guards', () => {
 
       expect(nextProps.toggleLoginModal).not.toHaveBeenCalled();
       expect(subject.state.firstModalAfterLogin).toBe(false);
+      expect(treeHasPropValue(subject.render(), 'viewAddress', PASSKEY_ADDRESS)).toBe(true);
     } finally {
       jest.useRealTimers();
     }
@@ -630,15 +631,53 @@ describe('LoginAndSettingsModal cache clearing performance guards', () => {
       subject.checkAndSendTestFundsIfNeeded = jest.fn();
       subject.startPurposefulPasskeyWalletAction();
 
+      // The first render precedes componentDidUpdate. A private session may reload
+      // immediately, so even that render must avoid mounting the account panels.
+      const account = jest.spyOn(subject, 'getModalDisplay');
+      const settings = jest.spyOn(subject, 'getSettingsDisplay');
+      expect(treeHasPropValue(subject.render(), 'role', 'status')).toBe(true);
       subject.componentDidUpdate(prevProps, subject.state);
 
       expect(subject.state.firstModalAfterLogin).toBe(true);
+      expect(treeHasPropValue(subject.render(), 'role', 'status')).toBe(true);
+      expect(account).not.toHaveBeenCalled();
+      expect(settings).not.toHaveBeenCalled();
       expect(nextProps.toggleLoginModal).not.toHaveBeenCalled();
 
       jest.advanceTimersByTime(1000);
 
       expect(nextProps.toggleLoginModal).toHaveBeenCalledWith(false);
       expect(subject.state.firstModalAfterLogin).toBe(false);
+      expect(treeHasPropValue(subject.render(), 'viewAddress', PASSKEY_ADDRESS)).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it.each(['AI prompt', 'automatic test funds'])('keeps the account controls for %s', async (reason) => {
+    jest.useFakeTimers();
+    try {
+      const props = buildProps({
+        account: PASSKEY_ADDRESS,
+        provider: 'passkey_eoa',
+        loginComplete: true,
+        loginModalToggled: true,
+      });
+      const subject = mountClassSubject(new LoginAndSettingsModalSubject(props));
+      subject.checkAndSendTestFundsIfNeeded = jest.fn();
+      subject.startPurposefulPasskeyWalletAction();
+      const prompt = reason === 'AI prompt';
+      subject.setState({ agentPromptRequested: prompt });
+      expect(treeHasPropValue(subject.render(), 'viewAddress', PASSKEY_ADDRESS)).toBe(prompt);
+      subject.componentDidUpdate({ ...props, loginComplete: false }, subject.state);
+      if (!prompt) {
+        mockedContractScripts.sendTestnetFunds.mockResolvedValueOnce({ txHash: '0xfeed1234' });
+        await subject.requestTestFunds({ source: 'auto' });
+        expect(subject.state.sentTxHash).toBe('0xfeed1234');
+      }
+      jest.advanceTimersByTime(1000);
+      expect(props.toggleLoginModal).not.toHaveBeenCalled();
+      expect(treeHasPropValue(subject.render(), 'viewAddress', PASSKEY_ADDRESS)).toBe(true);
     } finally {
       jest.useRealTimers();
     }

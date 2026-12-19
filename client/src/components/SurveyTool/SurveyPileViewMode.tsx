@@ -68,7 +68,7 @@ import {
   renderPileQuestionIcons as renderPileQuestionIconsView,
   renderPileFooterSection as renderPileFooterSectionView,
 } from './surveyPileQuestionSections';
-import { renderPileInteractionSurface, requiresQuestionStorageLogin } from './surveyPileInteractionSurface';
+import { renderPileInteractionSurface, questionAccessNotice } from './surveyPileInteractionSurface';
 import {
   buildPileBaselineCheckPlan,
   buildPileBaselineConsistencyPlan,
@@ -2358,6 +2358,7 @@ const loadAndSortQuestions = async (engine: PileViewModeEngine) => {
       allQuestions: rawAllQuestions,
       highlightedQuestionIds: hlSet,
       pendingMetadataCount,
+      workerListingComplete,
     } = await loadPileScopeCacheSnapshot({
       scopeSlugs,
       networkIdStr: networkID,
@@ -2402,6 +2403,7 @@ const loadAndSortQuestions = async (engine: PileViewModeEngine) => {
     // showing a definitive empty state.
     if (allQuestions.length === 0) {
       const emptyProbePlan = buildPileEmptyProbePlan({
+        workerListingComplete,
         cacheHasLoaded: engine.props.cacheHasLoaded,
         isQuestionCacheReady: !!engine.props.isQuestionCacheReady,
         recentRateLimit,
@@ -3831,18 +3833,21 @@ const renderPileViewMode = (engine: PileViewModeEngine) => {
   } = pileWorkspaceViewState;
   const lockedGateDetails = engine.getMemoizedLockedQuestionGateDetails(hiddenMaskedQuestionIds);
   const isStillLoading = pileWorkspaceViewState.isStillLoading;
-  const requiresStorageLogin = requiresQuestionStorageLogin(
+  const accessNotice = questionAccessNotice(
     engine.getEffectivePileSessionConfig(engine.props),
     Boolean(engine.props.loginComplete && engine.props.account),
   );
   // The interview reads why its pool is empty in the same order as the pile's empty state.
-  const interviewQuestionLoad = requiresStorageLogin
-    ? 'signIn'
-    : hasTerminalScanError || hasError
-      ? 'failed'
-      : isStillLoading
-        ? 'loading'
-        : undefined;
+  const interviewQuestionLoad =
+    accessNotice === 'signIn'
+      ? 'signIn'
+      : hasTerminalScanError || hasError
+        ? 'failed'
+        : isStillLoading
+          ? 'loading'
+          : accessNotice === 'invite' && !pileQuestions.length && !hasFilterBaseQuestions && !showGatedEmptyState
+            ? 'signIn'
+            : undefined;
 
   /**
    * PILE MODE — Submit button label (central helper)
@@ -3994,7 +3999,7 @@ const renderPileViewMode = (engine: PileViewModeEngine) => {
             hasTerminalScanError,
             scanErrorMessage,
             hasError,
-            requiresStorageLogin,
+            accessNotice,
             isStillLoading,
             hydrateDone,
             hydrateDiscovered,

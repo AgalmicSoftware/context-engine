@@ -11,7 +11,15 @@ import { tr } from '../../utilities/i18n/translate';
 import { copyText } from '../../utilities/ui/copyText';
 import styles from './AdminPage.module.scss';
 
-export default function SavedGroupLinks({ target, group }: { target: GroupAdminTarget; group: WorkerGroup }) {
+export default function SavedGroupLinks({
+  target,
+  group,
+  inviteWorker,
+}: {
+  target: GroupAdminTarget;
+  group: WorkerGroup;
+  inviteWorker: string;
+}) {
   const [values, setValues] = useState<string[] | null>(null);
   const [status, setStatus] = useState('');
   const [open, setOpen] = useState(false);
@@ -64,7 +72,7 @@ export default function SavedGroupLinks({ target, group }: { target: GroupAdminT
             const password = group.joinMode === 'group_password';
             const link = buildWorkerGroupInviteLink({
               sessionSlug: target.sessionSlug,
-              workerUrl: target.workerUrl,
+              workerUrl: inviteWorker,
               groupId: group.groupId,
               token: password ? groupPasswordToken(value) : oneUseInviteToken(value),
             });

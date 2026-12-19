@@ -32,6 +32,7 @@ type Props = {
   sessionId: string;
   sessionSlug: string;
   workerUrl: string;
+  inviteWorker?: string;
   postSignedRequest: PostSignedWorkerGroupRequest;
   onGroupChanged: (group: Partial<WorkerGroup> & { groupId: string }) => void;
 };
@@ -53,10 +54,28 @@ const download = (content: string, fileName: string) => {
 };
 
 // One-use links are shown once, as on chain: the Worker keeps only their hashes.
-function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedRequest, onGroupChanged }: Props) {
+function OneUseInvites({
+  group,
+  sessionId,
+  sessionSlug,
+  workerUrl,
+  inviteWorker = workerUrl,
+  postSignedRequest,
+  onGroupChanged,
+}: Props) {
   const [count, setCount] = useState('10');
   const [expiresAt, setExpiresAt] = useState('');
-  const [fresh, setFresh] = useState<{ secret: string; link: string }[]>([]);
+  const [secrets, setSecrets] = useState<string[]>([]);
+  const freshLinks = () =>
+    secrets.map((secret) => ({
+      secret,
+      link: buildWorkerGroupInviteLink({
+        sessionSlug,
+        groupId: group.groupId,
+        workerUrl: inviteWorker,
+        token: oneUseInviteToken(secret),
+      }),
+    }));
   const [invites, setInvites] = useState<WorkerGroupInvite[]>([]);
   const [cursor, setCursor] = useState('');
   const [busy, setBusy] = useState(false);
@@ -102,17 +121,7 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
         hashes: made.map(({ hash }) => hash),
         ...(expiresAt ? { expiresAt: new Date(expiresAt).toISOString() } : {}),
       });
-      setFresh(
-        made.map(({ secret }) => ({
-          secret,
-          link: buildWorkerGroupInviteLink({
-            sessionSlug,
-            groupId: group.groupId,
-            workerUrl,
-            token: oneUseInviteToken(secret),
-          }),
-        })),
-      );
+      setSecrets(made.map(({ secret }) => secret));
       noteCounts(saved.counts);
       await load();
     } catch (error) {
@@ -141,7 +150,11 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
     }
   };
   const copyAll = async () => {
-    const copied = await copyText(fresh.map(({ link }) => link).join('\n'));
+    const copied = await copyText(
+      freshLinks()
+        .map(({ link }) => link)
+        .join('\n'),
+    );
     setStatus(copied ? tr('Links copied.') : tr("Copying isn't allowed here. Use Export one-use links."));
   };
 
@@ -168,7 +181,7 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
           {tr('Create one-use links')}
         </Button>
       </div>
-      {fresh.length ? (
+      {secrets.length ? (
         <div className={styles.statusItem} data-testid="ce-admin-worker-group-fresh-invites">
           <strong>{tr('Copy or export these now: they won’t be shown again.')}</strong>
           <div>
@@ -178,7 +191,10 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
               color="secondary"
               outline
               onClick={() =>
-                download(buildOneUseInvitesCsv(fresh), `${group.groupId}_one_use_links_${new Date().toISOString()}.csv`)
+                download(
+                  buildOneUseInvitesCsv(freshLinks()),
+                  `${group.groupId}_one_use_links_${new Date().toISOString()}.csv`,
+                )
               }
             >
               {tr('Export one-use links')}
@@ -197,7 +213,7 @@ function OneUseInvites({ group, sessionId, sessionSlug, workerUrl, postSignedReq
               size="sm"
               color="secondary"
               outline
-              onClick={() => setFresh([])}
+              onClick={() => setSecrets([])}
             >
               {tr('Done')}
             </Button>
@@ -281,6 +297,7 @@ function GroupPassword({
   sessionId,
   sessionSlug,
   workerUrl,
+  inviteWorker = workerUrl,
   postSignedRequest,
   onGroupChanged,
 }: Props) {
@@ -369,7 +386,7 @@ function GroupPassword({
           password={revealed.password}
           savedInBrowser={revealed.savedInBrowser}
           sessionSlug={sessionSlug}
-          workerUrl={workerUrl}
+          workerUrl={inviteWorker}
           onDone={() => setRevealed(undefined)}
         />
       ) : null}

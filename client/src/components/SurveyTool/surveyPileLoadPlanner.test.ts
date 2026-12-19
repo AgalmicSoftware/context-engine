@@ -5,6 +5,19 @@ import {
 } from './surveyPileLoadPlanner';
 
 describe('surveyPileLoadPlanner', () => {
+  it('settles immediately after a Worker listing completes, without skipping active reads or retries', () => {
+    const ready = { isQuestionCacheReady: true, workerListingComplete: true, nowMs: 1000 };
+    expect(buildPileEmptyProbePlan(ready).action).toBe('settle-empty');
+    for (const active of [
+      { recentRateLimit: true },
+      { hasPendingMetadataRetries: true },
+      { cacheHasLoaded: false },
+      { isQuestionCacheReady: false },
+      { hasScanOrHydrationWork: true },
+    ])
+      expect(buildPileEmptyProbePlan({ ...ready, ...active }).action).toBe('continue-loading-immediately');
+  });
+
   it('derives pile load progress signals for hydrate settlement and unready-empty fallback', () => {
     expect(
       buildPileLoadProgressState({

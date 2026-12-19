@@ -4,6 +4,26 @@ import { normalizeQuestionIdKey } from './surveyToolSignatures.js';
 import { buildPileResponseCounts, loadPileScopeCacheSnapshot } from './surveyPileScopeCacheData';
 
 describe('surveyPileScopeCacheData', () => {
+  it.each([
+    ['complete', 'complete', true],
+    ['complete', 'loading', false],
+    [undefined, 'complete', false],
+  ])('requires completed Worker listings in every scope (%s, %s)', async (first, second, complete) => {
+    const result = await loadPileScopeCacheSnapshot({
+      scopeSlugs: ['one', 'two'],
+      networkIdStr: 'worker',
+      readQuestionsCacheAsync: async (slug) => ({
+        worker: { workerMetadataHydrationStatus: slug === 'one' ? first : second },
+      }),
+      ensureQuestionsNet,
+      mergeQuestionResponses,
+      normalizeQuestionIdKey,
+      getHighlightedQuestionIdsSet: () => new Set(),
+      getBlockedQuestionIdsSet: () => new Set(),
+    });
+    expect(result.workerListingComplete).toBe(complete);
+  });
+
   it.each([{ scopeSlugs: ['latest', 'older'] }, { scopeSlugs: ['older', 'latest'] }])(
     'keeps the same latest response in live and saved pile snapshots %j',
     async ({ scopeSlugs }) => {
@@ -128,6 +148,7 @@ describe('surveyPileScopeCacheData', () => {
       ],
       highlightedQuestionIds: new Set(['q1', 'q2']),
       pendingMetadataCount: 3,
+      workerListingComplete: false,
     });
 
     expect(readQuestionsCacheAsync).toHaveBeenNthCalledWith(1, 'edge');

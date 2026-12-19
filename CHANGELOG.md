@@ -2,7 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## [0.9.75] - 2026-12-18
+
+- Admin copies shorter group invitations when the session name resolves to the same Worker and session ID. Full links still work.
+- One checkbox shares eligible earlier questions with the named groups’ invitees. Access to answers stays the same.
+- Visitors with a valid invite now see a sign-in suggestion as soon as the Worker returns no visible questions.
 
 ## [0.9.74] - 2026-12-17
 

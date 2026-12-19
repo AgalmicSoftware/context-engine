@@ -3,6 +3,8 @@ import { act, screen } from '@testing-library/react';
 import { renderSurveyPileViewMode } from './surveyQuestionsTestHarness';
 import { createPileViewRuntimeStrategy } from './SurveyPileViewMode';
 import * as cacheScripts from '../../utilities/cache/cacheScripts.js';
+import { forgetGroupReadHeader, saveGroupReadHeader } from '../../utilities/worker/workerGroupReadProof';
+import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
 
 const mockEmptyQuestionsCache = () =>
   jest
@@ -64,6 +66,37 @@ describe('SurveyPileViewMode empty session', () => {
     delete window.__LAST_RPC_RATE_LIMIT_ERROR__;
     jest.restoreAllMocks();
     jest.useRealTimers();
+  });
+
+  it('guides a signed-out invite holder as soon as a completed Worker read returns no visible questions', async () => {
+    jest
+      .spyOn(cacheScripts, 'readCache')
+      .mockImplementation(async (namespace) =>
+        namespace === 'questionsCache' ? { worker: { questions: {}, workerMetadataHydrationStatus: 'complete' } } : {},
+      );
+    const worker = 'https://reading.example.workers.dev';
+    saveGroupReadHeader({
+      workerUrl: worker,
+      sessionSlug: 'empty',
+      sessionId: `0x${'2a'.repeat(16)}`,
+      header: `rxc:0x${'ab'.repeat(65)}`,
+    });
+    try {
+      renderEmptyPile({
+        sessionConfig: {
+          slug: 'empty',
+          corsWorkerUrl: worker,
+          sessionId: `0x${'2a'.repeat(16)}`,
+          sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+          storageProfile: { backend: 'cloudflare', payloadAccessControl: { gate: 'role_gate' } },
+        },
+      });
+      await advance(1000);
+      expect(screen.getByText(/Sign in to join the group and check again/)).toBeVisible();
+      expect(screen.queryByText(/Loading|No questions available/)).toBeNull();
+    } finally {
+      forgetGroupReadHeader(worker, 'empty');
+    }
   });
 
   it('settles to the empty state when the cache finishes loading after the last read', async () => {

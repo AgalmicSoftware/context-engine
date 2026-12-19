@@ -5160,6 +5160,13 @@ $pile-card-height: 400px;
   background: color-mix(in srgb, var(--ce-overlay-surface) 50%, transparent);
 }
 
+.pileEmptyState > [role='status'] {
+  max-width: min(38ch, calc(100% - 2.5rem));
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
 .pileLoadingHeadline {
   font-size: 1.1rem;
   font-weight: 700;
