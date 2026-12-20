@@ -231,6 +231,19 @@ const inPasskeyView = <T extends { setState: (state: object) => void }>(subject:
 };
 
 describe('LoginAndSettingsModal cache clearing performance guards', () => {
+  it('leaves the active passkey account in place with a browser wallet connected', async () => {
+    const props = buildProps({
+      provider: 'passkey_eoa',
+      account: PASSKEY_ADDRESS,
+      loginComplete: true,
+      wagmiAddress: WAGMI_ADDRESS,
+    });
+    const subject = mountClassSubject(new LoginAndSettingsModalSubject(props));
+    await subject.updateStateUponWagmiLogin();
+    expect(props.changeAccount).not.toHaveBeenCalled();
+    expect(props.updateLoginInfo).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockedRefreshSessionRegistryFieldsCache.mockResolvedValue(null);

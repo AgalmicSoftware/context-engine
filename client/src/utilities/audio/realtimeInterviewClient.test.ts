@@ -138,6 +138,17 @@ const tick = async () => {
 };
 
 describe('interview connection lifecycle', () => {
+  it('stops a hand-off when the channel closes during the first send', async () => {
+    const h = harness();
+    const session = await h.start();
+    h.channel.send.mockClear().mockImplementationOnce(() => {
+      h.channel.readyState = 'closed';
+    });
+    h.channel.emit({ type: 'session.delegation.created', delegation: { id: 'closing' } });
+    expect(h.channel.send).toHaveBeenCalledTimes(1);
+    await session.stop();
+  });
+
   it('adds a system context item to supported legacy Realtime sessions without starting another response', async () => {
     const h = harness('realtime');
     const session = await h.start();

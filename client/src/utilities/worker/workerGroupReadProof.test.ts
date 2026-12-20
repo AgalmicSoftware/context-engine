@@ -68,3 +68,30 @@ it('sends a Worker before private sessions nothing new: without a proof, no head
   expect([...withGroupReadHeader(plain, 'https://old.example', 'open').keys()]).toEqual(['x-session-slug']);
   expect(isKnownPrivateSession('https://old.example', 'open')).toBe(false);
 });
+
+it('matches the canonical Worker slug and rejects a remote plaintext origin', () => {
+  saveGroupReadHeader({ workerUrl: worker, sessionSlug: ' SALON ', sessionId: '0xabc', header });
+  expect(readGroupReadHeader(worker, 'salon')).toBe(header);
+  const insecure = 'http://salon.example';
+  expect(() =>
+    saveGroupReadHeader({ workerUrl: insecure, sessionSlug: 'salon', sessionId: '0xabc', header }),
+  ).toThrow();
+  expect(readGroupReadHeader(insecure, 'salon')).toBe('');
+});
+
+it.each(['http://localhost:3000', 'http://127.0.0.1:8787', 'http://[::1]:8787'])(
+  'keeps local development proofs at their own origin (%s)',
+  (workerUrl) => {
+    saveGroupReadHeader({ workerUrl, sessionSlug: 'salon', sessionId: '0xabc', header });
+    expect(readGroupReadHeader(workerUrl, 'SALON')).toBe(header);
+    expect(readGroupReadHeader(worker, 'salon')).toBe('');
+    forgetGroupReadHeader(workerUrl, 'salon');
+  },
+);
+
+it('refuses a Worker URL carrying credentials without sending the saved proof', () => {
+  keep();
+  const alias = worker.replace('https://', 'https://user@');
+  expect(readGroupReadHeader(alias, 'salon')).toBe('');
+  expect(readGroupReadHeader(worker, 'salon')).toBe(header);
+});

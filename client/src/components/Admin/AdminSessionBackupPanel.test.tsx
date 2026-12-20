@@ -206,6 +206,36 @@ test('hides key export when the Worker advertises backup without deployment key 
   expect(screen.queryByRole('button', { name: 'Show recovery key' })).not.toBeInTheDocument();
 });
 
+test.each([{ sessionSlug: 'other' }, { workerUrl: 'https://other.test' }, { account: 'other' }])(
+  'drops a selected restore file when the target changes to %j',
+  async (next) => {
+    const post = jest.fn();
+    const view = render(<AdminSessionBackupPanel {...props} postSignedRequest={post} />);
+    await chooseFile([page(0, true)]);
+    expect(screen.getByTestId('ce-admin-backup-restore')).toBeEnabled();
+    view.rerender(<AdminSessionBackupPanel {...props} {...next} postSignedRequest={post} />);
+    expect(await screen.findByTestId('ce-admin-backup-restore')).toBeDisabled();
+    expect(screen.queryByText(/Ready to restore/)).not.toBeInTheDocument();
+  },
+);
+
+test('abandonment is bounded per click even when the Worker never completes', async () => {
+  let calls = 0;
+  const post = jest.fn(async ({ action }) => {
+    if (action === 'session-backup-status')
+      return { data: { ok: true, restore: { archiveId: 'unfinished', canAbandon: true } } };
+    return { data: { ok: true, complete: ++calls > 8 } };
+  });
+  render(<AdminSessionBackupPanel {...props} postSignedRequest={post} />);
+  fireEvent.click(await screen.findByTestId('ce-admin-backup-status'));
+  const abandon = await screen.findByTestId('ce-admin-backup-abandon');
+  await act(async () => void fireEvent.click(abandon));
+  expect(calls).toBe(8);
+  expect(abandon).toBeEnabled();
+  fireEvent.click(abandon);
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Restore abandoned'));
+});
+
 test('offers abandonment after the Worker reports an unfinished restore', async () => {
   const post = jest
     .fn()

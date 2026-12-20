@@ -170,9 +170,8 @@ export function WagmiHooksHOC<P extends object>(Component: React.ComponentType<P
             }
             return;
           }
-          // Signed in to an agent's account from its link: a wallet that is still connected in the background
-          // does not take the tab back. Its person signs out of that account first.
-          if (isAgentLinkProvider(props.provider) && props.loginComplete) return;
+          // A background wallet cannot replace an active passkey, Google, file or agent sign-in.
+          if (props.loginComplete && (props.provider === 'passkey_eoa' || isAgentLinkProvider(props.provider))) return;
           const acctMatches = reduxAddrLower === addrLower;
           const alreadyWagmi = props.provider === 'wagmi' && props.loginComplete === true;
 

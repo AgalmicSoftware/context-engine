@@ -180,3 +180,17 @@ test('the saved file is the pages one a line, and its hash is stable', async () 
   expect(await sha256OfBlob(blob)).toBe(await sha256OfBlob(backupBlob(goodBackup())));
   expect(await sha256OfBlob(blob)).toMatch(/^[0-9a-f]{64}$/);
 });
+
+test.each([
+  { id: 'a1', index: -1 },
+  { id: 'a1', index: 0 },
+  { id: 'a1', index: 1.1 },
+  { id: 'a1', index: '1' },
+  { id: 'orphan', index: 0 },
+  { id: 'a1', index: 2 },
+  { id: 'a1', index: 0, base64url: '***' },
+])('rejects malformed or unclaimed backup pieces %j', async (extra) => {
+  const pages = goodBackup();
+  (pages[0].entries as unknown[]).push({ kind: 'chunk', base64url: 'YQ', ...extra });
+  await expect(checkBackup(pages, SLUG)).rejects.toThrow(/damaged/);
+});

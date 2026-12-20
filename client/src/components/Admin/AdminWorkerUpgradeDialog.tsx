@@ -72,19 +72,20 @@ const AdminWorkerUpgradeDialog = ({
   const [backedUp, setBackedUp] = useState(false);
   const saved = useRef<Saved | null>(null);
   const open = useRef(true);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    open.current = true;
+    return () => {
       open.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
 
   const request = async (action: string, body: Record<string, unknown>) => {
     for (let attempt = 0; ; attempt += 1) {
+      if (!open.current) throw new DOMException('', 'AbortError');
       try {
         return (await postSignedRequest({ action, path: `/admin/${action}`, body: { sessionSlug, ...body } })).data;
       } catch (failure) {
-        if (Number(record(failure).status) !== 429 || attempt >= 2) throw failure;
+        if (!open.current || Number(record(failure).status) !== 429 || attempt >= 2) throw failure;
         setStatus(tr('Worker rate limit reached. Resuming in one minute…'));
         await wait(61_000);
       }
@@ -139,27 +140,31 @@ const AdminWorkerUpgradeDialog = ({
         bundle = String(record(await request('update-worker', { cloudflareApiToken: token, ...release })).bundle || '');
       } catch (failure) {
         // After an earlier try whose reply was lost, the Worker already runs the release: that try went through.
-        if (record(failure).reason !== 'update_already_current')
-          throw Object.assign(failure as object, { uploading: true });
+        if (record(failure).reason !== 'update_already_current') return fail(failure, true);
       }
       setToken('');
       setStatus(tr('Waiting for the new Worker to answer…'));
       const origin = new URL(workerUrl).origin;
+      let confirmed = false;
       for (let attempt = 0; attempt < 10; attempt += 1) {
+        if (!open.current) return;
         const seen = record(
           await fetchImpl(`${origin}/capabilities?slug=${encodeURIComponent(sessionSlug)}`, {
             cache: 'no-store',
             credentials: 'omit',
           })
-            .then((response) => response.json())
+            .then((response) => (response.ok ? response.json() : null))
             .catch(() => null),
         );
         if (bundle ? seen.bundle === bundle : seen.release === target.release) {
           bundle = String(seen.bundle || '');
+          confirmed = true;
           break;
         }
-        await wait(3000);
+        if (attempt < 9) await wait(3000);
       }
+      if (!open.current) return;
+      if (!confirmed) return fail(null, true);
       setUpdated(bundle);
       try {
         const after = await readSession();
@@ -177,7 +182,7 @@ const AdminWorkerUpgradeDialog = ({
       setStatus('');
       setStep('done');
     } catch (failure) {
-      fail(failure, record(failure).uploading === true);
+      fail(failure);
     }
   };
   const start = async () => {
@@ -190,6 +195,7 @@ const AdminWorkerUpgradeDialog = ({
       const { pages, summary } = await readSession();
       setStatus(tr('Checking the backup…'));
       const sha256 = await sha256OfBlob(backupBlob(pages));
+      if (!open.current) return;
       saveBackupFile(pages, sessionSlug);
       saved.current = { pages, summary, sha256, confirmed: false };
       if (!open.current) return;
@@ -328,7 +334,11 @@ const AdminWorkerUpgradeDialog = ({
               id="ce-worker-upgrade-file"
               type="file"
               accept=".jsonl"
-              onChange={(event) => void confirm(event.target.files?.[0])}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                void confirm(file);
+              }}
             />
             <button type="button" onClick={() => saveBackupFile(saved.current!.pages, sessionSlug)}>
               {tr('Save it again')}

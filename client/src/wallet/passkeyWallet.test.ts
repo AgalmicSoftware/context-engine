@@ -287,6 +287,83 @@ describe('PasskeyEoaWalletClient', () => {
     expect(client.getAddress()).toBeNull();
   });
 
+  it('supersedes a pending unlock when a newer chooser signs into a different account', async () => {
+    const storage = createMemoryWalletStorage();
+    const credentials = makeCredentials({ getPrfOutput: ALT_PRF_OUTPUT, getRawId: ALT_RAW_ID });
+    const client = new PasskeyEoaWalletClient({
+      config: derivedConfig,
+      storage,
+      credentials,
+      sessionClient: makeSessionClient(),
+      sessionClientFactory: makeSessionClient,
+    });
+    const reply = deferred<PublicKeyCredential>();
+    const started = deferred<void>();
+    jest.mocked(credentials.get).mockImplementationOnce(() => {
+      started.resolve();
+      return reply.promise;
+    });
+    const original = client.unlockWallet({ selectCredential: true }).catch((error: unknown) => error);
+    await started.promise;
+    const selected = await client.unlockWallet({ selectCredential: true });
+    reply.resolve(makeCredential());
+    expect(await original).toMatchObject({ code: 'CE_PASSKEY_WALLET_OPERATION_CANCELLED' });
+    expect(client.getAddress()).toBe(selected);
+    expect((await storage.read())?.evmAddress).toBe(selected);
+    await client.lock();
+  });
+
+  it('rejecting an invalid login file does not cancel an in-flight passkey operation', async () => {
+    const credentials = makeCredentials();
+    const client = new PasskeyEoaWalletClient({
+      config: derivedConfig,
+      storage: createMemoryWalletStorage(),
+      credentials,
+      sessionClient: makeSessionClient(),
+    });
+    const reply = deferred<PublicKeyCredential>();
+    const started = deferred<void>();
+    jest.mocked(credentials.get).mockImplementationOnce(() => {
+      started.resolve();
+      return reply.promise;
+    });
+    const pending = client.unlockWallet({ selectCredential: true });
+    await started.promise;
+    await expect(client.signInWithLoginFile('invalid')).rejects.toThrow();
+    reply.resolve(makeCredential());
+    await expect(pending).resolves.toBe(DERIVED_ADDRESS);
+    await client.lock();
+  });
+
+  it('retires the old signer if the chain changes while a chooser is open', async () => {
+    const credentials = makeCredentials();
+    const session = makeSessionClient();
+    const client = new PasskeyEoaWalletClient({
+      config: derivedConfig,
+      storage: createMemoryWalletStorage(),
+      credentials,
+      sessionClient: session,
+      sessionClientFactory: makeSessionClient,
+    });
+    await client.createWallet();
+    const reply = deferred<PublicKeyCredential>();
+    const started = deferred<void>();
+    jest.mocked(credentials.get).mockImplementationOnce(() => {
+      started.resolve();
+      return reply.promise;
+    });
+    const pending = client.unlockWallet({ selectCredential: true }).catch(() => null);
+    await started.promise;
+    client.setChain(84532);
+    const retired = session.locked;
+    reply.reject(new Error('dismissed'));
+    await pending;
+    client.setChain(11155420);
+    expect(retired).toBe(true);
+    expect(client.isUnlocked()).toBe(false);
+    await client.lock();
+  });
+
   it('a replacing create cancels an earlier unlock without changing the new wallet', async () => {
     const storage = createMemoryWalletStorage();
     const credentials = makeCredentials();
@@ -500,6 +577,36 @@ describe('PasskeyEoaWalletClient', () => {
     await expect(returning.unlockWallet()).resolves.toBe(ADDRESS);
     await returning.lock();
   });
+
+  it.each([config, derivedConfig])(
+    'preserves an encrypted key from another RP during $walletKeyMode creation',
+    async (mode) => {
+      const storage = createMemoryWalletStorage();
+      const credentials = makeCredentials();
+      const makeClient = (settings: PasskeyWalletConfig) =>
+        new PasskeyEoaWalletClient({
+          config: settings,
+          storage,
+          credentials,
+          sessionClient: makeSessionClient(),
+          sessionClientFactory: makeSessionClient,
+          privateKeyFactory: () => PRIVATE_KEY,
+        });
+      const first = makeClient(config);
+      await first.createWallet();
+      await first.disconnect();
+      const saved = await storage.read();
+      const next = makeClient({
+        ...mode,
+        rpId: 'other.example',
+        appOrigin: 'https://other.example',
+        accountOrigin: 'https://other.example',
+      });
+      await expect(next.createWallet()).rejects.toThrow(/already exists/);
+      expect(credentials.create).toHaveBeenCalledTimes(1);
+      expect(await storage.read()).toEqual(saved);
+    },
+  );
 
   it('keeps a wallet saved while another passkey creation prompt was open', async () => {
     const storage = createMemoryWalletStorage();
@@ -1357,6 +1464,18 @@ describe('PasskeyEoaWalletClient requests in flight', () => {
     sessions.forEach((session) => session.release());
     await expect(signature).resolves.toBe('personal_sign-on-84532');
     expect(credentials.get).toHaveBeenCalledTimes(1);
+    await client.lock();
+  });
+
+  it('keeps a broadcast transaction hash while restoring the same account on the next chain', async () => {
+    const { address, broadcasts, client, sessions } = await setup();
+    const tx = client.sendTransaction({ from: address, to: address, value: '0x0' });
+    await flushUntil(() => broadcasts.length === 1);
+    client.setChain(84532);
+    await expect(client.request({ method: 'eth_requestAccounts' })).resolves.toEqual([address]);
+    sessions[0].release();
+    await expect(tx).resolves.toBe('eth_sendTransaction-on-11155420');
+    expect(broadcasts).toEqual([11155420]);
     await client.lock();
   });
 

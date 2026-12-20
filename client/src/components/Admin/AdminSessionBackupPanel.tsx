@@ -64,7 +64,7 @@ async function* readBackupPages(file: File): AsyncGenerator<unknown> {
   }
 }
 
-const AdminSessionBackupPanel = ({ workerUrl, sessionSlug, account, canAdminWorker, postSignedRequest }: Props) => {
+const BackupForSession = ({ workerUrl, sessionSlug, account, canAdminWorker, postSignedRequest }: Props) => {
   const [capabilities, setCapabilities] = useState<WorkerCapabilities | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -280,14 +280,19 @@ const AdminSessionBackupPanel = ({ workerUrl, sessionSlug, account, canAdminWork
   };
   const abandonRestore = () =>
     run(async () => {
-      for (;;) {
+      // Use the same per-click budget as committed restore cleanup.
+      for (let batch = 1; batch <= 8; batch++) {
         const result = record(await request('abandon-session-backup', { archiveId: activeRestore?.archiveId }));
         if (result.ok !== true) throw new Error(tr('The Worker did not confirm abandonment. Check restore status.'));
         if (result.complete === true) break;
+        if (batch === 8) return setStatus(tr('The Worker did not confirm abandonment. Check restore status.'));
         setStatus(tr('Removing imported data…'));
       }
       setActiveRestore(null);
+      restore.current = null;
+      setRestoreCount(0);
       setRestorePosition(0);
+      setConflicts([]);
       setStatus(
         tr('Restore abandoned. All data written by this restore was removed. Choose a complete backup to start again.'),
       );
@@ -458,7 +463,11 @@ const AdminSessionBackupPanel = ({ workerUrl, sessionSlug, account, canAdminWork
         type="file"
         accept=".jsonl,application/x-ndjson"
         disabled={busy || !account || committed}
-        onChange={(event) => void readFile(event.target.files?.[0])}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          void readFile(file);
+        }}
         data-testid="ce-admin-backup-file"
       />
       <Label check className={styles.adoptLabel}>
@@ -506,4 +515,10 @@ const AdminSessionBackupPanel = ({ workerUrl, sessionSlug, account, canAdminWork
     </section>
   );
 };
+const AdminSessionBackupPanel = (props: Props) => (
+  <BackupForSession
+    key={JSON.stringify([props.workerUrl, props.sessionSlug, props.account?.toLowerCase(), props.canAdminWorker])}
+    {...props}
+  />
+);
 export default AdminSessionBackupPanel;

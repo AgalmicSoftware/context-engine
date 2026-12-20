@@ -1328,6 +1328,8 @@ Removing the session restriction does not remove older per-question rules.
   They must sign in and join to answer. Test the invitation in a fresh private
   window before sending it. If you see a sign-in suggestion instead of questions,
   check the group and earlier questions in Admin. Copying does not change the password.
+  If the invite stops working, existing members can sign in with the account
+  they used to join. New participants need a current invite.
   A local copy is specific to this browser, site, session, group and admin.
   Keep the original link privately. If it and the password are lost, choose
   **Change password** and send a new link. Previous links stop working. Members stay.
