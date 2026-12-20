@@ -150,7 +150,8 @@ export const checkBackup = async (pages: BackupPage[], slug: string): Promise<Ba
   const digest = String(last.snapshotDigest || '');
   if (!/^[0-9a-f]{64}$/.test(digest) || pages.some((page) => page.snapshotDigest !== digest))
     throw bad(tr('its pages do not belong together.'));
-  const pieces = new Map<string, Uint8Array[]>();
+  const pieces = new Map<string, Map<number, Uint8Array>>();
+  const payloadKeys = new Set<string>();
   const headers: Record<string, unknown>[] = [];
   const counted = { records: 0, payloads: 0, owners: 0, hidden: 0, bytes: 0 };
   // Chats arrive in segments: the session's, then each group's, which says how many that group has in all.
@@ -162,10 +163,27 @@ export const checkBackup = async (pages: BackupPage[], slug: string): Promise<Ba
       const entry = record(raw);
       const key = `${String(entry.target || '')}:${String(entry.id)}`;
       if (entry.kind === 'chunk') {
-        const list = pieces.get(key) || [];
-        list[Number(entry.index)] = fromBase64url(String(entry.base64url || ''));
+        const list = pieces.get(key) || new Map<number, Uint8Array>();
+        const { index, base64url } = entry;
+        if (
+          typeof index !== 'number' ||
+          !Number.isSafeInteger(index) ||
+          index < 0 ||
+          list.has(index) ||
+          typeof base64url !== 'string' ||
+          !/^[a-zA-Z0-9_-]*$/.test(base64url)
+        ) {
+          throw bad(tr('a stored item is damaged.'));
+        }
+        try {
+          list.set(index, fromBase64url(base64url));
+        } catch {
+          throw bad(tr('a stored item is damaged.'));
+        }
         pieces.set(key, list);
       } else if (entry.kind === 'payload') {
+        if (payloadKeys.has(key)) throw bad(tr('a stored item is damaged.'));
+        payloadKeys.add(key);
         headers.push(entry);
         if (!entry.target) {
           counted.payloads += 1;
@@ -190,12 +208,20 @@ export const checkBackup = async (pages: BackupPage[], slug: string): Promise<Ba
   }
   for (const header of headers) {
     const key = `${String(header.target || '')}:${String(header.id)}`;
-    const parts = pieces.get(key) || [];
-    const whole = parts.length === Number(header.chunkCount) && !parts.includes(undefined as never);
-    const size = whole ? parts.reduce((total, part) => total + part.length, 0) : -1;
+    const chunks = pieces.get(key) || new Map<number, Uint8Array>();
+    if (chunks.size !== header.chunkCount) throw bad(tr('a stored item is damaged.'));
+    const parts: Uint8Array[] = [];
+    for (let index = 0; index < chunks.size; index += 1) {
+      const chunk = chunks.get(index);
+      if (!chunk) throw bad(tr('a stored item is damaged.'));
+      parts.push(chunk);
+    }
+    pieces.delete(key);
+    const size = parts.reduce((total, part) => total + part.length, 0);
     if (size !== Number(header.size) || (await sha256OfBlob(new Blob(parts as BlobPart[]))) !== header.sha256)
       throw bad(tr('a stored item is damaged.'));
   }
+  if (pieces.size) throw bad(tr('a stored item is damaged.'));
   // The settings, keys and groups travel in the first page, or as a stored item when they are large; either way they
   // must hash to the digest every page carries.
   const snapshot = pages[0].coordinator;

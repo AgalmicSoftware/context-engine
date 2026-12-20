@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.76] - 2026-12-20
+
+- Members can sign in after a private invite stops working. The page avoids repeated reloads when a browser cannot keep its sign-in.
+- An active passkey, Google or login-file account stays selected when a connected wallet updates in the background. A newer account choice takes precedence over an older prompt.
+- Voice interviews stop sending handoff messages when the connection closes.
+- Changing sessions or accounts clears the selected restore file. Backup checks reject missing or malformed pieces, and Admin confirms an update only after the Worker reports the expected release.
+
 ## [0.9.75] - 2026-12-18
 
 - Admin copies shorter group invitations when the session name resolves to the same Worker and session ID. Full links still work.

@@ -496,10 +496,10 @@ describe('WagmiHooksHOC while the tab is signed in to an agent’s account from 
     delete window.__wagmiReduxBridgeOwner;
   });
 
-  it('does not take the tab back for a wallet that is still connected', async () => {
+  it.each(['agent_link', 'passkey_eoa'])('leaves a signed-in %s account in place', async (provider) => {
     configureWagmiMocks({ address: wallet });
     const Wrapped = WagmiHooksHOC(() => null);
-    const props = buildProps({ provider: 'agent_link', account: agentAccount, loginComplete: true });
+    const props = buildProps({ provider, account: agentAccount, loginComplete: true });
     const { rerender } = render(<Wrapped {...props} />);
     await act(async () => {});
     rerender(<Wrapped {...props} />);

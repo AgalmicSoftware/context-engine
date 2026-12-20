@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AdminWorkerUpgradeDialog from './AdminWorkerUpgradeDialog';
 import { checkBackup, saveBackupFile, type BackupSummary } from '../../utilities/worker/sessionBackupArchive';
 
@@ -45,6 +45,8 @@ const refusal = (reason: string, text: string, more = {}) =>
 const setup = (
   update: (body: Record<string, unknown>) => unknown = () => ({ ok: true, bundle: NEW_BUNDLE }),
   exportPage: () => unknown = () => page,
+  fetchImpl: typeof fetch = async () => new Response(JSON.stringify({ bundle: NEW_BUNDLE, release: '1.3.0' })),
+  wait: (ms: number) => Promise<void> = async () => {},
 ) => {
   const calls: { action: string; body: Record<string, unknown> }[] = [];
   const postSignedRequest = jest.fn(async ({ action, body }: { action: string; body: Record<string, unknown> }) => {
@@ -67,12 +69,8 @@ const setup = (
       earlier={false}
       postSignedRequest={postSignedRequest}
       onClose={onClose}
-      fetchImpl={
-        jest.fn(async () => ({
-          json: async () => ({ bundle: NEW_BUNDLE, release: '1.3.0' }),
-        })) as unknown as typeof fetch
-      }
-      wait={async () => {}}
+      fetchImpl={fetchImpl}
+      wait={wait}
     />,
   );
   const uploads = () => calls.filter(({ action, body }) => action === 'update-worker' && !body.dryRun);
@@ -208,6 +206,52 @@ test('a failed upload says the old Worker is still running and can be tried agai
   expect(uploads()).toHaveLength(2);
   expect(exports()).toHaveLength(2);
 });
+
+test('cannot confirm an update from an old Worker or a failed capability response', async () => {
+  const poll = jest.fn(async () => new Response(JSON.stringify({ bundle: 'old' })));
+  poll.mockResolvedValueOnce(new Response(JSON.stringify({ bundle: NEW_BUNDLE }), { status: 503 }));
+  const { exports, onClose } = setup(undefined, undefined, poll);
+  begin();
+  await choose('saved');
+  await waitFor(() => expect(poll).toHaveBeenCalledTimes(10));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/may still have gone through/);
+  expect(screen.queryByText(/now runs/)).not.toBeInTheDocument();
+  expect(exports()).toHaveLength(1);
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test('a delayed rate-limit retry cannot reuse the token after closing', async () => {
+  let resume!: () => void;
+  const { calls, unmount } = setup(
+    () => {
+      throw { status: 429 };
+    },
+    undefined,
+    undefined,
+    () =>
+      new Promise<void>((resolve) => {
+        resume = resolve;
+      }),
+  );
+  begin();
+  await waitFor(() => expect(resume).toBeDefined());
+  unmount();
+  await act(async () => resume());
+  expect(calls).toHaveLength(1);
+});
+
+test.each(['connection lost', Object.freeze(new Error('connection lost'))])(
+  'a non-mutable upload error still leaves the outcome uncertain',
+  async (error) => {
+    setup((body) => {
+      if (body.dryRun) return { ok: true };
+      throw error;
+    });
+    begin();
+    await choose('saved');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/may still have gone through/);
+  },
+);
 
 test('a lost reply to the upload says the update may have gone through', async () => {
   setup((body) => {

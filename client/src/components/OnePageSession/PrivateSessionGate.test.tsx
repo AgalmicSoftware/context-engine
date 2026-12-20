@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import PrivateSessionGate from './PrivateSessionGate';
+import * as privateAccess from '../../domains/worker/privateSessionAccess';
 import {
   readAutoJoinLink,
   readPendingAutoJoin,
@@ -243,4 +244,66 @@ it('reads the session again when a join completes, but not in a loop', () => {
   joined('salon');
   expect(reread).toHaveBeenCalledTimes(1);
   expect(screen.getByText(/You joined the group, but the session didn’t open/)).toBeInTheDocument();
+});
+
+it('still lets a member sign in after the Worker refuses an invite', async () => {
+  mockGetWorkerSessionToken.mockResolvedValue('worker-token');
+  const reread = jest.fn();
+  render(<PrivateSessionGate {...props} shell="invite_invalid" account="0xabc" reread={reread} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
+  await waitFor(() => expect(reread).toHaveBeenCalledTimes(1));
+  expect(mockGetWorkerSessionToken).toHaveBeenCalledWith(expect.objectContaining({ prompt: true }));
+});
+
+it('never auto-reloads with a sign-in that cannot be kept across reloads', async () => {
+  mockGetWorkerSessionToken.mockResolvedValue('worker-token');
+  const reread = jest.fn();
+  const write = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('storage unavailable', 'QuotaExceededError');
+  });
+  try {
+    render(<PrivateSessionGate {...props} account="0xabc" reread={reread} />);
+    await waitFor(() => expect(mockGetWorkerSessionToken).toHaveBeenCalled());
+    await act(async () => {});
+    expect(reread).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('blocks site data');
+  } finally {
+    write.mockRestore();
+  }
+});
+
+it('checks the new Worker even when a previous session had a held sign-in', async () => {
+  holdSignIn('0x00000000000000000000000000000000000000ab');
+  const reread = jest.fn();
+  const { rerender } = render(<PrivateSessionGate {...props} account="0xabc" reread={reread} />);
+  mockGetWorkerSessionToken.mockResolvedValue('worker-token');
+  rerender(<PrivateSessionGate {...props} account="0xabc" workerUrl="https://other.example.test" reread={reread} />);
+  await waitFor(() => expect(reread).toHaveBeenCalledTimes(1));
+});
+
+it('offers another way in when replacing an old proof fails', async () => {
+  const replace = jest
+    .spyOn(privateAccess, 'replaceRefusedPrivateProof')
+    .mockRejectedValueOnce(new Error('unavailable'));
+  try {
+    render(<PrivateSessionGate {...props} shell="invite_invalid" account="0xabc" />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('This invite no longer works.');
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+  } finally {
+    replace.mockRestore();
+  }
+});
+
+it('does not reload when the app is using its in-memory session storage stand-in', async () => {
+  const browser = window as Window & { ceStorageBlocked?: string[] };
+  browser.ceStorageBlocked = ['sessionStorage'];
+  try {
+    mockGetWorkerSessionToken.mockResolvedValue('worker-token');
+    const reread = jest.fn();
+    render(<PrivateSessionGate {...props} account="0xabc" reread={reread} />);
+    await waitFor(() => expect(mockGetWorkerSessionToken).toHaveBeenCalled());
+    expect(reread).not.toHaveBeenCalled();
+  } finally {
+    delete browser.ceStorageBlocked;
+  }
 });

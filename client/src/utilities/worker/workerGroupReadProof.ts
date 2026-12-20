@@ -8,8 +8,15 @@ type Stored = Record<string, { sessionId: string; header: string }>;
 
 const sessionKey = (workerUrl: unknown, sessionSlug: unknown): string => {
   try {
-    const slug = String(sessionSlug || '').trim();
-    return slug ? `${new URL(String(workerUrl || '')).origin} ${slug}` : '';
+    const slug = String(sessionSlug || '')
+      .trim()
+      .toLowerCase();
+    if (!slug) return '';
+    const url = new URL(String(workerUrl || ''));
+    if (url.username || url.password) return '';
+    const local = url.hostname === 'localhost' || url.hostname === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(url.hostname);
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) return '';
+    return `${url.origin} ${slug}`;
   } catch {
     return '';
   }

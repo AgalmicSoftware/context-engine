@@ -332,9 +332,11 @@ export const startSessionRealtimeInterview = async ({
       connectionFailed();
     } else if (event.type === 'session.delegation.created' && live) {
       const id = asRecord(event.delegation).id;
-      if (typeof id === 'string' && channel?.readyState === 'open')
-        for (const { type, content } of REALTIME_INTERVIEW_HANDOFF_ANSWER)
-          channel.send(JSON.stringify({ type, delegation_id: id, content }));
+      if (typeof id === 'string') {
+        for (const { type, content } of REALTIME_INTERVIEW_HANDOFF_ANSWER) {
+          if (!send({ type, delegation_id: id, content })) break;
+        }
+      }
     }
     let changed = false;
     if (

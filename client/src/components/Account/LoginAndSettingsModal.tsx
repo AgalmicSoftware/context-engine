@@ -2684,9 +2684,8 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
 
   updateStateUponWagmiLogin = async () => {
     if (wasUserExplicitlyDisconnected()) return;
-    // Signed in to an agent's account from its link: a wallet still connected in the background is not put in
-    // its place because this dialog opened or updated.
-    if (isAgentLinkProvider(this.props.provider) && this.props.loginComplete === true) return;
+    if (this.props.loginComplete && (this.props.provider === 'passkey_eoa' || isAgentLinkProvider(this.props.provider)))
+      return;
     const wagmiAddr = (this.props.wagmiAddress || '').toLowerCase();
     const reduxAddr = (this.props.account || '').toLowerCase();
     const reduxIsWagmi = this.props.provider === 'wagmi' && this.props.loginComplete === true;

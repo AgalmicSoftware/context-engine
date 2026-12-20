@@ -295,7 +295,7 @@ export class PasskeyEoaWalletClient {
     // The signer stays bound to the chain it unlocked on, so the next request
     // re-unlocks on the new chain. Requests already sent finish on their own
     // chain: a lock could cut off a transaction the session already broadcast.
-    if (wasUnlocked && !this.isUnlocked() && !this.transitionInProgress) this.retireSession();
+    if (wasUnlocked && !this.isUnlocked()) this.retireSession();
     return this.activeChain;
   }
 
@@ -326,6 +326,12 @@ export class PasskeyEoaWalletClient {
     this.transitionInProgress = true;
     let privateKey: HexString | null = null;
     try {
+      // An encrypted record is the only copy of its key, regardless of its RP ID.
+      const savedRecord = await this.readPasskeyRecord();
+      this.assertCurrentOperation(generation);
+      if (savedRecord && isEncryptedWalletRecord(savedRecord)) {
+        throw new Error('A passkey wallet already exists in this browser. Sign in, or delete it first.');
+      }
       if (this.activeAddress) {
         await this.mutateWallet(() => this.lock(), generation);
         this.assertCurrentOperation(generation);
@@ -368,12 +374,6 @@ export class PasskeyEoaWalletClient {
 
       const salt = randomBase64Url(32);
       const saltBytes = new Uint8Array(base64URLToBuffer(salt));
-      // This record holds the only copy of the encrypted wallet key.
-      const savedRecord = await this.readPasskeyRecord();
-      this.assertCurrentOperation(generation);
-      if (savedRecord?.rpId === this.config.rpId && isEncryptedWalletRecord(savedRecord)) {
-        throw new Error('A passkey wallet already exists in this browser. Sign in, or delete it first.');
-      }
       const credential = await createPasskeyCredential({
         config: this.config,
         salt: saltBytes,
@@ -409,7 +409,7 @@ export class PasskeyEoaWalletClient {
         // The authenticator prompt can remain open while another client saves a wallet.
         const currentRecord = await this.readPasskeyRecord();
         this.assertCurrentOperation(generation);
-        if (currentRecord?.rpId === this.config.rpId && isEncryptedWalletRecord(currentRecord)) {
+        if (currentRecord && isEncryptedWalletRecord(currentRecord)) {
           throw new Error('A passkey wallet already exists in this browser. Sign in, or delete it first.');
         }
         await this.storage.write(record);
@@ -429,7 +429,11 @@ export class PasskeyEoaWalletClient {
   }
 
   async unlockWallet(options: UnlockOptions = {}): Promise<HexString> {
-    const generation = this.operationGeneration;
+    this.closePrompts();
+    return this.unlockForOperation(options, ++this.operationGeneration);
+  }
+
+  private async unlockForOperation(options: UnlockOptions, generation: number): Promise<HexString> {
     this.transitionInProgress = true;
     let privateKey: HexString | null = null;
     try {
@@ -547,17 +551,18 @@ export class PasskeyEoaWalletClient {
     // anything is locked or written, so the page's account is never switched under it.
     { expectedAddress = null }: { expectedAddress?: string | null } = {},
   ): Promise<HexString> {
+    // An invalid file leaves any passkey prompt alone. A concurrent logout still cancels this read.
+    const started = this.operationGeneration;
+    const key = await openLoginFile(text, password);
+    this.assertCurrentOperation(started);
+    if (expectedAddress && normalizeAccount(key.address) !== normalizeAccount(expectedAddress)) {
+      throw new LoginFileOtherAccountError();
+    }
     const generation = ++this.operationGeneration;
+    this.closePrompts();
     this.transitionInProgress = true;
-    let privateKey: HexString | null = null;
+    let privateKey: HexString | null = key.privateKey;
     try {
-      // Read first: a file that is not a login file leaves the signed-in account as it was.
-      const key = await openLoginFile(text, password);
-      this.assertCurrentOperation(generation);
-      if (expectedAddress && normalizeAccount(key.address) !== normalizeAccount(expectedAddress)) {
-        throw new LoginFileOtherAccountError();
-      }
-      privateKey = key.privateKey;
       const saved = await this.storage.read();
       this.assertCurrentOperation(generation);
       // An encrypted wallet's record holds its only key, so it is never written over, whatever site it names.
@@ -621,7 +626,7 @@ export class PasskeyEoaWalletClient {
       this.unlockExpiresAt = 0;
       return record.evmAddress;
     }
-    return this.unlockWallet({ expectedAddress: this.activeAddress });
+    return this.unlockForOperation({ expectedAddress: this.activeAddress ?? record.evmAddress }, generation);
   }
 
   // `account` is the address the caller asked to sign with; a different
@@ -832,7 +837,9 @@ export class PasskeyEoaWalletClient {
       this.assertCurrentOperation(generation);
       // A passkey sign-in replaces a login file's record. Any other record that is not a derived wallet's is
       // left alone: an encrypted wallet's holds its only key.
-      if (existing && !isPasskeyDerivedWalletRecord(existing) && !isLoginFileRecord(existing)) return;
+      if (existing && !isPasskeyDerivedWalletRecord(existing) && !isLoginFileRecord(existing)) {
+        throw new Error('A passkey wallet already exists in this browser. Sign in, or delete it first.');
+      }
       await this.storage.write(record);
       this.assertCurrentOperation(generation);
     }, generation);
@@ -841,6 +848,7 @@ export class PasskeyEoaWalletClient {
   private async activate(record: PasskeyWalletRecord, privateKey: HexString, generation: number): Promise<void> {
     await this.mutateWallet(async () => {
       const chainId = chainIdOf(this.activeChain);
+      const chainEpoch = this.chainEpoch;
       const rpcUrl = resolveRpcUrl(this.activeChain);
       if (!rpcUrl) throw new Error('No RPC URL is configured for the passkey wallet chain.');
       // A login file's unlock never runs past the time its file is due again.
@@ -864,10 +872,12 @@ export class PasskeyEoaWalletClient {
       try {
         await session.init({ privateKey, rpcUrl, chainId, policy });
         this.assertCurrentOperation(generation);
+        if (chainEpoch !== this.chainEpoch) throw networkChangedError();
         if (record.disconnected) {
           record = { ...record, disconnected: false };
           await this.storage.write(record);
           this.assertCurrentOperation(generation);
+          if (chainEpoch !== this.chainEpoch) throw networkChangedError();
         }
       } catch (error) {
         await session.lock();
@@ -957,7 +967,7 @@ export class PasskeyEoaWalletClient {
       await this.mutateWallet(() => this.lockCurrentSession(), generation);
       this.assertCurrentOperation(generation);
     }
-    await this.unlockWallet({ expectedAddress });
+    await this.unlockForOperation({ expectedAddress }, generation);
     this.assertCurrentOperation(generation);
   }
 
@@ -970,6 +980,7 @@ export class PasskeyEoaWalletClient {
     const generation = this.operationGeneration;
     const chainEpoch = this.chainEpoch;
     const { method } = buildArgs();
+    const expectedAccount = requestedAccount || this.activeAddress;
     const assertSameChain = (): void => {
       this.assertCurrentOperation(generation);
       if (this.chainEpoch !== chainEpoch) throw networkChangedError();
@@ -987,10 +998,10 @@ export class PasskeyEoaWalletClient {
         throw error;
       }
     };
-    this.assertRequestedAccount(requestedAccount);
-    if (!this.isUnlocked()) await this.relockAndUnlock(requestedAccount, generation);
+    this.assertRequestedAccount(expectedAccount);
+    if (!this.isUnlocked()) await this.relockAndUnlock(expectedAccount, generation);
     assertSameChain();
-    this.assertRequestedAccount(requestedAccount);
+    this.assertRequestedAccount(expectedAccount);
     try {
       const result = await send();
       this.assertCurrentOperation(generation);
@@ -998,8 +1009,9 @@ export class PasskeyEoaWalletClient {
     } catch (error) {
       this.assertCurrentOperation(generation);
       if (!isPasskeyWalletLockedError(error)) throw error;
-      await this.relockAndUnlock(requestedAccount, generation);
+      await this.relockAndUnlock(expectedAccount, generation);
       assertSameChain();
+      this.assertRequestedAccount(expectedAccount);
       const result = await send();
       this.assertCurrentOperation(generation);
       return result;

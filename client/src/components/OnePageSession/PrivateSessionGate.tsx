@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Input } from 'reactstrap';
+import { readBlockedStorage } from '../../storageFallback';
 
 import {
   followPastedPrivateInvite,
@@ -41,26 +42,21 @@ const ABOUT_LINK = tr(
 const REREAD_KEY = 'ce:private-session-reread:v1';
 const REREAD_WINDOW_MS = 60_000;
 const SIGN_IN = 'sign-in';
-type Reread = { sessionSlug: string; reason: string; at: number };
-let lastReread: Reread | null = null;
+type Reread = { target: string; reason: string; at: number };
 
-const rereadAllowed = (sessionSlug: string, reason: string): boolean => {
-  let last: Reread | null;
+const recordReread = (target: string, reason: string): 'reload' | 'repeated' | 'unkept' => {
+  if (readBlockedStorage().includes('sessionStorage')) return 'unkept';
   try {
-    last = JSON.parse(sessionStorage.getItem(REREAD_KEY) || 'null');
+    const last: Reread | null = JSON.parse(sessionStorage.getItem(REREAD_KEY) || 'null');
+    if (last?.target === target && last.reason === reason && Date.now() - Number(last.at) < REREAD_WINDOW_MS)
+      return 'repeated';
+    const next = JSON.stringify({ target, reason, at: Date.now() });
+    sessionStorage.setItem(REREAD_KEY, next);
+    if (sessionStorage.getItem(REREAD_KEY) === next) return 'reload';
   } catch {
-    // Without storage the guard lasts as long as the page.
-    last = lastReread;
+    // A guard held only in memory would disappear on the very reload it needs to prevent.
   }
-  if (last?.sessionSlug === sessionSlug && last.reason === reason && Date.now() - Number(last.at) < REREAD_WINDOW_MS)
-    return false;
-  lastReread = { sessionSlug, reason, at: Date.now() };
-  try {
-    sessionStorage.setItem(REREAD_KEY, JSON.stringify(lastReread));
-  } catch {
-    /* Kept in memory alone. */
-  }
-  return true;
+  return 'unkept';
 };
 
 // A proof's tail names it in the guard; the proof itself stays where it is kept.
@@ -82,7 +78,31 @@ const MESSAGES: Record<Phase, string> = {
  * What a private session shows a visitor it can't admit: never its name or contents, only a way in. An invite this
  * tab holds becomes a read proof; one the Worker has stopped accepting is forgotten and said so plainly.
  */
-export default function PrivateSessionGate({
+export default function PrivateSessionGate(props: PrivateSessionGateProps) {
+  const target = JSON.stringify([props.workerUrl, props.sessionSlug, props.sessionId]);
+  // The sign-in the page was read with, kept above the keyed runtime: a later account must not reset it.
+  const readWith = useRef({ target: '', token: '' });
+  if (readWith.current.target !== target)
+    readWith.current = { target, token: heldSessionToken(props.workerUrl, props.sessionSlug) };
+  return (
+    <PrivateSessionGateRuntime
+      key={JSON.stringify([
+        target,
+        props.shell,
+        String(props.account || '')
+          .trim()
+          .toLowerCase(),
+      ])}
+      {...props}
+      target={target}
+      readToken={readWith.current.token}
+    />
+  );
+}
+
+function PrivateSessionGateRuntime({
+  target,
+  readToken,
   sessionSlug,
   sessionId,
   workerUrl,
@@ -92,7 +112,7 @@ export default function PrivateSessionGate({
   provider,
   toggleLoginModal,
   reread = () => window.location.reload(),
-}: PrivateSessionGateProps) {
+}: PrivateSessionGateProps & { target: string; readToken: string }) {
   const session = { sessionSlug, sessionId, workerUrl };
   const [phase, setPhase] = useState<Phase>('locked');
   const [pasted, setPasted] = useState('');
@@ -101,18 +121,26 @@ export default function PrivateSessionGate({
   rereadRef.current = reread;
   const signedIn = !!String(account || '').trim();
   // The page was read with this tab's sign-in, if it held one: reading again with the same one changes nothing.
-  const [readSignedIn] = useState(() => !!heldSessionToken(workerUrl, sessionSlug));
+  const [readSignedIn] = useState(() => !!readToken && readToken === heldSessionToken(workerUrl, sessionSlug));
 
-  const readWith = (header: string) => {
-    if (rereadAllowed(sessionSlug, proofReason(header))) rereadRef.current();
-    else setPhase('unkept');
-  };
+  const checkedFor = useRef(0);
+  const readAgain = useCallback(
+    (reason: string, repeated: Phase) => {
+      const action = recordReread(target, reason);
+      if (action === 'reload') rereadRef.current();
+      else setPhase(action === 'unkept' ? 'unkept' : repeated);
+    },
+    [target],
+  );
 
   const open = async (invite: PrivateInvite) => {
+    const check = ++checkedFor.current;
     setPhase('opening');
     try {
-      readWith(await keepPrivateSessionProof({ ...session, ...invite }));
+      const header = await keepPrivateSessionProof({ ...session, ...invite });
+      if (check === checkedFor.current) readAgain(proofReason(header), 'unkept');
     } catch (failure) {
+      if (check !== checkedFor.current) return;
       const message = failure instanceof Error ? failure.message : '';
       setPhase(/WebCrypto|crypto\.subtle/i.test(message) ? 'unsupported' : 'invalid');
     }
@@ -124,11 +152,15 @@ export default function PrivateSessionGate({
     // holds a newer link than the one that made it.
     if (shell === 'invite_invalid') {
       setPhase('opening');
-      void replaceRefusedPrivateProof(session).then((header) => {
-        if (!active) return;
-        if (header) readWith(header);
-        else setPhase('invalid');
-      });
+      void replaceRefusedPrivateProof(session)
+        .then((header) => {
+          if (!active) return;
+          if (header) readAgain(proofReason(header), 'unkept');
+          else setPhase('invalid');
+        })
+        .catch(() => {
+          if (active) setPhase('invalid');
+        });
       return () => {
         active = false;
       };
@@ -144,7 +176,6 @@ export default function PrivateSessionGate({
 
   // Members and admins read by their sign-in: sign in to the Worker and read the session again. On opening, only a
   // sign-in that asks nothing (one this tab holds, an unlocked passkey); otherwise Sign in asks.
-  const checkedFor = useRef(0);
   const signInAndRead = async (prompt: boolean) => {
     const check = ++checkedFor.current;
     setPhase('checking');
@@ -159,8 +190,7 @@ export default function PrivateSessionGate({
         prompt,
       });
       if (check !== checkedFor.current) return;
-      if (rereadAllowed(sessionSlug, SIGN_IN)) rereadRef.current();
-      else setPhase('locked');
+      readAgain(SIGN_IN, 'locked');
     } catch (failure) {
       if (check !== checkedFor.current) return;
       // A sign-in that failed after a press, as when the passkey is declined, offers Sign in again.
@@ -174,8 +204,9 @@ export default function PrivateSessionGate({
     }
   };
   useEffect(() => {
-    if (!signedIn || readSignedIn || shell === 'invite_invalid' || readHeldPrivateInvite(session)) return undefined;
-    void signInAndRead(false);
+    if (signedIn && !readSignedIn && shell !== 'invite_invalid' && !readHeldPrivateInvite(session)) {
+      void signInAndRead(false);
+    }
     return () => {
       checkedFor.current += 1;
     };
@@ -188,10 +219,9 @@ export default function PrivateSessionGate({
     () =>
       subscribeWorkerGroupsChanged((detail) => {
         if (detail.sessionSlug !== sessionSlug) return;
-        if (rereadAllowed(sessionSlug, SIGN_IN)) rereadRef.current();
-        else setPhase('joinedLocked');
+        readAgain(SIGN_IN, 'joinedLocked');
       }),
-    [sessionSlug],
+    [sessionSlug, readAgain],
   );
 
   const submit = () => {
@@ -251,7 +281,7 @@ export default function PrivateSessionGate({
             <button type="submit" className={setupStyles.button} disabled={!pasted.trim()}>
               {tr('Open')}
             </button>
-            {phase === 'signIn' ? (
+            {phase === 'signIn' || (signedIn && phase === 'invalid') ? (
               <button type="button" className={setupStyles.button} onClick={() => void signInAndRead(true)}>
                 {tr('Sign in')}
               </button>
