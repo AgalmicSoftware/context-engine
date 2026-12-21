@@ -161,21 +161,23 @@ export const runSurveyResultsComponentDidMount = ({
     const currentProps = ports.getProps();
     const currentState = ports.getState();
     if (currentProps.isOpen) {
+      const refresh = async (operation: string, load: () => unknown) => {
+        try {
+          await load();
+        } catch (error) {
+          ports.reportDetachedRefreshError?.(operation, error);
+        }
+      };
       if (currentState.viewMode === 'questions') {
         if (currentProps.refreshQuestionMetadata && currentProps.refreshQuestionResponses) {
-          currentProps.refreshQuestionMetadata();
-          currentProps.refreshQuestionResponses();
+          void refresh('initial-question-metadata', currentProps.refreshQuestionMetadata);
+          void refresh('initial-questions-refresh', currentProps.refreshQuestionResponses);
         }
       } else if (currentState.viewMode === 'survey' && currentState.surveyId) {
         if (currentProps.refreshSurveyResponsesByID) {
-          try {
-            const refreshResult = currentProps.refreshSurveyResponsesByID(currentState.surveyId.toLowerCase());
-            void Promise.resolve(refreshResult).catch((error: unknown) => {
-              ports.reportDetachedRefreshError?.('initial-survey-refresh', error);
-            });
-          } catch (error: unknown) {
-            ports.reportDetachedRefreshError?.('initial-survey-refresh', error);
-          }
+          void refresh('initial-survey-refresh', () =>
+            currentProps.refreshSurveyResponsesByID?.(currentState.surveyId.toLowerCase()),
+          );
         }
       }
 

@@ -57,11 +57,14 @@ export const trackGoogleQuestionSubmit = (engine: SurveyQuestionsRuntimeEngine) 
   const leave = (event: Event) => {
     const intent: PendingSubmit | null = engine._pendingLoginSubmit;
     if (!intent?.opened || intent.returning || engine.props.loginComplete) return;
-    (event as CustomEvent<GoogleLeaveDetail>).detail.questions = {
+    const { detail } = event as CustomEvent<GoogleLeaveDetail>;
+    detail.questions = {
       context: intent.context,
       answers: intent.answers,
       invitation: intent.invitation,
     };
+    if (engine.props.isStandalone && !engine.props.singleQuestionMode)
+      detail.questionView = engine.props.minifiedMode === 'pile' ? 'pile' : 'list';
   };
   const cancel = () => {
     engine._pendingLoginSubmit = null;

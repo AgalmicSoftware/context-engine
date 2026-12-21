@@ -13,7 +13,11 @@ const QUESTIONS_RETURN = 'ce:googleQuestionSubmit:v1';
 // Points to the current review in its existing browser cache. No transcript or answers travel with sign-in.
 export type InterviewPointer = { scope: string; since: number; submit?: string; invitation?: string };
 type QuestionSubmit = { context: string; answers: string; invitation?: string };
-export type GoogleLeaveDetail = { interview?: InterviewPointer; questions?: QuestionSubmit };
+export type GoogleLeaveDetail = {
+  interview?: InterviewPointer;
+  questions?: QuestionSubmit;
+  questionView?: 'pile' | 'list';
+};
 type GoogleReturn = GoogleLeaveDetail & { destination: string; expectedAddress?: string; started: number };
 
 export const rememberGoogleTabReturn = (request: GoogleReturn, address: string) => {
@@ -132,6 +136,12 @@ export const startGoogleTabSignIn = (
     // never take the place of an explicit Submit from the question editor.
     if (detail.questions && !detail.interview?.submit) delete detail.interview;
     if (detail.interview) destination.searchParams.set('mode', 'interview');
+    else if (detail.questions && detail.questionView) {
+      // While an invite is pending the address can still point at cards,
+      // All questions or a closed Results view. Return to the editor that submitted.
+      const session = destination.pathname.match(/^(.*\/session\/[^/]+)(?:\/questions(?:\/results)?)?\/?$/i);
+      if (session) destination.pathname = session[1] + (detail.questionView === 'list' ? '/questions' : '');
+    }
     const request = JSON.stringify({
       state,
       clientId,

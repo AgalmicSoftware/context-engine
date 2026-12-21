@@ -1328,10 +1328,12 @@ Removing the session restriction does not remove older per-question rules.
   Invitees can draft answers before signing in. Pressing **Submit** opens
   sign-in, waits for the invitation to join the group, then sends the answers
   without a second press. This includes answers on later cards, even if
-  sign-in returns you to the first card. Previously saved fields you left
-  untouched stay as they were. Canceling sign-in leaves your drafts unsent.
-  Test the invitation in a fresh private
-  window before sending it. If you see a sign-in suggestion instead of questions,
+  sign-in returns you to the first card. If you submit from **All questions**
+  and Google sign-in opens in the same tab, you return to the list.
+  Previously saved fields you left untouched stay as they were.
+  Canceling sign-in leaves your drafts unsent.
+  Test the invitation in a fresh private window before sending it.
+  If you see a sign-in suggestion instead of questions,
   check the group and earlier questions in Admin. Copying does not change the password.
   If the invite stops working, existing members can sign in with the account
   they used to join. New participants need a current invite.

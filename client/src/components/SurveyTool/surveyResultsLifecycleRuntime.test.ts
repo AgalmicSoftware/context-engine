@@ -345,21 +345,22 @@ describe('runSurveyResultsComponentDidMount', () => {
     expect(window.location.search).toBe('?session=edge');
   });
 
-  it('reports a rejected detached survey refresh without leaking the rejection', async () => {
+  it.each(['questions', 'survey'] as const)('reports a rejected %s refresh', async (viewMode) => {
     const instance = createInstance();
-    const error = new Error('atomic persistence failed');
-    const refreshSurveyResponsesByID = jest.fn().mockRejectedValue(error);
+    const error = new Error('Access denied');
+    const metadataError = new Error('Questions unavailable');
+    const refresh = jest.fn().mockRejectedValue(error);
     const reportDetachedRefreshError = jest.fn();
+    const surveyId = viewMode === 'survey' ? '0xABC' : '';
     const props = createProps({
       isOpen: true,
-      refreshSurveyResponsesByID,
-      surveyId: '0xABC',
-      viewMode: 'survey',
+      refreshSurveyResponsesByID: refresh,
+      refreshQuestionMetadata: jest.fn().mockRejectedValue(metadataError),
+      refreshQuestionResponses: refresh,
+      surveyId,
+      viewMode,
     });
-    const state = createState({
-      surveyId: '0xABC',
-      viewMode: 'survey',
-    });
+    const state = createState({ surveyId, viewMode });
 
     const cleanup = runSurveyResultsComponentDidMount({
       instance,
@@ -387,8 +388,11 @@ describe('runSurveyResultsComponentDidMount', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(refreshSurveyResponsesByID).toHaveBeenCalledWith('0xabc');
-    expect(reportDetachedRefreshError).toHaveBeenCalledWith('initial-survey-refresh', error);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    if (surveyId) expect(refresh).toHaveBeenCalledWith('0xabc');
+    else expect(reportDetachedRefreshError).toHaveBeenCalledWith('initial-question-metadata', metadataError);
+    expect(reportDetachedRefreshError).toHaveBeenCalledTimes(surveyId ? 1 : 2);
+    expect(reportDetachedRefreshError).toHaveBeenCalledWith(`initial-${viewMode}-refresh`, error);
 
     cleanup();
   });

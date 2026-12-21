@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.79] - 2026-12-21
+
+- Pressing **Submit** in **All questions** now returns you to the list after Google sign-in in the same tab and sends your answers without a second press.
+
 ## [0.9.78] - 2026-12-21
 
 - Pressing **Submit** before sign-in now sends answers from later question cards on the first press. Returning participants keep previously saved answers and comments they didn't edit.

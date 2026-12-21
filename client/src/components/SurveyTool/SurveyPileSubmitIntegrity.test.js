@@ -397,15 +397,28 @@ describe.each(['pile', 'all questions'])('Submit before login in %s', (mode) => 
 
   it('resumes only once across a same-tab Google sign-in', async () => {
     const h = await begin();
+    // Opening All questions from a card leaves the session URL unchanged.
+    // Closing Raw Results and going back to cards can leave its path in it.
+    const base = `/session/${SLUG}`;
+    const list = `${base}/questions`;
+    const previous = window.location.href;
     let address;
-    startGoogleTabSignIn('test', (url) => {
-      address = url;
-    });
+    try {
+      window.history.replaceState(null, '', (mode === 'pile' ? list + '/results' : base) + '?joinGroup=north');
+      startGoogleTabSignIn('test', (url) => {
+        address = url;
+      });
+    } finally {
+      window.history.replaceState(null, '', previous);
+    }
     h.unmount();
     const request = takeGoogleTabReturn(new URL(address).searchParams.get('state'), 'test');
     expect(JSON.stringify(request) + address).not.toContain('Typed before login');
+    const destination = new URL(request.destination);
+    expect(destination.pathname).toBe(mode === 'pile' ? base : list);
+    expect(destination.searchParams.get('joinGroup')).toBe('north');
     rememberGoogleTabReturn(request, OWNER);
-    const open = () => (mode === 'pile' ? h.mount(signIn) : h.mountEditor(signIn));
+    const open = () => (destination.pathname === list ? h.mountEditor(signIn) : h.mount(signIn));
     await open();
     await waitFor(() => expect(h.submitResponses).toHaveBeenCalledTimes(1));
     expect(h.savedRows(FREEFORM_QID).map((row) => row.answer.value)).toEqual(['Typed before login']);

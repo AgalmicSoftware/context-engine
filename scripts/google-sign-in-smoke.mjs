@@ -47,10 +47,10 @@ const marker = 'only-a-simulated-provider-answer';
 const session = '/session/demo-sh';
 const engine = process.argv.includes('--webkit') ? webkit : chromium;
 const browser = await engine.launch();
-const cases = ['review', 'mobile', 'blocked', 'desktop', 'denied', 'setup', 'setup-return'];
+const cases = ['review', 'mobile', 'list', 'blocked', 'desktop', 'denied', 'setup', 'setup-return'];
 try {
   for (const test of cases) {
-    const mobile = ['review', 'mobile', 'denied', 'setup', 'setup-return'].includes(test);
+    const mobile = ['review', 'mobile', 'list', 'denied', 'setup', 'setup-return'].includes(test);
     const context = await browser.newContext({
       serviceWorkers: 'block',
       viewport: { width: mobile ? 390 : 1200, height: 830 },
@@ -167,7 +167,7 @@ try {
         return route.fulfill({ status: 404, headers: cors, json: { error: 'Feature unavailable in fixture' } });
       }
       if (url.origin !== site || req.method() !== 'GET') return route.abort();
-      if ([session, '/new', '/session/new', '/'].includes(path))
+      if ([session, session + '/questions', '/new', '/session/new', '/'].includes(path))
         return route.fulfill({ headers, path: new URL('index.html', build).pathname });
       if (
         path === '/oauth/google-callback.html' ||
@@ -204,9 +204,19 @@ try {
         await id('ce-wizard-cloudflare-api-token').fill('synthetic-secret-for-test');
         await id('ce-wizard-secret-openai-key').fill('synthetic-secret-for-test');
       }
-      const answer = id('ce-pile-active-question').getByRole('textbox').first();
+      const answer = test === 'list'
+        ? page.locator('[class*="fullQuestionCard"]').getByRole('textbox').first()
+        : id('ce-pile-active-question').getByRole('textbox').first();
       if (test === 'mobile') await answer.fill(draftText);
-      if (test === 'setup-return') {
+      if (test === 'list') {
+        await id('ce-pile-active-question').waitFor();
+        if (!(await id('ce-survey-view-all').isVisible()))
+          await page.getByRole('button', { name: 'Question actions' }).click();
+        await id('ce-survey-view-all').click();
+        await answer.fill(draftText);
+        await answer.blur();
+        await id('ce-survey-submit').filter({ visible: true }).first().click();
+      } else if (test === 'setup-return') {
         await id('ce-wizard-cloudflare-api-token').fill('');
         await id('ce-setup-sign-in-early').click();
       } else if (test === 'review') {
@@ -280,6 +290,9 @@ try {
               JSON.stringify([localStorage, sessionStorage]).includes('synthetic-secret-for-test'),
             )),
           );
+        } else if (test === 'list') {
+          assert.equal(new URL(page.url()).pathname, session + '/questions');
+          await id('ce-session-questions-full-header').waitFor();
         } else assert.equal(new URL(page.url()).pathname, session);
         if (test === 'blocked') assert.equal(new URL(page.url()).searchParams.get('worker'), worker);
         const stored = await page.evaluate(
@@ -302,7 +315,7 @@ try {
           );
           assert(!page.url().includes('prefill='));
         }
-        if (test === 'mobile') {
+        if (test === 'mobile' || test === 'list') {
           await answer.waitFor();
           await page.waitForFunction(
             (v) => Array.from(document.querySelectorAll('textarea')).some((el) => el.value === v),
@@ -310,6 +323,13 @@ try {
             { timeout: 5000 },
           );
           assert.equal(await answer.inputValue(), draftText);
+          if (test === 'list') {
+            // The fixture refuses /auth/nonce. Only a resumed Submit should
+            // reach the saved-answer check and offer a retry.
+            await page.getByRole('alert').filter({ hasText: 'Try Submit again to retry' }).waitFor();
+          }
+        }
+        if (test === 'mobile') {
           // Let WebKit finish the new session's answer reads before deliberately navigating away to replay a used callback.
           await page.waitForLoadState('networkidle');
           const previous = driveCalls;
