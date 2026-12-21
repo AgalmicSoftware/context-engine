@@ -250,8 +250,12 @@ export const readOwnAnswersBeforeUpload = async (
   signal: AbortSignal,
 ): Promise<OwnAnswerReadOutcome> => {
   const token = readActiveSubmitContextToken(engine);
+  const revision = engine._answerEditRevision;
   const isCurrent = () =>
-    engine._isMounted !== false && !signal.aborted && token === readActiveSubmitContextToken(engine);
+    engine._isMounted !== false &&
+    !signal.aborted &&
+    revision === engine._answerEditRevision &&
+    token === readActiveSubmitContextToken(engine);
   const questionIds = listQuestionIds();
   const limit = new AbortController();
   const stop = () => limit.abort(signal.reason);

@@ -51,11 +51,13 @@ The email in the top right shows which Google account they are in.
   cancel and stay on the form. If you continue, keep this tab open. The
   browser keeps ordinary setup fields and unsent answers in this tab.
   Re-enter API keys and group passwords and choose local files again.
-- If you sign in while reviewing an interview, select **Continue it** to
-  reopen the draft you started while signed out. This works in the same
-  tab. If your account also has an interview draft, choose which draft to
-  keep. Nothing is submitted automatically. If a link hasn't opened yet, keep
-  the original link so you can reopen it after signing in.
+- If you pressed **Submit** on typed answers or reviewed interview drafts,
+  finish signing in to send them without pressing **Submit** again. Return
+  to the same tab. Canceling sign-in leaves your answers unsent.
+- Signing in from the account menu leaves drafts unsent. Select **Continue it**
+  to reopen an interview you started while signed out. If the interview
+  changed or the account also has a draft, review which draft to keep before
+  submitting. Keep any unopened link so you can reopen it after signing in.
 - In Admin, only the same admin returning to the same session and Worker
   within five minutes can recover unsaved Settings changes through this
   flow. Review them before pressing Save. Finish separate tasks such as

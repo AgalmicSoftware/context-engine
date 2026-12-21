@@ -187,8 +187,8 @@ export default function SessionInterviewPanel({
   const [leftOutIds, setLeftOutIds] = useState<string[]>([]);
   const [stillFitIds, setStillFitIds] = useState<string[]>([]);
   const [applying, setApplying] = useState(false);
-  const [pendingSubmitAfterLogin, setPendingSubmitAfterLogin] = useState(false);
-  const pendingSubmitBaseContextRef = useRef('');
+  const [pendingSubmitAfterLogin, setPendingSubmitAfterLogin] = useState(!!kept.resumeSubmit);
+  const pendingSubmitBaseContextRef = useRef(kept.resumeSubmit || '');
   const pendingSubmitActiveContextRef = useRef('');
   const submitContextTokenRef = useRef('');
   const previousLoginModalToggledRef = useRef(Boolean(loginModalToggled));
@@ -550,10 +550,10 @@ export default function SessionInterviewPanel({
     setStatus(tr('Review drafts'));
   }, [activeSubmitContextToken, baseSubmitContextToken, pendingSubmitAfterLogin]);
   useEffect(() => {
-    if (pendingSubmitAfterLogin && authenticatedForSubmit && loginModalToggled) {
-      toggleLoginModal?.(false);
-    }
-  }, [authenticatedForSubmit, loginModalToggled, pendingSubmitAfterLogin, toggleLoginModal]);
+    if (!pendingSubmitAfterLogin || !authenticatedForSubmit) return;
+    pendingSubmitActiveContextRef.current ||= activeSubmitContextToken;
+    if (loginModalToggled) toggleLoginModal?.(false);
+  }, [activeSubmitContextToken, authenticatedForSubmit, loginModalToggled, pendingSubmitAfterLogin, toggleLoginModal]);
   useEffect(() => {
     const wasOpen = previousLoginModalToggledRef.current;
     const isOpen = Boolean(loginModalToggled);
@@ -569,6 +569,13 @@ export default function SessionInterviewPanel({
     setStatus(tr('Waiting for session data…'));
   }, [applying, authenticatedForSubmit, pendingSubmitAfterLogin, responseStateReadyForSubmit]);
 
+  const resetSubmission = useCallback(() => {
+    setPendingSubmitAfterLogin(false);
+    setSubmitSucceeded(false);
+    setShowViewResults(false);
+    if (viewResultsRevealRef.current) clearTimeout(viewResultsRevealRef.current);
+    viewResultsRevealRef.current = null;
+  }, []);
   const runMapping = useCallback(
     async ({ nextTranscript = transcript }: { nextTranscript?: string } = {}) => {
       if (disposedRef.current || mappingRef.current) return;
@@ -583,12 +590,7 @@ export default function SessionInterviewPanel({
       setError('');
       setMappingNotice('');
       setLeftOutIds([]);
-      setSubmitSucceeded(false);
-      setShowViewResults(false);
-      if (viewResultsRevealRef.current) {
-        clearTimeout(viewResultsRevealRef.current);
-        viewResultsRevealRef.current = null;
-      }
+      resetSubmission();
       setStatus(tr('Preparing responses…'));
       try {
         if (prefillPacket?.questionSetHash && validatedPrefillRef.current !== prefillPacket) {
@@ -823,6 +825,7 @@ export default function SessionInterviewPanel({
       account,
       assignHiddenDrafts,
       authenticatedForSubmit,
+      resetSubmission,
       drafts,
       hasAiPrefill,
       heldIds,
@@ -932,7 +935,7 @@ export default function SessionInterviewPanel({
     if (error === INTERVIEW_PREFILL_PASTE_NOTE) setError('');
     setMappingNotice('');
     setLeftOutIds([]);
-    setSubmitSucceeded(false);
+    resetSubmission();
     setTranscriptShared(false);
     roundBaseTranscriptRef.current = transcriptRef.current;
     setShowTranscript(false);
@@ -1053,6 +1056,7 @@ export default function SessionInterviewPanel({
       onApplyImportance,
       onCaptureResponses,
       onRecordProvenance,
+      invitation: kept.invitation.current,
       onSubmitResponses,
       onSubmitted: () => {
         // A later load of saved answers finds these; they stay in review rather than being dropped.
@@ -1098,6 +1102,7 @@ export default function SessionInterviewPanel({
     onApplyImportance,
     onCaptureResponses,
     onRecordProvenance,
+    kept.invitation,
     onSubmitResponses,
     prefillPacket,
     prepareHiddenDraftSubmit,
@@ -1165,20 +1170,23 @@ export default function SessionInterviewPanel({
   // on its button, counting seconds as every Submit's running label does.
   const waitSeconds = useWaitSeconds(mapping ? 'drafting' : '');
   const waitTime = mapping ? formatSessionRecordingElapsed(waitSeconds) : '';
-  const hasUnsavedReview =
-    isInterviewBusy ||
-    mapping ||
-    applying ||
-    (!submitSucceeded &&
-      Boolean(
-        transcript.trim() || drafts.length || prefillPacket || responderContext.trim() || suggestedQuestions.length,
-      ));
+  const reviewContent =
+    transcript.trim() || drafts.length || prefillPacket || responderContext.trim() || suggestedQuestions.length;
+  const hasUnsavedReview = isInterviewBusy || mapping || applying || (!submitSucceeded && Boolean(reviewContent));
   useEffect(() => {
     onReviewStateChange(hasUnsavedReview);
   }, [hasUnsavedReview, onReviewStateChange]);
   const keptText = { transcript, mappedTranscript, responderContext, suggestedQuestions, prefillDraftIds };
   const keptChoices = { includeProvenance, researchSharingChoice, includeResponderName, draftText: draftTextKept };
-  kept.keep(hasUnsavedReview && { ...latestReviewRef.current, ...keptText, ...keptChoices }, hiddenDrafts.hidden);
+  kept.keep(
+    hasUnsavedReview && { ...latestReviewRef.current, ...keptText, ...keptChoices },
+    hiddenDrafts.hidden,
+    pendingSubmitAfterLogin ? baseSubmitContextToken : '',
+  );
+  const noteDraftEdit = () => {
+    resetSubmission();
+    setGroupRecommendationRequest(null);
+  };
   const scoreScreenShown = Boolean(submitSucceeded && fidelityScore);
   useEffect(() => {
     // The submission choices are settled; fold them away so the score has the room.
@@ -1374,11 +1382,13 @@ export default function SessionInterviewPanel({
             >
               {visibleDrafts.map((draft) => {
                 const hiddenView = hiddenDrafts.view(draft);
+                const id = draft.questionId;
+                const edited = hiddenView?.edited || editedDrafts[id] || draft;
                 return (
                   <SessionInterviewDraftCard
                     key={draft.questionId}
                     draft={hiddenView?.draft || draft}
-                    edited={hiddenView?.edited || editedDrafts[draft.questionId] || draft}
+                    edited={edited}
                     blindNote={hiddenView?.note}
                     concealed={hiddenView?.concealed}
                     question={questions.find((question) => question.id === draft.questionId)}
@@ -1393,29 +1403,17 @@ export default function SessionInterviewPanel({
                         setRemovedDraftIds((current) => ({ ...current, [draft.questionId]: true }));
                         return;
                       }
-                      setSubmitSucceeded(false);
-                      setShowViewResults(false);
-                      if (viewResultsRevealRef.current) {
-                        clearTimeout(viewResultsRevealRef.current);
-                        viewResultsRevealRef.current = null;
-                      }
+                      noteDraftEdit();
                       setSelected((current) => ({ ...current, [draft.questionId]: value }));
                       setRemovedDraftIds((current) => ({ ...current, [draft.questionId]: !value }));
-                      setGroupRecommendationRequest(null);
                     }}
                     onEdit={(patch) => {
+                      noteDraftEdit();
                       hiddenDrafts.noteEdit(draft.questionId, patch);
-                      setGroupRecommendationRequest(null);
                       setEditedDrafts((current) => ({
                         ...current,
-                        [draft.questionId]: { ...current[draft.questionId], ...patch },
+                        [id]: { ...edited, ...current[id], ...patch, questionId: id },
                       }));
-                      setSubmitSucceeded(false);
-                      setShowViewResults(false);
-                      if (viewResultsRevealRef.current) {
-                        clearTimeout(viewResultsRevealRef.current);
-                        viewResultsRevealRef.current = null;
-                      }
                     }}
                     renderAnswerInput={renderAnswerInput}
                     renderAdditionalInput={renderAdditionalInput}
@@ -1468,6 +1466,7 @@ export default function SessionInterviewPanel({
             <div className={styles.sessionInterviewReviewActions} role="group" aria-label={tr('Response submission')}>
               {researchAvailable || hasAiPrefill || hasSavedAi ? (
                 <div
+                  onChangeCapture={() => setPendingSubmitAfterLogin(false)}
                   className={`${styles.sessionInterviewConsentGroup} ${submissionInfoOpen ? styles.sessionInterviewConsentGroupOpen : ''}`}
                 >
                   <details

@@ -1,4 +1,5 @@
 import { tr } from '../../utilities/i18n/translate';
+import { groupJoinForSubmit } from '../../domains/worker/workerGroupAutoJoinContext';
 import { askForLoginFile, isLoginFileDueError } from '../../utilities/session/loginFileDue';
 import { buildSavedInterviewConsent, isWithheldConsent } from './sessionInterviewConsent';
 import { loadSessionInterviewSavedAnswers } from './sessionInterviewSavedAnswers';
@@ -444,6 +445,7 @@ export const createSurveyQuestionsSubmitRuntime = (
     overrideChangedQids: Set<string> | null = null,
     // Set on the one run that follows a login file being chosen again, so that it is asked for once per Submit.
     afterLoginFile = false,
+    invitation?: string,
   ): Promise<SurveyQuestionsLegacyValue> => {
     let submitContext: SurveyQuestionsLegacyValue = null;
     let heldBackNotice = '';
@@ -660,6 +662,22 @@ export const createSurveyQuestionsSubmitRuntime = (
       // Check even when no new encryption ran: an audience-only edit must not
       // reuse masked ciphertext whose recipients still grant the old audience.
       await verifyEncryption(submitQids, activeSlice);
+      const joining = groupJoinForSubmit(
+        {
+          account: submitContext.account,
+          sessionConfig: submitContext.props.sessionConfig,
+          sessionSlug: submitContext.effectiveDraftSlug,
+        },
+        invitation,
+      );
+      if (joining) {
+        if (!(await joining))
+          throw new Error(tr('Could not join this group. Please retry or contact the session host.'));
+        if (!isSubmitContextCurrent(submitContext)) {
+          handleStaleSubmitContext(submitContext);
+          return { status: 'stale', message: tr('The signed-in account or session changed.') };
+        }
+      }
       setState(buildCurrentStepState(2));
 
       // Read before the upload: the person may move to another session while it runs.
@@ -964,7 +982,7 @@ export const createSurveyQuestionsSubmitRuntime = (
         if (inst._isMounted !== false) {
           inst._submitGuard = false;
           finishSubmitAttempt(submitContext?.submitAttemptId);
-          return encryptAndUpload(overrideChangedQids, true);
+          return encryptAndUpload(overrideChangedQids, true, invitation);
         }
       }
       runSurveyQuestionsSubmitFailureController({

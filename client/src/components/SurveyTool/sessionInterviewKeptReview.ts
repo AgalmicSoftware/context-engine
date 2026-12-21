@@ -6,7 +6,9 @@
  * Another browser, such as Safari after a chat app's own browser, has its own storage and starts empty.
  */
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { pendingSubmitInvitation } from '../../domains/worker/workerGroupAutoJoinContext';
 import { GOOGLE_TAB_LEAVE, type GoogleLeaveDetail } from '../../utilities/session/googleTab';
+import { buildSliceToken } from './surveyToolSignatures';
 import type { InterviewDraftResponse, InterviewPrefillPacket } from './sessionInterview';
 import type { HiddenInterviewDraft } from './sessionInterviewHiddenDrafts';
 import { displayResponderContext } from './sessionInterviewModalState';
@@ -45,7 +47,15 @@ export type KeptInterviewReview = {
  * A kept review, whose it is, and when it was first kept. `copied` marks one signed-out review loaded from another
  * browser's copied answers, which the person who copied it may open signed in here (see answersHandoff).
  */
-export type RestoredReview = { owner: string; since: number; review: KeptInterviewReview; copied?: boolean };
+export type RestoredReview = {
+  owner: string;
+  since: number;
+  review: KeptInterviewReview;
+  copied?: boolean;
+  version?: string;
+};
+
+export const reviewSubmitSignature = (context: string, version: string) => buildSliceToken([context, version]);
 
 /** Whose review this is: the signed-in account, or this browser alone when signed out. */
 export const keptReviewOwner = (account: unknown, signedIn: boolean): string => {
@@ -154,6 +164,7 @@ export const readKeptReview = (
     return {
       owner,
       since: Number(kept.savedAt),
+      ...(pending ? { version: buildSliceToken(JSON.stringify(review)) } : {}),
       ...(owner === 'browser' && kept.copied === true ? { copied: true } : {}),
       review: {
         packet: isRecord(packet) ? (packet as InterviewPrefillPacket) : null,
@@ -210,6 +221,8 @@ export type KeptReviewSource = {
   sessionSlug: string;
   owner: string;
   restored: RestoredReview | null;
+  resumeSubmit?: string;
+  invitation?: string;
   keptFor: { current: string };
   flushOnExit: { current: (() => void) | null };
 };
@@ -243,6 +256,8 @@ export const useKeptInterviewReview = (packet: InterviewPrefillPacket | null, cl
   // The parts last given, and the review last kept, so a render that changed nothing does no work.
   const given = useRef<{ parts: KeptParts | false; hidden: unknown }>({ parts: false, hidden: null });
   const latest = useRef({ review: null as KeptInterviewReview | null, json: '' });
+  const pendingSubmit = useRef('');
+  const invitation = useRef(source?.resumeSubmit ? source.invitation : undefined);
   const keptJson = useRef('');
   const sourceRef = useRef(source);
   sourceRef.current = source;
@@ -299,7 +314,17 @@ export const useKeptInterviewReview = (packet: InterviewPrefillPacket | null, cl
       // Stop rather than lose the last change if the browser could not keep it.
       if (storedFor.current !== current.owner || keptJson.current !== latest.current.json)
         return event.preventDefault();
-      (event as CustomEvent<GoogleLeaveDetail>).detail.interview = { scope: current.scope, since: since.current };
+      // Match the review that was on screen, even if another tab writes to the same key.
+      const submit =
+        current.owner === 'browser' && pendingSubmit.current
+          ? reviewSubmitSignature(pendingSubmit.current, buildSliceToken(latest.current.json))
+          : undefined;
+      (event as CustomEvent<GoogleLeaveDetail>).detail.interview = {
+        scope: current.scope,
+        since: since.current,
+        submit,
+        invitation: submit ? invitation.current : undefined,
+      };
     };
     window.addEventListener(GOOGLE_TAB_LEAVE, beforeGoogle);
     window.addEventListener('pagehide', flush);
@@ -310,7 +335,11 @@ export const useKeptInterviewReview = (packet: InterviewPrefillPacket | null, cl
       window.removeEventListener('pagehide', flush);
     };
   }, []);
-  const keep = (parts: KeptParts | false, hidden: KeptInterviewReview['hidden']) => {
+  const keep = (parts: KeptParts | false, hidden: KeptInterviewReview['hidden'], submitContext = '') => {
+    if (!submitContext) invitation.current = undefined;
+    else if (!pendingSubmit.current && source?.owner === 'browser')
+      invitation.current = pendingSubmitInvitation(source.sessionSlug);
+    pendingSubmit.current = submitContext;
     const last = given.current;
     given.current = { parts, hidden };
     const same =
@@ -341,5 +370,12 @@ export const useKeptInterviewReview = (packet: InterviewPrefillPacket | null, cl
       setKeptFor(sourceRef.current.owner);
     }
   };
-  return { ...initial, ownEvidenceIds, dismissedSuggestionPrompts, keep };
+  return {
+    ...initial,
+    ownEvidenceIds,
+    dismissedSuggestionPrompts,
+    keep,
+    resumeSubmit: source?.resumeSubmit,
+    invitation,
+  };
 };

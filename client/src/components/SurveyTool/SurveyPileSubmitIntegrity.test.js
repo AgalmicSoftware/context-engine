@@ -18,6 +18,7 @@ import { loadWorkerCanonicalQuestions } from '../../domains/surveys/workerCanoni
 import { loadWorkerResponses } from '../../utilities/survey/workerResponseHydration';
 import { createSessionResponseHydrationController } from '../../utilities/survey/sessionResponseHydrationController';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
+import { startGoogleTabSignIn, takeGoogleTabReturn, rememberGoogleTabReturn } from '../../utilities/session/googleTab';
 
 // Each scenario edits, filters and submits through the real pile with real cache timers.
 jest.setTimeout(20_000);
@@ -258,6 +259,94 @@ const draftHolds = (questionId) =>
   Object.keys(sessionStorage).some(
     (key) => key.startsWith(`dg:surveyDraft:${SLUG}:`) && sessionStorage.getItem(key).includes(questionId),
   );
+
+describe.each(['pile', 'all questions'])('Submit before login in %s', (mode) => {
+  const signIn = { account: OWNER, loginComplete: true, loginModalToggled: false, provider: { request: jest.fn() } };
+  const begin = async () => {
+    const h = await fixture();
+    const guest = {
+      account: '',
+      loginComplete: false,
+      loginModalToggled: false,
+      provider: null,
+      toggleLoginModal: jest.fn(),
+    };
+    if (mode === 'pile') await h.mount(guest);
+    else await h.mountEditor(guest);
+    const engine = mode === 'pile' ? h.engine : h.editor;
+    await act(async () => engine().handleAnswer(0, FREEFORM_QID, 'Typed before login'));
+    await h.click();
+    expect(guest.toggleLoginModal).toHaveBeenCalledWith(true);
+    await act(async () => h.rerender({ loginModalToggled: true }));
+    expect(h.submitResponses).not.toHaveBeenCalled();
+    return h;
+  };
+
+  it('submits the pending answer once after sign-in and a form reload', async () => {
+    const h = await begin();
+    await act(async () => h.rerender(signIn));
+    await waitFor(() => expect(h.submitResponses).toHaveBeenCalledTimes(1), { timeout: 2500 });
+    await settle();
+    await act(async () => h.rerender({ questionResponsesNonce: 4 }));
+    await settle();
+    expect(h.savedRows(FREEFORM_QID).map((row) => row.answer.value)).toEqual(['Typed before login']);
+    expect(h.submitResponses).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets the request if login is dismissed and opened again later', async () => {
+    const h = await begin();
+    await act(async () => h.rerender({ loginModalToggled: false }));
+    await act(async () => h.rerender({ loginModalToggled: true }));
+    await act(async () => h.rerender(signIn));
+    await settle();
+    expect(h.submitResponses).not.toHaveBeenCalled();
+  });
+
+  it('does not submit if the destination changes during sign-in, even when it changes back', async () => {
+    const h = await begin();
+    await act(async () => h.rerender({ sessionConfig: { ...CONFIG, corsWorkerUrl: 'https://elsewhere.example' } }));
+    await act(async () => h.rerender({ ...signIn, sessionConfig: CONFIG }));
+    await settle();
+    expect(h.submitResponses).not.toHaveBeenCalled();
+  });
+
+  it('cancels the request on a later edit, even if the old text is restored', async () => {
+    const h = await begin();
+    const current = mode === 'pile' ? h.engine : h.editor;
+    await act(async () => current().handleAnswer(0, FREEFORM_QID, 'Updated'));
+    await act(async () => current().handleAnswer(0, FREEFORM_QID, 'Typed before login'));
+    await act(async () => h.rerender(signIn));
+    await settle();
+    expect(h.submitResponses).not.toHaveBeenCalled();
+  });
+
+  it('does not transfer a pending request to a different signed-in account', async () => {
+    const h = await begin();
+    await act(async () => h.rerender({ ...signIn, loginModalToggled: true }));
+    await act(async () => h.rerender({ ...signIn, account: '0x' + 'd'.repeat(40) }));
+    await settle();
+    expect(h.submitResponses).not.toHaveBeenCalled();
+  });
+
+  it('resumes only once across a same-tab Google sign-in', async () => {
+    const h = await begin();
+    let address;
+    startGoogleTabSignIn('test', (url) => {
+      address = url;
+    });
+    h.unmount();
+    const request = takeGoogleTabReturn(new URL(address).searchParams.get('state'), 'test');
+    expect(JSON.stringify(request) + address).not.toContain('Typed before login');
+    rememberGoogleTabReturn(request, OWNER);
+    const open = () => (mode === 'pile' ? h.mount(signIn) : h.mountEditor(signIn));
+    await open();
+    await waitFor(() => expect(h.submitResponses).toHaveBeenCalledTimes(1));
+    expect(h.savedRows(FREEFORM_QID).map((row) => row.answer.value)).toEqual(['Typed before login']);
+    h.unmount();
+    await open();
+    expect(h.submitResponses).toHaveBeenCalledTimes(1);
+  });
+});
 
 it('uploads an edit hidden by the active filter instead of marking it saved', async () => {
   const h = await fixture();

@@ -1,7 +1,16 @@
 [
   {
+    "release": "0.9.77",
+    "date": "2026-12-20",
+    "canGoBack": true,
+    "changes": [
+      "Press Submit while signed out to sign in and send typed answers or reviewed interview drafts in one step. Existing sessions need no Worker update."
+    ]
+  },
+  {
     "release": "0.9.76",
     "date": "2026-12-20",
+    "commit": "7ed98b8bf43ffe2a005ea9c89b7a01d84aa428a2",
     "canGoBack": true,
     "changes": [
       "The website improves sign-in after an expired invite, keeps accounts separate and checks backups and Worker updates. Existing sessions need no Worker update."

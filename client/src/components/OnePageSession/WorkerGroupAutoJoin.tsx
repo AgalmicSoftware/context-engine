@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { finishWorkerGroupAutoJoin, canAutoJoinWorkerGroup } from '../../domains/worker/workerGroupAutoJoin';
 import { workerSignInProblem } from '../../utilities/worker/workerSignInProblem';
 import { isWorkerSignInNeededError } from '../../utilities/worker/workerAuth.js';
-import { resolveWorkerGroupAutoJoinContext } from '../../domains/worker/workerGroupAutoJoinContext';
+import {
+  resolveWorkerGroupAutoJoinContext,
+  trackGroupJoinForSubmit,
+} from '../../domains/worker/workerGroupAutoJoinContext';
 import {
   autoJoinIntentKey,
   clearPendingAutoJoin,
@@ -122,10 +125,6 @@ function AutoJoinIntent({
     if (!finishedRef.current && consumeCancellation()) return undefined;
     if (!ready || finishedRef.current) return undefined;
     let active = true;
-    const stop = () => {
-      active = false;
-    };
-    cancelRef.current = stop;
     const fail = (error: unknown) => {
       if (!active) return;
       if (isWorkerSignInNeededError(error)) {
@@ -151,7 +150,7 @@ function AutoJoinIntent({
     };
     setProgress({ phase: 'loading', message: tr('Preparing to join group…') });
     const asked = retry > 0 && pressedFor.current === account;
-    void (async () => {
+    const join = async () => {
       try {
         const { getWorkerSessionToken, isPrivateSessionRefusal, joinWorkerGroup, loadWorkerGroupOverview } =
           await import('../../domains/worker/workerGroupPorts');
@@ -219,11 +218,37 @@ function AutoJoinIntent({
         complete(label ? tr('Joined {groupLabel}.', { groupLabel: label }) : tr('Joined the group.'));
       } catch (error) {
         fail(error);
+        if (isWorkerSignInNeededError(error)) return 'signIn';
       }
-    })();
-    // Account, session, provider changes and unmount invalidate pending auth,
-    // and reads before they can submit a join for the previous viewer.
-    return stop;
+    };
+    const attempt = join();
+    let result: Promise<boolean> | undefined;
+    const waitForJoin = async () => {
+      // The saved-answer read may have signed in since the quiet try. Reuse
+      // that sign-in once without prompting or starting a duplicate join.
+      if ((await attempt) === 'signIn' && active) await join();
+      untrack(completedAccountRef.current === account);
+      return completedAccountRef.current === account;
+    };
+    const cancelled = new Promise<boolean>((resolve) => {
+      cancelRef.current = () => {
+        active = false;
+        untrack(completedAccountRef.current === account);
+        resolve(completedAccountRef.current === account);
+      };
+    });
+    const untrack = trackGroupJoinForSubmit({
+      key: autoJoinIntentKey(intent),
+      context: { sessionSlug, sessionId, workerUrl, chainId },
+      account,
+      wait: () => (result ??= Promise.race([waitForJoin(), cancelled])),
+    });
+    // Once the join settles, an independent Submit uses the normal session
+    // rules. A quiet sign-in can still be waiting on the saved-answer read.
+    void attempt.then((status) => {
+      if (status !== 'signIn') untrack(completedAccountRef.current === account);
+    });
+    return cancelRef.current;
   }, [
     account,
     ready,

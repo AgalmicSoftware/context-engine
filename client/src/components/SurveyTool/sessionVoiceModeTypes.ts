@@ -10,7 +10,10 @@ import type { ClaimFrame, TranscriptClaim } from './sessionTranscriptClaim';
 
 type InterviewDraftApplicationProps = InterviewQuestionControls & {
   questionCreatorProps?: React.ComponentProps<typeof SessionInterviewSuggestions>['creatorProps'];
-  onSubmitResponses?: (questionIds?: string[]) => InterviewSubmitResult | Promise<InterviewSubmitResult>;
+  onSubmitResponses?: (
+    questionIds?: string[],
+    invitation?: string,
+  ) => InterviewSubmitResult | Promise<InterviewSubmitResult>;
   onViewResults?: () => void;
   onClose: () => void;
   onApplyAnswer: (questionId: string, answer: unknown) => void | Promise<void>;

@@ -5,6 +5,7 @@ import type {
 } from './surveyQuestionsTypes.js';
 import type { SurveyQuestionsSubmitPendingStats } from './surveyQuestionsSubmitController.js';
 import { readSessionRecruitmentSource } from './sessionRecruitmentSource';
+import { requestSubmitAfterLogin } from './surveySubmitAfterLogin';
 import { collectSubmitQuestionIds, readOwnAnswersBeforeUpload } from './surveySavedAnswerGate';
 import { resolveEditableQuestionList } from './surveyToolResponsePayloadController';
 import { isWorkerCanonicalSessionConfig } from '../../utilities/session/sessionCapabilityProjection';
@@ -186,7 +187,7 @@ export const createSurveyQuestionsJsonRuntime = (context: SurveyQuestionsLegacyR
 
   // Like the pile, a Worker session whose response listing is incomplete reads the
   // responder's own saved answers first, so an edit can never blank saved fields.
-  const submitWithSavedAnswers = async () => {
+  const submitWithSavedAnswers = async (invitation?: string) => {
     const props = propsRef.current;
     if (
       props.loginComplete &&
@@ -217,10 +218,10 @@ export const createSurveyQuestionsJsonRuntime = (context: SurveyQuestionsLegacyR
         return outcome;
       }
     }
-    return encryptAndUpload();
+    return invitation ? encryptAndUpload(null, false, invitation) : encryptAndUpload();
   };
 
-  const handlePrimarySubmitClick = () => {
+  const handlePrimarySubmitClick = (invitation?: string) => {
     const inFlightPlan: SurveyQuestionsPrimarySubmitPlan = buildSurveyQuestionsPrimarySubmitPlan({
       isSubmitting: stateRef.current.isSubmitting,
       submitGuardActive: inst._submitGuard,
@@ -269,7 +270,8 @@ export const createSurveyQuestionsJsonRuntime = (context: SurveyQuestionsLegacyR
           inst._submitGuard = true;
         },
         dispatchSubmit: () => {
-          void submitWithSavedAnswers();
+          if (!propsRef.current.loginComplete) requestSubmitAfterLogin(engine);
+          void submitWithSavedAnswers(typeof invitation === 'string' ? invitation : undefined);
         },
       },
     });

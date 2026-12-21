@@ -1514,6 +1514,7 @@ export class SurveySelector extends Component<any, any> {
               toggleLoginModal={this.props.toggleLoginModal}
               surveys={surveys}
               loginComplete={this.props.loginComplete}
+              loginModalToggled={this.props.loginModalToggled}
               pubKey={this.state.pubKey}
               updatePubKey={this.handlePubKeyUpdate}
               surveyIndex={this.state.selectedSurveyIndex}
@@ -1602,6 +1603,7 @@ export class SurveySelector extends Component<any, any> {
             networkChainId={this.props.networkChainId}
             toggleLoginModal={this.props.toggleLoginModal}
             loginComplete={this.props.loginComplete}
+            loginModalToggled={this.props.loginModalToggled}
             cache={this.props.cache}
             updateCache={this.props.updateCache}
 
@@ -1983,6 +1985,7 @@ export class QuestionsDashboard extends Component<any, any> {
               litHooks={this.props.litHooks}
               toggleLoginModal={this.props.toggleLoginModal}
               loginComplete={this.props.loginComplete}
+              loginModalToggled={this.props.loginModalToggled}
               cache={this.props.cache}
               updateCache={this.props.updateCache}
               questionPool={filteredQuestions}

@@ -1325,7 +1325,10 @@ Removing the session restriction does not remove older per-question rules.
   link privately. A Group Password link to an authorised group lets people
   read the session context and shared questions before signing in. One-use
   links may require sign-in.
-  They must sign in and join to answer. Test the invitation in a fresh private
+  Invitees can draft answers before signing in. Pressing **Submit** opens
+  sign-in, waits for the invitation to join the group, then sends the answers
+  without a second press. Canceling sign-in leaves them unsent.
+  Test the invitation in a fresh private
   window before sending it. If you see a sign-in suggestion instead of questions,
   check the group and earlier questions in Admin. Copying does not change the password.
   If the invite stops working, existing members can sign in with the account

@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.77] - 2026-12-20
+
+- Pressing **Submit** while signed out opens sign-in and then sends the answers once. This works for typed answers and reviewed interview drafts, including after a Google redirect. Canceling sign-in leaves the answers unsent.
+
 ## [0.9.76] - 2026-12-20
 
 - Members can sign in after a private invite stops working. The page avoids repeated reloads when a browser cannot keep its sign-in.

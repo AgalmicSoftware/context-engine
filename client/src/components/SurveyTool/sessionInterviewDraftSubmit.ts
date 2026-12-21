@@ -58,7 +58,11 @@ type RunInterviewDraftSubmitInput = {
     review?: Array<InterviewDraftResponse & { selected: boolean; original: InterviewDraftResponse }>,
     consentOverrides?: InterviewConsentOverrides,
   ) => void | Promise<void>;
-  onSubmitResponses?: (questionIds?: string[]) => InterviewSubmitResult | Promise<InterviewSubmitResult>;
+  invitation?: string;
+  onSubmitResponses?: (
+    questionIds?: string[],
+    invitation?: string,
+  ) => InterviewSubmitResult | Promise<InterviewSubmitResult>;
   onSubmitted?: () => void;
   onRequestLogin?: () => void;
   setApplying: Dispatch<SetStateAction<boolean>>;
@@ -130,6 +134,7 @@ export const runInterviewDraftSubmit = async ({
   onApplyImportance,
   onCaptureResponses,
   onRecordProvenance,
+  invitation,
   onSubmitResponses,
   onSubmitted,
   onRequestLogin,
@@ -189,7 +194,8 @@ export const runInterviewDraftSubmit = async ({
   try {
     for (const original of applied) {
       if (!isSubmitContextCurrent(attemptToken)) return;
-      const draft = editedDrafts[original.questionId] || original;
+      // Earlier kept reviews can contain just an edit patch. The selected card owns the id.
+      const draft = { ...original, ...editedDrafts[original.questionId], questionId: original.questionId };
       await onApplyAnswer(draft.questionId, draft.answer);
       if (!isSubmitContextCurrent(attemptToken)) return;
       // The comment the card ends with goes in unless the form already holds it. One the person touched is as they
@@ -238,7 +244,8 @@ export const runInterviewDraftSubmit = async ({
     );
 
     if (!isSubmitContextCurrent(attemptToken)) return;
-    const submitResult = await onSubmitResponses?.(applied.map((draft) => draft.questionId));
+    const ids = applied.map((draft) => draft.questionId);
+    const submitResult = await (invitation ? onSubmitResponses?.(ids, invitation) : onSubmitResponses?.(ids));
     saved =
       !!submitResult &&
       typeof submitResult === 'object' &&

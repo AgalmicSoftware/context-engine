@@ -24,7 +24,6 @@ export const createSurveyQuestionsResponseEditingRuntime = (
     getEffectiveRecipientsForQid,
     getQuestionById,
     inst,
-    invalidateDiffCaches,
     isQuestionLockedForResponse,
     normalizeFieldAudienceMode,
     normalizeQuestionIdKey,
@@ -43,6 +42,14 @@ export const createSurveyQuestionsResponseEditingRuntime = (
     utils,
     valuesEqual,
   } = context;
+
+  const noteEdit = (questionId?: string) => {
+    inst._pendingLoginSubmit = null;
+    inst._pileOwnAnswersSubmitController?.abort();
+    inst._answerEditRevision = (inst._answerEditRevision || 0) + 1;
+    if (questionId) inst._draftDirtyQids?.add(questionId);
+    context.invalidateDiffCaches();
+  };
 
   const buildUpdatePlanDeps = () => ({
     buildEmptyResponseFieldState: ((qid: SurveyQuestionsLegacyValue, fk: SurveyQuestionsLegacyValue) =>
@@ -132,8 +139,7 @@ export const createSurveyQuestionsResponseEditingRuntime = (
       return;
     }
 
-    if (inst._draftDirtyQids) inst._draftDirtyQids.add(questionId);
-    invalidateDiffCaches();
+    noteEdit(questionId);
 
     setState(
       (prev: SurveyQuestionsLegacyValue) => {
@@ -203,8 +209,7 @@ export const createSurveyQuestionsResponseEditingRuntime = (
       return;
     }
 
-    if (inst._draftDirtyQids) inst._draftDirtyQids.add(questionId);
-    invalidateDiffCaches();
+    noteEdit(questionId);
 
     setState(
       (prev: SurveyQuestionsLegacyValue) => {
@@ -255,8 +260,7 @@ export const createSurveyQuestionsResponseEditingRuntime = (
       if (afterUpdate) afterUpdate();
       return;
     }
-    if (inst._draftDirtyQids) inst._draftDirtyQids.add(questionId);
-    invalidateDiffCaches();
+    noteEdit(questionId);
 
     setState(
       (prev: SurveyQuestionsLegacyValue) => {
@@ -303,8 +307,7 @@ export const createSurveyQuestionsResponseEditingRuntime = (
       if (afterUpdate) afterUpdate();
       return;
     }
-    if (inst._draftDirtyQids) inst._draftDirtyQids.add(questionId);
-    invalidateDiffCaches();
+    noteEdit(questionId);
 
     setState(
       (prev: SurveyQuestionsLegacyValue) => {
@@ -363,8 +366,7 @@ export const createSurveyQuestionsResponseEditingRuntime = (
     const slice: SurveyQuestionsLegacyValue = stateRef.current.surveysResponseState?.[surveyIndex];
     const changes = RATINGS.some((field) => ratingIn(slice?.[field]) !== saved[field]);
     if (changes) {
-      if (inst._draftDirtyQids) inst._draftDirtyQids.add(questionId);
-      invalidateDiffCaches();
+      noteEdit(questionId);
     }
 
     setState(
@@ -410,7 +412,7 @@ export const createSurveyQuestionsResponseEditingRuntime = (
     const idx: SurveyQuestionsLegacyValue =
       propsRef.current.isStandalone || propsRef.current.singleQuestionMode ? 0 : surveyIndex || 0;
     const qid: SurveyQuestionsLegacyValue = String(questionId || '').toLowerCase();
-    invalidateDiffCaches();
+    noteEdit();
 
     setState(
       (prev: SurveyQuestionsLegacyValue) =>
@@ -436,7 +438,7 @@ export const createSurveyQuestionsResponseEditingRuntime = (
     const idx: SurveyQuestionsLegacyValue =
       propsRef.current.isStandalone || propsRef.current.singleQuestionMode ? 0 : surveyIndex || 0;
     const qid: SurveyQuestionsLegacyValue = String(questionId || '').toLowerCase();
-    invalidateDiffCaches();
+    noteEdit();
 
     setState(
       (prev: SurveyQuestionsLegacyValue) =>
