@@ -106,10 +106,10 @@ export const finishWorkerGroupAutoJoin = (sessionSlug: string, groupId: string, 
   // Only consume the intent we handled; preserve other query parameters and
   // a newer link if navigation happened while a request was in flight.
   const url = new URL(window.location.href);
-  if (
-    url.pathname.replace(/\/$/, '') === buildPublicRoute(`/session/${encodeURIComponent(sessionSlug)}`) &&
-    readWorkerGroupAutoJoinId(url.search) === groupId
-  ) {
+  const path = url.pathname.replace(/\/$/, '');
+  const session = buildPublicRoute(`/session/${encodeURIComponent(sessionSlug)}`);
+  // Google can return an invited participant directly to All questions.
+  if ((path === session || path === `${session}/questions`) && readWorkerGroupAutoJoinId(url.search) === groupId) {
     url.searchParams.delete('joinGroup');
     window.history.replaceState(
       { ...window.history.state, [LINKED_GROUP_STATE]: joinedThroughLink },

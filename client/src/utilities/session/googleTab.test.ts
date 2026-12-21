@@ -60,6 +60,36 @@ it('prioritizes an explicit typed Submit over an inactive interview kept in the 
   expect(new URL(request.destination).searchParams.has('mode')).toBe(false);
 });
 
+it.each([
+  ['/context/session/sample/', '/context/session/sample/questions'],
+  ['/session/sample/questions', '/session/sample/questions'],
+  ['/session/sample/questions/results', '/session/sample/questions'],
+  ['/session/sample/admin', '/session/sample/admin'],
+  ['/questions', '/questions'],
+  ['/survey/sample', '/survey/sample'],
+])('keeps the full question list on a session return without rewriting unrelated routes at %s', (path, expected) => {
+  window.history.replaceState(null, '', path + '?joinGroup=north#groupInvite=keep-here');
+  window.addEventListener(
+    GOOGLE_TAB_LEAVE,
+    (event) => {
+      const { detail } = event as CustomEvent<GoogleLeaveDetail>;
+      detail.questions = { context: 'sample', answers: 'edited' };
+      detail.questionView = 'list';
+    },
+    { once: true },
+  );
+  const url = start();
+  const request = takeGoogleTabReturn(url.searchParams.get('state')!, client)!;
+  expect(request.destination).toBe(location.origin + expected + '?joinGroup=north');
+  expect(url.href).not.toMatch(/edited|sample|north|keep-here/);
+});
+
+it('keeps a Results link intact when signing in without a pending submission', () => {
+  const path = '/session/sample/questions/results?joinGroup=north';
+  window.history.replaceState(null, '', path);
+  expect(takeGoogleTabReturn(start().searchParams.get('state')!, client)!.destination).toBe(location.origin + path);
+});
+
 it('never puts fragments, extra query parameters or an invite in the request or saved return', () => {
   window.history.replaceState(null, '', session + '&other=leave-behind#groupInvite=keep-here&prefill=private-draft');
   const url = start();

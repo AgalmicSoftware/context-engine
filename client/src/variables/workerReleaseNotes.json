@@ -1,7 +1,16 @@
 [
   {
+    "release": "0.9.79",
+    "date": "2026-12-21",
+    "canGoBack": true,
+    "changes": [
+      "Submit from All questions now sends your answers when Google sign-in returns in the same tab. Existing sessions need no Worker update."
+    ]
+  },
+  {
     "release": "0.9.78",
     "date": "2026-12-21",
+    "commit": "8354fa3af7d1cad46eb2da142f951e685004143b",
     "canGoBack": true,
     "changes": [
       "Submit before sign-in now works on later question cards and preserves unedited answers and comments when you return. Existing sessions need no Worker update."

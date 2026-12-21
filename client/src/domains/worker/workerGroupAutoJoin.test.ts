@@ -96,6 +96,27 @@ it('reuses a valid same-session Worker hint from the base path when no explicit 
   ).toBe('/session/alpha?mode=interview&joinGroup=participants');
 });
 
+it('clears a completed join on return to All questions without dropping the Worker or history', () => {
+  const list = '/session/salon/questions';
+  const worker = 'worker=https%3A%2F%2Fworker.example';
+  window.history.replaceState({ page: 2 }, '', `${list}?joinGroup=table-3&${worker}#section`);
+  const historyLength = window.history.length;
+  finishWorkerGroupAutoJoin('salon', 'table-3');
+  expect(window.history.length).toBe(historyLength);
+  expect(window.location.pathname + window.location.search + window.location.hash).toBe(`${list}?${worker}#section`);
+  expect(window.history.state.page).toBe(2);
+});
+
+it.each([
+  '/session/salon/questions?joinGroup=table-4',
+  '/session/other/questions?joinGroup=table-3',
+  '/session/salon/questions/results?joinGroup=table-3',
+])('does not clear a different link at %s when a join finishes', (path) => {
+  window.history.replaceState(null, '', path);
+  finishWorkerGroupAutoJoin('salon', 'table-3');
+  expect(window.location.pathname + window.location.search).toBe(path);
+});
+
 it('remembers the group a link joined through a reload of that page, for that session only', async () => {
   window.history.replaceState({}, '', '/session/salon?joinGroup=table-3');
   expect(readLinkedWorkerGroupId('salon')).toBe('table-3');
