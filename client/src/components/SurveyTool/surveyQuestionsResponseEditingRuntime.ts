@@ -501,6 +501,7 @@ export const createSurveyQuestionsResponseEditingRuntime = (
     handleAnswer,
     handleConviction,
     handleImportance,
+    noteEdit,
     handleScrollToTop,
     handleShowJsonAtBottom,
     toggleAdditionalCommentsEncryption,

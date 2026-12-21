@@ -20,7 +20,7 @@ export const createSurveyQuestionsLockAudienceRuntime = (
     buildLockAudienceGateDetailsState,
     buildLockAudienceMenuState,
     buildSurveyResponseStateArray,
-    invalidateDiffCaches,
+    noteEdit,
     isQuestionLockedForResponse,
     normalizeFieldAudienceMode,
     normalizeGateLabelText,
@@ -171,7 +171,7 @@ export const createSurveyQuestionsLockAudienceRuntime = (
       propsRef.current.isStandalone || propsRef.current.singleQuestionMode ? 0 : surveyIndex || 0;
     const qid: SurveyQuestionsLegacyValue = String(questionId || '').toLowerCase();
     if (!qid) return;
-    invalidateDiffCaches();
+    noteEdit(qid);
 
     setState(
       (prev: SurveyQuestionsLegacyValue) =>
@@ -227,7 +227,7 @@ export const createSurveyQuestionsLockAudienceRuntime = (
       propsRef.current.isStandalone || propsRef.current.singleQuestionMode ? 0 : surveyIndex || 0;
     const qid: SurveyQuestionsLegacyValue = String(questionId || '').toLowerCase();
     if (!qid) return;
-    invalidateDiffCaches();
+    noteEdit(qid);
 
     setState(
       (prev: SurveyQuestionsLegacyValue) =>

@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.78] - 2026-12-21
+
+- Pressing **Submit** before sign-in now sends answers from later question cards on the first press. Returning participants keep previously saved answers and comments they didn't edit.
+
 ## [0.9.77] - 2026-12-20
 
 - Pressing **Submit** while signed out opens sign-in and then sends the answers once. This works for typed answers and reviewed interview drafts, including after a Google redirect. Canceling sign-in leaves the answers unsent.

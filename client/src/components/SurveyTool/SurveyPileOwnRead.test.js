@@ -440,6 +440,25 @@ it('leaves a newer edit to the same question unsent while Submit reads saved ans
   expect(slice(h).additionalComments[QID].value).toBe('Still editing');
 });
 
+it.each(['applyAnswerEncryptionAudience', 'applyAdditionalEncryptionAudience'])(
+  'cancels a waiting Submit when %s changes the recipients',
+  async (selectAudience) => {
+    const h = await setup();
+    const gate = deferred();
+    h.hooks.ownRead = () => gate.promise;
+    await editComment(h);
+    await h.click();
+    expect(ownCalls(h)).toHaveLength(1);
+    const [{ signal }] = ownCalls(h)[0];
+    await act(async () => h.engine()[selectAudience](0, QID, 'self'));
+    await act(async () => gate.resolve());
+    await settle();
+    expect(signal.aborted).toBe(true);
+    expect(h.submitResponses).not.toHaveBeenCalled();
+    expect(slice(h).additionalComments[QID].value).toBe('Updated comment');
+  },
+);
+
 it('clears loading after sign-out and relogin without submitting the stale read', async () => {
   const h = await setup();
   const gate = deferred();

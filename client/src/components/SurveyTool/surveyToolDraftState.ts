@@ -489,6 +489,20 @@ export const parsePersistedDraftStorageValue = ({
   }
 };
 
+// A replacement must not inherit a previous value's hash or ciphertext.
+// A masked draft for the same envelope represents a lock-only edit.
+const fieldForDraft = (current: UnknownRecord, value: unknown, envelope: unknown) => {
+  if (!current.hash && !current.encryptedPortion) return current;
+  if (envelope && envelope === current.encryptedPortion && value === '*') return current;
+  if (
+    !current.encryptedPortion &&
+    buildStableDraftValueSignature(current.value) === buildStableDraftValueSignature(value)
+  )
+    return current;
+  const { hash: _hash, encryptedPortion: _envelope, ...field } = current;
+  return field;
+};
+
 export const buildDraftHydrationPatchForQuestion = ({
   questionId = '',
   draftEntry = null,
@@ -534,7 +548,7 @@ export const buildDraftHydrationPatchForQuestion = ({
 
   if ((!hasCurrentAnswer || allowOverwrite) && draftEntry.value !== undefined) {
     answerState = {
-      ...currentAnswerState,
+      ...fieldForDraft(currentAnswerState, draftEntry.value, draftEntry.answerEncryptedPortion),
       value: draftEntry.value,
       encrypted: !!draftEntry.answerEncrypted,
       encryptionAudience:
@@ -553,7 +567,7 @@ export const buildDraftHydrationPatchForQuestion = ({
 
   if ((!hasCurrentAdditional || allowOverwrite) && draftEntry.additional !== undefined) {
     additionalState = {
-      ...currentAdditionalState,
+      ...fieldForDraft(currentAdditionalState, draftEntry.additional, draftEntry.additionalEncryptedPortion),
       value: draftEntry.additional,
       encrypted: !!draftEntry.additionalEncrypted,
       encryptionAudience:

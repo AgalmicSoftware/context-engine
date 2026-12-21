@@ -146,7 +146,17 @@ export const createSurveyQuestionsDraftPersistenceRuntime = (
       for (const step of loadPlan) {
         const hit: SurveyQuestionsLegacyValue = rawDraftByKey.get(step.readKey) || readAndParse(step.readKey);
         if (!hit) continue;
-        draftHits.push({ ...step, ...hit });
+        // Older signed-out drafts recorded {} as if this account had no saved
+        // answer. Only an account's own draft can establish that baseline.
+        const guest = !accountLower || [anonKey, anonCompatKey, anonPerQidKey].includes(step.readKey);
+        if (guest && hit.obj.baseline) {
+          const baseline = Object.fromEntries(
+            Object.entries(hit.obj.baseline).filter(([, entry]) => entry && Object.keys(entry).length),
+          );
+          draftHits.push({ ...step, ...hit, obj: { ...hit.obj, baseline } });
+        } else {
+          draftHits.push({ ...step, ...hit });
+        }
       }
 
       if (draftHits.length === 0) return null;
@@ -328,7 +338,12 @@ export const createSurveyQuestionsDraftPersistenceRuntime = (
           changedFieldsByQid: getChangedQidsAndFields(surveyIndex)?.changedMap,
           prevAnswers,
           prevBaseline,
-          savedAnswersKnown: !!propsRef.current?.isResponsesCacheReady,
+          // A signed-out cache cannot tell us what the next account has saved.
+          savedAnswersKnown: !!(
+            propsRef.current?.account &&
+            propsRef.current.loginComplete &&
+            propsRef.current.isResponsesCacheReady
+          ),
           encryptedRatingQids: buildRatingEnvelopeQidSetFromUserAnswers(stateRef.current.userAnswers),
           resolvers: {
             resolveFieldEncryptionAudience: resolveFieldEncryptionAudience,

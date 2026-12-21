@@ -1,6 +1,6 @@
 import { buildSessionInterviewSubmitContextToken } from './surveySavedAnswerGate';
 import { pendingSubmitInvitation } from '../../domains/worker/workerGroupAutoJoinContext';
-import { buildSliceToken, buildSurveyResponseSliceSignature } from './surveyToolSignatures';
+import { buildPendingSubmitSignature, buildSliceToken } from './surveyToolSignatures';
 import { GOOGLE_TAB_LEAVE, takeGoogleQuestionSubmit, type GoogleLeaveDetail } from '../../utilities/session/googleTab';
 import { WAIT_MS } from '../../utilities/session/googleOAuth';
 import type { SurveyQuestionsRuntimeEngine } from './surveyQuestionsTypes';
@@ -25,13 +25,13 @@ const contextFor = ({ props }: SurveyQuestionsRuntimeEngine) =>
 
 // Signing in rebuilds the form from the browser draft and the account's own answers.
 // A different set of edits must never inherit a guest's press of Submit.
-const pendingAnswers = (engine: SurveyQuestionsRuntimeEngine) => {
+const pendingAnswers = (engine: SurveyQuestionsRuntimeEngine, requested = '') => {
   const { props, state } = engine;
   const index = props.isStandalone || props.singleQuestionMode ? 0 : Number(props.surveyIndex || 0);
-  const ids = engine.getChangedQidsAndFields(index).changedQids;
-  return ids.size
-    ? buildSurveyResponseSliceSignature(state.surveysResponseState?.[index], { normalizedIdFilter: ids })
-    : '';
+  const { changedQids, changedMap } = engine.getChangedQidsAndFields(index);
+  const slice = state.surveysResponseState?.[index];
+  if (!slice || !changedQids.size) return '';
+  return buildPendingSubmitSignature(slice, changedMap, requested);
 };
 
 export const requestSubmitAfterLogin = (engine: SurveyQuestionsRuntimeEngine) => {
@@ -118,7 +118,7 @@ export const resumeSubmitAfterLogin = (engine: SurveyQuestionsRuntimeEngine) => 
     return;
   }
   if (state.loading || state.isLoadingResponse) return;
-  const answers = pendingAnswers(engine);
+  const answers = pendingAnswers(engine, intent.answers);
   if (!answers) return;
   engine._pendingLoginSubmit = null;
   if (intent.answers === answers) void (engine.submitPile || engine.handlePrimarySubmitClick)(intent.invitation);

@@ -1,7 +1,16 @@
 [
   {
+    "release": "0.9.78",
+    "date": "2026-12-21",
+    "canGoBack": true,
+    "changes": [
+      "Submit before sign-in now works on later question cards and preserves unedited answers and comments when you return. Existing sessions need no Worker update."
+    ]
+  },
+  {
     "release": "0.9.77",
     "date": "2026-12-20",
+    "commit": "32dd6f1966fbfe242a53a757842b628bdebf3ea2",
     "canGoBack": true,
     "changes": [
       "Press Submit while signed out to sign in and send typed answers or reviewed interview drafts in one step. Existing sessions need no Worker update."
