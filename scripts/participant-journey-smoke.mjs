@@ -171,6 +171,47 @@ const slowCpu = async (context, page, engineName) => {
 };
 
 const submitButton = (page) => page.locator('[data-testid="ce-survey-submit"]:visible').first();
+
+// Sign-in returns to the first card. Check that answers outside its initial
+// window are included in the same submission without another press.
+const submitAsGuest = async (browser, session, questions, engineName, phone, inviteUrl, groupId) => {
+  const fixture = withLoginFile ? loginFileFixture() : passkeyFixture(`guest-${engineName}`);
+  const { context, browserRequests } = await openPersonContext(browser, session, { fixture, ...phone });
+  const page = await context.newPage();
+  const uploads = () => browserRequests.filter(r => r.path === '/storage/upload' && r.method === 'POST');
+  await page.goto(inviteUrl);
+  const answered = new Map();
+  await answerCards(page, questions, answered, typedQuestions.length);
+  const notice = page.getByTestId('ce-session-worker-group-auto-join');
+  const heading = page.getByRole('heading', { name: 'Journey session', exact: true });
+  await notice.waitFor();
+  await heading.waitFor();
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 1440, height: 900 }, phone.viewport]) {
+    await page.setViewportSize(viewport);
+    await settled(page);
+    const [banner, title] = await Promise.all([notice.boundingBox(), heading.boundingBox()]);
+    assert.ok(banner && title && banner.y + banner.height <= title.y,
+      `Group notice overlaps the session heading at ${viewport.width}px`);
+  }
+  await submitButton(page).click();
+  await page.getByTestId('ce-signin-methods').waitFor();
+  assert.equal(uploads().length, 0);
+  if (withLoginFile) await signInWithLoginFile(page, fixture);
+  else await createPasskey(page, fixture.wallet);
+  await page.getByTestId('ce-survey-submitted-indicator').first().waitFor();
+  assert.deepEqual(await session.groupsOf(fixture.wallet), [groupId]);
+  const client = session.clientFor(fixture.wallet);
+  const stored = await client.listAll('responses', { mine: true });
+  assert.equal(stored.complete, true);
+  assert.equal(stored.items.length, answered.size);
+  const rows = await Promise.all(stored.items.map(item => client.read(item.storageRef.id)));
+  assert.deepEqual(new Map(rows.map(row => [row.questionID, row.answer.value])), answered);
+  assert.deepEqual(uploads().map(r => r.status), Array(answered.size).fill(200));
+  assertNoHiddenFaults(session, browserRequests, 'Submit before login');
+  await context.close();
+  console.log(`[${engineName}] Submitted all ${stored.items.length} guest answers on one press.`);
+};
+
 const runJourney = async (engineName, phoneName) => {
   const label = `${engineName} ${phoneName}`;
   const session = createJourneySession({ baseUrl, slug: `journey-${engineName}` });
@@ -181,19 +222,24 @@ const runJourney = async (engineName, phoneName) => {
   }
   // The host's invite link: it names the group and carries a one-use code after the #.
   const inviteCode = 'a1b2c3d4'.repeat(4);
-  const groupId = await session.createCodeGroup({ groupId: 'salon', label: 'Salon', description: 'Everyone at the salon.', codes: [inviteCode] });
+  const guestCode = 'b2c3d4e5'.repeat(4);
+  const groupId = await session.createCodeGroup({ groupId: 'salon', label: 'Salon', description: 'Everyone at the salon.', codes: [inviteCode, guestCode] });
+  const inviteUrl = (code) => `${session.sessionUrl}&joinGroup=${groupId}#groupInvite=${code}`;
 
   const person = withLoginFile ? loginFileFixture() : passkeyFixture(`person-${engineName}`);
   const personClient = session.clientFor(person.wallet);
   const browser = await engines[engineName].launch({ headless: true });
+  const phone = {
+    viewport: PHONES[phoneName],
+    contextOptions: { hasTouch: true, ...(engineName === 'chromium' ? { isMobile: true } : {}) },
+  };
   let page;
   try {
     // The Worker's network, as this visit sees it: slow enough to watch, with one answer upload lost.
     const net = { delayMs: 0, failResponseUploadAt: 0, responseUploads: [] };
     const { context, browserRequests } = await openPersonContext(browser, session, {
       fixture: person,
-      viewport: PHONES[phoneName],
-      contextOptions: { hasTouch: true, ...(engineName === 'chromium' ? { isMobile: true } : {}) },
+      ...phone,
       onWorkerRequest: ({ request, url, record }) => {
         if (url.pathname === '/storage/upload' && request.method() === 'POST') {
           const upload = request.postDataJSON();
@@ -219,7 +265,7 @@ const runJourney = async (engineName, phoneName) => {
     };
 
     // 1. The invite link, signed out, then a new passkey.
-    await page.goto(`${session.sessionUrl}&joinGroup=${groupId}#groupInvite=${inviteCode}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(inviteUrl(inviteCode), { waitUntil: 'domcontentloaded' });
     await activeCard(page).waitFor();
     await settled(page);
     await assertNoSidewaysScroll(page, 'The session page');
@@ -361,6 +407,7 @@ const runJourney = async (engineName, phoneName) => {
     assert.deepEqual(pageErrors, [], 'No page errors during the visit');
     assertNoHiddenFaults(session, browserRequests, 'The visit');
     await page.screenshot({ path: `${outputDir}/${engineName}-${phoneName}-end.png` });
+    await submitAsGuest(browser, session, questions, engineName, phone, inviteUrl(guestCode), groupId);
   } catch (error) {
     if (page) await page.screenshot({ path: `${outputDir}/${engineName}-${phoneName}-failure.png` }).catch(() => {});
     error.message = `[${label}] ${error.message}`;

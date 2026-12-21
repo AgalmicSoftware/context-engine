@@ -80,7 +80,9 @@ afterEach(async () => {
 });
 
 // Storage transport only; the response controller, pile and submit path are real.
-const fixture = async () => {
+const fixture = async (
+  questions = [{ id: BINARY_QID, type: 'binary', prompt: 'Binary question' }, FREEFORM_QUESTION],
+) => {
   const rows = { questions: [], surveys: [], responses: [] };
   let sequence = 0;
   const add = (resource, payload, responder = OWNER) => {
@@ -93,8 +95,7 @@ const fixture = async () => {
     });
     return storageRef;
   };
-  add('questions', { id: BINARY_QID, type: 'binary', prompt: 'Binary question' });
-  add('questions', { id: FREEFORM_QID, type: 'freeform', prompt: 'Freeform question' });
+  for (const question of questions) add('questions', question);
   const listPage = jest.fn(async ({ resource, ownResponses }) => ({
     items: rows[resource].filter((row) => !ownResponses || row.metadata.responder === ownResponses.account),
     cursor: null,
@@ -209,7 +210,7 @@ const fixture = async () => {
       runtimeStrategy: strategy,
       ...props,
     });
-    await waitFor(() => expect(engine?.state?.pileQuestions?.length).toBe(2));
+    await waitFor(() => expect(engine?.state?.pileQuestions?.length).toBe(questions.length));
     await settle();
   };
   // The "View all" editor: the same session rendered as the full question list.
@@ -262,8 +263,12 @@ const draftHolds = (questionId) =>
 
 describe.each(['pile', 'all questions'])('Submit before login in %s', (mode) => {
   const signIn = { account: OWNER, loginComplete: true, loginModalToggled: false, provider: { request: jest.fn() } };
-  const begin = async () => {
+  const begin = async ({ saved, edit, reloadLegacyDraft = false } = {}) => {
     const h = await fixture();
+    if (saved) {
+      h.add('responses', saved);
+      await act(async () => h.sync());
+    }
     const guest = {
       account: '',
       loginComplete: false,
@@ -271,10 +276,21 @@ describe.each(['pile', 'all questions'])('Submit before login in %s', (mode) => 
       provider: null,
       toggleLoginModal: jest.fn(),
     };
-    if (mode === 'pile') await h.mount(guest);
-    else await h.mountEditor(guest);
+    const mount = () => (mode === 'pile' ? h.mount(guest) : h.mountEditor(guest));
+    await mount();
     const engine = mode === 'pile' ? h.engine : h.editor;
-    await act(async () => engine().handleAnswer(0, FREEFORM_QID, 'Typed before login'));
+    await act(async () => (edit ? edit(engine()) : engine().handleAnswer(0, FREEFORM_QID, 'Typed before login')));
+    if (reloadLegacyDraft) {
+      const key = engine().getDraftKey();
+      await act(async () => engine().flushPendingDraft());
+      h.unmount();
+      const draft = JSON.parse(sessionStorage.getItem(key));
+      expect(draft.answers[FREEFORM_QID].value).toBe('Typed before login');
+      // Older clients recorded an empty saved answer before they knew the account.
+      draft.baseline = { [FREEFORM_QID]: {} };
+      sessionStorage.setItem(key, JSON.stringify(draft));
+      await mount();
+    }
     await h.click();
     expect(guest.toggleLoginModal).toHaveBeenCalledWith(true);
     await act(async () => h.rerender({ loginModalToggled: true }));
@@ -291,6 +307,57 @@ describe.each(['pile', 'all questions'])('Submit before login in %s', (mode) => 
     await settle();
     expect(h.savedRows(FREEFORM_QID).map((row) => row.answer.value)).toEqual(['Typed before login']);
     expect(h.submitResponses).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['answer', 'comment'])('sends a guest %s edit and keeps the other saved field', async (field) => {
+    const h = await begin({
+      saved: savedFreeform({ value: 'Prior answer', encrypted: false }, { value: 'Prior note', encrypted: false }),
+      edit: (engine) =>
+        field === 'answer'
+          ? engine.handleAnswer(0, FREEFORM_QID, 'New answer')
+          : engine.handleAdditional(0, FREEFORM_QID, 'New note'),
+    });
+    await act(async () => h.rerender(signIn));
+    await waitFor(() => expect(h.submitResponses).toHaveBeenCalledTimes(1), { timeout: 2500 });
+    expect(h.savedRows(FREEFORM_QID).at(-1)).toMatchObject({
+      answer: { value: field === 'answer' ? 'New answer' : 'Prior answer' },
+      additional: { value: field === 'comment' ? 'New note' : 'Prior note' },
+    });
+  });
+
+  it.each(['public', 'private'])('does not reuse metadata from the %s answer a guest replaces', async (visibility) => {
+    const prior =
+      visibility === 'private'
+        ? {
+            value: '*',
+            encrypted: true,
+            encryptedPortion: responseEnvelopeFixture('old-answer'),
+            encryptionAudience: 'self',
+            audienceMode: 'explicit',
+          }
+        : { value: 'Prior answer', encrypted: false };
+    const h = await begin({
+      saved: savedFreeform({ ...prior, hash: '0xold' }, { value: 'Prior note', encrypted: false }),
+    });
+    await act(async () => h.rerender(signIn));
+    await waitFor(() => expect(h.submitResponses).toHaveBeenCalledTimes(1), { timeout: 2500 });
+    const row = h.savedRows(FREEFORM_QID).at(-1);
+    expect(row.answer).toMatchObject({ value: 'Typed before login', encrypted: false, encryptedPortion: '' });
+    expect(row.answer.hash).not.toBe('0xold');
+    expect(row.additional.value).toBe('Prior note');
+  });
+
+  it('submits a reloaded older guest draft without losing a saved comment', async () => {
+    const h = await begin({
+      saved: savedFreeform({ value: 'Prior answer', encrypted: false }, { value: 'Prior note', encrypted: false }),
+      reloadLegacyDraft: true,
+    });
+    await act(async () => h.rerender(signIn));
+    await waitFor(() => expect(h.submitResponses).toHaveBeenCalledTimes(1), { timeout: 2500 });
+    expect(h.savedRows(FREEFORM_QID).at(-1)).toMatchObject({
+      answer: { value: 'Typed before login' },
+      additional: { value: 'Prior note' },
+    });
   });
 
   it('forgets the request if login is dismissed and opened again later', async () => {
@@ -346,6 +413,41 @@ describe.each(['pile', 'all questions'])('Submit before login in %s', (mode) => 
     await open();
     expect(h.submitResponses).toHaveBeenCalledTimes(1);
   });
+});
+
+it('submits a guest answer on the fourth card once when sign-in returns to the first card', async () => {
+  const h = await fixture(
+    [1, 2, 3, 4].map((n) => ({
+      id: '0x' + String(n).repeat(64),
+      type: 'freeform',
+      prompt: `Library idea ${n}?`,
+    })),
+  );
+  const toggleLoginModal = jest.fn();
+  await h.mount({ account: '', provider: null, loginComplete: false, toggleLoginModal });
+  for (let i = 1; i <= 3; i++) {
+    fireEvent.click(screen.getByLabelText('Next Question'));
+    await waitFor(() => expect(h.engine().state.activePileIndex).toBe(i));
+  }
+  const fourth = h.engine().state.pileQuestions[3].id;
+  await act(async () => h.engine().handleAnswerPile(fourth, 'Longer opening hours'));
+  await h.click();
+  expect(toggleLoginModal).toHaveBeenCalledWith(true);
+  await act(async () => h.rerender({ loginModalToggled: true }));
+  expect(h.submitResponses).not.toHaveBeenCalled();
+  await act(async () =>
+    h.rerender({
+      account: OWNER,
+      provider: { request: jest.fn() },
+      loginComplete: true,
+      loginModalToggled: false,
+    }),
+  );
+  await waitFor(() => expect(h.submitResponses).toHaveBeenCalledTimes(1), { timeout: 2500 });
+  await settle();
+  expect(h.submitResponses).toHaveBeenCalledTimes(1);
+  expect(h.submitResponses.mock.calls[0][1]).toEqual([fourth]);
+  expect(h.savedRows(fourth).map((row) => row.answer.value)).toEqual(['Longer opening hours']);
 });
 
 it('uploads an edit hidden by the active filter instead of marking it saved', async () => {

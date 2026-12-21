@@ -413,6 +413,21 @@ describe('surveyToolDraftState', () => {
     ]);
   });
 
+  it('keeps metadata only for the same locked value when overlaying a draft', () => {
+    const saved = { value: '*', encrypted: true, encryptedPortion: 'saved', hash: 'saved hash' };
+    const { answerState, additionalState } = buildDraftHydrationPatchForQuestion({
+      questionId: 'q1',
+      currentAnswer: saved,
+      currentAdditional: saved,
+      draftEntry: { value: '*', answerEncrypted: true, answerEncryptedPortion: 'saved', additional: 'New note' },
+      allowOverwrite: true,
+    });
+    expect(answerState).toMatchObject(saved);
+    expect(additionalState).toMatchObject({ value: 'New note', encrypted: false });
+    expect(additionalState).not.toHaveProperty('hash');
+    expect(additionalState).not.toHaveProperty('encryptedPortion');
+  });
+
   it('builds per-question draft hydration patches with overwrite and inherit handling', () => {
     const deps = {
       normalizeResponseEncryptionAudience: jest.fn((audience) => audience || 'self'),

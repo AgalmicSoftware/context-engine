@@ -12,6 +12,11 @@
   background: var(--ce-session-chrome);
   color: var(--ce-session-chrome-contrast);
   font-family: var(--ce-font-body);
+
+  // Leave room for the session title to move up when Submit appears.
+  @media only screen and (min-width: 769px) {
+    margin-bottom: 52px;
+  }
 }
 
 .noticeInDialog {

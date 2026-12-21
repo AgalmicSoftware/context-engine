@@ -136,6 +136,49 @@ export const buildSurveyResponseSliceSignature = (
   ].join('|');
 };
 
+// Only edits belong to the Submit press. Sign-in can fill in an untouched
+// comment or reveal that one of the requested answers is already saved.
+export const buildPendingSubmitSignature = (
+  slice: UnknownRecord,
+  changes: Record<string, Record<string, number>>,
+  requested = '',
+): string => {
+  const wanted = new Set(requested.split('|'));
+  const edits: string[] = [];
+  const collect = (field: string, ...flags: string[]) => {
+    const rows = new Map(
+      Object.entries((slice[field] || {}) as UnknownRecord).map(
+        ([id, value]) => [normalizeQuestionIdKey(id), value] as const,
+      ),
+    );
+    const ids = new Set(Object.keys(changes));
+    if (requested) for (const id of rows.keys()) ids.add(id);
+    for (const id of ids) {
+      // New answers have no saved consent to diff against, but any explicit
+      // interview choices still belong to the requested submission.
+      const changed =
+        flags.some((flag) => changes[id]?.[flag]) || (field === 'interviewProvenance' && !!changes[id] && rows.has(id));
+      if (!changed && (!requested || !rows.has(id))) continue;
+      const row = rows.get(id);
+      // Cards outside the first window restore without the empty envelope.
+      const value =
+        (field === 'answers' || field === 'additionalComments') && row && typeof row === 'object'
+          ? buildResponseFieldToken({ encryptedPortion: '', ...row })
+          : row;
+      const token = buildSliceToken([id, field, value]);
+      // A saved match counts only toward the original request. Any new edit
+      // also enters this signature, so it prevents automatic submission.
+      if (changed || wanted.has(token)) edits.push(token);
+    }
+  };
+  collect('answers', 'answer', 'encryptedAnswer');
+  collect('additionalComments', 'additional', 'encryptedAdditional');
+  collect('importance', 'importance');
+  collect('conviction', 'conviction');
+  collect('interviewProvenance', 'interviewConsent');
+  return edits.sort().join('|');
+};
+
 export const buildRenderedIdsSignature = (ids: unknown = []): string =>
   Array.isArray(ids)
     ? ids
