@@ -24,6 +24,8 @@ const prepare = async (password) => {
     config.corsWorkerUrl = workerOrigin;
     config.sessionDirectory = registered ? 'link' : 'off';
     config.answerStore = 'coordinator-v1';
+    config.interviewModeEnabled = true;
+    config.interviewMode = { enabled: true, researchEnabled: false, shareDraftChangesByDefault: false };
     config.questionIds = 'random';
     config.groupCreationPolicy = 'admin_only';
     config.sessionModeProfile.results.visibility = 'participant_aggregate';
@@ -62,6 +64,44 @@ const interceptCopy = () => {
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { window.copied.push(text); } } });
 };
 
+const uploadsBy = (person) => person.browserRequests.filter(r => r.path === '/storage/upload' && r.method === 'POST');
+
+// A kept review can predate the first edit. Sign in from Submit without
+// clicking the button again, then check the saved response as that participant.
+async function submitReview(session, person, invite, questionId) {
+  const { page, wallet } = person;
+  const room = new URL(invite);
+  room.searchParams.set('mode', 'interview');
+  await page.addInitScript(({ slug, questionId }) => {
+    const draft = { questionId, answer: 'More books.', confidence: 0.9, evidence: 'More books.' };
+    localStorage.setItem('ce:interview-review:v1:' + slug + ':browser', JSON.stringify({
+      v: 1, owner: 'browser', savedAt: Date.now(),
+      review: { drafts: [draft], selected: { [questionId]: true }, editedDrafts: {}, includeProvenance: false },
+    }));
+  }, { slug, questionId });
+  await page.goto(room.href);
+  await page.getByRole('button', { name: 'Continue it' }).click();
+  const card = page.getByTestId('ce-session-interview-draft').first();
+  await card.getByRole('button', { name: /Draft answer for/ }).click();
+  const answer = 'More books for early readers.';
+  const field = card.getByRole('textbox').first();
+  await field.fill(answer);
+  await field.blur();
+  await page.getByTestId('ce-session-interview-apply').click();
+  await page.getByTestId('ce-signin-methods').waitFor();
+  assert.equal(uploadsBy(person).length, 0);
+  await page.getByTestId('ce-signin-method-passkey').click();
+  await page.getByTestId('ce-passkey-wallet-create').click();
+  await page.getByRole('button', { name: /Responses submitted/i }).waitFor();
+  assert.deepEqual(uploadsBy(person).map(r => r.status), [200]);
+  const client = session.clientFor(wallet);
+  const { items } = await client.listAll('responses', { mine: true });
+  assert.equal(items.length, 1);
+  const saved = await client.read(items[0].storageRef.id);
+  assert.equal(saved.questionID, questionId);
+  assert.equal(saved.answer.value, answer);
+}
+
 async function visit(browser, viewport) {
   const password = randomBytes(18).toString('hex');
   const { session, original } = await prepare(password);
@@ -80,7 +120,7 @@ async function visit(browser, viewport) {
     requests.push(browserRequests);
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
-    return { page, wallet: fixture.wallet };
+    return { page, wallet: fixture.wallet, browserRequests };
   };
   const admin = await open('admin');
   const { page } = admin;
@@ -174,13 +214,17 @@ async function visit(browser, viewport) {
     assert(lookups.some(r => r.name === 'admin') && lookups.some(r => r.name === 'member'));
     assert(lookups.every(r => r.method === 'GET' && !r.referrer && r.url === baseUrl + '/session-directory/v1/sessions/' + slug));
   } else assert.equal(lookups.length, 0);
-  await createPasskey(member.page, member.wallet);
   const answer = 'A larger range of books.';
   const text = member.page.getByRole('textbox').first();
   await text.fill(answer);
   await member.page.getByTestId('ce-survey-submit').click();
+  await member.page.getByTestId('ce-signin-methods').waitFor();
+  assert.equal(uploadsBy(member).length, 0);
+  await createPasskey(member.page, member.wallet);
   await member.page.getByTestId('ce-survey-submitted-indicator').first().waitFor();
+  assert.deepEqual(uploadsBy(member).map(r => r.status), [200]);
   assert((await session.groupsOf(member.wallet)).includes(groupId));
+  await submitReview(session, await open('interview'), link, original.id);
 
   await page.getByTestId('ce-admin-content-questions').click();
   if (await published.getAttribute('aria-expanded') !== 'true') await published.click();
@@ -195,6 +239,7 @@ async function visit(browser, viewport) {
   await member.page.reload();
   await member.page.getByText(correction, { exact: true }).first().waitFor();
   await member.page.waitForFunction(value => [...document.querySelectorAll('textarea')].some(el => el.value === value), answer);
+  assert.equal(uploadsBy(member).length, 1);
   // A real password link to a different group does not unlock the question.
   const other = await open('visitor');
   const otherId = 'neighbourhood';

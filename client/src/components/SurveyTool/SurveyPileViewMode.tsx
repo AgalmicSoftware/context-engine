@@ -1,4 +1,5 @@
 import { askForLoginFile, isLoginFileDueError } from '../../utilities/session/loginFileDue';
+import { requestSubmitAfterLogin } from './surveySubmitAfterLogin';
 import {
   getChangedInterviewConsentQids,
   capInterviewTranscript,
@@ -611,6 +612,7 @@ const attachPileViewRuntimeEngine = (engine: PileViewModeEngine): PileViewModeEn
     getSubmitCount: bindPileEngineMethod(engine, getSubmitCount),
     showNoPendingPileSubmitFeedback: bindPileEngineMethod(engine, showNoPendingPileSubmitFeedback),
     handlePileSubmitClick: bindPileEngineMethod(engine, handlePileSubmitClick),
+    submitPile: bindPileEngineMethod(engine, submitPile),
     getPileFilterQuestionResponses: bindPileEngineMethod(engine, getPileFilterQuestionResponses),
     toggleFilterModal: bindPileEngineMethod(engine, toggleFilterModal),
     handlePileFilterActivityChange: bindPileEngineMethod(engine, handlePileFilterActivityChange),
@@ -2854,7 +2856,11 @@ const showNoPendingPileSubmitFeedback = (engine: PileViewModeEngine, pileSubmitL
   }, feedbackPlan.initialDelayMs);
 };
 
-const handlePileSubmitClick = async (engine: PileViewModeEngine, overrideChangedQids: Set<string> | null = null) => {
+const handlePileSubmitClick = async (
+  engine: PileViewModeEngine,
+  overrideChangedQids: Set<string> | null = null,
+  invitation?: string,
+) => {
   const pendingStats = engine.getPendingStatsSnapshot();
   const pileSubmitLabel = (engine.props.computeSubmitLabel || computeSubmitLabel)(engine, {
     pendingStats,
@@ -2886,12 +2892,15 @@ const handlePileSubmitClick = async (engine: PileViewModeEngine, overrideChanged
     engine.setState({ pileSubmitTempText: loadingSavedAnswersText() });
     return { status: 'pending' as const, message: loadingSavedAnswersText() };
   }
-  return engine.encryptAndUpload(overrideChangedQids);
+  return invitation
+    ? engine.encryptAndUpload(overrideChangedQids, false, invitation)
+    : engine.encryptAndUpload(overrideChangedQids);
 };
 
 const handlePileSubmitWithOwnAnswers = async (
   engine: PileViewModeEngine,
   overrideChangedQids: Set<string> | null = null,
+  invitation?: string,
 ) => {
   const baseToken = buildSessionInterviewSubmitContextToken(engine.props);
   if (engine._pileOwnAnswersSubmitController) {
@@ -2909,7 +2918,9 @@ const handlePileSubmitWithOwnAnswers = async (
     engine.getSubmitCount() === 0 ||
     engine.getSessionInterviewResponseReadinessToken(baseToken)
   ) {
-    return engine.handlePileSubmitClick(overrideChangedQids);
+    return invitation
+      ? engine.handlePileSubmitClick(overrideChangedQids, invitation)
+      : engine.handlePileSubmitClick(overrideChangedQids);
   }
   const controller = new AbortController();
   engine._pileOwnAnswersSubmitController = controller;
@@ -2934,13 +2945,15 @@ const handlePileSubmitWithOwnAnswers = async (
         if (engine._pileOwnAnswersSubmitController === controller) engine._pileOwnAnswersSubmitController = null;
         if ((await askForLoginFile()) && engine._isMounted) {
           engine.setState({ submissionError: null });
-          return handlePileSubmitWithOwnAnswers(engine, overrideChangedQids);
+          return handlePileSubmitWithOwnAnswers(engine, overrideChangedQids, invitation);
         }
       }
       return outcome;
     }
     engine.setState({ pileSubmitTempText: '' });
-    return await engine.encryptAndUpload(overrideChangedQids);
+    return await (invitation
+      ? engine.encryptAndUpload(overrideChangedQids, false, invitation)
+      : engine.encryptAndUpload(overrideChangedQids));
   } finally {
     if (engine._pileOwnAnswersSubmitController === controller) engine._pileOwnAnswersSubmitController = null;
     // A context reset may have cleared this controller; a later request still
@@ -2954,7 +2967,29 @@ const handlePileSubmitWithOwnAnswers = async (
   }
 };
 
-export const submitSessionInterviewResponses = async (engine: PileViewModeEngine, questionIds: string[] = []) => {
+const submitPile = async (engine: PileViewModeEngine, invitation?: string) => {
+  requestSubmitAfterLogin(engine);
+  const context = buildSessionInterviewSubmitContextToken(engine.props);
+  const result = await handlePileSubmitWithOwnAnswers(
+    engine,
+    null,
+    typeof invitation === 'string' ? invitation : undefined,
+  );
+  if (
+    engine._isMounted &&
+    result?.status === 'submitted' &&
+    context === buildSessionInterviewSubmitContextToken(engine.props)
+  ) {
+    engine.setState({ interviewPendingNoticeContext: '' });
+  }
+  return result;
+};
+
+export const submitSessionInterviewResponses = async (
+  engine: PileViewModeEngine,
+  questionIds: string[] = [],
+  invitation?: string,
+) => {
   // A zero edit count alone cannot prove that drafts were saved. Check the
   // persisted responses for every selected question before accepting a no-op.
   // Only the selection counts: an unrelated pending edit isn't part of this submit.
@@ -3003,6 +3038,7 @@ export const submitSessionInterviewResponses = async (engine: PileViewModeEngine
   const result = await handlePileSubmitWithOwnAnswers(
     engine,
     new Set(questionIds.map(normalizeQuestionIdKey).filter(Boolean)),
+    invitation,
   );
   // An interview answer held back from the upload is reported, so its draft can be removed.
   const heldBack = new Set<string>(Array.isArray(engine._heldBackSubmitQids) ? engine._heldBackSubmitQids : []);
@@ -3877,18 +3913,7 @@ const renderPileViewMode = (engine: PileViewModeEngine) => {
     sessionSlug: resolveEffectiveSlug(engine.props),
   });
 
-  const submitPile = async () => {
-    const context = buildSessionInterviewSubmitContextToken(engine.props);
-    const result = await handlePileSubmitWithOwnAnswers(engine);
-    if (
-      engine._isMounted &&
-      result?.status === 'submitted' &&
-      context === buildSessionInterviewSubmitContextToken(engine.props)
-    ) {
-      engine.setState({ interviewPendingNoticeContext: '' });
-    }
-    return result;
-  };
+  const { submitPile } = engine;
   // After Next on the last question: how many were answered, what is still unsent, and where to go from here.
   const endOfSetCard = isPileSetEndShown(engine.state, engine.props) ? (
     <PileEndOfSetCard
@@ -4147,7 +4172,9 @@ const renderPileViewMode = (engine: PileViewModeEngine) => {
                 onLoadSavedResponses={(questionIds, signal, onOtherSession) =>
                   loadSessionInterviewOwnAnswers(engine, questionIds, signal, onOtherSession)
                 }
-                onSubmitResponses={(questionIds) => submitSessionInterviewResponses(engine, questionIds)}
+                onSubmitResponses={(questionIds, invitation) =>
+                  submitSessionInterviewResponses(engine, questionIds, invitation)
+                }
                 onViewResults={engine.viewResultsFromSessionVoiceModeModal}
                 renderAnswerInput={(questionId, value, onAnswerChange, interviewQuestion, resetValue) =>
                   engine.renderPileResponseInput({

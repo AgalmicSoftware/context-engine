@@ -1,6 +1,7 @@
 /** @file SurveyQuestions.tsx */
 
-import React, { useImperativeHandle, useLayoutEffect, useReducer, useRef } from 'react';
+import React, { useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef } from 'react';
+import { resumeSubmitAfterLogin, trackGoogleQuestionSubmit } from './surveySubmitAfterLogin';
 import {
   Dropdown,
   DropdownToggle,
@@ -1855,6 +1856,7 @@ const SurveyQuestionsInner = (
   }
 
   Object.assign(engine, {
+    flushPendingDraft,
     getRuntimeStrategy,
     isPasskeyWalletAutoSignReady,
     isAutoDecryptBlocked,
@@ -2146,6 +2148,11 @@ const SurveyQuestionsInner = (
     renderSurveyAnswers,
     getMemoizedMaskedQuestionVisibility,
     renderDefaultSurveyQuestionsRoute,
+  });
+
+  useEffect(() => trackGoogleQuestionSubmit(engine), [engine]);
+  useEffect(() => {
+    resumeSubmitAfterLogin(engine);
   });
 
   const lifecyclePrevRef = useRef<{ props: SurveyQuestionsProps; state: SurveyQuestionsState } | null>(null);

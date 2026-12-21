@@ -9,27 +9,54 @@ export const GOOGLE_TAB_LEAVE = 'ce:google-tab-leave';
 export const GOOGLE_SETTINGS_DRAFT = 'ce:googleSettings:v1';
 
 export const GOOGLE_INTERVIEW_RETURN = 'ce:googleInterview:v1';
+const QUESTIONS_RETURN = 'ce:googleQuestionSubmit:v1';
 // Points to the current review in its existing browser cache. No transcript or answers travel with sign-in.
-export type InterviewPointer = { scope: string; since: number };
-export type GoogleLeaveDetail = { interview?: InterviewPointer };
-type GoogleReturn = { destination: string; expectedAddress?: string; interview?: InterviewPointer; started: number };
+export type InterviewPointer = { scope: string; since: number; submit?: string; invitation?: string };
+type QuestionSubmit = { context: string; answers: string; invitation?: string };
+export type GoogleLeaveDetail = { interview?: InterviewPointer; questions?: QuestionSubmit };
+type GoogleReturn = GoogleLeaveDetail & { destination: string; expectedAddress?: string; started: number };
 
-export const rememberGoogleInterviewReturn = (request: GoogleReturn, address: string) => {
-  if (!request.interview) return;
+export const rememberGoogleTabReturn = (request: GoogleReturn, address: string) => {
+  const account = address.toLowerCase();
+  const started = request.started;
   try {
-    sessionStorage.setItem(
-      GOOGLE_INTERVIEW_RETURN,
-      JSON.stringify({ ...request.interview, started: request.started, account: address.toLowerCase() }),
-    );
+    if (request.interview) {
+      sessionStorage.setItem(GOOGLE_INTERVIEW_RETURN, JSON.stringify({ ...request.interview, started, account }));
+    } else if (request.questions && !request.expectedAddress) {
+      sessionStorage.setItem(QUESTIONS_RETURN, JSON.stringify({ ...request.questions, started, account }));
+    }
   } catch {
     // The original draft is still in its usual browser cache, even if this tab has filled up.
   }
+};
+
+// Only a successful return creates this pointer. Consume it even on a mismatch:
+// neither a reload nor signing in later should send a draft.
+export const takeGoogleQuestionSubmit = (): (QuestionSubmit & { account: string; started: number }) | null => {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(QUESTIONS_RETURN) || 'null');
+    sessionStorage.removeItem(QUESTIONS_RETURN);
+    const age = Date.now() - saved?.started;
+    if (
+      age >= 0 &&
+      age < WAIT_MS &&
+      typeof saved?.account === 'string' &&
+      saved.account &&
+      typeof saved.context === 'string' &&
+      typeof saved.answers === 'string'
+    )
+      return saved;
+  } catch {
+    // Storage disabled or the tab's record is incomplete.
+  }
+  return null;
 };
 
 export const clearGoogleTabDrafts = () => {
   try {
     window.sessionStorage.removeItem(GOOGLE_SETTINGS_DRAFT);
     window.sessionStorage.removeItem(GOOGLE_INTERVIEW_RETURN);
+    window.sessionStorage.removeItem(QUESTIONS_RETURN);
     window.sessionStorage.removeItem(REQUEST);
   } catch {
     // This browser has disabled tab storage.
@@ -101,6 +128,9 @@ export const startGoogleTabSignIn = (
     // A mounted editor can stop navigation if its draft cannot be kept.
     const detail: GoogleLeaveDetail = {};
     if (!window.dispatchEvent(new CustomEvent(GOOGLE_TAB_LEAVE, { cancelable: true, detail }))) throw new Error();
+    // A closed interview stays mounted to keep its drafts. Its pointer must
+    // never take the place of an explicit Submit from the question editor.
+    if (detail.questions && !detail.interview?.submit) delete detail.interview;
     if (detail.interview) destination.searchParams.set('mode', 'interview');
     const request = JSON.stringify({
       state,
@@ -109,6 +139,7 @@ export const startGoogleTabSignIn = (
       expectedAddress,
       started: Date.now(),
       interview: detail.interview,
+      questions: detail.questions,
     });
     window.sessionStorage.setItem(REQUEST, request);
     if (window.sessionStorage.getItem(REQUEST) !== request) throw new Error();
@@ -139,6 +170,7 @@ export const takeGoogleTabReturn = (state: string, clientId: string): GoogleRetu
       expectedAddress,
       started: saved.started,
       interview: saved.interview,
+      questions: saved.questions,
     };
   } catch {
     return null;

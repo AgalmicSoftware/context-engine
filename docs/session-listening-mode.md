@@ -266,15 +266,16 @@ earlier answer quotes that answer under the question, free text and quadratic vo
 one longer than 120 characters is cut at a word with **Show all**, and a locked or encrypted one
 is only mentioned. **Submit**, with the number of selected drafts small in its top
 corner as on every Submit that sends answers, saves reviewed values and enters the
-normal submission flow, opening sign-in when necessary. Drafts survive sign-in,
-and the modal resumes the normal response upload after the authenticated
-response state has rehydrated. While drafts are prepared, the interview shows
+normal submission flow, opening sign-in when necessary. After sign-in, the
+interview checks for saved answers and waits for any pending group join.
+It sends the reviewed answers without a second press. If an earlier answer
+or another draft needs your attention, review it before submitting again.
+While drafts are prepared, the interview shows
 how long the wait has run (m:ss) beside its status; while responses upload, the
 status reads **Submitting** and the button **Saving** with the seconds it has run
 (**Saving · 3s**).
-Screen readers hear the status and the button without the ticking time. Canceling sign-in
-leaves the review open without
-submitting; after a successful submit the submit button changes to
+Screen readers hear the status and the button without the ticking time.
+Canceling sign-in leaves the review unsent. After a successful submit the button changes to
 **Responses submitted**, and a **View results** action appears after five seconds
 when a results handler is available. The modal remains open so suggested
 questions can still be reviewed or uploaded separately. Editing a draft after

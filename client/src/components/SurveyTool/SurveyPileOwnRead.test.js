@@ -426,6 +426,20 @@ it('includes questions visited during the own read without refusing the pending 
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
+it('leaves a newer edit to the same question unsent while Submit reads saved answers', async () => {
+  const h = await setup();
+  const gate = deferred();
+  h.hooks.ownRead = () => gate.promise;
+  await editComment(h);
+  await h.click();
+  expect(ownCalls(h)).toHaveLength(1);
+  await act(async () => h.engine().handleAdditionalPile(QID, 'Still editing'));
+  await act(async () => gate.resolve());
+  await settle();
+  expect(h.submitResponses).not.toHaveBeenCalled();
+  expect(slice(h).additionalComments[QID].value).toBe('Still editing');
+});
+
 it('clears loading after sign-out and relogin without submitting the stale read', async () => {
   const h = await setup();
   const gate = deferred();

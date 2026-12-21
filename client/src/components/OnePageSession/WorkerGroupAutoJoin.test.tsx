@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
 import { getWorkerSessionToken, WorkerSignInNeededError } from '../../utilities/worker/workerAuth';
 import WorkerGroupAutoJoin from './WorkerGroupAutoJoin';
+import { groupJoinForSubmit, pendingSubmitInvitation } from '../../domains/worker/workerGroupAutoJoinContext';
 import {
   AUTO_JOIN_STORAGE_KEY,
   readPendingAutoJoin,
@@ -659,6 +660,61 @@ describe('WorkerGroupAutoJoin', () => {
     await tick();
     expect(getToken).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: true }));
     expect(screen.getByText('Joined Participants 2026.')).toBeInTheDocument();
+  });
+
+  it.each(['joined', 'cancelled', 'failed', 'changed'])(
+    'binds a delayed Submit to its original invitation when %s',
+    async (outcome) => {
+      const { rerender } = render(<WorkerGroupAutoJoin {...props} account="" loginComplete={false} />);
+      await flush();
+      const key = pendingSubmitInvitation(props.sessionSlug);
+      expect(key).toBeTruthy();
+      if (outcome === 'cancelled') fireEvent.click(screen.getByRole('button', { name: 'Cancel auto-join' }));
+      if (outcome === 'failed') getToken.mockRejectedValueOnce(new Error('Not available'));
+      if (outcome === 'changed') {
+        window.history.replaceState(null, '', '/session/alpha?joinGroup=different');
+        await act(async () => {
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        });
+        await flush();
+      }
+      rerender(<WorkerGroupAutoJoin {...props} />);
+      await flush();
+      expect(await groupJoinForSubmit(props, key)).toBe(outcome === 'joined');
+    },
+  );
+
+  it('lets Submit wait for the same account’s invitation when the saved-answer read signed in first', async () => {
+    getToken.mockRejectedValueOnce(new WorkerSignInNeededError());
+    render(<WorkerGroupAutoJoin {...props} />);
+    await flush();
+    expect(joins()).toHaveLength(0);
+    expect(groupJoinForSubmit({ ...props, sessionSlug: 'another-session' })).toBeNull();
+    expect(groupJoinForSubmit({ ...props, account: 'another-account' })).toBeNull();
+    expect(
+      groupJoinForSubmit({ ...props, sessionConfig: { ...config, corsWorkerUrl: 'https://other.example' } }),
+    ).toBeNull();
+    const pending = groupJoinForSubmit(props);
+    const second = groupJoinForSubmit(props);
+    await flush();
+    expect(await pending).toBe(true);
+    expect(await second).toBe(true);
+    expect(groupJoinForSubmit(props)).toBeNull();
+    expect(joins()).toHaveLength(1);
+    expect(getToken).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: false }));
+  });
+
+  it('releases a waiting submission when the join is cancelled during sign-in', async () => {
+    getToken.mockReturnValueOnce(new Promise(() => {}));
+    render(<WorkerGroupAutoJoin {...props} />);
+    await flush();
+    const settled = jest.fn();
+    void groupJoinForSubmit(props)?.then(settled);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel auto-join' }));
+    await flush();
+    expect(settled).toHaveBeenCalledWith(false);
+    expect(groupJoinForSubmit(props)).toBeNull();
+    expect(joins()).toHaveLength(0);
   });
 
   it('asks only for the account that pressed: another account’s join is quiet again', async () => {

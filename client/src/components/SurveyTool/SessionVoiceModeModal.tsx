@@ -15,7 +15,7 @@ import SessionVoiceModeChooser, { SessionVoiceModeHelp } from './SessionVoiceMod
 import SessionVoicePrefillCard from './SessionVoicePrefillCard';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { VOICE_DIALOG_NOTICE_SLOT_ID } from '../../utilities/ui/voiceDialogNoticeSlot';
-import { GOOGLE_INTERVIEW_RETURN } from '../../utilities/session/googleTab';
+import { GOOGLE_INTERVIEW_RETURN, type InterviewPointer } from '../../utilities/session/googleTab';
 import { WAIT_MS } from '../../utilities/session/googleOAuth';
 import { useKeptRecording } from '../../utilities/audio/useRecordingChunkQueue';
 import { orderInterviewQuestionPool } from './sessionInterviewQuestionOrder';
@@ -26,6 +26,7 @@ import {
   clearKeptReview,
   keptReviewOwner,
   readKeptReview,
+  reviewSubmitSignature,
   KeptInterviewReviewContext,
   type RestoredReview,
 } from './sessionInterviewKeptReview';
@@ -104,12 +105,12 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
   const owner = keptReviewOwner(props.account, Boolean(props.loginComplete));
   const scope = JSON.stringify([sessionSlug, props.sessionConfig?.sessionId, props.workerUrl]);
   // Only the tab and account that just completed Google sign-in may offer its active signed-out review.
-  const [returning] = useState(() => {
+  const [returning, setReturning] = useState(() => {
     try {
       const entry = JSON.parse(sessionStorage.getItem(GOOGLE_INTERVIEW_RETURN) || 'null');
       const age = Date.now() - entry?.started;
       if (typeof entry?.scope === 'string' && age >= 0 && age < WAIT_MS)
-        return entry as { scope: string; since: number; account: string; started: number };
+        return entry as InterviewPointer & { account: string; started: number };
     } catch {
       /* Tab storage may be disabled. */
     }
@@ -117,6 +118,7 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
   });
   useEffect(() => {
     if (returning?.scope !== scope || owner === 'browser') return;
+    if (owner !== 'account:' + returning.account) setReturning(null);
     try {
       sessionStorage.removeItem(GOOGLE_INTERVIEW_RETURN);
     } catch {
@@ -134,7 +136,9 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
     const now = Date.now();
     const current = afterGoogle && now - returning.started < WAIT_MS;
     const local = claim || owner === 'browser' ? null : readKeptReview(sessionSlug, 'browser', now, current);
-    if (current && local && local.since === returning.since && fitsLink(local)) return { ...local, copied: true };
+    if (current && local && local.since === returning.since && fitsLink(local)) {
+      return { ...local, copied: true };
+    }
     const kept = claim ? null : readKeptReview(sessionSlug, owner, now, current) || (local?.copied ? local : null);
     if (kept && fitsLink(kept)) return kept;
     // A phone may be shared: a new interview from a link or a code ends the one kept signed out on it.
@@ -147,11 +151,30 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
   const restored = keptReview && fitsLink(keptReview) ? keptReview : null;
   // One kept signed out may be someone else's, so nothing of it shows until they choose to continue it.
   const [continued, setContinued] = useState<RestoredReview | null>(null);
-  const askFirst = restored?.owner === 'browser' && continued !== restored;
+  const unconfirmed = restored?.owner === 'browser' && continued !== restored;
   const alternative = useMemo(
-    () => (askFirst && afterGoogle ? readKeptReview(sessionSlug, owner) : null),
-    [askFirst, afterGoogle, owner, sessionSlug],
+    () => (unconfirmed && afterGoogle ? readKeptReview(sessionSlug, owner) : null),
+    [unconfirmed, afterGoogle, owner, sessionSlug],
   );
+  // Only the exact review that opened Google for Submit can skip the choice
+  // of draft. Consume that request on the first opening, including on failure.
+  const contextToken = props.submitContextToken || sessionSlug;
+  const resumeSubmit =
+    unconfirmed &&
+    afterGoogle &&
+    !alternative &&
+    restored.version &&
+    restored.since === returning.since &&
+    Date.now() - returning.started < WAIT_MS &&
+    returning.submit === reviewSubmitSignature(contextToken, restored.version)
+      ? contextToken
+      : '';
+  const askFirst = unconfirmed && !resumeSubmit;
+  useEffect(() => {
+    if (!resumeSubmit || !isOpen || mode !== 'interview') return;
+    setContinued(restored);
+    setReturning(null);
+  }, [resumeSubmit, isOpen, mode, restored]);
   const chooseAccountDraft = () => {
     clearKeptReview(sessionSlug, 'browser');
     setKeptReview(alternative);
@@ -317,7 +340,16 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
               <>
                 <VoiceModeUnjoinedGroupsContext.Provider value={setGroupsUnjoined}>
                   <KeptInterviewReviewContext.Provider
-                    value={{ sessionSlug, scope, owner, restored, keptFor: keptForRef, flushOnExit }}
+                    value={{
+                      sessionSlug,
+                      scope,
+                      owner,
+                      restored,
+                      resumeSubmit,
+                      invitation: returning?.invitation,
+                      keptFor: keptForRef,
+                      flushOnExit,
+                    }}
                   >
                     <SessionInterviewPanel
                       key={`${interviewKey}:${prefillIdentity}:${restored ? 'kept' : ''}`}

@@ -1,8 +1,4 @@
-import {
-  startGoogleTabSignIn,
-  takeGoogleTabReturn,
-  rememberGoogleInterviewReturn,
-} from '../../utilities/session/googleTab';
+import { startGoogleTabSignIn, takeGoogleTabReturn, rememberGoogleTabReturn } from '../../utilities/session/googleTab';
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import SessionVoiceModeModal from './SessionVoiceModeModal';
@@ -106,6 +102,41 @@ beforeEach(() => {
   window.localStorage.clear();
   onSubmitResponses.mockReset().mockResolvedValue({ status: 'submitted' });
   onApplyAnswer.mockReset();
+});
+
+it('keeps the question id when editing a restored browser draft and submitting before login', async () => {
+  const guest = { account: '', loginComplete: false };
+  (await startReview(guest, 'browser')).unmount();
+  const record = JSON.parse(kept('browser')!);
+  delete record.review.editedDrafts.b2;
+  window.localStorage.setItem(keyFor('browser'), JSON.stringify(record));
+  const view = render(modal(guest));
+  fireEvent.click(await screen.findByText('Continue it'));
+  fireEvent.change(await screen.findByLabelText('Answer b2'), { target: { value: 'Disagree' } });
+  onSubmitResponses.mockResolvedValueOnce({ status: 'login-required' });
+  fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_APPLY));
+  await waitFor(() => expect(onSubmitResponses).toHaveBeenCalledTimes(1));
+  expect(onApplyAnswer).not.toHaveBeenCalled();
+  view.rerender(modal());
+  await waitFor(() => expect(onSubmitResponses).toHaveBeenCalledWith(['b1', 'b2']));
+  expect(onApplyAnswer).toHaveBeenCalledWith('b2', 'Disagree');
+  expect(onSubmitResponses).toHaveBeenCalledTimes(2);
+});
+
+it('stops a pending Submit when another question adds a draft during sign-in', async () => {
+  const guest = { account: '', loginComplete: false };
+  const view = render(React.cloneElement(modal(guest, prefillPacket), { questionPool: questionPool.slice(0, 1) }));
+  await screen.findByLabelText('Answer b1');
+  expect(screen.queryByLabelText('Answer b2')).toBeNull();
+  onSubmitResponses.mockResolvedValueOnce({ status: 'login-required' });
+  fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_APPLY));
+  await waitFor(() => expect(onSubmitResponses).toHaveBeenCalledTimes(1));
+  view.rerender(modal(guest, prefillPacket));
+  await screen.findByLabelText('Answer b2');
+  view.rerender(modal({}, prefillPacket));
+  await screen.findByLabelText('Answer b2');
+  expect(onApplyAnswer).not.toHaveBeenCalled();
+  expect(onSubmitResponses).toHaveBeenCalledTimes(1);
 });
 
 it('saves the last edit when app navigation unmounts the dialog before autosave', async () => {
@@ -386,6 +417,44 @@ describe('a review kept signed out, on a phone that may be shared', () => {
   const signedOut = { account: '', loginComplete: false };
   const keptSignedOut = async () => (await startReview(signedOut, 'browser')).unmount();
 
+  it.each(['same review', 'changed review', 'account also has a review'])(
+    'returns from an explicit Submit through Google with the %s',
+    async (scenario) => {
+      window.history.replaceState(null, '', '/session/demo');
+      try {
+        if (scenario === 'account also has a review') (await startReview()).unmount();
+        const view = await startReview(signedOut, 'browser');
+        onSubmitResponses.mockResolvedValueOnce({ status: 'login-required' });
+        fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_APPLY));
+        await waitFor(() => expect(onSubmitResponses).toHaveBeenCalledTimes(1));
+        let address = '';
+        startGoogleTabSignIn('test', (url) => {
+          address = url;
+        });
+        view.unmount();
+        expect(address + JSON.stringify(sessionStorage)).not.toMatch(/Disagree|Synthetic context/);
+        const request = takeGoogleTabReturn(new URL(address).searchParams.get('state')!, 'test')!;
+        rememberGoogleTabReturn(request, alice);
+        if (scenario === 'changed review') {
+          const stored = JSON.parse(kept('browser')!);
+          stored.review.editedDrafts.b1.answer = 'Agree';
+          window.localStorage.setItem(keyFor('browser'), JSON.stringify(stored));
+        }
+        render(modal());
+        if (scenario === 'same review') {
+          await waitFor(() => expect(onSubmitResponses).toHaveBeenCalledWith(['b1', 'b2']));
+          expect(onApplyAnswer).toHaveBeenCalledWith('b1', 'Disagree');
+          expect(onSubmitResponses).toHaveBeenCalledTimes(2);
+        } else {
+          await screen.findByText(scenario === 'changed review' ? 'Continue it' : 'Keep account draft');
+          expect(onApplyAnswer).not.toHaveBeenCalled();
+        }
+      } finally {
+        sessionStorage.clear();
+      }
+    },
+  );
+
   it.each(['after editing', 'before questions arrive'])(
     'offers only this tab’s unsubmitted interview after Google (%s)',
     async (phase) => {
@@ -404,7 +473,7 @@ describe('a review kept signed out, on a phone that may be shared', () => {
         view.unmount();
         const request = takeGoogleTabReturn(new URL(address).searchParams.get('state')!, 'test')!;
         expect(new URL(request.destination).searchParams.get('mode')).toBe('interview');
-        rememberGoogleInterviewReturn(request, alice);
+        rememberGoogleTabReturn(request, alice);
         render(modal());
         expect(document.body.textContent).not.toMatch(/Disagree|Synthetic context|Statement one/);
         fireEvent.click(await screen.findByRole('button', { name: 'Continue it' }));
@@ -429,7 +498,7 @@ describe('a review kept signed out, on a phone that may be shared', () => {
         view.unmount();
         const request = takeGoogleTabReturn(new URL(address).searchParams.get('state')!, 'test')!;
         if (scenario === 'expired') request.started -= 301000;
-        if (scenario !== 'cancelled') rememberGoogleInterviewReturn(request, alice);
+        if (scenario !== 'cancelled') rememberGoogleTabReturn(request, alice);
         const now = modal({ account: scenario === 'another account' ? bob : alice });
         render(scenario === 'another Worker' ? React.cloneElement(now, { workerUrl: 'https://other.example' }) : now);
         expect(screen.queryByText('Continue it')).not.toBeInTheDocument();
@@ -452,7 +521,7 @@ describe('a review kept signed out, on a phone that may be shared', () => {
       });
       view.unmount();
       const request = takeGoogleTabReturn(new URL(address).searchParams.get('state')!, 'test')!;
-      rememberGoogleInterviewReturn(request, alice);
+      rememberGoogleTabReturn(request, alice);
       if (choice === 'Worker loads later') {
         const pending = render(React.cloneElement(modal(), { workerUrl: undefined }));
         pending.rerender(modal());

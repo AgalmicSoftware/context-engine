@@ -131,7 +131,7 @@ try {
       if ([url.href, JSON.stringify(req.headers()), req.postData() || ''].some((s) => s.includes(marker)))
         leaked = true;
       if (url.origin === worker) {
-        if (path === '/storage/write' || path === '/storage/write-batch') writes++;
+        if (['/storage/upload', '/storage/write', '/storage/write-batch'].includes(path)) writes++;
         if (path === '/storage/list')
           return route.fulfill({
             headers: cors,
@@ -291,7 +291,10 @@ try {
         assert(!stored && !leaked);
         assert.equal(popups, test === 'desktop' ? 1 : 0);
         if (test === 'review') {
-          await page.getByRole('button', { name: 'Continue it' }).click();
+          // Submit resumes the review directly. This fixture deliberately
+          // refuses /auth/nonce, so it must stop before writing any answer.
+          await page.getByRole('button', { name: 'Retry saved answers' }).waitFor();
+          assert.equal(await page.getByRole('button', { name: 'Continue it' }).count(), 0);
           assert(
             (await page.getByRole('button', { name: 'Draft answer for ' + question.prompt }).innerText()).includes(
               draftText,

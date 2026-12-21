@@ -2,7 +2,7 @@
 import { GoogleSignInError, takeGoogleAnswer, sendGooglePopupReply } from './googleOAuth';
 import { googleClientId, rememberGoogleKeptAccount } from './googleSignIn';
 import { GOOGLE_SIGN_IN_TEXT } from './googleSignInTexts';
-import { isGoogleTabReply, takeGoogleTabReturn, rememberGoogleInterviewReturn } from './googleTab';
+import { isGoogleTabReply, takeGoogleTabReturn, rememberGoogleTabReturn } from './googleTab';
 
 const status = document.getElementById('status')!;
 const back = document.getElementById('back') as HTMLAnchorElement;
@@ -30,7 +30,7 @@ const finish = async () => {
   ]);
   const account = await signInWithGoogle({ tabAnswer: answer, expectedAddress, signInWithLoginFile });
   rememberGoogleKeptAccount(account);
-  rememberGoogleInterviewReturn(request, account.address);
+  rememberGoogleTabReturn(request, account.address);
   // The app restores its existing login-file session on load, just as on a normal reload.
   window.location.replace(destination);
 };

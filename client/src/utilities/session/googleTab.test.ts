@@ -1,4 +1,5 @@
 import { GOOGLE_CALLBACK_PATH, WAIT_MS, takeGoogleAnswer, googleAccessToken } from './googleOAuth';
+import { GOOGLE_TAB_LEAVE, type GoogleLeaveDetail } from './googleTab';
 import { googleTabMayLoseEdits, preferGoogleTab, startGoogleTabSignIn, takeGoogleTabReturn } from './googleTab';
 
 const client = 'unit.apps.googleusercontent.com';
@@ -41,6 +42,22 @@ it('takes a phone to Google in the same tab and restores the original session an
   expect(destination.searchParams.get('worker')).toBe('https://example.test');
   expect(takeGoogleTabReturn(state, client)).toBeNull();
   expect(sessionStorage.length).toBe(0);
+});
+
+it('prioritizes an explicit typed Submit over an inactive interview kept in the same tab', () => {
+  window.addEventListener(
+    GOOGLE_TAB_LEAVE,
+    (event) => {
+      const { detail } = event as CustomEvent<GoogleLeaveDetail>;
+      detail.interview = { scope: 'sample', since: Date.now() };
+      detail.questions = { context: 'sample', answers: 'edited' };
+    },
+    { once: true },
+  );
+  const request = takeGoogleTabReturn(start().searchParams.get('state')!, client)!;
+  expect(request.questions?.answers).toBe('edited');
+  expect(request.interview).toBeUndefined();
+  expect(new URL(request.destination).searchParams.has('mode')).toBe(false);
 });
 
 it('never puts fragments, extra query parameters or an invite in the request or saved return', () => {
