@@ -614,6 +614,22 @@
   object-fit: contain;
 }
 
+.privacyLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-inline-end: 1rem;
+  color: var(--ce-panel-text-muted);
+  font-size: 0.9375rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.privacyLink:hover,
+.privacyLink:focus-visible {
+  color: var(--ce-link);
+}
+
 .logoHomeLink {
   min-width: 44px;
   min-height: 44px;

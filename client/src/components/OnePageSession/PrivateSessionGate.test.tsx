@@ -307,3 +307,81 @@ it('does not reload when the app is using its in-memory session storage stand-in
     delete browser.ceStorageBlocked;
   }
 });
+
+const draftLink = () => window.location.origin + '/session/salon?joinGroup=rxc#groupInvite=gp%3Ariver-stone-lamp';
+
+it('keeps a pasted link through login here, but waits for Open before using it', async () => {
+  const reread = jest.fn();
+  const login = jest.fn();
+  const params = { ...props, toggleLoginModal: login, reread };
+  const { rerender } = render(<PrivateSessionGate {...params} />);
+  fireEvent.change(screen.getByLabelText('Invite link'), { target: { value: draftLink() } });
+  fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
+  expect(login).toHaveBeenCalledWith(true);
+  rerender(<PrivateSessionGate {...params} account="0xabc" />);
+  expect(await screen.findByLabelText('Invite link')).toHaveValue(draftLink());
+  expect(screen.queryByText(/isn’t in a group/)).toBeNull();
+  expect(reread).not.toHaveBeenCalled();
+  expect(mockGetWorkerSessionToken).not.toHaveBeenCalled();
+  expect(readPendingAutoJoin()).toBeNull();
+  expect([location.href, JSON.stringify(sessionStorage), JSON.stringify(localStorage)].join('')).not.toContain(
+    'river-stone-lamp',
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+  await waitFor(() => expect(reread).toHaveBeenCalledTimes(1));
+  expect(readGroupReadHeader(worker, 'salon')).toBe(proof);
+  expect(location.href).not.toContain('river-stone-lamp');
+});
+
+it.each([
+  ['account change', { account: '0xdef' }],
+  ['sign-out', { account: '' }],
+  ['different session', { sessionId: 'other' }],
+  ['different Worker', { workerUrl: 'https://other.example.test' }],
+  ['different slug', { sessionSlug: 'other' }],
+] as const)('discards an unsubmitted invite on %s, even when returning', async (_, change) => {
+  mockGetWorkerSessionToken.mockRejectedValue(new WorkerSignInNeededError());
+  const params = { ...props, reread: jest.fn() };
+  const signed = { ...params, account: '0xabc' };
+  const { rerender } = render(<PrivateSessionGate {...params} />);
+  fireEvent.change(screen.getByLabelText('Invite link'), { target: { value: draftLink() } });
+  rerender(<PrivateSessionGate {...signed} />);
+  expect(await screen.findByLabelText('Invite link')).toHaveValue(draftLink());
+  rerender(<PrivateSessionGate {...signed} {...change} />);
+  expect(await screen.findByLabelText('Invite link')).toHaveValue('');
+  rerender(<PrivateSessionGate {...signed} />);
+  expect(await screen.findByLabelText('Invite link')).toHaveValue('');
+  expect(params.reread).not.toHaveBeenCalled();
+});
+
+it('tries the new sign-in once after refusing an invite, without a second press or another prompt', async () => {
+  holdInvite();
+  saveGroupReadHeader({ workerUrl: worker, sessionSlug: 'salon', sessionId, header: proof });
+  const params = { ...props, shell: 'invite_invalid' as const, toggleLoginModal: jest.fn(), reread: jest.fn() };
+  mockGetWorkerSessionToken.mockResolvedValue('worker-token');
+  const { rerender } = render(<PrivateSessionGate {...params} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Log in' }));
+  expect(params.toggleLoginModal).toHaveBeenCalledWith(true);
+  expect(readGroupReadHeader(worker, 'salon')).toBe('');
+  expect(readPendingAutoJoin()?.token).toBeUndefined();
+  holdSignIn('0x00000000000000000000000000000000000000ab');
+  rerender(<PrivateSessionGate {...params} account="0xabc" />);
+  await waitFor(() => expect(params.reread).toHaveBeenCalledTimes(1));
+  expect(mockGetWorkerSessionToken).toHaveBeenCalledTimes(1);
+  expect(mockGetWorkerSessionToken).toHaveBeenCalledWith(expect.objectContaining({ prompt: false }));
+});
+
+it('keeps the refusal and manual Sign in when the new account requires a prompt', async () => {
+  const params = { ...props, shell: 'invite_invalid' as const, reread: jest.fn() };
+  mockGetWorkerSessionToken.mockRejectedValueOnce(new WorkerSignInNeededError()).mockResolvedValue('worker-token');
+  const { rerender } = render(<PrivateSessionGate {...params} />);
+  await screen.findByRole('alert');
+  rerender(<PrivateSessionGate {...params} account="0xabc" />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('This invite no longer works.');
+  expect(mockGetWorkerSessionToken).toHaveBeenCalledTimes(1);
+  expect(mockGetWorkerSessionToken).toHaveBeenCalledWith(expect.objectContaining({ prompt: false }));
+  expect(params.reread).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  await waitFor(() => expect(params.reread).toHaveBeenCalledTimes(1));
+  expect(mockGetWorkerSessionToken).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: true }));
+});

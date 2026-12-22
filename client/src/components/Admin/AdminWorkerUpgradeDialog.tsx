@@ -164,7 +164,10 @@ const AdminWorkerUpgradeDialog = ({
         if (attempt < 9) await wait(3000);
       }
       if (!open.current) return;
-      if (!confirmed) return fail(null, true);
+      if (!confirmed)
+        return fail(
+          new Error(tr('The update was accepted. Reload this page to check which Worker version is running.')),
+        );
       setUpdated(bundle);
       try {
         const after = await readSession();

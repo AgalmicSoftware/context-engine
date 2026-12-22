@@ -80,22 +80,38 @@ const MESSAGES: Record<Phase, string> = {
  */
 export default function PrivateSessionGate(props: PrivateSessionGateProps) {
   const target = JSON.stringify([props.workerUrl, props.sessionSlug, props.sessionId]);
-  // The sign-in the page was read with, kept above the keyed runtime: a later account must not reset it.
-  const readWith = useRef({ target: '', token: '' });
-  if (readWith.current.target !== target)
-    readWith.current = { target, token: heldSessionToken(props.workerUrl, props.sessionSlug) };
+  const account = String(props.account || '')
+    .trim()
+    .toLowerCase();
+  const readToken = () => heldSessionToken(props.workerUrl, props.sessionSlug);
+  const [entry, setEntry] = useState(() => ({
+    target,
+    account,
+    readToken: readToken(),
+    signedInHere: false,
+    pasted: '',
+  }));
+  if (target !== entry.target || account !== entry.account) {
+    // Preserve an unsent link only across the first sign-in on this page. Never carry it to a different account or session.
+    const sameSession = target === entry.target;
+    const signedInHere = sameSession && !entry.account && !!account;
+    setEntry({
+      target,
+      account,
+      readToken: sameSession ? entry.readToken : readToken(),
+      signedInHere,
+      pasted: signedInHere ? entry.pasted : '',
+    });
+  }
   return (
     <PrivateSessionGateRuntime
-      key={JSON.stringify([
-        target,
-        props.shell,
-        String(props.account || '')
-          .trim()
-          .toLowerCase(),
-      ])}
+      key={JSON.stringify([target, props.shell, account])}
       {...props}
       target={target}
-      readToken={readWith.current.token}
+      readToken={entry.readToken}
+      signedInHere={entry.signedInHere}
+      pasted={entry.pasted}
+      setPasted={(pasted) => setEntry({ ...entry, pasted })}
     />
   );
 }
@@ -103,6 +119,9 @@ export default function PrivateSessionGate(props: PrivateSessionGateProps) {
 function PrivateSessionGateRuntime({
   target,
   readToken,
+  signedInHere,
+  pasted,
+  setPasted,
   sessionSlug,
   sessionId,
   workerUrl,
@@ -112,10 +131,17 @@ function PrivateSessionGateRuntime({
   provider,
   toggleLoginModal,
   reread = () => window.location.reload(),
-}: PrivateSessionGateProps & { target: string; readToken: string }) {
+}: PrivateSessionGateProps & {
+  target: string;
+  readToken: string;
+  signedInHere: boolean;
+  pasted: string;
+  setPasted: (value: string) => void;
+}) {
   const session = { sessionSlug, sessionId, workerUrl };
   const [phase, setPhase] = useState<Phase>('locked');
-  const [pasted, setPasted] = useState('');
+  // An automatic reload would discard what the visitor has yet to open.
+  const [arrivedWithDraft] = useState(() => !!pasted.trim());
   const [pasteError, setPasteError] = useState('');
   const rereadRef = useRef(reread);
   rereadRef.current = reread;
@@ -146,34 +172,6 @@ function PrivateSessionGateRuntime({
     }
   };
 
-  useEffect(() => {
-    let active = true;
-    // The proof this browser sent no longer works (a changed password, a group taken off the session), unless the tab
-    // holds a newer link than the one that made it.
-    if (shell === 'invite_invalid') {
-      setPhase('opening');
-      void replaceRefusedPrivateProof(session)
-        .then((header) => {
-          if (!active) return;
-          if (header) readAgain(proofReason(header), 'unkept');
-          else setPhase('invalid');
-        })
-        .catch(() => {
-          if (active) setPhase('invalid');
-        });
-      return () => {
-        active = false;
-      };
-    }
-    const held = readHeldPrivateInvite(session);
-    if (held) void open(held);
-    return () => {
-      active = false;
-    };
-    // Runs once per session shown; the invite is read from the tab, not from props.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionSlug, sessionId, workerUrl, shell]);
-
   // Members and admins read by their sign-in: sign in to the Worker and read the session again. On opening, only a
   // sign-in that asks nothing (one this tab holds, an unlocked passkey); otherwise Sign in asks.
   const signInAndRead = async (prompt: boolean) => {
@@ -200,19 +198,38 @@ function PrivateSessionGateRuntime({
           (loaded) => loaded.isWorkerSignInNeededError(failure),
           () => false,
         ));
-      if (check === checkedFor.current) setPhase(offer ? 'signIn' : 'locked');
+      if (check === checkedFor.current) setPhase(shell === 'invite_invalid' ? 'invalid' : offer ? 'signIn' : 'locked');
     }
   };
+
   useEffect(() => {
-    if (signedIn && !readSignedIn && shell !== 'invite_invalid' && !readHeldPrivateInvite(session)) {
-      void signInAndRead(false);
+    const check = checkedFor.current;
+    if (!arrivedWithDraft) {
+      if (shell === 'invite_invalid') {
+        // Clear the refused proof first. A newer link takes precedence over retrying a fresh sign-in.
+        setPhase('opening');
+        void replaceRefusedPrivateProof(session)
+          .then((header) => {
+            if (check !== checkedFor.current) return;
+            if (header) readAgain(proofReason(header), 'unkept');
+            else if (signedInHere && !readSignedIn) void signInAndRead(false);
+            else setPhase('invalid');
+          })
+          .catch(() => {
+            if (check === checkedFor.current) setPhase('invalid');
+          });
+      } else {
+        const held = readHeldPrivateInvite(session);
+        if (held) void open(held);
+        else if (signedIn && !readSignedIn) void signInAndRead(false);
+      }
     }
     return () => {
       checkedFor.current += 1;
     };
-    // Runs when this page learns who is signed in.
+    // The runtime is keyed by session, shell and account. Typing in the field must not repeat the check.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signedIn, account]);
+  }, []);
 
   // A join (from the link's invitation at sign-in) may admit the visitor: read the session again, once.
   useEffect(
@@ -236,6 +253,8 @@ function PrivateSessionGateRuntime({
     }
   };
 
+  const showSignIn =
+    signedIn && (phase === 'signIn' || phase === 'invalid' || (arrivedWithDraft && !pasted.trim() && !readSignedIn));
   const showLogin = !signedIn && typeof toggleLoginModal === 'function';
   return (
     <section
@@ -250,7 +269,9 @@ function PrivateSessionGateRuntime({
       <p role={phase === 'invalid' || phase === 'unsupported' || phase === 'unkept' ? 'alert' : 'status'}>
         {MESSAGES[phase]}
       </p>
-      {signedIn && phase === 'locked' ? <p>{tr('Your account isn’t in a group that can see it yet.')}</p> : null}
+      {signedIn && phase === 'locked' && !arrivedWithDraft ? (
+        <p>{tr('Your account isn’t in a group that can see it yet.')}</p>
+      ) : null}
       {phase !== 'opening' && phase !== 'checking' ? (
         <form
           className={setupStyles.listRowBody}
@@ -281,7 +302,7 @@ function PrivateSessionGateRuntime({
             <button type="submit" className={setupStyles.button} disabled={!pasted.trim()}>
               {tr('Open')}
             </button>
-            {phase === 'signIn' || (signedIn && phase === 'invalid') ? (
+            {showSignIn ? (
               <button type="button" className={setupStyles.button} onClick={() => void signInAndRead(true)}>
                 {tr('Sign in')}
               </button>

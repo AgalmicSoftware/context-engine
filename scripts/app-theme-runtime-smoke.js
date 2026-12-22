@@ -619,12 +619,7 @@ async function inspectRoute(page, baseUrl, routeCase, viewportName) {
     await footerStartButton.click();
     await footerStartMenu.waitFor({ state: 'visible' });
     await footerLink.waitFor({ state: 'visible' });
-    for (const [name, path] of [['Privacy', '/privacy/'], ['Terms', '/terms/']]) {
-      const link = footerStartMenu.getByRole('menuitem', { name, exact: true });
-      await link.waitFor({ state: 'visible' });
-      assert.equal((await link.getAttribute('href')).endsWith(path), true);
-      assert.equal(await link.getAttribute('target'), '_blank');
-    }
+    assert.equal(await footerStartMenu.getByRole('menuitem', { name: /^(Privacy|Terms)$/ }).count(), 0);
     classicFooterMenuState = await footerStartMenu.evaluate((element) => {
       const rect = element.getBoundingClientRect();
       const footerRect = element.closest('footer')?.getBoundingClientRect();

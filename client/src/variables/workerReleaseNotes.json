@@ -1,7 +1,16 @@
 [
   {
+    "release": "0.9.81",
+    "date": "2026-12-21",
+    "canGoBack": true,
+    "changes": [
+      "Private sessions keep pasted invites through sign-in on the same page and recheck access after a refused invite. Admin clarifies when a Worker update is awaiting confirmation. Existing sessions need no Worker update."
+    ]
+  },
+  {
     "release": "0.9.80",
     "date": "2026-12-21",
+    "commit": "1124f6f62942c1d6c4213b53736d16df24acb2de",
     "canGoBack": true,
     "changes": [
       "Invited participants finish joining before their answers are sent. Submit waits for session settings after Google sign-in and asks again if an answer changes during loading. Existing sessions need no Worker update."
