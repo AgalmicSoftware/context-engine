@@ -117,6 +117,49 @@ async function submitReview(session, person, invite, questionId) {
   assert.equal(saved.answer.value, answer);
 }
 
+// A guest pastes a link before signing in. An existing admin signs in after following a link the Worker refused.
+async function manualEntry(browser, viewport, refused) {
+  const password = randomBytes(18).toString('hex');
+  const { session } = await prepare(password);
+  const link = new URL(session.sessionUrl);
+  link.searchParams.set('joinGroup', groupId);
+  link.hash = 'groupInvite=' + encodeURIComponent('gp:' + (refused ? 'retired-invite' : password));
+  const fixture = passkeyFixture(refused ? 'admin' : 'manual');
+  const { context, browserRequests } = await openPersonContext(browser, session, { fixture, viewport });
+  try {
+    const page = await context.newPage();
+    const gate = page.getByTestId('ce-private-session-gate');
+    const input = gate.getByRole('textbox', { name: 'Invite link', exact: true });
+    await page.goto(refused ? link.href : session.sessionUrl);
+    await gate.waitFor();
+    assert.equal(await page.locator('footer a[href$="/privacy/"], footer a[href$="/terms/"]').count(), 0);
+    if (refused) await gate.getByText(/This invite no longer works/).waitFor();
+    else await input.fill(link.href);
+    await gate.getByRole('button', { name: 'Log in', exact: true }).click();
+    await page.getByTestId('ce-signin-methods').waitFor();
+    await createPasskey(page, fixture.wallet);
+    if (!refused) {
+      await input.waitFor();
+      assert(await input.inputValue() === link.href, 'Keep the draft in this form until Open');
+      assert(!browserRequests.some(r => r.path === '/groups/join'));
+      const joined = page.waitForResponse(response =>
+        new URL(response.url()).pathname === '/groups/join' && response.request().method() === 'POST');
+      await gate.getByRole('button', { name: 'Open', exact: true }).click();
+      assert.equal((await joined).status(), 200);
+    }
+    // Both the new member and the returning admin should see the original question.
+    // Its card moves Context when it loads, so wait for it before tapping below.
+    await page.getByText(prompt, { exact: true }).first().waitFor();
+    await page.getByTestId('ce-demo-documents-toggle').click();
+    await page.getByTestId('ce-session-context').getByText(background, { exact: true }).waitFor();
+    assert(!page.url().includes(password));
+    if (refused) assert(!browserRequests.some(r => r.path === '/groups/join'));
+    assertNoHiddenFaults(session, browserRequests, 'Manual invite and sign-in');
+  } finally {
+    await context.close();
+  }
+}
+
 async function visit(browser, viewport) {
   const password = randomBytes(18).toString('hex');
   const { session, original } = await prepare(password);
@@ -308,6 +351,10 @@ async function visit(browser, viewport) {
 for (const [engine, viewport] of [[chromium, { width: 1280, height: 920 }], [webkit, { width: 390, height: 844 }]]) {
   const browser = await engine.launch();
   try {
+    if (!registered) {
+      await manualEntry(browser, viewport, false);
+      await manualEntry(browser, viewport, true);
+    }
     await visit(browser, viewport);
     console.log(engine.name() + ' passed: review, invite, submit, correct, reload and change password');
   } finally {

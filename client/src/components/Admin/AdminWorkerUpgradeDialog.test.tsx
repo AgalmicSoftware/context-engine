@@ -207,14 +207,18 @@ test('a failed upload says the old Worker is still running and can be tried agai
   expect(exports()).toHaveLength(2);
 });
 
-test('cannot confirm an update from an old Worker or a failed capability response', async () => {
+test('distinguishes an accepted upload from a version that could not be confirmed', async () => {
   const poll = jest.fn(async () => new Response(JSON.stringify({ bundle: 'old' })));
   poll.mockResolvedValueOnce(new Response(JSON.stringify({ bundle: NEW_BUNDLE }), { status: 503 }));
-  const { exports, onClose } = setup(undefined, undefined, poll);
+  const { exports, onClose, uploads } = setup(undefined, undefined, poll);
   begin();
   await choose('saved');
   await waitFor(() => expect(poll).toHaveBeenCalledTimes(10));
-  expect(await screen.findByRole('alert')).toHaveTextContent(/may still have gone through/);
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'The update was accepted. Reload this page to check which Worker version is running.',
+  );
+  expect(screen.queryByText(/No reply/)).not.toBeInTheDocument();
+  expect(uploads()).toHaveLength(1);
   expect(screen.queryByText(/now runs/)).not.toBeInTheDocument();
   expect(exports()).toHaveLength(1);
   expect(onClose).not.toHaveBeenCalled();

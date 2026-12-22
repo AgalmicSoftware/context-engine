@@ -199,25 +199,6 @@
   }
 }
 
-.policyLinks {
-  display: inline-flex;
-  gap: 1rem;
-}
-
-.policyLink {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--ce-panel-text);
-  font-size: 0.9375rem;
-  text-underline-offset: 0.2em;
-}
-
-.policyLink:hover,
-.policyLink:focus-visible {
-  color: var(--ce-link);
-}
-
 .footerLink {
   font-size: 1rem;
   margin-left: 5px;

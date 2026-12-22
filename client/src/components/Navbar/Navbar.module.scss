@@ -614,6 +614,31 @@
   object-fit: contain;
 }
 
+#accountSection:has(> .privacyLink) {
+  flex-wrap: wrap;
+  row-gap: 0;
+
+  // Size by the labels so the login wrapper's mobile width doesn't force a second row.
+  > * {
+    flex-basis: content;
+  }
+}
+
+.privacyLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ce-panel-text-muted);
+  font-size: 0.9375rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.privacyLink:hover,
+.privacyLink:focus-visible {
+  color: var(--ce-link);
+}
+
 .logoHomeLink {
   min-width: 44px;
   min-height: 44px;

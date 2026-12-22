@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.81] - 2026-12-21
+
+- An invite pasted into a private session stays in the form when you sign in on the same page. Press **Open** to use it. Signing out or changing accounts clears it.
+- After an invite is refused, signing in checks your access without another press when your account is ready.
+- Admin now distinguishes an accepted Worker update awaiting confirmation from an upload that got no reply.
+- The footer and Start menu no longer show Privacy and Terms. Both pages remain available. The signed-out homepage links to Privacy.
+
 ## [0.9.80] - 2026-12-21
 
 - The group invite notice clears after you sign in and join. If a returning participant needs to unlock a passkey, pressing **Submit** finishes joining before sending the answers.

@@ -619,12 +619,7 @@ async function inspectRoute(page, baseUrl, routeCase, viewportName) {
     await footerStartButton.click();
     await footerStartMenu.waitFor({ state: 'visible' });
     await footerLink.waitFor({ state: 'visible' });
-    for (const [name, path] of [['Privacy', '/privacy/'], ['Terms', '/terms/']]) {
-      const link = footerStartMenu.getByRole('menuitem', { name, exact: true });
-      await link.waitFor({ state: 'visible' });
-      assert.equal((await link.getAttribute('href')).endsWith(path), true);
-      assert.equal(await link.getAttribute('target'), '_blank');
-    }
+    assert.equal(await footerStartMenu.getByRole('menuitem', { name: /^(Privacy|Terms)$/ }).count(), 0);
     classicFooterMenuState = await footerStartMenu.evaluate((element) => {
       const rect = element.getBoundingClientRect();
       const footerRect = element.closest('footer')?.getBoundingClientRect();
@@ -4074,6 +4069,22 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
 
   try {
+    if (routeCases.some((route) => route.requiresFooterButtons) && !welcomeFitOnly) {
+      // A long translation must leave the whole sign-in button reachable on small phones.
+      const page = await browser.newPage({ viewport: { width: 320, height: 720 } });
+      await page.addInitScript(initializeThemePage, 'civic');
+      await page.goto(`${baseUrl}/about?lang=ru`);
+      const privacy = page.getByRole('link', { name: require('../client/src/locales/ru.json').Privacy, exact: true });
+      const login = page.getByTestId('ce-account-login-button');
+      await privacy.waitFor();
+      await login.waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const [link, button] = await Promise.all([privacy.boundingBox(), login.boundingBox()]);
+      const fits = (box) => box && box.x >= 0 && box.x + box.width <= page.viewportSize().width;
+      assert(fits(link) && fits(button), 'Privacy and Log in must fit on screen');
+      assert(link.x + link.width <= button.x || link.y + link.height <= button.y, 'Privacy must not cover Log in');
+      await page.close();
+    }
     if (!welcomeFitOnly) {
       for (const viewport of viewports) {
         const page = await browser.newPage({ viewport: { width: viewport.width, height: viewport.height } });
