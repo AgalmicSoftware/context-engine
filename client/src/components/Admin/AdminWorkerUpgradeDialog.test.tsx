@@ -23,6 +23,7 @@ const summary = (responses = 2): BackupSummary => ({
   bytes: 10,
   chats: 0,
   settingsDigest: 'settings-1',
+  contentDigest: 'content-1',
 });
 const page = {
   ok: true,
@@ -84,12 +85,29 @@ const begin = () => {
 };
 const choose = async (name: string) => {
   const input = await screen.findByLabelText('Saved backup file');
+  expect(screen.getByText(/Selecting the matching file starts/)).toBeVisible();
   fireEvent.change(input, { target: { files: [new File(['x'], name)] } });
 };
 
 beforeEach(() => {
   jest.mocked(checkBackup).mockReset().mockResolvedValue(summary());
   jest.mocked(saveBackupFile).mockClear();
+});
+
+test('keeps release history optional and offers an edit token named for this Worker', () => {
+  const { calls } = setup();
+  const changes = screen.getByText('Answers save faster.');
+  expect(changes).not.toBeVisible();
+  const link = screen.getByRole('link', { name: 'Create edit token' });
+  const url = new URL(link.getAttribute('href') || '');
+  expect(url.origin).toBe('https://dash.cloudflare.com');
+  expect(url.searchParams.get('name')).toContain('updateWorker-ce-town-hall-');
+  expect(url.searchParams.get('permissionGroupKeys')).toBe('[]');
+  expect(screen.getByText(/Specified Workers.*ce-town-hall.*Editor.*7 days/)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Back up and update' })).toBeDisabled();
+  fireEvent.click(screen.getByText('What changes'));
+  expect(changes).toBeVisible();
+  expect(calls).toHaveLength(0);
 });
 
 test('an update checks the token, backs up, updates, then compares the session with the backup', async () => {

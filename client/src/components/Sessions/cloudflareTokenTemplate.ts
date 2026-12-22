@@ -92,6 +92,18 @@ export const buildCloudflareTokenTemplateUrl = ({
 
 const CLOUDFLARE_ACCOUNT_API_TOKENS_URL = 'https://dash.cloudflare.com/?to=/:account/api-tokens';
 
+// The script name of a workers.dev address; empty for a Worker on another host.
+export const workerNameOf = (workerUrl: string): string => {
+  try {
+    const url = new URL(workerUrl);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return '';
+    const labels = url.hostname.split('.');
+    return labels.length === 4 && labels.slice(2).join('.') === 'workers.dev' ? labels[0] : '';
+  } catch {
+    return '';
+  }
+};
+
 // The dashboard takes a name but leaves selection of a specific Worker to its owner.
 // Never substitute the account-wide Workers Scripts permission for an individual Worker.
 export const buildCloudflareWorkerKeyTemplateUrl = ({

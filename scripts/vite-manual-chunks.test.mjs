@@ -14,6 +14,19 @@ test('bootstrap helpers do not inherit a chain vendor chunk', () => {
   assert.equal(resolveManualChunk('/repo/src/components/App.tsx'), undefined);
 });
 
+test('WebKit can request the sign-in script again after a failed download and reload', () => {
+  const login = 'assets/LoginAndSettingsModal-1234abcd.js';
+  const vendor = 'assets/vendor-react-4567abcd.js';
+  const resolve = viteConfig({ mode: 'production' }).build.modulePreload?.resolveDependencies;
+  const preloads = (file) => {
+    const deps = [file, vendor];
+    return resolve?.(file, deps, { hostId: 'assets/AppShell.js', hostType: 'js' }) ?? deps;
+  };
+  assert.deepEqual(preloads(login), [vendor]);
+  const other = 'assets/LoginFileDueModal-1234abcd.js';
+  assert.deepEqual(preloads(other), [other, vendor]);
+});
+
 test('bignumber.js stays with the lazily loaded Arweave SDK', () => {
   assert.equal(resolveManualChunk('/repo/node_modules/bignumber.js/bignumber.mjs'), 'vendor-arweave');
 });

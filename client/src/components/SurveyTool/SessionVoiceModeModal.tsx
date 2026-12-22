@@ -175,6 +175,12 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
     setContinued(restored);
     setReturning(null);
   }, [resumeSubmit, isOpen, mode, restored]);
+  const continueReview = () => {
+    // The offer may have sat open past the guest limit or been replaced in another tab.
+    const current = readKept();
+    setKeptReview(current);
+    if (current?.owner === 'browser' && current.since === restored?.since) setContinued(current);
+  };
   const chooseAccountDraft = () => {
     clearKeptReview(sessionSlug, 'browser');
     setKeptReview(alternative);
@@ -195,13 +201,13 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
       keptForRef.current = '';
       setKeptReview(readKept());
       setInterviewVersion((version) => version + 1);
-    } else if (!keptReview && !hasUnsavedReview) {
-      const found = readKept();
-      if (found) setKeptReview(found);
+    } else if (!interviewUnfinished) {
+      // A submission clears storage. A fresh opening must not revive the old in-memory copy.
+      setKeptReview(readKept());
     }
-    // Only a change of who is signed in, or of session, looks again.
+    // Re-read on a fresh opening or a change of identity, never during live edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [owner, sessionSlug, afterGoogle]);
+  }, [owner, sessionSlug, afterGoogle, props.openCount]);
   // A code scanned, or a link with other evidence opened, starts a new interview, which ends the kept one.
   useEffect(() => {
     if (keptReview && !restored) {
@@ -322,7 +328,7 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
                       : tr('This device has an unsubmitted interview review.')}
                   </p>
                   <div className={styles.sessionInterviewActions}>
-                    <Button color="primary" onClick={() => setContinued(restored)}>
+                    <Button color="primary" onClick={continueReview}>
                       {alternative ? tr('Keep this tab’s draft') : tr('Continue it')}
                     </Button>
                     <Button

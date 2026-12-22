@@ -4,6 +4,7 @@ import { filterPendingQuestionMetadataPlaceholders } from './surveyQuestionMetad
 export type PileQuestionLike = {
   id?: unknown;
   prompt?: unknown;
+  sessionSlug?: unknown;
   promptDecrypted?: boolean;
 };
 
@@ -151,6 +152,41 @@ export const keepReachedPileCards = <Question extends PileQuestionLike>(
     .filter((question): question is Question => !!question);
   const reachedIds = new Set(reached.map(idOf));
   return [...reached, ...nextQuestions.filter((question) => !reachedIds.has(idOf(question)))];
+};
+
+/**
+ * The cards on screen with any new wording, for when unsent answers rule out a rebuild. Order stays. A question
+ * whose type or options changed keeps its old card, as the unsent answer may not fit the new one.
+ */
+export const rewordShownPileCards = <Question extends PileQuestionLike>(
+  shownQuestions: Question[],
+  latestQuestions: PileQuestionLike[],
+  answerShape: (question: PileQuestionLike) => string,
+): Question[] => {
+  const idOf = (question: PileQuestionLike) =>
+    String(question?.id || '')
+      .trim()
+      .toLowerCase();
+  const latestById = new Map(latestQuestions.map((question) => [idOf(question), question]));
+  let changed = false;
+  const next = shownQuestions.map((shown) => {
+    const id = idOf(shown);
+    const latest = latestById.get(id);
+    if (!id || typeof latest?.prompt !== 'string' || !latest.prompt.trim() || latest.prompt === shown.prompt)
+      return shown;
+    if (
+      (shown.sessionSlug ?? '') !== (latest.sessionSlug ?? '') ||
+      shown.promptDecrypted ||
+      latest.promptDecrypted ||
+      isQuestionPromptMasked(shown) ||
+      isQuestionPromptMasked(latest) ||
+      answerShape(latest) !== answerShape(shown)
+    )
+      return shown;
+    changed = true;
+    return { ...shown, prompt: latest.prompt };
+  });
+  return changed ? next : shownQuestions;
 };
 
 export const buildPileQuestionLoadState = ({

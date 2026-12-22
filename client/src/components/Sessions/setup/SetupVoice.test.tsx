@@ -223,6 +223,8 @@ describe('Talk it through on the page', () => {
   it('shows a temporary microphone pause without ending or restarting the call', async () => {
     const h = setup();
     await h.connected();
+    act(() => h.options().onRecordingState?.('reconnecting'));
+    expect(screen.getByTestId('ce-setup-voice-status')).toHaveTextContent('Connecting');
     act(() => h.options().onRecordingState?.('paused'));
     expect(screen.getByTestId('ce-setup-voice-status')).toHaveTextContent('Paused');
     expect(screen.getByRole('button', { name: 'Hang up' })).toBeEnabled();

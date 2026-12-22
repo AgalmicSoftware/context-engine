@@ -142,3 +142,33 @@ test('a Worker on its own domain is not offered an update it could not make', as
   expect(await screen.findByText('Release 1.3.0 is available.')).toBeInTheDocument();
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
 });
+
+test('a helper needs session access for the backup separately from the Cloudflare edit link', async () => {
+  worker(['worker_self_update_v1']);
+  const account = '0x' + 'bc'.repeat(20);
+  const address = '0x' + 'aa'.repeat(20);
+  const onSave = jest.fn().mockResolvedValue(undefined);
+  const props = {
+    ...admin,
+    workerUrl: 'https://sample.example.workers.dev',
+    sessionSlug: 'sample',
+    adminAccess: { sessionConfig: { adminAddress: account }, account, onSave },
+  };
+  const { rerender } = render(<AdminWorkerCapabilities {...props} />);
+  fireEvent.click(await screen.findByText('Share Cloudflare access'));
+  const edit = screen.getByRole('link', { name: 'Create edit token' });
+  const input = await screen.findByLabelText('Context Engine address');
+  fireEvent.change(input, { target: { value: address } });
+  expect(edit).toBeVisible();
+  expect(edit.getAttribute('href')).not.toContain(address);
+  expect(onSave).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Add full admin' }));
+  expect(await screen.findByText(/Full admin added/)).toBeVisible();
+  expect(onSave).toHaveBeenCalledWith(address, 'full');
+  expect(screen.getByRole('link', { name: 'Create edit token' })).toBeVisible();
+  rerender(<AdminWorkerCapabilities {...props} sessionSlug="next" workerUrl="https://next.example.workers.dev" />);
+  expect(await screen.findByLabelText('Context Engine address')).toHaveValue('');
+  rerender(<AdminWorkerCapabilities {...props} canAdminWorker={false} />);
+  expect(screen.queryByLabelText('Context Engine address')).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /token/ })).not.toBeInTheDocument();
+});

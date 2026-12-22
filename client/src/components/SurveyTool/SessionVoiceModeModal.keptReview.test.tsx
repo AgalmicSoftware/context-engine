@@ -255,13 +255,41 @@ it('waits for the sign-in to come back after a reload before restoring an accoun
   expect(answer('b1')).toHaveValue('Disagree');
 });
 
-it('clears the kept review once it is submitted', async () => {
+it('rechecks a guest draft before continuing it after the hour has passed', async () => {
+  const who = { account: '', loginComplete: false };
+  (await startReview(who, 'browser')).unmount();
+  const data = JSON.parse(kept('browser')!);
+  const now = Date.now();
+  window.localStorage.setItem(keyFor('browser'), JSON.stringify({ ...data, savedAt: now - 59 * 60_000 }));
+  const view = render(modal(who));
+  const resume = await screen.findByText('Continue it');
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(now + 61_000);
+  try {
+    fireEvent.click(resume);
+    expect(kept('browser')).toBeNull();
+    expect(screen.queryByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Answer b1')).not.toBeInTheDocument();
+    expect(screen.queryByText('Continue it')).not.toBeInTheDocument();
+  } finally {
+    view.unmount();
+    clock.mockRestore();
+  }
+});
+
+it('clears the kept review once it is submitted and keeps it gone on reopening', async () => {
   (await startReview()).unmount();
-  render(modal());
+  const view = render(modal());
   await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
   fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_APPLY));
   await waitFor(() => expect(onSubmitResponses).toHaveBeenCalled());
   await waitFor(() => expect(kept(`account:${alice}`)).toBeNull());
+  view.rerender(React.cloneElement(modal(), { isOpen: false }));
+  view.rerender(React.cloneElement(modal(), { openCount: 2 }));
+  await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_START);
+  fireEvent(window, new Event('pagehide'));
+  expect(screen.queryByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW)).not.toBeInTheDocument();
+  expect(kept(`account:${alice}`)).toBeNull();
+  expect(onSubmitResponses).toHaveBeenCalledTimes(1);
 });
 
 it('clears the kept review on discard, so the next visit starts empty', async () => {
@@ -361,7 +389,7 @@ it('keeps the review through a submit that fails', async () => {
   expect(kept(`account:${alice}`)).toContain('Disagree');
 });
 
-it('counts the day from when the review was first kept, not from each restore', async () => {
+it('preserves the original timestamp for a Google return after restoring and editing', async () => {
   (await startReview()).unmount();
   const firstKept = JSON.parse(kept(`account:${alice}`)!).savedAt;
   render(modal());

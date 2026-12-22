@@ -17,7 +17,9 @@ const finish = async () => {
     window.close();
     return;
   }
-  const request = takeGoogleTabReturn(answer.state, googleClientId());
+  const request = takeGoogleTabReturn(answer.state, googleClientId(), (destination) => {
+    back.href = destination;
+  });
   if (!request) throw new GoogleSignInError('timed_out');
   const { destination, expectedAddress } = request;
   back.href = destination;

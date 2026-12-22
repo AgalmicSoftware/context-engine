@@ -189,7 +189,7 @@ export const readInterviewKickoffCatalog = async ({
       }
     }
     if (!read.response.ok) {
-      signInNeeded = !read.ticket && (await readRefusalReason(read.response)) === 'sign_in_required';
+      signInNeeded = !read.ticket && TICKET_REFUSALS.has(await readRefusalReason(read.response));
       // i18n-ignore: caught just below and never shown
       throw new Error('Catalog unavailable');
     }

@@ -190,6 +190,17 @@ try {
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await page.evaluate(() => document.fonts.ready);
+    const changeConnection = state => page.evaluate((next) => {
+      const peer = window.__voiceSmoke.peer;
+      peer.connectionState = next;
+      peer.onconnectionstatechange();
+    }, state);
+    await changeConnection('disconnected');
+    await panel.getByText('Connecting…', { exact: true }).waitFor({ timeout: 4000 });
+    assert.equal(await panel.getByRole('button', { name: 'Hang up' }).isEnabled(), true);
+    if (process.env.OUTPUT_DIR) await panel.screenshot({ path: `${process.env.OUTPUT_DIR}/voice-reconnecting-${width}.png` });
+    await changeConnection('connected');
+    await panel.getByText('Listening', { exact: true }).waitFor();
     await page.evaluate(() => window.__voiceSmoke.mute(true));
     await panel.getByText('Paused', { exact: true }).waitFor();
     if (process.env.OUTPUT_DIR) await panel.screenshot({ path: `${process.env.OUTPUT_DIR}/voice-paused-${width}.png` });

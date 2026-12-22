@@ -1,4 +1,5 @@
 import React from 'react';
+import type { RecorderState } from './useSessionInterviewRecorder';
 import { Button, Input, UncontrolledTooltip } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircle, faMicrophone, faPause, faPlay, faSpinner, faStop, faTrash } from '@fortawesome/free-solid-svg-icons';
@@ -50,11 +51,8 @@ export function ImportedResponderContextEditor({
 }
 
 type SessionInterviewVoiceControlsProps = {
-  isRecorderSessionActive: boolean;
+  recordingState: RecorderState;
   wakeLockHeld?: boolean;
-  isPaused: boolean;
-  isStopping: boolean;
-  isStarting: boolean;
   startLabel: string;
   startDisabled: boolean;
   hasTranscript: boolean;
@@ -76,11 +74,8 @@ type SessionInterviewVoiceControlsProps = {
 };
 
 export function SessionInterviewVoiceControls({
-  isRecorderSessionActive,
+  recordingState,
   wakeLockHeld,
-  isPaused,
-  isStopping,
-  isStarting,
   startLabel,
   startDisabled,
   hasTranscript,
@@ -99,6 +94,11 @@ export function SessionInterviewVoiceControls({
   onDiscard,
   discardDisabled,
 }: SessionInterviewVoiceControlsProps) {
+  const isStarting = recordingState === 'starting';
+  const isRecorderSessionActive = recordingState !== 'idle' && !isStarting;
+  const isPaused = recordingState === 'paused';
+  const isReconnecting = recordingState === 'reconnecting';
+  const isStopping = recordingState === 'stopping';
   return (
     <div className={styles.sessionInterviewActions}>
       {isRecorderSessionActive && !wakeLockHeld ? (
@@ -168,15 +168,25 @@ export function SessionInterviewVoiceControls({
             <SessionListeningWaveform
               streamRef={mediaStreamRef}
               isActive={isRecorderSessionActive}
-              isPaused={isPaused || isStopping}
+              isPaused={isPaused || isReconnecting || isStopping}
             />
             <div className={styles.sessionListeningWaveformTimer}>
               <FontAwesomeIcon
                 icon={isStopping ? faSpinner : faCircle}
                 spin={isStopping}
-                className={isPaused ? styles.sessionListeningTimerDotPaused : styles.sessionListeningTimerDot}
+                className={
+                  isPaused || isReconnecting ? styles.sessionListeningTimerDotPaused : styles.sessionListeningTimerDot
+                }
               />
-              <span>{isStopping ? tr('Ending') : isPaused ? tr('Paused') : tr('Listening')}</span>
+              <span>
+                {isStopping
+                  ? tr('Ending')
+                  : isReconnecting
+                    ? tr('Connecting…')
+                    : isPaused
+                      ? tr('Paused')
+                      : tr('Listening')}
+              </span>
               <span>{formatSessionRecordingElapsed(recordingElapsedSeconds)}</span>
             </div>
           </div>

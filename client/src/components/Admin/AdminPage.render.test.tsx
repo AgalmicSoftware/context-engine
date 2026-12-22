@@ -501,7 +501,21 @@ describe('AdminPage rendered interactions', () => {
       expect(await screen.findByTestId('ce-admin-overview-admins')).toHaveTextContent('3');
     });
 
+    it('never removes a co-admin from a stale page after sign-out', async () => {
+      window.history.replaceState({}, '', '/admin?part=admins');
+      await renderAdminPage({ initialSessionConfig: consoleSession() });
+      fireEvent.click((await screen.findAllByTestId('ce-admin-admin-row'))[1]);
+      const dialog = within(await screen.findByTestId('ce-admin-role-dialog'));
+      fireEvent.click(dialog.getByRole('radio', { name: /^Not an admin/ }));
+      await clickAndSettle(dialog.getByTestId('ce-admin-role-save'));
+      expect(await dialog.findByRole('alert')).toHaveTextContent(/refresh the admin list/i);
+      expect(mockBuildSignedAdminActionAuth).not.toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'set-config' }),
+      );
+    });
+
     it('saves a changed admin role as a signed settings change of only the list that changed', async () => {
+      mockFetchSessionSettingsBootstrap.mockResolvedValue({ config: consoleSession() });
       window.history.replaceState({}, '', '/admin?part=admins');
       await renderAdminPage({ initialSessionConfig: consoleSession() });
       fireEvent.click((await screen.findAllByTestId('ce-admin-admin-row'))[1]);
@@ -546,6 +560,41 @@ describe('AdminPage rendered interactions', () => {
       );
       // The list then shows the admin this page had not known of, in place of the one removed.
       await waitFor(() => expect(screen.getAllByTestId('ce-admin-admin-row')[1]).toHaveTextContent('00d4'));
+    });
+
+    it('checks the current session before adding another admin and preserves admins added since loading', async () => {
+      window.history.replaceState({}, '', '/admin?part=admins');
+      const room = consoleSession();
+      const held = { ...room, sessionId: undefined, sessionIdHex: room.sessionId };
+      const next = '0x' + 'ef'.repeat(20);
+      const later = '0x' + 'cd'.repeat(20);
+      await renderAdminPage({ initialSessionConfig: held });
+      fireEvent.click(await screen.findByText('Add an admin'));
+      fireEvent.change(screen.getByLabelText('Context Engine address'), { target: { value: next } });
+      const save = screen.getByRole('button', { name: 'Add full admin' });
+      for (const config of [
+        { ...held, privateSession: {} },
+        { ...held, sessionIdHex: '0x' + '07'.repeat(16) },
+        { ...held, sessionIdHex: undefined },
+      ]) {
+        mockFetchSessionSettingsBootstrap.mockResolvedValue({ config });
+        await clickAndSettle(save);
+        expect(await screen.findByText(/refresh the admin list/i)).toBeVisible();
+        expect(mockBuildSignedAdminActionAuth).not.toHaveBeenCalledWith(
+          expect.objectContaining({ action: 'set-config' }),
+        );
+      }
+      mockFetchSessionSettingsBootstrap.mockResolvedValue({ config: { ...held, adminAddresses: [CO_ADMIN, later] } });
+      await clickAndSettle(save);
+      await waitFor(() =>
+        expect(mockBuildSignedAdminActionAuth).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: 'set-config',
+            body: { sessionSlug: held.slug, config: { adminAddresses: [CO_ADMIN, later, next] } },
+          }),
+        ),
+      );
+      await waitFor(() => expect(screen.getAllByTestId('ce-admin-admin-row')).toHaveLength(4));
     });
 
     it('admits a co-admin the Worker lists, as it admits the session’s creator', async () => {

@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.10.0] - 2026-12-22
+
+- Add a full session admin from Admins or Hosting. Hosting also links to the Cloudflare token form for the selected Worker.
+- Check stored content against the verified backup after a Worker update, including changes that leave record and byte counts unchanged.
+- Keep signed-in interview drafts in the same browser until submission or discard. Guest drafts still expire after one hour.
+- Allow voice interviews to reconnect after brief network drops. A manual pause stays in effect.
+- Ask guests to sign in before a members-only interview and preserve the way back to the session if Google sign-in times out.
+- Refresh corrected question text without losing unsent answers or changing the order of the cards in progress.
+- Send `store: false` on OpenAI Responses requests for text and file analysis. Existing sessions need a Worker update for this change.
+
 ## [0.9.82] - 2026-12-22
 
 - Removed the Privacy link beside **Log in**. Find it under **About → Functionality → Storage**.

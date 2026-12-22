@@ -15,6 +15,7 @@ import type { SetupVoiceModel } from '../../../utilities/audio/openAiVoiceKey';
 import {
   groupRealtimeInterviewTurns,
   startSessionRealtimeInterview,
+  type RealtimeInterviewRecordingState,
   type RealtimeInterviewSession,
   type RealtimeInterviewTurn,
 } from '../../../utilities/audio/realtimeInterviewClient';
@@ -125,7 +126,7 @@ export default function SetupVoice({ apiKey, model, draft, form, access, onApply
   const accessRef = useRef(access);
   accessRef.current = access;
   const [phase, setPhase] = useState<Phase>('connecting');
-  const [paused, setPaused] = useState(false);
+  const [micState, setMicState] = useState<RealtimeInterviewRecordingState>('recording');
   const [error, setError] = useState('');
   // A change OpenAI could not make during the call; the voice may not say so itself.
   const [missed, setMissed] = useState('');
@@ -171,7 +172,7 @@ export default function SetupVoice({ apiKey, model, draft, form, access, onApply
     setStartedFrom(from);
     setChangedSections(new Set());
     setPhase('connecting');
-    setPaused(false);
+    setMicState('recording');
     setTurns([]);
     setShowTranscript(false);
     setError('');
@@ -267,7 +268,7 @@ export default function SetupVoice({ apiKey, model, draft, form, access, onApply
       audioElement: audioRef.current!,
       signal: controller.signal,
       onRecordingState: (state) => {
-        if (!controller.signal.aborted) setPaused(state === 'paused');
+        if (!controller.signal.aborted) setMicState(state);
       },
       onError: () => {
         if (controller.signal.aborted) return;
@@ -363,6 +364,8 @@ export default function SetupVoice({ apiKey, model, draft, form, access, onApply
     if (sections.has('questions')) goTo('questions');
   };
   const ended = phase !== 'connecting' && phase !== 'live';
+  const connecting = phase === 'connecting' || micState === 'reconnecting';
+  const paused = micState === 'paused';
   const showWaveform =
     phase === 'live' &&
     ('AudioContext' in window || 'webkitAudioContext' in window) &&
@@ -384,14 +387,16 @@ export default function SetupVoice({ apiKey, model, draft, form, access, onApply
         </h2>
         {phase === 'connecting' || phase === 'live' ? (
           <span className={styles.voiceStatus} role="status" data-testid="ce-setup-voice-status">
-            {phase === 'live' && !paused ? <span className={styles.listening} aria-hidden="true" /> : null}
+            {phase === 'live' && !paused && !connecting ? (
+              <span className={styles.listening} aria-hidden="true" />
+            ) : null}
             {/* Not the client's own steps, which speak of an interviewer. */}
-            {phase === 'connecting' ? tr('Connecting…') : paused ? tr('Paused') : tr('Listening')}
+            {connecting ? tr('Connecting…') : paused ? tr('Paused') : tr('Listening')}
           </span>
         ) : null}
         {showWaveform ? (
           <div className={styles.waveform} aria-hidden="true" data-testid="ce-setup-voice-waveform">
-            <SessionListeningWaveform streamRef={streamRef} isActive isPaused={paused} />
+            <SessionListeningWaveform streamRef={streamRef} isActive isPaused={paused || connecting} />
           </div>
         ) : null}
         <div className={setupStyles.buttonRow}>

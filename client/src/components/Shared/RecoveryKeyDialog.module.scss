@@ -15,6 +15,16 @@
   label {
     color: var(--ce-authoring-panel-text);
   }
+  details {
+    margin-bottom: 1rem;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  p {
+    overflow-wrap: anywhere;
+  }
   input {
     width: 100%;
     background: var(--ce-authoring-input-bg);

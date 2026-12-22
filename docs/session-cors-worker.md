@@ -1905,13 +1905,27 @@ to that comparison. The card offers the update only to a Worker on its
 `workers.dev` address, where the Worker can name its own script. **Go back** is offered to the pinned release only when every
 release since has `canGoBack: true` in that file.
 
-In **Admin → Hosting → Share Cloudflare access**, choose a view-only token to
-check deployment details, or an edit token for someone you trust to deploy
-code. The link suggests a token name. In Cloudflare select **Specified
-Workers**, choose only the session’s Worker, then choose **Metadata Read-Only**
-for checks or **Editor** for updates. Confirm the summary lists only that
-Worker, set the token to expire in seven days and share it privately.
-Keep the original setup token, AI keys and recovery key private.
+To update it yourself, open **Admin → Hosting → Worker version → Update Worker**.
+**Create edit token** opens Cloudflare and suggests a name. Choose **Specified Workers**,
+the Worker shown in Admin and **Editor**. Set a seven-day expiry. Check that the summary
+lists only that Worker. If asked, use the Account ID of the hosting Cloudflare account.
+
+**Back up and update** downloads and checks a full session backup before uploading.
+Select the downloaded file to start the update. Keep the backup private. It includes
+participant answers. The client checks the new version and compares a second export
+with the first, including stored payload hashes, records, ownership and hidden items.
+
+To have someone else do this, use **Share Cloudflare access** in the same panel.
+
+- For the backup, enter their public Context Engine address and choose **Add full admin**
+  once per session. Skip this if they’re already a full admin. They can read every answer,
+  change settings and manage other admins until removed in **Admins**. Changing full admins
+  signs participants out. Do this when the session is quiet.
+- For deployment, give them an **Editor** token privately using **Create edit token**.
+  Expiry ends the token’s permissions. Their session role continues separately.
+  Keep the original setup token, AI keys and recovery key private.
+- For deployment checks alone, choose **Create view-only token** and select
+  **Metadata Read-Only**. This token cannot update a Worker or grant a session backup.
 
 ### Encrypted Envelope Archive
 

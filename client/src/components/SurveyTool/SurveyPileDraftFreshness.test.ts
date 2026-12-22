@@ -37,6 +37,8 @@ let saved: Record<
   { answer?: ReturnType<typeof field>; additional?: ReturnType<typeof field> } & Record<string, unknown>
 > = {};
 let questionTypes: Record<string, string> = {};
+let prompts: Record<string, string> = {};
+let questionFields: Record<string, Record<string, unknown>> = {};
 const savedRow = (qid: string) => ({
   questionID: qid,
   type: readCacheFixture(questionTypes, [qid]) || 'binary',
@@ -56,7 +58,12 @@ const mockCaches = () => {
       questions: Object.fromEntries(
         ['q1', 'q2', 'q3'].map((id) => [
           id,
-          { id, type: readCacheFixture(questionTypes, [id]) || 'binary', prompt: id },
+          {
+            id,
+            type: readCacheFixture(questionTypes, [id]) || 'binary',
+            prompt: prompts[id] || id,
+            ...questionFields[id],
+          },
         ]),
       ),
       questionResponses: Object.fromEntries(
@@ -129,6 +136,8 @@ const draftText = () =>
 
 beforeEach(() => {
   questionTypes = {};
+  prompts = {};
+  questionFields = {};
   saved = { q1: { answer: field('Agree') }, q2: { answer: field('Agree') }, q3: { answer: field('Agree') } };
 });
 
@@ -325,4 +334,62 @@ it('treats a numeric rating as unchanged but keeps numeric-looking comments exac
   ).toBe('1');
   expect(presentFixture(pile.engine()).getChangedQidsAndFields(0).changedMap.q1).toMatchObject({ additional: 1 });
   expect(presentFixture(pile.engine()).getChangedQidsAndFields(0).changedMap.q1).not.toHaveProperty('answer');
+});
+
+it.each([
+  ['multichoice', { options: ['A', 'B'] }, { singleSelect: true }],
+  ['multichoice', { options: ['A', 'B', 'C'] }, { maxSelections: 2 }],
+  ['multichoice', { options: ['AB', 'C'] }, { options: ['A', 'BC'] }],
+  ['rating', { scale: { min: 1, max: 5 } }, { scale: { min: 1, max: 10 } }],
+  ['quadratic', { options: ['A', 'B'], voiceCredits: 20 }, { voiceCredits: 5 }],
+] as const)('defers wording when %s answer controls change from %j by %j', async (type, initial, changes) => {
+  questionTypes.q2 = type;
+  questionFields.q2 = initial;
+  delete saved.q2;
+  mockCaches();
+  const pile = await mountPile();
+  const engine = () => presentFixture(pile.engine());
+  await run(() => new Promise((resolve) => engine().handleAnswerPile('q1', 'Disagree', { afterUpdate: resolve })));
+  const selected = 'singleSelect' in changes;
+  if (selected) {
+    await run(() => new Promise((resolve) => engine().handleAnswerPile('q2', ['A', 'B'], { afterUpdate: resolve })));
+  }
+  prompts = { q2: 'New wording incompatible with the previous controls' };
+  questionFields.q2 = { ...initial, ...changes };
+  await run(() => pile.view.rerenderSurveyQuestions({ questionsCacheNonce: 5 }));
+  await settle();
+  for (const cards of [engine().state.pileQuestions, engine().state.allQuestionsForFilter]) {
+    expect(cards).toContainEqual(expect.objectContaining({ id: 'q2', prompt: 'q2', ...initial }));
+  }
+  expect(readCacheFixture(engine().state.surveysResponseState[0], ['answers', 'q1', 'value'])).toBe('Disagree');
+  if (selected) {
+    expect(readCacheFixture(engine().state.surveysResponseState[0], ['answers', 'q2', 'value'])).toEqual(['A', 'B']);
+  }
+});
+
+it('shows new wording beside an unsent answer, and keeps the answer, the order and a changed type', async () => {
+  mockCaches();
+  const pile = await mountPile();
+  const engine = () => presentFixture(pile.engine());
+  const cards = () =>
+    engine().state.pileQuestions.map(({ id, type, prompt }: Record<string, string>) => [id, type, prompt]);
+  await run(() => new Promise((resolve) => engine().handleAnswerPile('q1', 'Disagree', { afterUpdate: resolve })));
+  const before = cards();
+
+  prompts = { q1: 'q1, reworded', q2: 'q2, now another kind of question' };
+  questionTypes = { q2: 'freeform' };
+  await run(() => pile.view.rerenderSurveyQuestions({ questionsCacheNonce: 3 }));
+  await settle();
+
+  // An unsent answer may not fit a question whose type changed, so that one waits for a full reload.
+  expect(cards()).toEqual(
+    before.map(([id, type, prompt]: string[]) => [id, type, id === 'q1' ? 'q1, reworded' : prompt]),
+  );
+  // The interview and the filter read this second list.
+  const listed = Object.fromEntries(
+    engine().state.allQuestionsForFilter.map(({ id, prompt }: Record<string, string>) => [id, prompt]),
+  );
+  expect(listed).toEqual({ q1: 'q1, reworded', q2: 'q2', q3: 'q3' });
+  expect(readCacheFixture(engine().state.surveysResponseState[0], ['answers', 'q1', 'value'])).toBe('Disagree');
+  expect(Array.from(engine().getChangedQidsAndFields(0).changedQids)).toEqual(['q1']);
 });

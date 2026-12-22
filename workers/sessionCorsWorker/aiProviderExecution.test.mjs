@@ -325,6 +325,7 @@ test('proxyOpenAI preserves request apiKey precedence and responses request shap
     model: 'gpt-5',
     service_tier: 'default',
     input: [{ role: 'user', content: 'hello' }],
+    store: false,
     text: { format: { type: 'json_schema' } },
     tools: [{ type: 'function', function: { name: 'lookup' } }],
     reasoning: { effort: 'high' },

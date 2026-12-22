@@ -15,8 +15,8 @@ import { displayResponderContext } from './sessionInterviewModalState';
 import type { GeneratedSurveyStatement } from './SurveyGenerator/surveyGeneratorHelpers';
 
 const KEY_PREFIX = 'ce:interview-review:v1:';
-/** A kept review goes a day after it was first kept, like a held group-conversation part. */
-export const KEPT_REVIEW_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+// Never revive a draft that expired under the earlier one-day policy.
+const LEGACY_REVIEW_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 /** One kept signed out goes after an hour: the next person on a shared phone may find it. */
 export const SIGNED_OUT_REVIEW_MAX_AGE_MS = 60 * 60 * 1000;
 const SAVE_DELAY_MS = 300;
@@ -97,7 +97,9 @@ const dropExpired = (store: Storage, now: number) => {
     try {
       const kept = JSON.parse(store.getItem(key) || 'null');
       const age = now - Number(kept?.savedAt);
-      const maxAge = kept?.owner === 'browser' ? SIGNED_OUT_REVIEW_MAX_AGE_MS : KEPT_REVIEW_MAX_AGE_MS;
+      const signedIn = typeof kept?.owner === 'string' && kept.owner.startsWith('account:');
+      if (signedIn && kept.untilDone === true && Number.isFinite(age)) continue;
+      const maxAge = signedIn ? LEGACY_REVIEW_MAX_AGE_MS : SIGNED_OUT_REVIEW_MAX_AGE_MS;
       if (!(age >= 0 && age < maxAge)) store.removeItem(key);
     } catch {
       store.removeItem(key);
@@ -191,12 +193,13 @@ export const readKeptReview = (
   }
 };
 
-/** Keeps a review; `since` is when it was first kept, which its day counts from. */
+/** Keep signed-in work until submission or discard. Google return still identifies it by the first save. */
 export const writeKeptReview = (sessionSlug: string, owner: string, review: KeptInterviewReview, since: number) => {
   try {
     const store = storage();
     if (!store) return false;
-    store.setItem(keyFor(sessionSlug, owner), JSON.stringify({ v: 1, owner, savedAt: since, review }));
+    const untilDone = owner.startsWith('account:');
+    store.setItem(keyFor(sessionSlug, owner), JSON.stringify({ v: 1, owner, savedAt: since, untilDone, review }));
     return true;
   } catch {
     // A later edit, navigation or page hide can retry the save.

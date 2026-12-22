@@ -296,6 +296,15 @@ export const isWorkerCanonicalSessionConfig = (value: unknown): boolean => {
   return projection.profileValid && projection.isWorkerCanonical;
 };
 
+// Older Workers also accept a single co-admin and nested lists of addresses or members.
+export const sessionAdminAddresses = (value: unknown): string[] => {
+  if (Array.isArray(value)) return value.flatMap(sessionAdminAddresses);
+  if (typeof value === 'string') return value.trim() ? [value.trim()] : [];
+  if (!value || typeof value !== 'object') return [];
+  const { addresses, members } = asRecord(value);
+  return [...sessionAdminAddresses(addresses), ...sessionAdminAddresses(members)];
+};
+
 export type SessionAdmin = { address: string; role: 'registry' | 'original' | 'full' };
 
 /**
@@ -311,14 +320,12 @@ export const listSessionAdmins = (value: unknown): SessionAdmin[] => {
   }
   const seen = new Set<string>();
   const admins: SessionAdmin[] = [];
-  [config.adminAddress, ...(Array.isArray(config.adminAddresses) ? config.adminAddresses : [])].forEach(
-    (entry, index) => {
-      const address = named(entry);
-      if (!address || seen.has(address.toLowerCase())) return;
-      seen.add(address.toLowerCase());
-      admins.push({ address, role: index ? 'full' : 'original' });
-    },
-  );
+  [config.adminAddress, ...sessionAdminAddresses(config.adminAddresses)].forEach((entry, index) => {
+    const address = named(entry);
+    if (!address || seen.has(address.toLowerCase())) return;
+    seen.add(address.toLowerCase());
+    admins.push({ address, role: index ? 'full' : 'original' });
+  });
   return admins;
 };
 

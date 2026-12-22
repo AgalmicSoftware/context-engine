@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Modal, ModalBody } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
+import { buildCloudflareWorkerKeyTemplateUrl, workerNameOf } from '../Sessions/cloudflareTokenTemplate';
 import CETooltip from '../Shared/CETooltip';
 import dialogStyles from '../Shared/RecoveryKeyDialog.module.scss';
 import type { WorkerReleaseNote, WorkerReleaseTarget } from '../../domains/worker/workerUpdatePlan';
@@ -222,6 +223,7 @@ const AdminWorkerUpgradeDialog = ({
     return update();
   };
 
+  const workerName = workerNameOf(workerUrl);
   const back = direction === 'back';
   const working = step === 'working';
   return (
@@ -252,8 +254,8 @@ const AdminWorkerUpgradeDialog = ({
               </CETooltip>
             </p>
             {!back && changes.length > 0 && (
-              <>
-                <h3>{tr('What changes')}</h3>
+              <details>
+                <summary>{tr('What changes')}</summary>
                 {changes.map((note) => (
                   <div key={note.release}>
                     <strong>{note.release}</strong>
@@ -264,7 +266,7 @@ const AdminWorkerUpgradeDialog = ({
                     </ul>
                   </div>
                 ))}
-              </>
+              </details>
             )}
             {!back && earlier && (
               <p>
@@ -274,13 +276,27 @@ const AdminWorkerUpgradeDialog = ({
                 </a>
               </p>
             )}
+            {workerName && (
+              <p>
+                <a
+                  href={buildCloudflareWorkerKeyTemplateUrl({ workerName, access: 'edit' })}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {tr('Create edit token')}
+                </a>{' '}
+                {tr('Choose Specified Workers → {worker} → Editor. Set it to expire in 7 days.', {
+                  worker: workerName,
+                })}
+              </p>
+            )}
             <label htmlFor="ce-worker-upgrade-token">
               {tr('Cloudflare API token')}{' '}
               <FontAwesomeIcon icon={faQuestionCircle} id="ce-worker-upgrade-token-tip" tabIndex={0} />
             </label>
             <CETooltip placement="right" trigger="hover focus click" target="ce-worker-upgrade-token-tip">
               {tr(
-                'A token for the Cloudflare account that hosts this session, allowed to edit Workers Scripts. It goes to this session’s Worker for this update only and is not stored.',
+                'Use a token with Editor access to this Worker. The Worker uses it for this update without saving it.',
               )}
             </CETooltip>
             <input
@@ -328,7 +344,7 @@ const AdminWorkerUpgradeDialog = ({
         {step === 'confirm' && (
           <>
             <p>
-              {tr('The backup was saved as {name}. Choose that file to confirm it is on this device.', {
+              {tr('Choose the backup you just downloaded, {name}. Selecting the matching file starts the update.', {
                 name: backupFileName(sessionSlug),
               })}
             </p>

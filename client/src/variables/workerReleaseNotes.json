@@ -1,11 +1,22 @@
 [
   {
+    "release": "0.10.0",
+    "date": "2026-12-22",
+    "canGoBack": true,
+    "changes": [
+      "After a verified full backup, update the Worker to request that OpenAI not save new Responses API calls for drafts and file analysis. This does not remove past requests or change provider logging.",
+      "The website lets you add a full admin for backups, open Cloudflare to create an edit token and check stored content after updating.",
+      "The website keeps signed-in interview drafts until submission or discard and handles brief interruptions. These fixes also work with older Workers."
+    ]
+  },
+  {
     "release": "0.9.82",
     "date": "2026-12-22",
     "canGoBack": true,
     "changes": [
       "The privacy link has moved from beside Log in to the storage information under About → Functionality. Existing sessions need no Worker update."
-    ]
+    ],
+    "commit": "dea68875180a97eacd58eb14d42398f987823a7f"
   },
   {
     "release": "0.9.81",

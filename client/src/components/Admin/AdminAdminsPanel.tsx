@@ -1,11 +1,16 @@
 import { useState } from 'react';
-import { Modal, ModalBody } from 'reactstrap';
+import { Button, Input, Modal, ModalBody } from 'reactstrap';
+import { utils } from 'ethers';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCopy, faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
 import { MAX_RESULTS_ADMINS } from '@ce-shared/sessionConfigEdits.mjs';
 import CETooltip from '../Shared/CETooltip';
 import dialogStyles from '../Shared/RecoveryKeyDialog.module.scss';
-import { listSessionAdmins } from '../../utilities/session/sessionCapabilityProjection';
+import {
+  isSessionAdmin,
+  listSessionAdmins,
+  sessionAdminAddresses,
+} from '../../utilities/session/sessionCapabilityProjection';
 import { generateBlockieDataUrl } from '../../utilities/ui/blockieAvatars';
 import { getShortenedAddress } from '../../utilities/ui/displayHelpers.js';
 import { copyText } from '../../utilities/ui/copyText';
@@ -38,7 +43,7 @@ export const listConsoleAdmins = (config: unknown): Admin[] => {
 export const adminRolePatch = (config: unknown, address: string, to: Choice): Record<string, string[]> => {
   const record = (config || {}) as Record<string, unknown>;
   const who = lower(address);
-  const full = addressList(record.adminAddresses);
+  const full = sessionAdminAddresses(record.adminAddresses).map(lower);
   const results = addressList(record.resultsAdminAddresses);
   // Someone who already has the role is left as they are, in whichever lists name them.
   if (to === (full.includes(who) ? 'full' : results.includes(who) ? 'results' : 'none')) return {};
@@ -73,6 +78,70 @@ type Props = {
   takesResultsAdmins: boolean;
   /** Gives one admin a role; rejects with the reason when the Worker refuses. */
   onSave: (address: string, role: AdminRoleChoice) => Promise<void>;
+};
+
+type GrantProps = Pick<Props, 'sessionConfig' | 'account' | 'onSave'>;
+
+export const AddFullAdmin = ({ sessionConfig, account, onSave }: GrantProps) => {
+  const [address, setAddress] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [added, setAdded] = useState(false);
+  const valid = /^0x[0-9a-fA-F]{40}$/.test(address) && !/^0x0{40}$/.test(address) && utils.isAddress(address);
+  const known = valid && (lower(account) === lower(address) || isSessionAdmin(sessionConfig, address));
+  const save = async () => {
+    if (!valid || known || saving || added) return;
+    setSaving(true);
+    setProblem('');
+    try {
+      await onSave(lower(address), 'full');
+      setAdded(true);
+    } catch (error) {
+      setProblem(error instanceof Error && error.message ? error.message : tr('Saving it failed.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <section className={pageStyles.addAdmin}>
+      <label htmlFor="ce-admin-public-address">{tr('Context Engine address')}</label>
+      <Input
+        id="ce-admin-public-address"
+        type="textarea"
+        rows={2}
+        placeholder="0x…"
+        value={address}
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        disabled={saving}
+        aria-describedby="ce-admin-grant-info"
+        aria-invalid={!!address && !valid}
+        onChange={(event) => {
+          setAddress(event.target.value.trim());
+          setAdded(false);
+          setProblem('');
+        }}
+      />
+      <p id="ce-admin-grant-info" role="status">
+        {added
+          ? tr('Full admin added.')
+          : known
+            ? tr('Already a full admin.')
+            : address && !valid
+              ? tr('Enter a valid public address starting with 0x.')
+              : tr(
+                  'Full admins can read all answers, change settings and manage admins until removed. Adding an admin signs all participants out.',
+                )}
+      </p>
+      {problem && <p role="alert">{problem}</p>}
+      {!added && !known && (
+        <Button type="button" className={pageStyles.actionButton} disabled={!valid || saving} onClick={save}>
+          {saving ? tr('Saving…') : tr('Add full admin')}
+        </Button>
+      )}
+    </section>
+  );
 };
 
 const AdminAdminsPanel = ({ sessionConfig, account, canChange, takesResultsAdmins, onSave }: Props) => {
@@ -133,6 +202,12 @@ const AdminAdminsPanel = ({ sessionConfig, account, canChange, takesResultsAdmin
           )}
         </CETooltip>
       </div>
+      {canChange && (
+        <details className={pageStyles.workerTokens}>
+          <summary>{tr('Add an admin')}</summary>
+          <AddFullAdmin key={account} account={account} sessionConfig={sessionConfig} onSave={onSave} />
+        </details>
+      )}
       {admins.length ? (
         <table className={styles.adminTable}>
           <thead>

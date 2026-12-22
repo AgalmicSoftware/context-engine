@@ -122,6 +122,20 @@ it('requires the latest request, the same client and a fresh start time', () => 
   expect(takeGoogleTabReturn(expired, client)).toBeNull();
 });
 
+it('does not offer a timed-out return link for a different sign-in or an invalid destination', () => {
+  const state = start().searchParams.get('state')!;
+  const onTimeout = jest.fn();
+  const key = sessionStorage.key(0)!;
+  const saved = JSON.parse(sessionStorage.getItem(key)!);
+  jest.spyOn(Date, 'now').mockReturnValue(Date.now() + WAIT_MS);
+  expect(takeGoogleTabReturn('tab.' + '0'.repeat(64), client, onTimeout)).toBeNull();
+  expect(takeGoogleTabReturn(state, 'a-different-client', onTimeout)).toBeNull();
+  sessionStorage.setItem(key, JSON.stringify({ ...saved, destination: 'https://outside.test/' }));
+  expect(takeGoogleTabReturn(state, client, onTimeout)).toBeNull();
+  expect(onTimeout).not.toHaveBeenCalled();
+  expect(sessionStorage.length).toBe(0);
+});
+
 it.each(['https://outside.test/', '//outside.test', 'javascript:alert(1)', location.origin + GOOGLE_CALLBACK_PATH])(
   'fails closed with an invalid return URL %s',
   (url) => {
