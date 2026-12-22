@@ -12,6 +12,7 @@ assert(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(baseUrl).hostname), 
 const slug = 'library-workshop';
 const groupId = 'library-volunteers';
 const label = 'Library volunteers';
+const background = 'The library is planning a new reading space.';
 const prompt = 'How could we improve our library?';
 const correction = 'How could we improve our local library?';
 const registered = process.argv.includes('--directory');
@@ -24,8 +25,12 @@ const prepare = async (password) => {
     config.corsWorkerUrl = workerOrigin;
     config.sessionDirectory = registered ? 'link' : 'off';
     config.answerStore = 'coordinator-v1';
+    config.sessionContext = { paragraphs: [background] };
     config.interviewModeEnabled = true;
-    config.interviewMode = { enabled: true, researchEnabled: false, shareDraftChangesByDefault: false };
+    config.interviewMode = {
+      enabled: true, researchEnabled: false, shareDraftChangesByDefault: false,
+      openingMode: 'owner', openingPrompt: 'What brings you to the library?',
+    };
     config.questionIds = 'random';
     config.groupCreationPolicy = 'admin_only';
     config.sessionModeProfile.results.visibility = 'participant_aggregate';
@@ -65,6 +70,16 @@ const interceptCopy = () => {
 };
 
 const uploadsBy = (person) => person.browserRequests.filter(r => r.path === '/storage/upload' && r.method === 'POST');
+
+// Reading the group's context is independent of sharing older questions.
+async function readInvitedContext({ page, browserRequests }) {
+  const toggle = page.getByTestId('ce-demo-documents-toggle');
+  await toggle.click();
+  await page.getByTestId('ce-session-context').getByText(background, { exact: true }).waitFor();
+  assert(await page.getByTestId('ce-account-login-button').isVisible());
+  assert(!browserRequests.some(r => r.path === '/groups/join' || r.path === '/auth/login'));
+  await toggle.click();
+}
 
 // A kept review can predate the first edit. Sign in from Submit without
 // clicking the button again, then check the saved response as that participant.
@@ -164,6 +179,7 @@ async function visit(browser, viewport) {
   });
   assert(inset >= 12, 'The sign-in guidance should have space on both sides inside the card');
   assert.equal(await before.page.getByText(prompt, { exact: true }).count(), 0);
+  await readInvitedContext(before);
   await assertNoSidewaysScroll(before.page, 'Invite before sharing');
   await before.page.context().close();
   const uploads = () => requests[0].filter(r => r.path === '/storage/upload' && r.status === 200).length;
@@ -204,11 +220,13 @@ async function visit(browser, viewport) {
   await visitor.page.goto(session.sessionUrl);
   await visitor.page.getByTestId('ce-private-session-gate').waitFor();
   assert.equal(await visitor.page.getByText(prompt, { exact: true }).count(), 0);
+  assert.equal(await visitor.page.getByTestId('ce-demo-documents-toggle').count(), 0);
   await visitor.page.context().close();
   // Open the copied link in a completely new profile with no remembered Worker.
   const member = await open('member');
   await member.page.goto(link.href);
   await member.page.getByText(prompt, { exact: true }).first().waitFor();
+  await readInvitedContext(member);
   assert(!member.page.url().includes(password));
   if (registered) {
     assert(lookups.some(r => r.name === 'admin') && lookups.some(r => r.name === 'member'));
@@ -253,6 +271,7 @@ async function visit(browser, viewport) {
   otherLink.hash = 'groupInvite=' + encodeURIComponent('gp:' + otherPassword);
   await other.page.goto(otherLink.href);
   await other.page.getByTestId('ce-private-session-gate').waitFor();
+  assert.equal(await other.page.getByTestId('ce-demo-documents-toggle').count(), 0);
   assert.equal(await other.page.getByText(correction, { exact: true }).count(), 0);
   assert.equal(await other.page.getByText(prompt, { exact: true }).count(), 0);
   // Replace an existing password through the same UI as a returning admin.

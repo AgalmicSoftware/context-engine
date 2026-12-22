@@ -1,7 +1,11 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
-import { getWorkerSessionToken, WorkerSignInNeededError } from '../../utilities/worker/workerAuth';
+import {
+  getWorkerSessionToken,
+  getCachedWorkerSessionToken,
+  WorkerSignInNeededError,
+} from '../../utilities/worker/workerAuth';
 import WorkerGroupAutoJoin from './WorkerGroupAutoJoin';
 import { groupJoinForSubmit, pendingSubmitInvitation } from '../../domains/worker/workerGroupAutoJoinContext';
 import {
@@ -28,17 +32,21 @@ jest.mock('../../domains/worker/workerGroupSecrets', () => {
 const credentials = jest.mocked(buildWorkerGroupJoinCredentials);
 
 jest.mock('../../utilities/worker/workerAuth', () => {
-  const { WorkerSignInNeededError, isWorkerSignInNeededError } = jest.requireActual<
+  const { WorkerSignInNeededError, isWorkerSignInNeededError, subscribeWorkerSessionToken } = jest.requireActual<
     typeof import('../../utilities/worker/workerAuth')
   >('../../utilities/worker/workerAuth');
   return {
     WorkerSignInNeededError,
     isWorkerSignInNeededError,
+    subscribeWorkerSessionToken,
+    getCachedWorkerSessionToken: jest.fn(),
     getWorkerSessionToken: jest.fn(),
     noteWorkerAccessChanged: jest.fn(),
   };
 });
 const getToken = jest.mocked(getWorkerSessionToken);
+const cachedToken = jest.mocked(getCachedWorkerSessionToken);
+const notifySignIn = () => window.dispatchEvent(new Event('ce:worker-session-token'));
 const sessionId = '0x11111111111111111111111111111111';
 const account = '0x0000000000000000000000000000000000000001';
 const group = {
@@ -106,6 +114,7 @@ describe('WorkerGroupAutoJoin', () => {
       '/session/alpha?joinGroup=participants-2026&view=questions#questions',
     );
     getToken.mockReset().mockResolvedValue('test-token');
+    cachedToken.mockReset().mockResolvedValue('');
     fetchMock = jest.fn(async (input: RequestInfo | URL) => {
       if (String(input).includes('/groups/list')) return response({ groups: [group] });
       if (String(input).includes('/groups/my-memberships')) return response({ memberships: [] });
@@ -662,6 +671,94 @@ describe('WorkerGroupAutoJoin', () => {
     expect(screen.getByText('Joined Participants 2026.')).toBeInTheDocument();
   });
 
+  it('joins without another press when the saved-answer read signs in to this session', async () => {
+    getToken.mockRejectedValueOnce(new WorkerSignInNeededError());
+    render(<WorkerGroupAutoJoin {...props} />);
+    await flush();
+    expect(screen.getByRole('button', { name: /^Sign in to join / })).toBeInTheDocument();
+    // A sign-in elsewhere in the tab doesn't make this invitation ready.
+    notifySignIn();
+    await flush();
+    expect(getToken).toHaveBeenCalledTimes(1);
+    expect(joins()).toHaveLength(0);
+
+    cachedToken.mockResolvedValue('ready-token');
+    notifySignIn();
+    notifySignIn();
+    await flush();
+    expect(cachedToken).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionSlug: props.sessionSlug,
+        sessionConfig: config,
+        workerUrl: config.corsWorkerUrl,
+        context: expect.objectContaining({ account }),
+      }),
+    );
+    expect(getToken).toHaveBeenCalledTimes(1);
+    expect(joins()).toHaveLength(1);
+    expect(new Headers(joins()[0][1]?.headers).get('Authorization')).toBe('Bearer ready-token');
+    expect(screen.queryByRole('button', { name: /^Sign in to join / })).toBeNull();
+    expect(screen.getByText('Joined Participants 2026.')).toBeInTheDocument();
+    expect(readPendingAutoJoin()).toBeNull();
+  });
+
+  it('catches a sign-in already completed by the time the quiet attempt asks for a press', async () => {
+    getToken.mockRejectedValueOnce(new WorkerSignInNeededError());
+    cachedToken.mockResolvedValue('ready-token');
+    render(<WorkerGroupAutoJoin {...props} />);
+    await flush();
+    expect(joins()).toHaveLength(1);
+    expect(screen.getByText('Joined Participants 2026.')).toBeInTheDocument();
+  });
+
+  it('shares the join with Submit when sign-in finishes at the same time', async () => {
+    getToken.mockRejectedValueOnce(new WorkerSignInNeededError());
+    render(<WorkerGroupAutoJoin {...props} />);
+    await flush();
+    const key = pendingSubmitInvitation(props.sessionSlug);
+    cachedToken.mockResolvedValue('ready-token');
+    notifySignIn();
+    const submission = groupJoinForSubmit(props, key);
+    await flush();
+    expect(await submission).toBe(true);
+    expect(await groupJoinForSubmit(props, key)).toBe(true);
+    expect(joins()).toHaveLength(1);
+  });
+
+  it('does not resume an invitation cancelled while the session sign-in finishes', async () => {
+    getToken.mockRejectedValueOnce(new WorkerSignInNeededError());
+    render(<WorkerGroupAutoJoin {...props} />);
+    await flush();
+    cachedToken.mockResolvedValue('ready-token');
+    notifySignIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel auto-join' }));
+    await flush();
+    notifySignIn();
+    await flush();
+    expect(getToken).toHaveBeenCalledTimes(1);
+    expect(joins()).toHaveLength(0);
+  });
+
+  it('ignores a late session sign-in for the previous account', async () => {
+    getToken.mockRejectedValue(new WorkerSignInNeededError());
+    const { rerender } = render(<WorkerGroupAutoJoin {...props} />);
+    await flush();
+    let finish = (_token: string) => {};
+    cachedToken.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    notifySignIn();
+    rerender(<WorkerGroupAutoJoin {...props} account="0x0000000000000000000000000000000000000002" />);
+    await flush();
+    finish('previous-account-token');
+    await flush();
+    expect(joins()).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /^Sign in to join / })).toBeInTheDocument();
+  });
+
   it.each(['joined', 'cancelled', 'failed', 'changed'])(
     'binds a delayed Submit to its original invitation when %s',
     async (outcome) => {
@@ -684,8 +781,11 @@ describe('WorkerGroupAutoJoin', () => {
     },
   );
 
-  it('lets Submit wait for the same account’s invitation when the saved-answer read signed in first', async () => {
-    getToken.mockRejectedValueOnce(new WorkerSignInNeededError());
+  it('asks once on Submit for a returning passkey when public answers needed no sign-in', async () => {
+    getToken.mockImplementation(async (options) => {
+      if (!options?.prompt) throw new WorkerSignInNeededError();
+      return 'unlocked-on-submit';
+    });
     render(<WorkerGroupAutoJoin {...props} />);
     await flush();
     expect(joins()).toHaveLength(0);
@@ -701,7 +801,7 @@ describe('WorkerGroupAutoJoin', () => {
     expect(await second).toBe(true);
     expect(groupJoinForSubmit(props)).toBeNull();
     expect(joins()).toHaveLength(1);
-    expect(getToken).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: false }));
+    expect(getToken.mock.calls.map(([options]) => options?.prompt)).toEqual([false, true]);
   });
 
   it('releases a waiting submission when the join is cancelled during sign-in', async () => {

@@ -6332,6 +6332,7 @@
   "Your answers and files are in until you say otherwise. Untick “Session Agent may use my answers and files” in the Context section, beside the Session Agent button.": "Suas respostas e arquivos ficam incluídos até você dizer o contrário. Desmarque “O Session Agent pode usar minhas respostas e arquivos” na seção Contexto, ao lado do botão Session Agent.",
   "Your answers are here": "Suas respostas estão aqui",
   "Your answers are submitted.": "Suas respostas foram enviadas.",
+  "Your answers changed. Press Submit again.": "Suas respostas mudaram. Pressione Enviar de novo.",
   "Your answers to this survey are changing elsewhere. Please retry submission.": "Suas respostas a este questionário estão sendo alteradas em outro lugar. Tente enviar de novo.",
   "Your answers were saved, but the AI draft text kept for admins could not be updated.": "Suas respostas foram salvas, mas não foi possível atualizar o texto dos rascunhos de IA guardado para os admins.",
   "Your app session has been cleared, but disconnecting the saved wallet failed.": "Sua sessão no app foi apagada, mas não foi possível desconectar a carteira salva.",

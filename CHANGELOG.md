@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.80] - 2026-12-21
+
+- The group invite notice clears after you sign in and join. If a returning participant needs to unlock a passkey, pressing **Submit** finishes joining before sending the answers.
+- If you edit an answer while the app checks saved answers, it keeps the edit and asks you to press **Submit** again.
+- After Google sign-in, a pending submission waits for the original session’s settings. Changing accounts or leaving the form cancels it.
+
 ## [0.9.79] - 2026-12-21
 
 - Pressing **Submit** in **All questions** now returns you to the list after Google sign-in in the same tab and sends your answers without a second press.

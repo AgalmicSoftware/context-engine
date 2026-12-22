@@ -7141,6 +7141,11 @@ $pile-card-height: 400px;
   margin: 0.75rem 0 0;
   color: var(--ce-status-error);
   overflow-wrap: anywhere;
+
+  // The desktop card starts below the top of its fixed-height container.
+  @media (min-width: 769px) {
+    margin-top: calc(var(--pile-card-top-offset) + 0.75rem);
+  }
 }
 
 .answerTooLongNotice {

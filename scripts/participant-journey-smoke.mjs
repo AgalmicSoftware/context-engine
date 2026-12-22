@@ -212,6 +212,42 @@ const submitAsGuest = async (browser, session, questions, engineName, phone, inv
   console.log(`[${engineName}] Submitted all ${stored.items.length} guest answers on one press.`);
 };
 
+// A new tab knows the returning participant, but reading public answers
+// doesn't unlock their passkey. Submit must finish joining before upload.
+const submitAsReturningInvitee = async (browser, engineName, phone) => {
+  const session = createJourneySession({
+    baseUrl, slug: 'public-answers',
+    configure: (config) => {
+      config.sessionModeProfile.results.visibility = 'public_full_if_storage_public';
+      return config;
+    },
+  });
+  await session.seedQuestion(typedQuestions[0]);
+  await session.seedQuestion({ type: 'binary', prompt: 'Local services should open later.' });
+  const code = 'c3d4e5f6'.repeat(4);
+  const groupId = await session.createCodeGroup({ groupId: 'club', label: 'Club', description: 'Local club.', codes: [code] });
+  const fixture = passkeyFixture(`returning-${engineName}`);
+  const { context, browserRequests } = await openPersonContext(browser, session, { fixture, ...phone });
+  const first = await context.newPage();
+  await first.goto(session.sessionUrl);
+  await activeCard(first).waitFor();
+  await createPasskey(first, fixture.wallet);
+  await first.close();
+
+  const page = await context.newPage();
+  await page.goto(`${session.sessionUrl}&joinGroup=${groupId}#groupInvite=${code}`);
+  await page.getByRole('button', { name: /^Sign in to join/ }).waitFor();
+  await answerOnCard.binary(page);
+  await submitButton(page).click();
+  await page.getByTestId('ce-survey-submitted-indicator').first().waitFor();
+  const writes = browserRequests.filter(r => r.method === 'POST' && ['/groups/join', '/storage/upload'].includes(r.path));
+  assert.deepEqual(writes.map(r => [r.path, r.status]), [['/groups/join', 200], ['/storage/upload', 200]]);
+  assert.deepEqual(await session.groupsOf(fixture.wallet), [groupId]);
+  assertNoHiddenFaults(session, browserRequests, 'Returning invitee');
+  await context.close();
+  console.log(`[${engineName}] Joined the group and submitted on one press with public answers.`);
+};
+
 const runJourney = async (engineName, phoneName) => {
   const label = `${engineName} ${phoneName}`;
   const session = createJourneySession({ baseUrl, slug: `journey-${engineName}` });
@@ -286,6 +322,9 @@ const runJourney = async (engineName, phoneName) => {
     const deadline = Date.now() + 15000;
     while (!(await joined()).includes(groupId) && Date.now() < deadline) await page.waitForTimeout(200);
     assert.deepEqual(await joined(), [groupId], 'The invite link joined its group once the person signed in');
+    await page.getByTestId('ce-session-worker-group-auto-join')
+      .getByRole('button', { name: /^Sign in to join / }).waitFor({ state: 'hidden' });
+    assert.equal(browserRequests.filter(r => r.path === '/groups/join' && r.method === 'POST').length, 1);
     assert.equal(new URL(page.url()).hash.includes(inviteCode), false, 'The code leaves the address bar');
     console.log(`[${label}] Joined the invite link's group.`);
 
@@ -328,6 +367,10 @@ const runJourney = async (engineName, phoneName) => {
     assert.ok(await sawCount, `Submit never showed its count ("Saving n of ${TOTAL}")`);
     const partialError = page.getByText(/Some answers didn't save \(/);
     await partialError.waitFor();
+    // On desktop a card extends below its container and can cover the retry message.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await assertReachable(partialError, 'The failed Submit notice');
+    await page.setViewportSize(phone.viewport);
     // An outage stops the Submit: the answers already on their way finish, and the rest wait for the retry.
     const firstWave = net.responseUploads.length;
     const savedFirst = net.responseUploads.filter(({ status }) => status === 200).length;
@@ -408,6 +451,7 @@ const runJourney = async (engineName, phoneName) => {
     assertNoHiddenFaults(session, browserRequests, 'The visit');
     await page.screenshot({ path: `${outputDir}/${engineName}-${phoneName}-end.png` });
     await submitAsGuest(browser, session, questions, engineName, phone, inviteUrl(guestCode), groupId);
+    if (!withLoginFile) await submitAsReturningInvitee(browser, engineName, phone);
   } catch (error) {
     if (page) await page.screenshot({ path: `${outputDir}/${engineName}-${phoneName}-failure.png` }).catch(() => {});
     error.message = `[${label}] ${error.message}`;

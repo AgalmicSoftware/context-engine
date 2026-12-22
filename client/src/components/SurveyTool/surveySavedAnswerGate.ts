@@ -251,13 +251,23 @@ export const readOwnAnswersBeforeUpload = async (
 ): Promise<OwnAnswerReadOutcome> => {
   const token = readActiveSubmitContextToken(engine);
   const revision = engine._answerEditRevision;
-  const isCurrent = () =>
-    engine._isMounted !== false &&
-    !signal.aborted &&
-    revision === engine._answerEditRevision &&
-    token === readActiveSubmitContextToken(engine);
   const questionIds = listQuestionIds();
   const limit = new AbortController();
+  engine._submitSavedAnswerRead = limit;
+  // An edit cancels just this read. Don't carry the notice into another
+  // session, account or a later Submit.
+  const interruption = (): OwnAnswerReadOutcome | null => {
+    if (
+      engine._isMounted === false ||
+      signal.aborted ||
+      engine._submitSavedAnswerRead !== limit ||
+      token !== readActiveSubmitContextToken(engine)
+    )
+      return { status: 'stale' };
+    if (revision !== engine._answerEditRevision)
+      return { status: 'pending', message: tr('Your answers changed. Press Submit again.') };
+    return null;
+  };
   const stop = () => limit.abort(signal.reason);
   signal.addEventListener('abort', stop, { once: true });
   let timedOut = false;
@@ -269,7 +279,8 @@ export const readOwnAnswersBeforeUpload = async (
     // A capped public listing cannot prove that a blank answer is new. The
     // strict own read covers all submitted fields and preserves edits.
     const saved = await untilAborted(loadSessionInterviewOwnAnswers(engine, questionIds, limit.signal), limit.signal);
-    if (!isCurrent()) return { status: 'stale' };
+    const stopped = interruption();
+    if (stopped) return stopped;
     if (saved === null || listQuestionIds().some((id) => !questionIds.includes(id))) {
       return {
         status: 'pending',
@@ -278,7 +289,8 @@ export const readOwnAnswersBeforeUpload = async (
     }
     return { status: 'ready' };
   } catch (error) {
-    if (!isCurrent()) return { status: 'stale' };
+    const stopped = interruption();
+    if (stopped) return stopped;
     // A login file that is due again says so in its own words, which the Submit knows it by.
     if (isLoginFileDueError(error)) return { status: 'failed', message: String((error as Error).message) };
     return {
@@ -290,6 +302,7 @@ export const readOwnAnswersBeforeUpload = async (
         : tr('Could not load your saved answers. Try Submit again to retry.'),
     };
   } finally {
+    if (engine._submitSavedAnswerRead === limit) engine._submitSavedAnswerRead = null;
     clearTimeout(timer);
     signal.removeEventListener('abort', stop);
   }

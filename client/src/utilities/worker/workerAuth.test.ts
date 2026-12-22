@@ -32,6 +32,12 @@ import { isSignInRequestFailure } from './coordinatorRetry';
 import { getCorsProxyUrlOrThrow } from './corsProxy.js';
 import { invalidateClientAuthGeneration } from '../session/clientAuthGeneration';
 import {
+  AGENT_LINK_PROVIDER,
+  forgetAgentLinkAccount,
+  holdAgentLinkAccount,
+  setAgentLinkRenewer,
+} from '../session/agentLinkAccount';
+import {
   markWorkerCanonicalSessionBootstrapVerified,
   upsertWorkerCanonicalSessionBootstrap,
 } from '../session/sessionWorkerConfigCache.js';
@@ -652,6 +658,37 @@ describe('workerAuth canonical session resolution', () => {
       }),
     ).rejects.toThrow('The session is busy. Try signing in again in a moment.');
     expect(fetchRuntime.fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('notifies pending invitations when an agent-linked account renews through its passkey', async () => {
+    const workerUrl = 'https://worker.example';
+    const sessionSlug = 'salon';
+    const options = {
+      sessionConfig: { slug: sessionSlug, sessionIdHex: CANONICAL_SESSION_ID },
+      workerUrl,
+      context: { account: TEST_ADDRESS, providerLike: AGENT_LINK_PROVIDER },
+    };
+    holdAgentLinkAccount({
+      address: TEST_ADDRESS,
+      passkey: NEXT_TEST_ADDRESS,
+      sessionId: CANONICAL_SESSION_ID,
+      sessionSlug,
+      workerUrl,
+      via: 'passkey_link',
+    });
+    setAgentLinkRenewer(async () => ({ token: 'renewed', exp: Math.floor(Date.now() / 1000) + 3600 }));
+    const heard = jest.fn(() => getCachedWorkerSessionToken(options));
+    const stop = subscribeWorkerSessionToken(heard);
+    try {
+      await expect(getWorkerSessionToken(options)).resolves.toBe('renewed');
+      await expect(getWorkerSessionToken(options)).resolves.toBe('renewed');
+      expect(heard).toHaveBeenCalledTimes(1);
+      await expect(heard.mock.results[0].value).resolves.toBe('renewed');
+    } finally {
+      stop();
+      setAgentLinkRenewer(null);
+      forgetAgentLinkAccount();
+    }
   });
 
   it('says whether a Worker token is already held, without asking anyone to sign', async () => {

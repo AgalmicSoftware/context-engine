@@ -387,6 +387,40 @@ describe.each(['pile', 'all questions'])('Submit before login in %s', (mode) => 
     expect(h.submitResponses).not.toHaveBeenCalled();
   });
 
+  it('keeps an edit made during the saved-answer check and asks for a new Submit', async () => {
+    const h = await fixture();
+    const current = mode === 'pile' ? h.engine : h.editor;
+    await (mode === 'pile' ? h.mount() : h.mountEditor());
+    await act(async () => current().handleAnswer(0, FREEFORM_QID, 'First'));
+    const list = storageClient.listSessionStorageRefsPage;
+    const read = list.getMockImplementation();
+    let checking = false;
+    let release;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    list.mockImplementation(async (options) => {
+      if (options.ownResponses) {
+        checking = true;
+        await gate;
+      }
+      return read(options);
+    });
+    await h.click();
+    await waitFor(() => expect(checking).toBe(true));
+    await act(async () => current().handleAnswer(0, FREEFORM_QID, 'First, longer'));
+    try {
+      await waitFor(() => expect(current().state.submissionError).toMatch(/answers changed.*Submit again/i));
+      expect(document.body.textContent).toMatch(/answers changed.*Submit again/i);
+      expect(h.submitResponses).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => release());
+    }
+    await h.click();
+    await waitFor(() => expect(h.submitResponses).toHaveBeenCalledTimes(1));
+    expect(h.savedRows(FREEFORM_QID).map((row) => row.answer.value)).toEqual(['First, longer']);
+  });
+
   it('does not transfer a pending request to a different signed-in account', async () => {
     const h = await begin();
     await act(async () => h.rerender({ ...signIn, loginModalToggled: true }));
@@ -395,7 +429,15 @@ describe.each(['pile', 'all questions'])('Submit before login in %s', (mode) => 
     expect(h.submitResponses).not.toHaveBeenCalled();
   });
 
-  it('resumes only once across a same-tab Google sign-in', async () => {
+  it.each([
+    'ready',
+    'delayed',
+    'different worker',
+    'signed out',
+    'different account',
+    'different session',
+    'different question',
+  ])('resumes a Google return only once for the original session and account (%s)', async (settings) => {
     const h = await begin();
     // Opening All questions from a card leaves the session URL unchanged.
     // Closing Raw Results and going back to cards can leave its path in it.
@@ -418,12 +460,39 @@ describe.each(['pile', 'all questions'])('Submit before login in %s', (mode) => 
     expect(destination.pathname).toBe(mode === 'pile' ? base : list);
     expect(destination.searchParams.get('joinGroup')).toBe('north');
     rememberGoogleTabReturn(request, OWNER);
-    const open = () => (destination.pathname === list ? h.mountEditor(signIn) : h.mount(signIn));
-    await open();
+    const open = destination.pathname === list ? h.mountEditor : h.mount;
+    if (settings === 'ready') await open(signIn);
+    else {
+      await open({ ...signIn, sessionConfig: null });
+      expect(h.submitResponses).not.toHaveBeenCalled();
+      const changed = {
+        'different worker': { sessionConfig: { ...CONFIG, corsWorkerUrl: 'https://other.example' } },
+        'signed out': { account: '', loginComplete: false },
+        'different account': { account: '0x' + 'd'.repeat(40) },
+        'different session': { sessionSlug: 'another', activeSessionSlug: 'another' },
+        'different question': { questionID: 'another-question' },
+      }[settings];
+      if (changed) {
+        await act(async () => h.rerender(changed));
+        await act(async () =>
+          h.rerender({
+            ...signIn,
+            sessionConfig: CONFIG,
+            sessionSlug: SLUG,
+            activeSessionSlug: SLUG,
+            questionID: undefined,
+          }),
+        );
+        await settle();
+        expect(h.submitResponses).not.toHaveBeenCalled();
+        return;
+      }
+      await act(async () => h.rerender({ sessionConfig: CONFIG }));
+    }
     await waitFor(() => expect(h.submitResponses).toHaveBeenCalledTimes(1));
     expect(h.savedRows(FREEFORM_QID).map((row) => row.answer.value)).toEqual(['Typed before login']);
     h.unmount();
-    await open();
+    await open(signIn);
     expect(h.submitResponses).toHaveBeenCalledTimes(1);
   });
 });
