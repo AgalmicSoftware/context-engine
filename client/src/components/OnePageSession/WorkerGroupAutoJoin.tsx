@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { finishWorkerGroupAutoJoin, canAutoJoinWorkerGroup } from '../../domains/worker/workerGroupAutoJoin';
 import { workerSignInProblem } from '../../utilities/worker/workerSignInProblem';
-import { isWorkerSignInNeededError } from '../../utilities/worker/workerAuth.js';
+import {
+  getCachedWorkerSessionToken,
+  isWorkerSignInNeededError,
+  subscribeWorkerSessionToken,
+} from '../../utilities/worker/workerAuth.js';
 import {
   resolveWorkerGroupAutoJoinContext,
   trackGroupJoinForSubmit,
@@ -148,25 +152,27 @@ function AutoJoinIntent({
       clearPendingAutoJoin(intent);
       finishWorkerGroupAutoJoin(sessionSlug, groupId, sessionId, token);
     };
-    setProgress({ phase: 'loading', message: tr('Preparing to join group…') });
     const asked = retry > 0 && pressedFor.current === account;
-    const join = async () => {
+    const signIn = {
+      sessionConfig: configRef.current,
+      sessionSlug,
+      workerUrl,
+      context: { account, providerLike: props.provider, chainId },
+    };
+    const join = async (prompt: boolean, cachedToken?: string) => {
+      setProgress({ phase: 'loading', message: tr('Preparing to join group…') });
       try {
         const { getWorkerSessionToken, isPrivateSessionRefusal, joinWorkerGroup, loadWorkerGroupOverview } =
           await import('../../domains/worker/workerGroupPorts');
         if (!active) return;
         // On opening the page it signs in only if that asks nothing; a press for this account may ask.
-        const credentialToken = await getWorkerSessionToken({
-          sessionConfig: configRef.current,
-          sessionSlug,
-          workerUrl,
-          context: { account, providerLike: props.provider, chainId },
-          prompt: asked,
-        }).catch((error: unknown) => {
-          // Only the quiet try waits for a press; one that asked reports what went wrong, as before.
-          if (!asked && isWorkerSignInNeededError(error)) throw error;
-          throw new Error(workerSignInProblem(error));
-        });
+        const credentialToken =
+          cachedToken ||
+          (await getWorkerSessionToken({ ...signIn, prompt }).catch((error: unknown) => {
+            // Only the quiet try waits for a press; one that asked reports what went wrong, as before.
+            if (!prompt && isWorkerSignInNeededError(error)) throw error;
+            throw new Error(workerSignInProblem(error));
+          }));
         if (!active) return;
         const request = { workerUrl, credentialToken, sessionId, sessionSlug };
         // A private session lists its groups only to those its rule admits; anyone else joins by the link's id.
@@ -221,32 +227,51 @@ function AutoJoinIntent({
         if (isWorkerSignInNeededError(error)) return 'signIn';
       }
     };
-    const attempt = join();
-    let result: Promise<boolean> | undefined;
-    const waitForJoin = async () => {
-      // The saved-answer read may have signed in since the quiet try. Reuse
-      // that sign-in once without prompting or starting a duplicate join.
-      if ((await attempt) === 'signIn' && active) await join();
-      untrack(completedAccountRef.current === account);
-      return completedAccountRef.current === account;
+    let stopListening: (() => void) | undefined;
+    let pending: Promise<boolean> | undefined;
+    // The notification covers the whole tab. Only resume for this account and session.
+    const resume = async () => {
+      const cached = await getCachedWorkerSessionToken(signIn);
+      if (active && cached) void ensureJoined(false, cached);
+    };
+    // Sign-in and Submit can arrive together. Both wait for the same join.
+    const ensureJoined = (prompt: boolean, cachedToken?: string): Promise<boolean> => {
+      if (pending) return pending;
+      stopListening?.();
+      pending = join(prompt, cachedToken).then((status) => {
+        const joined = completedAccountRef.current === account;
+        if (active && status === 'signIn') {
+          pending = undefined;
+          stopListening = subscribeWorkerSessionToken(resume);
+          // The saved-answer read may have signed in just before we subscribed.
+          void resume();
+        } else {
+          untrack(joined);
+        }
+        return joined;
+      });
+      return pending;
     };
     const cancelled = new Promise<boolean>((resolve) => {
       cancelRef.current = () => {
         active = false;
+        stopListening?.();
         untrack(completedAccountRef.current === account);
         resolve(completedAccountRef.current === account);
       };
     });
+    const firstAttempt = ensureJoined(asked);
+    const waitForJoin = async () => {
+      await firstAttempt;
+      // A returning passkey may still need a prompt when reading public
+      // answers required none. Submit is an explicit press for this account.
+      return active ? ensureJoined(true) : completedAccountRef.current === account;
+    };
     const untrack = trackGroupJoinForSubmit({
       key: autoJoinIntentKey(intent),
       context: { sessionSlug, sessionId, workerUrl, chainId },
       account,
-      wait: () => (result ??= Promise.race([waitForJoin(), cancelled])),
-    });
-    // Once the join settles, an independent Submit uses the normal session
-    // rules. A quiet sign-in can still be waiting on the saved-answer read.
-    void attempt.then((status) => {
-      if (status !== 'signIn') untrack(completedAccountRef.current === account);
+      wait: () => Promise.race([waitForJoin(), cancelled]),
     });
     return cancelRef.current;
   }, [

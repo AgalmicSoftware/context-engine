@@ -6222,6 +6222,7 @@
   "Your answers and files are in until you say otherwise. Untick “Session Agent may use my answers and files” in the Context section, beside the Session Agent button.": "따로 설정하지 않으면 내 응답과 파일이 포함됩니다. ‘컨텍스트’ 섹션의 Session Agent 버튼 옆에 있는 ‘Session Agent가 내 응답과 파일을 사용할 수 있음’의 체크를 해제하세요.",
   "Your answers are here": "응답이 도착했습니다",
   "Your answers are submitted.": "응답을 제출했습니다.",
+  "Your answers changed. Press Submit again.": "응답이 변경되었습니다. ‘제출’을 다시 누르세요.",
   "Your answers to this survey are changing elsewhere. Please retry submission.": "이 설문에 대한 내 응답이 다른 곳에서 변경되고 있습니다. 다시 제출하세요.",
   "Your answers were saved, but the AI draft text kept for admins could not be updated.": "응답은 저장되었지만, 관리자를 위해 보관하는 AI 초안 텍스트를 업데이트하지 못했습니다.",
   "Your app session has been cleared, but disconnecting the saved wallet failed.": "앱 세션은 지워졌지만, 저장된 지갑의 연결을 해제하지 못했습니다.",

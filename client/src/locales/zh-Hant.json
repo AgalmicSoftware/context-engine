@@ -6222,6 +6222,7 @@
   "Your answers and files are in until you say otherwise. Untick “Session Agent may use my answers and files” in the Context section, beside the Session Agent button.": "除非你另行設定，否則你的回答與檔案都會被納入。請在「背景資料」區段的 Session Agent 按鈕旁，取消勾選「允許 Session Agent 使用我的回答與檔案」。",
   "Your answers are here": "你的回答已匯入",
   "Your answers are submitted.": "你的回答已送出。",
+  "Your answers changed. Press Submit again.": "你的回答已變更。請再按一次「送出」。",
   "Your answers to this survey are changing elsewhere. Please retry submission.": "你對這份問卷的回答正在其他地方變更。請重新送出。",
   "Your answers were saved, but the AI draft text kept for admins could not be updated.": "你的回答已儲存，但為管理員保留的 AI 草稿文字無法更新。",
   "Your app session has been cleared, but disconnecting the saved wallet failed.": "已清除你在應用程式中的登入狀態，但無法中斷已儲存錢包的連線。",

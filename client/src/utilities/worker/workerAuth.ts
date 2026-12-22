@@ -780,6 +780,10 @@ const readCachedWorkerSessionToken = ({
 
 const WORKER_SESSION_TOKEN_EVENT = 'ce:worker-session-token';
 
+const notifyWorkerSessionToken = () => {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(WORKER_SESSION_TOKEN_EVENT));
+};
+
 /** Hears each new Worker token, as what someone may read can widen once the Worker knows who they are. */
 export const subscribeWorkerSessionToken = (listener: () => void): (() => void) => {
   window.addEventListener(WORKER_SESSION_TOKEN_EVENT, listener);
@@ -856,6 +860,7 @@ export const getWorkerSessionToken = async ({
       storageKey,
       buildTokenCacheEnvelope({ ...renewed, workerUrl: resolvedWorkerUrl, sessionId, sessionSlug: slug, address }),
     );
+    notifyWorkerSessionToken();
     return renewed.token;
   }
 
@@ -1015,7 +1020,7 @@ export const getWorkerSessionToken = async ({
         address,
       }),
     );
-    if (typeof window !== 'undefined') window.dispatchEvent(new Event(WORKER_SESSION_TOKEN_EVENT));
+    notifyWorkerSessionToken();
     // An access change during sign-in may postdate the scopes this token holds.
     if (requestAccessEpoch === workerAccessEpoch && Date.now() - workerAccessChangedAtMs >= ACCESS_CHANGE_SETTLE_MS) {
       tokensIssuedForCurrentAccess.add(loginData.token);

@@ -1,7 +1,16 @@
 [
   {
+    "release": "0.9.80",
+    "date": "2026-12-21",
+    "canGoBack": true,
+    "changes": [
+      "Invited participants finish joining before their answers are sent. Submit waits for session settings after Google sign-in and asks again if an answer changes during loading. Existing sessions need no Worker update."
+    ]
+  },
+  {
     "release": "0.9.79",
     "date": "2026-12-21",
+    "commit": "712204d67684037a11f0351869dd99a7cd718564",
     "canGoBack": true,
     "changes": [
       "Submit from All questions now sends your answers when Google sign-in returns in the same tab. Existing sessions need no Worker update."

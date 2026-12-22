@@ -6277,6 +6277,7 @@
   "Your answers and files are in until you say otherwise. Untick “Session Agent may use my answers and files” in the Context section, beside the Session Agent button.": "जब तक आप मना न करें, आपके उत्तर और फ़ाइलें शामिल रहती हैं। संदर्भ अनुभाग में, Session Agent बटन के पास, “Session Agent मेरे उत्तर और फ़ाइलें इस्तेमाल कर सकता है” से टिक हटा दें।",
   "Your answers are here": "आपके उत्तर यहाँ हैं",
   "Your answers are submitted.": "आपके उत्तर जमा हो गए हैं।",
+  "Your answers changed. Press Submit again.": "आपके उत्तर बदल गए हैं। फिर से “जमा करें” दबाएँ।",
   "Your answers to this survey are changing elsewhere. Please retry submission.": "इस सर्वेक्षण के आपके उत्तर कहीं और बदल रहे हैं। फिर से जमा करके देखें।",
   "Your answers were saved, but the AI draft text kept for admins could not be updated.": "आपके उत्तर सहेजे गए, लेकिन एडमिन के लिए रखा गया AI ड्राफ़्ट टेक्स्ट अपडेट नहीं हो सका।",
   "Your app session has been cleared, but disconnecting the saved wallet failed.": "आपका ऐप सत्र साफ़ कर दिया गया है, लेकिन सहेजा गया वॉलेट डिस्कनेक्ट नहीं हो सका।",

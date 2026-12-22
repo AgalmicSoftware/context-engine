@@ -45,7 +45,7 @@ export const createSurveyQuestionsResponseEditingRuntime = (
 
   const noteEdit = (questionId?: string) => {
     inst._pendingLoginSubmit = null;
-    inst._pileOwnAnswersSubmitController?.abort();
+    inst._submitSavedAnswerRead?.abort();
     inst._answerEditRevision = (inst._answerEditRevision || 0) + 1;
     if (questionId) inst._draftDirtyQids?.add(questionId);
     context.invalidateDiffCaches();

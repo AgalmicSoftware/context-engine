@@ -6222,6 +6222,7 @@
   "Your answers and files are in until you say otherwise. Untick “Session Agent may use my answers and files” in the Context section, beside the Session Agent button.": "คำตอบและไฟล์ของคุณจะถูกรวมไว้จนกว่าคุณจะเปลี่ยน ยกเลิกการเลือก “Session Agent ใช้คำตอบและไฟล์ของฉันได้” ในส่วนบริบท ข้างปุ่ม Session Agent",
   "Your answers are here": "คำตอบของคุณอยู่ที่นี่แล้ว",
   "Your answers are submitted.": "ส่งคำตอบของคุณแล้ว",
+  "Your answers changed. Press Submit again.": "คำตอบของคุณเปลี่ยนไป กด “ส่ง” อีกครั้ง",
   "Your answers to this survey are changing elsewhere. Please retry submission.": "คำตอบของคุณในแบบสำรวจนี้กำลังถูกเปลี่ยนจากที่อื่น ลองส่งอีกครั้ง",
   "Your answers were saved, but the AI draft text kept for admins could not be updated.": "บันทึกคำตอบของคุณแล้ว แต่อัปเดตข้อความร่างของ AI ที่เก็บไว้ให้ผู้ดูแลไม่ได้",
   "Your app session has been cleared, but disconnecting the saved wallet failed.": "ล้างเซสชันของแอปแล้ว แต่ยกเลิกการเชื่อมต่อวอลเล็ตที่บันทึกไว้ไม่สำเร็จ",

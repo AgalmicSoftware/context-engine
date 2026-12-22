@@ -11,7 +11,7 @@ type PendingSubmit = {
   opened: boolean;
   invitation?: string;
   account?: string;
-  returning?: { account: string; started: number };
+  returning?: { account: string; started: number; loadingContext?: string };
 };
 
 const contextFor = ({ props }: SurveyQuestionsRuntimeEngine) =>
@@ -86,19 +86,28 @@ export const resumeSubmitAfterLogin = (engine: SurveyQuestionsRuntimeEngine) => 
     String(props.account || '')
       .trim()
       .toLowerCase();
+  const target = contextFor(engine);
   if (intent.returning) {
+    const { loadingContext } = intent.returning;
     if (
       props.loginModalToggled ||
       Date.now() - intent.returning.started >= WAIT_MS ||
-      (account && account !== intent.returning.account)
+      (account && account !== intent.returning.account) ||
+      (loadingContext && (!account || (!props.sessionConfig && target !== loadingContext)))
     ) {
       engine._pendingLoginSubmit = null;
       return;
     }
     if (!account) return;
+    // Google can restore the account before the session settings load.
+    // Keep waiting only on this form, with the same signed-in account.
+    if (target !== intent.context && !props.sessionConfig) {
+      intent.returning.loadingContext = target;
+      return;
+    }
     delete intent.returning;
   }
-  if (contextFor(engine) !== intent.context || (intent.account && intent.account !== account) || state.isSubmitting) {
+  if (target !== intent.context || (intent.account && intent.account !== account) || state.isSubmitting) {
     engine._pendingLoginSubmit = null;
     return;
   }

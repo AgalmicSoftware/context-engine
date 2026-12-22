@@ -6387,6 +6387,7 @@
   "Your answers and files are in until you say otherwise. Untick “Session Agent may use my answers and files” in the Context section, beside the Session Agent button.": "Vaše odpovědi a soubory se zahrnují, dokud neřeknete jinak. Zrušte zaškrtnutí „Session Agent smí používat mé odpovědi a soubory“ v sekci Kontext vedle tlačítka Session Agent.",
   "Your answers are here": "Vaše odpovědi jsou tady",
   "Your answers are submitted.": "Vaše odpovědi jsou odeslány.",
+  "Your answers changed. Press Submit again.": "Vaše odpovědi se změnily. Klepněte znovu na Odeslat.",
   "Your answers to this survey are changing elsewhere. Please retry submission.": "Vaše odpovědi na tento dotazník se právě mění jinde. Zkuste odeslání znovu.",
   "Your answers were saved, but the AI draft text kept for admins could not be updated.": "Vaše odpovědi byly uloženy, ale text návrhů AI uchovávaný pro správce se nepodařilo aktualizovat.",
   "Your app session has been cleared, but disconnecting the saved wallet failed.": "Vaše přihlášení v aplikaci bylo vymazáno, ale uloženou peněženku se nepodařilo odpojit.",
