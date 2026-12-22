@@ -437,7 +437,10 @@ const AboutPage = () => {
                   <span className={styles.featureText}>
                     {tr(
                       'Stores responses and documents in Cloudflare or on Arweave, depending on session mode, with report views, exports, and account-based comparison tools.',
-                    )}
+                    )}{' '}
+                    <a href={buildPublicRoute('/privacy/')} target="_blank" rel="noopener noreferrer">
+                      {tr('Privacy')}
+                    </a>
                   </span>
                 </li>
                 <li className={styles.featureItem}>
