@@ -526,6 +526,17 @@ describe('AboutPage', () => {
     expect(screen.queryByTestId('ce-about-recognition-radicalxchange')).not.toBeInTheDocument();
   });
 
+  it('links to the privacy policy from the storage information', () => {
+    mutableEnv.PUBLIC_URL = '/ce-base';
+    renderAboutPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Functionality' }));
+    const privacy = screen.getByRole('link', { name: 'Privacy' });
+    expect(privacy).toHaveAttribute('href', '/ce-base/privacy/');
+    expect(privacy).toHaveAttribute('target', '_blank');
+    expect(privacy).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(privacy.closest('li')).toHaveTextContent('Storage:');
+  });
+
   it('keeps every collapsible section header frameless', () => {
     renderAboutPage();
 

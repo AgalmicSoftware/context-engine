@@ -4070,19 +4070,22 @@ async function main() {
 
   try {
     if (routeCases.some((route) => route.requiresFooterButtons) && !welcomeFitOnly) {
-      // A long translation must leave the whole sign-in button reachable on small phones.
+      // Keep site policies out of the sign-in area even on a narrow, translated homepage.
       const page = await browser.newPage({ viewport: { width: 320, height: 720 } });
       await page.addInitScript(initializeThemePage, 'civic');
       await page.goto(`${baseUrl}/about?lang=ru`);
-      const privacy = page.getByRole('link', { name: require('../client/src/locales/ru.json').Privacy, exact: true });
       const login = page.getByTestId('ce-account-login-button');
-      await privacy.waitFor();
       await login.waitFor();
+      await page.getByTestId('ce-about-hero').waitFor();
       await page.evaluate(() => document.fonts.ready);
-      const [link, button] = await Promise.all([privacy.boundingBox(), login.boundingBox()]);
-      const fits = (box) => box && box.x >= 0 && box.x + box.width <= page.viewportSize().width;
-      assert(fits(link) && fits(button), 'Privacy and Log in must fit on screen');
-      assert(link.x + link.width <= button.x || link.y + link.height <= button.y, 'Privacy must not cover Log in');
+      const button = await login.boundingBox();
+      assert(button && button.x >= 0 && button.x + button.width <= page.viewportSize().width, 'Log in must fit on screen');
+      const labels = require('../client/src/locales/ru.json');
+      const privacy = page.getByRole('link', { name: labels.Privacy, exact: true });
+      assert.equal(await privacy.count(), 0, 'The sign-in header should have no Privacy link');
+      await page.getByRole('button', { name: labels.Functionality, exact: true }).click();
+      await privacy.waitFor();
+      assert((await privacy.getAttribute('href')).endsWith('/privacy/'));
       await page.close();
     }
     if (!welcomeFitOnly) {

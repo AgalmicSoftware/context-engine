@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.82] - 2026-12-22
+
+- Removed the Privacy link beside **Log in**. Find it under **About → Functionality → Storage**.
+
 ## [0.9.81] - 2026-12-21
 
 - An invite pasted into a private session stays in the form when you sign in on the same page. Press **Open** to use it. Signing out or changing accounts clears it.

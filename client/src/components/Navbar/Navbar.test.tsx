@@ -74,24 +74,18 @@ describe('Navbar logo navigation', () => {
     jest.restoreAllMocks();
   });
 
-  it.each(['/', '/about', '/ce-base/', '/ce-base/about/'])(
-    'links the sign-in policy from the public homepage %s',
-    (pathname) => {
-      renderNavbar({ location: { pathname } });
-      const privacy = screen.getByRole('link', { name: 'Privacy' });
-      expect(privacy).toHaveAttribute('href', '/ce-base/privacy/');
-      expect(privacy).toHaveAttribute('target', '_blank');
-      expect(privacy).toHaveAttribute('rel', 'noopener noreferrer');
-    },
-  );
-
-  it.each(['/ce-base/session/library', '/session/library/admin', '/new'])(
-    'keeps site policies out of session controls on %s',
-    (pathname) => {
-      renderNavbar({ location: { pathname } });
-      expect(screen.queryByRole('link', { name: /^(Terms|Privacy)$/ })).toBeNull();
-    },
-  );
+  it.each([
+    '/',
+    '/about',
+    '/ce-base/',
+    '/ce-base/about/',
+    '/ce-base/session/library',
+    '/session/library/admin',
+    '/new',
+  ])('keeps site policies out of the sign-in header on %s', (pathname) => {
+    renderNavbar({ location: { pathname } });
+    expect(screen.queryByRole('link', { name: /^(Terms|Privacy)$/ })).toBeNull();
+  });
 
   it('prefers router navigation to the configured base url', () => {
     const navigate = jest.fn();

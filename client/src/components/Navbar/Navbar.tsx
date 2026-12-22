@@ -7,7 +7,7 @@ import Logo from 'assets/img/context_engine_logo.svg';
 import AccountSectionRaw from './AccountSection';
 import withRouter from '../HooksHOC/withRouterBridge';
 import { createLogger } from 'utilities/logging.js';
-import { buildPublicRoute, readPublicUrlBasePath, stripPublicUrlBasePath } from '../../utilities/ui/publicUrl.js';
+import { readPublicUrlBasePath } from '../../utilities/ui/publicUrl.js';
 import { tr } from '../../utilities/i18n/translate';
 
 const uiLog = createLogger('ui');
@@ -34,7 +34,6 @@ const getInternalNavigationTarget = (target: string) => {
 };
 
 type NavbarProps = {
-  location?: { pathname: string };
   loginComplete?: boolean;
   loginInProgress?: boolean;
   provider?: string | null;
@@ -91,8 +90,6 @@ export class Navbar extends Component<NavbarProps, { failedLogo: string }> {
   render() {
     // The session's Logo as AppShell resolved it, trimmed.
     const { loginComplete: loggedIn, sessionLogo: logo = '' } = this.props;
-    const path = stripPublicUrlBasePath(this.props.location?.pathname);
-    const showPrivacy = !loggedIn && (path === '/' || path === '/about' || path === '/about/');
     const showSessionLogo = IMAGE_SOURCE_RE.test(logo) && logo !== this.state.failedLogo;
 
     // One layout for both sign-in states; the ids give each its own sizes.
@@ -119,16 +116,6 @@ export class Navbar extends Component<NavbarProps, { failedLogo: string }> {
           </a>
         </div>
         <div id={loggedIn ? styles.accountSectionLoggedIn : styles.accountSection}>
-          {showPrivacy && (
-            <a
-              className={styles.privacyLink}
-              href={buildPublicRoute('/privacy/')}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {tr('Privacy')}
-            </a>
-          )}
           <AccountSection
             account={loggedIn ? this.props.account : undefined}
             provider={this.props.provider}
