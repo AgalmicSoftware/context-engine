@@ -275,6 +275,12 @@ describe('verifyInterviewKickoffCatalog', () => {
     await expect(verify(jest.fn(async () => refusal(404, 'sign_in_required')))).rejects.toThrow(
       'Use Log in at the top of the page',
     );
+    // A private session refuses the same way: signing in is what opens its catalog.
+    for (const reason of ['private_session_invite_required', 'private_session_invite_invalid']) {
+      await expect(verify(jest.fn(async () => refusal(403, reason)))).rejects.toBeInstanceOf(
+        InterviewCatalogSignInError,
+      );
+    }
     await expect(verify(jest.fn(async () => refusal(503, '')))).rejects.not.toBeInstanceOf(InterviewCatalogSignInError);
     // With a ticket, the refusal is about the ticket, not a missing sign-in.
     const withTicket = jest.fn(async () => refusal(404, 'sign_in_required'));

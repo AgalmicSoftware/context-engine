@@ -166,13 +166,22 @@ export const startGoogleTabSignIn = (
 };
 
 /** Only the initiating tab can finish. Consume its request before loading the wallet or contacting Drive. */
-export const takeGoogleTabReturn = (state: string, clientId: string): GoogleReturn | null => {
+export const takeGoogleTabReturn = (
+  state: string,
+  clientId: string,
+  onTimeout?: (destination: string) => void,
+): GoogleReturn | null => {
   try {
     const saved = JSON.parse(window.sessionStorage.getItem(REQUEST) || 'null');
     if (!saved || !/^tab\.[0-9a-f]{64}$/.test(state) || saved.state !== state) return null;
     window.sessionStorage.removeItem(REQUEST);
     const age = Date.now() - saved.started;
-    if (!clientId || saved.clientId !== clientId || !Number.isFinite(age) || age < 0 || age >= WAIT_MS) return null;
+    if (!clientId || saved.clientId !== clientId || !Number.isFinite(age) || age < 0) return null;
+    if (age >= WAIT_MS) {
+      // Keep only the safe way back. The expired request may never sign in or submit a draft.
+      onTimeout?.(returnAddress(saved.destination));
+      return null;
+    }
     const { expectedAddress } = saved;
     if (expectedAddress !== undefined && !/^0x[0-9a-f]{40}$/i.test(expectedAddress)) return null;
     return {

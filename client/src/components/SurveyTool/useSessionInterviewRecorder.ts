@@ -10,21 +10,26 @@ import type { SessionInterviewPanelBaseProps } from './sessionVoiceModeTypes';
 
 type InterviewUser = Pick<SessionInterviewPanelBaseProps, 'account' | 'sessionConfig' | 'context' | 'loginComplete'>;
 
-export function useInterviewFetch(
-  workerUrl: string,
-  sessionSlug: string,
-  { account, sessionConfig, context, loginComplete }: InterviewUser,
-) {
+export function interviewNeedsSignIn(sessionConfig: InterviewUser['sessionConfig']) {
   const policy = sessionConfig?.workerAuthority as Record<string, unknown> | undefined;
   const conditions = (policy?.loginGate as { conditions?: unknown } | undefined)?.conditions;
   const loginRequired =
     Array.isArray(conditions) &&
     conditions.some((condition) => !!condition && typeof condition === 'object' && !Array.isArray(condition));
-  const membersOnly =
+  return (
     policy?.version === 1 &&
     Array.isArray(policy.participantScopes) &&
     policy.participantScopes.includes('ai') &&
-    (loginRequired || !(Array.isArray(policy.anonymousScopes) && policy.anonymousScopes.includes('ai')));
+    (loginRequired || !(Array.isArray(policy.anonymousScopes) && policy.anonymousScopes.includes('ai')))
+  );
+}
+
+export function useInterviewFetch(
+  workerUrl: string,
+  sessionSlug: string,
+  { account, sessionConfig, context, loginComplete }: InterviewUser,
+) {
+  const membersOnly = interviewNeedsSignIn(sessionConfig);
 
   // A fresh copy of the same session must not restart a pending opening.
   const latest = useRef({ sessionConfig, context });
@@ -47,7 +52,7 @@ export function useInterviewFetch(
   }, [membersOnly, loginComplete, account, workerUrl, sessionSlug]);
 }
 
-type RecorderState = 'idle' | 'starting' | 'recording' | 'paused' | 'stopping';
+export type RecorderState = 'idle' | 'starting' | 'recording' | 'paused' | 'reconnecting' | 'stopping';
 
 type Options = {
   sessionSlug: string;
@@ -73,7 +78,9 @@ export function useSessionInterviewRecorder({
   const mountedRef = useRef(true);
   const stateRef = useRef<RecorderState>('idle');
   const [recordingState, setRecordingState] = useState<RecorderState>('idle');
-  const { wakeLockHeld } = useRecordingWakeLock(recordingState === 'recording' || recordingState === 'paused');
+  const { wakeLockHeld } = useRecordingWakeLock(
+    recordingState === 'recording' || recordingState === 'paused' || recordingState === 'reconnecting',
+  );
   const [recordingElapsedSeconds, setElapsed] = useState(0);
   const update = useCallback((value: RecorderState) => {
     stateRef.current = value;

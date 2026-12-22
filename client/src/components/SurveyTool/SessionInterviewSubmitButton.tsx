@@ -50,7 +50,12 @@ export default function SessionInterviewSubmitButton({
   return (
     <Button
       color="primary"
-      onClick={() => (viewResults ? onViewResults() : onSubmit())}
+      onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
+        if (viewResults) return onViewResults();
+        // Saving disables Submit. Keep Escape in this dialog when the card behind it reports success.
+        event.currentTarget.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
+        onSubmit();
+      }}
       disabled={applying || busy || (submitted && !viewResults) || count === 0}
       className={`${styles.sessionInterviewSubmitButton} ${styles.sessionInterviewSubmitFill}`}
       style={{ '--ce-submit-fill-letters': shown.length } as CSSProperties}

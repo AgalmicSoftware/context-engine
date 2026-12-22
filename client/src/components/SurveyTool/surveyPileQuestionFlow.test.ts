@@ -4,6 +4,7 @@ import {
   buildPileQuestionPipelineState,
   buildPileQuestionLoadState,
   buildPileVisibleTransitionPlan,
+  rewordShownPileCards,
   shouldSkipPileFilterStateUpdate,
   sortPileQuestionsByPriority,
   splitPileMaskedQuestions,
@@ -12,6 +13,29 @@ import {
 const pendingQuestion = () => ({ id: 'qpending', prompt: '[encrypted]', __ceQuestionMetadataPending: true });
 
 describe('surveyPileQuestionFlow', () => {
+  describe('rewordShownPileCards', () => {
+    const shown = { id: 'Q1', sessionSlug: 'one', prompt: 'Old', choices: ['A', 'B'], local: true };
+    const fresh = { id: 'q1', sessionSlug: 'one', prompt: 'New', choices: ['A', 'B'] };
+    const shape = (question: { id?: unknown }) => JSON.stringify((question as { choices?: string[] }).choices);
+    it('replaces only the prompt, preserving local metadata', () => {
+      expect(rewordShownPileCards([shown], [fresh], shape)).toEqual([{ ...shown, prompt: 'New' }]);
+    });
+
+    it.each([
+      ['another session', shown, { ...fresh, sessionSlug: 'two' }],
+      ['new choices', shown, { ...fresh, choices: ['C'] }],
+      ['missing IDs', { ...shown, id: '' }, { ...fresh, id: '' }],
+      ['a hidden prompt', { ...shown, prompt: '[encrypted]' }, fresh],
+      ['a hidden replacement', shown, { ...fresh, prompt: '[encrypted]' }],
+      ['a decrypted prompt', { ...shown, promptDecrypted: true }, fresh],
+      ['a decrypted replacement', shown, { ...fresh, promptDecrypted: true }],
+      ['an empty replacement', shown, { ...fresh, prompt: ' ' }],
+    ] as const)('leaves the list unchanged for %s', (_, current, next) => {
+      const cards = [current];
+      expect(rewordShownPileCards(cards, [next], shape)).toBe(cards);
+    });
+  });
+
   it('sorts highlighted questions first, unanswered second, and answered last', () => {
     expect(
       sortPileQuestionsByPriority({

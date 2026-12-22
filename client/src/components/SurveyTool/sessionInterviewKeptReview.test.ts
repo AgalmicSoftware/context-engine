@@ -1,5 +1,4 @@
 import {
-  KEPT_REVIEW_MAX_AGE_MS,
   SIGNED_OUT_REVIEW_MAX_AGE_MS,
   clearKeptReview,
   keptReviewOwner,
@@ -52,18 +51,30 @@ it('keeps one review per session and owner, and clears it', () => {
   expect(readKeptReview('demo', 'account:0xabc', now)).toBeNull();
 });
 
-it('lets an account’s review run out a day after it was first kept, and a signed-out one after an hour', () => {
+it('keeps a signed-in review until submission or discard and expires a guest review after an hour', () => {
   writeKeptReview('demo', 'account:0xabc', review(), now);
-  writeKeptReview('demo', 'account:0xdef', review(), now - KEPT_REVIEW_MAX_AGE_MS);
   writeKeptReview('demo', 'browser', review(), now);
-  expect(readKeptReview('demo', 'account:0xabc', now + SIGNED_OUT_REVIEW_MAX_AGE_MS)).not.toBeNull();
-  expect(window.localStorage.getItem('ce:interview-review:v1:demo:account:0xdef')).toBeNull();
-  expect(window.localStorage.getItem('ce:interview-review:v1:demo:browser')).toBeNull();
-  writeKeptReview('demo', 'browser', review(), now);
+  const inSixMonths = now + 180 * 24 * SIGNED_OUT_REVIEW_MAX_AGE_MS;
   expect(readKeptReview('demo', 'browser', now + SIGNED_OUT_REVIEW_MAX_AGE_MS - 1)).not.toBeNull();
-  expect(readKeptReview('demo', 'account:0xabc', now + KEPT_REVIEW_MAX_AGE_MS - 1)).not.toBeNull();
-  expect(readKeptReview('demo', 'account:0xabc', now + KEPT_REVIEW_MAX_AGE_MS)).toBeNull();
+  expect(readKeptReview('demo', 'browser', now + SIGNED_OUT_REVIEW_MAX_AGE_MS)).toBeNull();
+  expect(readKeptReview('demo', 'account:0xabc', inSixMonths)).toEqual({
+    owner: 'account:0xabc',
+    since: now,
+    review: review(),
+  });
+  expect(readKeptReview('demo', 'account:0xdef', inSixMonths)).toBeNull();
+  clearKeptReview('demo', 'account:0xabc');
   expect(window.localStorage.length).toBe(0);
+});
+
+it('never brings back an expired review saved under the old 24-hour policy', () => {
+  const owner = 'account:0xabc';
+  const key = 'ce:interview-review:v1:demo:account:0xabc';
+  const day = 24 * SIGNED_OUT_REVIEW_MAX_AGE_MS;
+  window.localStorage.setItem(key, JSON.stringify({ v: 1, owner, savedAt: now, review: review() }));
+  expect(readKeptReview('demo', owner, now + day - 1)?.since).toBe(now);
+  expect(readKeptReview('demo', owner, now + day)).toBeNull();
+  expect(window.localStorage.getItem(key)).toBeNull();
 });
 
 it('ignores a kept review whose owner differs from its key, that holds nothing, or whose packet broke', () => {

@@ -717,6 +717,15 @@ export default defineConfig(({ mode }) => {
       outDir: path.resolve(__dirname, 'build'),
       emptyOutDir: true,
       manifest: 'vite-bundle-manifest.json',
+      modulePreload: {
+        // WebKit can reuse a failed modulepreload even after a reload. Let import() fetch the
+        // sign-in dialog itself so a later tap can retry. Keep preloading its dependencies.
+        resolveDependencies(file, deps, { hostType }) {
+          return hostType === 'js' && /(^|\/)LoginAndSettingsModal-[^/]+\.js$/.test(file)
+            ? deps.filter((dep) => dep !== file)
+            : deps;
+        },
+      },
       rollupOptions: {
         input: [path.resolve(__dirname, 'index.html'), path.resolve(__dirname, 'oauth/google-callback.html')],
         output: {

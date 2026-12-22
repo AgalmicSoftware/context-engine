@@ -73309,7 +73309,8 @@ var init_aiProviderExecution = __esm({
       const isReasoning = isChatReasoningModel({ model: defaultModel, thinking: payload?.thinking === true });
       const body = useResponses ? {
         model: defaultModel,
-        input: messages || prompt || ""
+        input: messages || prompt || "",
+        store: false
       } : {
         model: defaultModel,
         messages: messages || [{ role: "user", content: String(prompt || "") }]
@@ -73924,6 +73925,7 @@ var init_contextDocumentRead = __esm({
       } : {
         model,
         max_output_tokens: maxTokens,
+        store: false,
         ...isOpenAiReasoningModel(model) ? { reasoning: { effort: fitReasoningEffort(model, reasoningEffort || "low") } } : {},
         input: [{
           role: "user",
@@ -112595,7 +112597,7 @@ var FEATURES = Object.freeze([
   "worker_self_update_v1"
 ]);
 var WORKERS_AI_FEATURE = "workers_ai_v1";
-var workerRelease = () => "0.9.82" ? "0.9.82" : null;
+var workerRelease = () => "0.9.83" ? "0.9.83" : null;
 var dispatchWorkerCapabilities = async ({ request, env = {}, headers: headers2 = {} }) => {
   const deployed = FEATURES.filter((feature) => feature !== WORKER_GROUP_READ_CODE_FEATURE || workerGroupCodeReadsOn(env));
   const body = {

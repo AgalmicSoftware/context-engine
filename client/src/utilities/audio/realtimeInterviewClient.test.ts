@@ -178,11 +178,17 @@ describe('interview connection lifecycle', () => {
     expect(sent).toEqual([
       {
         type: 'session.thinking.append',
+        event_id: 'needed-del_1-session.thinking.append',
         delegation_id: 'del_1',
         content:
           'Answer it yourself from your instructions and the conversation so far, then go on with the interview.',
       },
-      { type: 'session.commentary.append', delegation_id: 'del_1', content: '' },
+      {
+        type: 'session.commentary.append',
+        event_id: 'needed-del_1-session.commentary.append',
+        delegation_id: 'del_1',
+        content: '',
+      },
     ]);
     // The voice read the old answer aloud; nothing it is given now speaks of tasks or collecting responses.
     expect(JSON.stringify(sent)).not.toMatch(/task|collect|responses|drafts/i);
@@ -239,6 +245,7 @@ describe('interview connection lifecycle', () => {
     expect(h.track.enabled).toBe(true);
     expect(JSON.parse(h.channel.send.mock.calls[0][0])).toEqual({
       type: 'session.instructions.append',
+      event_id: 'needed-opening',
       delegation_id: null,
       content: REALTIME_INTERVIEW_OPENING_INSTRUCTION,
     });
@@ -475,18 +482,17 @@ describe('interview connection lifecycle', () => {
     await session.stop();
   });
 
-  it.each(['track', 'peer', 'channel', 'api', 'closed', 'playback'])(
+  it.each(['track', 'peer', 'channel', 'closed', 'playback'])(
     'recovers truthfully from a running %s failure',
     async (failure) => {
       const h = harness();
       const session = await h.start();
       if (failure === 'track') h.track.onended?.();
       if (failure === 'peer') {
-        h.peer.connectionState = 'disconnected';
+        h.peer.connectionState = 'failed';
         h.peer.onconnectionstatechange?.();
       }
       if (failure === 'channel') h.channel.dispatchEvent(new Event('close'));
-      if (failure === 'api') h.channel.emit({ type: 'error', error: { message: 'service error' } });
       if (failure === 'closed') h.channel.emit({ type: 'session.closed' });
       if (failure === 'playback') {
         jest.mocked(h.audio.play).mockRejectedValue(new Error('blocked'));
@@ -500,6 +506,129 @@ describe('interview connection lifecycle', () => {
       expect(h.options.onRecordingState.mock.calls.at(-1)).toEqual(['stopped']);
     },
   );
+
+  it.each([
+    ['comes back', false],
+    ['stays down', true],
+  ])('waits out a dropped connection that %s', async (_name, lost) => {
+    jest.useFakeTimers();
+    try {
+      const h = harness();
+      const session = await h.start();
+      const drop = (state: string) => {
+        h.peer.connectionState = state;
+        h.peer.onconnectionstatechange?.();
+      };
+      drop('disconnected');
+      jest.advanceTimersByTime(5000);
+      expect(h.options.onError).not.toHaveBeenCalled();
+      expect(h.options.onStatus).toHaveBeenLastCalledWith('Connecting…');
+      expect(h.options.onRecordingState).toHaveBeenLastCalledWith('reconnecting');
+      // Pausing and resuming during the drop must not end the interview either.
+      session.pause();
+      session.resume();
+      expect(h.options.onError).not.toHaveBeenCalled();
+      expect(h.options.onStatus).toHaveBeenLastCalledWith('Connecting…');
+      // Trying to reconnect is not yet a connection.
+      drop('connecting');
+      session.pause();
+      session.resume();
+      expect(h.options.onError).not.toHaveBeenCalled();
+      expect(h.track.enabled).toBe(false);
+      if (!lost) {
+        drop('connected');
+        expect(h.options.onStatus).toHaveBeenLastCalledWith('Listening');
+      }
+      jest.advanceTimersByTime(60_000);
+      expect(h.options.onError).toHaveBeenCalledTimes(lost ? 1 : 0);
+      expect(h.track.enabled).toBe(!lost);
+      await session.stop();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('respects a pause through reconnection and cancels the pending timeout on Stop', async () => {
+    jest.useFakeTimers();
+    try {
+      const h = harness();
+      const session = await h.start();
+      h.peer.connectionState = 'disconnected';
+      h.peer.onconnectionstatechange?.();
+      session.pause();
+      h.peer.connectionState = 'connected';
+      h.peer.onconnectionstatechange?.();
+      expect(h.track.enabled).toBe(false);
+      expect(h.options.onRecordingState).toHaveBeenLastCalledWith('paused');
+      h.peer.connectionState = 'disconnected';
+      h.peer.onconnectionstatechange?.();
+      await session.stop();
+      jest.advanceTimersByTime(30_000);
+      expect(h.options.onError).not.toHaveBeenCalled();
+      expect(h.options.onRecordingState).toHaveBeenLastCalledWith('stopped');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps a Live interview going after an error event, and ends it when the session closes', async () => {
+    const h = harness();
+    const session = await h.start();
+    h.channel.emit({ type: 'error', error: { type: 'invalid_request_error', code: null, message: 'cut off' } });
+    h.channel.emit({ type: 'session.output_transcript.delta', event_id: 'e1', delta: 'Go on.', start_ms: 1 });
+    expect(h.options.onError).not.toHaveBeenCalled();
+    expect(h.track.enabled).toBe(true);
+    expect(session.getTranscript()).toBe('Interviewer: Go on.');
+    h.channel.emit({ type: 'session.closed' });
+    expect(h.options.onError).toHaveBeenCalledTimes(1);
+    expect(h.track.enabled).toBe(false);
+  });
+
+  it.each(['the opening', 'a hand-off answer'])(
+    'ends a Live interview whose interviewer would stay silent because %s was refused',
+    async (refused) => {
+      const h = harness();
+      await h.start();
+      if (refused !== 'the opening')
+        h.channel.emit({ type: 'session.delegation.created', delegation: { id: 'del_1' } });
+      const sent = JSON.parse(h.channel.send.mock.calls.at(-1)![0]);
+      h.channel.emit({
+        type: 'error',
+        error: { type: 'invalid_request_error', code: 'refused', client_event_id: sent.event_id },
+      });
+      expect(sent.event_id).toBeTruthy();
+      expect(h.options.onError).toHaveBeenCalledTimes(1);
+      expect(h.track.enabled).toBe(false);
+    },
+  );
+
+  it('reports a Live service failure even if no session.closed event follows', async () => {
+    const h = harness();
+    await h.start();
+    h.channel.emit({ type: 'error', error: { type: 'server_error', message: 'service failure' } });
+    expect(h.options.onError).toHaveBeenCalledTimes(1);
+    expect(h.track.enabled).toBe(false);
+  });
+
+  it('stops if the hand-off cannot be sent, and gives each command its own ID', async () => {
+    const h = harness();
+    await h.start();
+    h.channel.emit({ type: 'session.delegation.created', delegation: { id: 'del_2' } });
+    const ids = h.channel.send.mock.calls.map(([message]) => JSON.parse(message).event_id);
+    expect(new Set(ids).size).toBe(3);
+    h.channel.send.mockImplementationOnce(() => {
+      throw new Error('unavailable');
+    });
+    h.channel.emit({ type: 'session.delegation.created', delegation: { id: 'del_3' } });
+    expect(h.options.onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('still ends an older Realtime interview on an error event', async () => {
+    const h = harness('realtime');
+    await h.start();
+    h.channel.emit({ type: 'error', error: { message: 'service error' } });
+    expect(h.options.onError).toHaveBeenCalledTimes(1);
+  });
 
   it('does not report resumed recording when the microphone has ended', async () => {
     const h = harness();
@@ -707,6 +836,7 @@ describe('another way to connect', () => {
     const second = await startSessionRealtimeInterview({ ...live.options, openingInstruction: opening });
     expect(JSON.parse(live.channel.send.mock.calls[0][0])).toEqual({
       type: 'session.instructions.append',
+      event_id: 'needed-opening',
       delegation_id: null,
       content: opening,
     });
