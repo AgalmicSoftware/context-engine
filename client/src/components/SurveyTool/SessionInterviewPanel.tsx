@@ -1467,7 +1467,7 @@ export default function SessionInterviewPanel({
             <div className={styles.sessionInterviewReviewActions} role="group" aria-label={tr('Response submission')}>
               {researchAvailable || hasAiPrefill || hasSavedAi ? (
                 <div
-                  onChangeCapture={() => setPendingSubmitAfterLogin(false)}
+                  onChangeCapture={resetSubmission}
                   className={`${styles.sessionInterviewConsentGroup} ${submissionInfoOpen ? styles.sessionInterviewConsentGroupOpen : ''}`}
                 >
                   <details

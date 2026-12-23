@@ -99,6 +99,7 @@ const renderBinaryInterview = (
   engine: PileViewModeEngine,
   onSubmitResponses: React.ComponentProps<typeof SessionVoiceModeModal>['onSubmitResponses'],
   questions = [{ id: 'q-binary', prompt: 'Proceed?', type: 'binary' }],
+  onRecordProvenance = jest.fn(),
 ) =>
   render(
     <SessionVoiceModeModal
@@ -125,7 +126,7 @@ const renderBinaryInterview = (
       onApplyAdditional={jest.fn()}
       onApplyImportance={jest.fn()}
       onApplyConviction={jest.fn()}
-      onRecordProvenance={jest.fn()}
+      onRecordProvenance={onRecordProvenance}
       onSubmitResponses={onSubmitResponses}
     />,
   );
@@ -146,6 +147,30 @@ describe('interview draft resubmission', () => {
 
     fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_APPLY));
     await waitFor(() => expect(onSubmitResponses).toHaveBeenCalledTimes(2));
+    expect(answerOf('q-binary')).toBe('Agree');
+  });
+
+  it('lets the participant withdraw research sharing after Submit without editing an answer', async () => {
+    const { engine, answerOf } = createPileEngine();
+    const submit = jest.fn().mockResolvedValue({ status: 'submitted' });
+    const record = jest.fn();
+    renderBinaryInterview(engine, submit, undefined, record);
+
+    const sharing = await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_INCLUDE_PREDICTION_COMPARISON);
+    expect(sharing).toBeChecked();
+    fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_APPLY));
+    expect(await screen.findByRole('button', { name: 'Responses submitted' })).toBeDisabled();
+    expect(record.mock.calls[0][4]).toBe(true);
+
+    fireEvent.click(sharing);
+    expect(sharing).not.toBeChecked();
+    expect(submit).toHaveBeenCalledTimes(1);
+    const resubmit = screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_APPLY);
+    expect(resubmit).toBeEnabled();
+    fireEvent.click(resubmit);
+    await screen.findByRole('button', { name: 'Responses submitted' });
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(record.mock.calls[1][4]).toBe(false);
     expect(answerOf('q-binary')).toBe('Agree');
   });
 
