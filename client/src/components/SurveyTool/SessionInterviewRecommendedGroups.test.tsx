@@ -349,6 +349,28 @@ describe('SessionInterviewRecommendedGroups', () => {
     },
   );
 
+  it('joins a checked group when sign-in narrows the suggestions before the catalog refreshes', async () => {
+    const groups = [group(), group({ groupId: 'salon', label: 'Salon' })];
+    const recommendations = [recommendation(), recommendation({ groupId: 'salon' })];
+    jest.mocked(loadPublicWorkerGroups).mockResolvedValueOnce(groups);
+    const view = render(element({ recommendations }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /AI Optimists/ }));
+
+    let finish!: () => void;
+    jest.mocked(loadPublicWorkerGroups).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(groups);
+        }),
+    );
+    view.rerender(element({ ...signedIn, recommendations: [recommendation()] }));
+    expect(loadPublicWorkerGroups).toHaveBeenCalledTimes(2);
+    view.rerender(element({ ...signedIn, recommendations: [recommendation()], joinRequest: 1 }));
+    await act(async () => finish());
+    expect(await screen.findByText('Joined AI Optimists.')).toBeInTheDocument();
+    expect(jest.mocked(joinWorkerGroup).mock.calls.map(([args]) => args.groupId)).toEqual([group().groupId]);
+  });
+
   it('does not retain a previous account’s suggestions when loading for another person', async () => {
     const view = render(element(signedIn));
     fireEvent.click(await screen.findByRole('checkbox', { name: /AI Optimists/ }));

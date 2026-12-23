@@ -225,10 +225,11 @@ export function SessionInterviewRecommendedGroups({
   const targetKeyRef = useRef(targetKey);
   targetKeyRef.current = targetKey;
   const [catalog, setCatalog] = useState<CatalogState>({ targetKey: '', overview: emptyOverview, status: 'idle' });
-  // Public choices can follow the participant through sign-in. A private catalog stays with its owner.
-  const publicTarget = `${sessionKey}\n\n${recommendedKey}`;
-  const overview =
-    catalog.targetKey === targetKey || catalog.targetKey === publicTarget ? catalog.overview : emptyOverview;
+  // The catalog covers all groups, even when signing in narrows the suggestions.
+  // Keep matching choices during a refresh. Only public data follows a guest into sign-in.
+  const sameCatalog =
+    catalog.targetKey.startsWith(`${joinTarget}\n`) || catalog.targetKey.startsWith(`${sessionKey}\n\n`);
+  const overview = !replacingParticipant && sameCatalog ? catalog.overview : emptyOverview;
   const [ticks, setTicks] = useState<Record<string, boolean>>({});
   const [joinedIds, setJoinedIds] = useState<string[]>([]);
   const [outcome, setOutcome] = useState<JoinOutcome>(idleOutcome);
