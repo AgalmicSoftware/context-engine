@@ -397,7 +397,7 @@ export const createSurveyQuestionsRuntimeMethods = (
     updateJsonPreview,
   } = createSurveyQuestionsJsonRuntime({
     ...context,
-    encryptAndUpload: () => encryptAndUpload(),
+    encryptAndUpload: (...args: Parameters<typeof encryptAndUpload>) => encryptAndUpload(...args),
     getPendingEditStats: () => getPendingEditStats(),
     getQuestionEncryptionGates,
     isResponseJsonPreviewVisible,
