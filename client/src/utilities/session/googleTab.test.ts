@@ -1,5 +1,11 @@
 import { GOOGLE_CALLBACK_PATH, WAIT_MS, takeGoogleAnswer, googleAccessToken } from './googleOAuth';
-import { GOOGLE_TAB_LEAVE, type GoogleLeaveDetail } from './googleTab';
+import {
+  GOOGLE_TAB_LEAVE,
+  type GoogleLeaveDetail,
+  rememberGoogleTabReturn,
+  takeGoogleQuestionSubmit,
+  returningGoogleSurvey,
+} from './googleTab';
 import { googleTabMayLoseEdits, preferGoogleTab, startGoogleTabSignIn, takeGoogleTabReturn } from './googleTab';
 
 const client = 'unit.apps.googleusercontent.com';
@@ -82,6 +88,33 @@ it.each([
   const request = takeGoogleTabReturn(url.searchParams.get('state')!, client)!;
   expect(request.destination).toBe(location.origin + expected + '?joinGroup=north');
   expect(url.href).not.toMatch(/edited|sample|north|keep-here/);
+});
+
+it('returns from Google to a named survey within its original session, once', () => {
+  const survey = { id: '0x' + 'ab'.repeat(32), slug: 'sample' };
+  window.addEventListener(
+    GOOGLE_TAB_LEAVE,
+    (event) => {
+      const { detail } = event as CustomEvent<GoogleLeaveDetail>;
+      detail.questions = { context: 'sample', answers: 'edited', survey };
+      detail.questionView = 'list';
+    },
+    { once: true },
+  );
+  const url = start();
+  const request = takeGoogleTabReturn(url.searchParams.get('state')!, client)!;
+  const destination = new URL(request.destination);
+  expect(destination.pathname).toBe('/session/sample/questions');
+  expect(destination.searchParams.get('joinGroup')).toBe('north');
+  expect(destination.searchParams.get('worker')).toBe('https://example.test');
+  expect(destination.href + url.href).not.toContain(survey.id);
+  expect(url.href).not.toMatch(/edited|sample|north/);
+  expect(returningGoogleSurvey('sample')).toBe('');
+  rememberGoogleTabReturn(request, '0xabc');
+  expect(returningGoogleSurvey('other')).toBe('');
+  expect(returningGoogleSurvey('sample')).toBe(survey.id);
+  expect(takeGoogleQuestionSubmit()?.context).toBe('sample');
+  expect(returningGoogleSurvey('sample')).toBe('');
 });
 
 it('keeps a Results link intact when signing in without a pending submission', () => {

@@ -63,7 +63,10 @@ export const trackGoogleQuestionSubmit = (engine: SurveyQuestionsRuntimeEngine) 
       answers: intent.answers,
       invitation: intent.invitation,
     };
-    if (engine.props.isStandalone && !engine.props.singleQuestionMode)
+    if (engine.props.surveyId && !engine.props.singleQuestionMode) {
+      detail.questions.survey = { id: String(engine.props.surveyId), slug: engine._getEffectiveDraftSlug() };
+      detail.questionView = 'list';
+    } else if (engine.props.isStandalone && !engine.props.singleQuestionMode)
       detail.questionView = engine.props.minifiedMode === 'pile' ? 'pile' : 'list';
   };
   const cancel = () => {

@@ -1,3 +1,4 @@
+import { rememberGoogleTabReturn, takeGoogleQuestionSubmit } from '../../utilities/session/googleTab';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds';
 import { LazyCreateQuestionsAndSurveys, QuestionsDashboard, SurveySelector } from './SurveySelector';
 import QuestionFilter from './QuestionFilter';
@@ -164,6 +165,52 @@ describe('SurveySelector pinned Worker question loading', () => {
     expect(dashboard.state.filteredQuestions).toEqual([expect.objectContaining(question)]);
     expect(peek).toHaveBeenCalledWith('questionsCache', 'worker-session', { clone: false });
     expect(peek).not.toHaveBeenCalledWith('questionsCache', 'demo', { clone: false });
+  });
+
+  it('waits for the survey that submitted before Google instead of opening the all-questions editor', async () => {
+    const id = '0x' + 'a'.repeat(64);
+    const node = { surveys: {} as object };
+    jest.spyOn(cacheScripts, 'readCache').mockImplementation(async () => ({ worker: node }) as never);
+    rememberGoogleTabReturn(
+      {
+        destination: '/session/worker-session/questions',
+        started: Date.now(),
+        questions: { context: 'same', answers: 'edited', survey: { id, slug: 'worker-session' } },
+      },
+      '0xabc',
+    );
+    try {
+      const selector = new SurveySelector({
+        sessionSlug: 'worker-session',
+        activeSessionSlug: 'worker-session',
+        sessionSlugPinned: true,
+        sessionConfig,
+        preventUrlChange: true,
+        isQuestionCacheReady: true,
+        isSurveyCacheReady: true,
+        SurveyQuestionsComponent: QuestionList,
+      });
+      selector.setState = jest.fn((update: any, callback?: () => void) => {
+        selector.state = {
+          ...selector.state,
+          ...(typeof update === 'function' ? update(selector.state, selector.props) : update),
+        };
+        callback?.();
+      });
+      await selector.fetchSurveys();
+      expect(selector.state.viewMode).toBe('survey');
+      expect(selector.state.selectedSurveyIndex).toBeNull();
+      node.surveys = {
+        a: { id: 'a', title: 'A', questionIDs: [question.id] },
+        [id]: { id, title: 'B', questionIDs: [question.id] },
+      };
+      await selector.fetchSurveys();
+      const editor = findElement(selector.render(), (candidate) => candidate.type === QuestionList);
+      expect(editor?.props.surveyId).toBe(id);
+      expect(takeGoogleQuestionSubmit()?.answers).toBe('edited');
+    } finally {
+      takeGoogleQuestionSubmit();
+    }
   });
 
   it.each(['empty first', 'at once'])(

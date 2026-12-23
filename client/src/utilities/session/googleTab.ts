@@ -12,7 +12,7 @@ export const GOOGLE_INTERVIEW_RETURN = 'ce:googleInterview:v1';
 const QUESTIONS_RETURN = 'ce:googleQuestionSubmit:v1';
 // Points to the current review in its existing browser cache. No transcript or answers travel with sign-in.
 export type InterviewPointer = { scope: string; since: number; submit?: string; invitation?: string };
-type QuestionSubmit = { context: string; answers: string; invitation?: string };
+type QuestionSubmit = { context: string; answers: string; invitation?: string; survey?: { id: string; slug: string } };
 export type GoogleLeaveDetail = {
   interview?: InterviewPointer;
   questions?: QuestionSubmit;
@@ -36,10 +36,10 @@ export const rememberGoogleTabReturn = (request: GoogleReturn, address: string) 
 
 // Only a successful return creates this pointer. Consume it even on a mismatch:
 // neither a reload nor signing in later should send a draft.
-export const takeGoogleQuestionSubmit = (): (QuestionSubmit & { account: string; started: number }) | null => {
+const readGoogleQuestionSubmit = (consume: boolean): (QuestionSubmit & { account: string; started: number }) | null => {
   try {
     const saved = JSON.parse(sessionStorage.getItem(QUESTIONS_RETURN) || 'null');
-    sessionStorage.removeItem(QUESTIONS_RETURN);
+    if (consume) sessionStorage.removeItem(QUESTIONS_RETURN);
     const age = Date.now() - saved?.started;
     if (
       age >= 0 &&
@@ -54,6 +54,15 @@ export const takeGoogleQuestionSubmit = (): (QuestionSubmit & { account: string;
     // Storage disabled or the tab's record is incomplete.
   }
   return null;
+};
+
+export const takeGoogleQuestionSubmit = () => readGoogleQuestionSubmit(true);
+
+// Open the correct editor before it consumes the pending Submit. The survey
+// id stays in this tab and never travels to Google or appears in a link.
+export const returningGoogleSurvey = (slug: string): string => {
+  const survey = readGoogleQuestionSubmit(false)?.survey;
+  return slug && survey?.slug === slug && typeof survey.id === 'string' ? survey.id : '';
 };
 
 export const clearGoogleTabDrafts = () => {

@@ -21,6 +21,7 @@ import {
   faExclamationCircle,
 } from '@fortawesome/free-solid-svg-icons';
 
+import { returningGoogleSurvey } from '../../utilities/session/googleTab';
 import QuestionFilter from './QuestionFilter';
 import type { QuestionFilterHandle } from './QuestionFilter';
 import LazyFallback from '../Shared/LazyFallback';
@@ -341,7 +342,10 @@ export class SurveySelector extends Component<any, any> {
       showResults: this.props.autoOpenResults || false,
       loading: true,
       filterModalOpen: false,
-      viewMode: 'questions',
+      viewMode:
+        props.preventUrlChange && !props.surveyId && returningGoogleSurvey(resolveEffectiveSlug(props))
+          ? 'survey'
+          : 'questions',
       selectedTypes: [],
       filteredQuestionCount: 0,
       encryptedQuestionCount: 0,
@@ -740,10 +744,10 @@ export class SurveySelector extends Component<any, any> {
 
     // Keep a guest's editor mounted through a temporary empty list at sign-in.
     // Embedded surveys can move in the list, so follow the chosen ID.
-    const chosenId =
-      this.props.preventUrlChange && !this.props.surveyId
-        ? this.state.surveys?.[this.state.selectedSurveyIndex]?.id
-        : undefined;
+    const embedded = this.props.preventUrlChange && !this.props.surveyId && this.state.viewMode === 'survey';
+    const selectedId = embedded && this.state.surveys?.[this.state.selectedSurveyIndex]?.id;
+    const returningId = embedded && !selectedId && returningGoogleSurvey(effectiveSlug);
+    const chosenId = selectedId || returningId;
     const sameContext = this._lastFetchSurveysSlug === effectiveSlug && this._lastFetchSurveysNetId === netIdStr;
     const shouldKeepExisting = userSubmittedSurveys.length === 0 && this.state.surveys?.length > 0 && sameContext;
 
@@ -759,7 +763,8 @@ export class SurveySelector extends Component<any, any> {
     this._lastFetchSurveysNetId = netIdStr;
     const loaded = buildSurveySelectorLoadedSurveysPatch(userSubmittedSurveys);
     if (chosenId) {
-      const index = sameContext ? userSubmittedSurveys.findIndex((survey) => survey.id === chosenId) : -1;
+      const index =
+        sameContext || returningId ? userSubmittedSurveys.findIndex((survey) => survey.id === chosenId) : -1;
       this.setState({ ...loaded, selectedSurveyIndex: index < 0 ? null : index });
       return;
     }
