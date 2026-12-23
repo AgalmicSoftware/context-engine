@@ -2016,6 +2016,8 @@ export class QuestionsDashboard extends Component<any, any> {
               defaultFeaturedSBTs={this.props.defaultFeaturedSBTs}
               isQuestionCacheReady={this.props.isQuestionCacheReady}
               isResponsesCacheReady={this.props.isResponsesCacheReady}
+              questionsCacheNonce={this.props.questionsCacheNonce}
+              questionResponsesNonce={this.props.questionResponsesNonce}
               isSurveyCacheReady={this.props.isSurveyCacheReady}
               isSBTCacheReady={this.props.isSBTCacheReady}
               ensureQuestionCached={this.props.ensureQuestionCached}
