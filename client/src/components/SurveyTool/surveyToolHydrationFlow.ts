@@ -10,6 +10,7 @@ import { withoutStaleDraftFields, withoutUnrestorableUnlocks } from './surveyDra
 import { shouldForceOverwriteDraftValues } from './surveyToolDraftState.js';
 import {
   buildEmptyResponseSlice,
+  copyInterviewDraft,
   isSurveyToolRecord as isRecord,
   type DraftPayload,
   type ResponseSlice,
@@ -760,9 +761,7 @@ export const buildDraftHydrationState = ({
     importance: { ...((normalizedPrevSlice.importance as Record<string, unknown>) || {}) },
     conviction: { ...((normalizedPrevSlice.conviction as Record<string, unknown>) || {}) },
     additionalComments: { ...((normalizedPrevSlice.additionalComments as Record<string, unknown>) || {}) },
-    ...(isRecord(normalizedPrevSlice.interviewProvenance)
-      ? { interviewProvenance: { ...(normalizedPrevSlice.interviewProvenance as Record<string, unknown>) } }
-      : {}),
+    ...copyInterviewDraft(normalizedPrevSlice),
   };
 
   let changed = false;
@@ -1102,12 +1101,11 @@ export const buildMergedSurveyResponseState = ({
   buildEmptyResponseFieldState = null,
 }: BuildMergedSurveyResponseStateArgs = {}) => {
   const normalizedSurveyIndex = Math.max(0, Number(surveyIndex) || 0);
-  const pool =
-    Array.isArray(newQuestionPool) && newQuestionPool.length > 0
-      ? newQuestionPool
-      : Array.isArray(renderedQuestionIds)
-        ? renderedQuestionIds.map((id) => ({ id }))
-        : [];
+  const pool = Array.isArray(newQuestionPool)
+    ? newQuestionPool
+    : Array.isArray(renderedQuestionIds)
+      ? renderedQuestionIds.map((id) => ({ id }))
+      : [];
   const nextSurveysResponseState = buildSurveyResponseStateArray({
     prevSurveysResponseState: currentState,
     surveyIndex: normalizedSurveyIndex,
@@ -1161,6 +1159,7 @@ export const buildMergedSurveyResponseState = ({
     importance: mergedImportance,
     conviction: mergedConviction,
     additionalComments: mergedAdditional,
+    ...copyInterviewDraft(prevSlice, allowedIds),
   };
 
   return nextSurveysResponseState;
@@ -2671,6 +2670,7 @@ export const buildPrefilledSurveyState = ({
     importance: { ...((targetSeed.importance as Record<string, unknown>) || {}) },
     conviction: { ...((targetSeed.conviction as Record<string, unknown>) || {}) },
     additionalComments: { ...((targetSeed.additionalComments as Record<string, unknown>) || {}) },
+    ...copyInterviewDraft(targetSeed),
   };
 
   if (typeof applyResponseHydrationListToSlice === 'function') {
@@ -2693,6 +2693,16 @@ export const buildPrefilledSurveyState = ({
     nextBaseline: baseline ? { ...baseline, interviewProvenance: prevEditBaseline?.interviewProvenance } : baseline,
     shouldWriteBaseline: !submissionComplete,
   };
+};
+
+// A late or incomplete response cannot replace sharing choices from a newer own-answer read.
+const canRefreshSavedConsent = (previous: UnknownRecord, incoming: UnknownRecord) => {
+  const savedAt = Number(incoming.consentSavedAt) || 0;
+  const previousSavedAt = Number(previous.consentSavedAt) || 0;
+  if (isWithheldConsent(incoming) || savedAt < previousSavedAt) return false;
+  return (
+    savedAt > previousSavedAt || previous.consentReadAuthority !== 'own' || incoming.consentReadAuthority === 'own'
+  );
 };
 
 export const buildPrefilledSingleQuestionState = ({
@@ -2729,6 +2739,7 @@ export const buildPrefilledSingleQuestionState = ({
     importance: { ...((targetSeed.importance as Record<string, unknown>) || {}) },
     conviction: { ...((targetSeed.conviction as Record<string, unknown>) || {}) },
     additionalComments: { ...((targetSeed.additionalComments as Record<string, unknown>) || {}) },
+    ...copyInterviewDraft(targetSeed),
   };
 
   if (normalizedQuestionId && userAnswer && typeof applyResponseHydrationListToSlice === 'function') {
@@ -2747,9 +2758,13 @@ export const buildPrefilledSingleQuestionState = ({
       ? buildSliceFromUserAnswers(userAnswer, prevEditBaseline || currentSlice)
       : null;
 
+  const previous = asHydrationRecord(prevEditBaseline?.interviewProvenance)[normalizedQuestionId];
+  const incoming = asHydrationRecord(baseline?.interviewProvenance)[normalizedQuestionId];
+  const keepPrevious = isRecord(previous) && (!isRecord(incoming) || !canRefreshSavedConsent(previous, incoming));
   return {
     nextSurveysResponseState,
-    nextBaseline: baseline,
+    nextBaseline:
+      baseline && keepPrevious ? { ...baseline, interviewProvenance: { [normalizedQuestionId]: previous } } : baseline,
     shouldWriteBaseline: !submissionComplete,
   };
 };
@@ -2892,14 +2907,8 @@ export const buildLocalCacheRehydrationState = ({
       const incomingConsent = isRecord(cachedConsent) ? cachedConsent : {};
       const previousSavedAt = Number(previousConsent.consentSavedAt) || 0;
       const incomingSavedAt = Number(incomingConsent.consentSavedAt) || 0;
-      const knownOwnResponse = previousConsent.consentReadAuthority === 'own';
-      // An authoritative own-answer read must not be replaced by an unversioned public cache.
       const canRefresh =
-        !Object.hasOwn(baselineConsent, questionId) ||
-        (incomingSavedAt >= previousSavedAt &&
-          (!knownOwnResponse || incomingSavedAt > 0) &&
-          // A copy stripped of research material never replaces consent the page already holds.
-          !isWithheldConsent(incomingConsent));
+        !Object.hasOwn(baselineConsent, questionId) || canRefreshSavedConsent(previousConsent, incomingConsent);
       if (
         canRefresh &&
         (consentSignature(previousConsent) !== consentSignature(cachedConsent) ||

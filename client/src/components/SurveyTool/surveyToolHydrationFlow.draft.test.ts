@@ -10,6 +10,12 @@ import {
 } from './surveyToolHydrationFlow.js';
 
 describe('surveyToolHydrationFlow draft hydration helpers', () => {
+  it('keeps an in-memory interview transcript while restoring other edits', () => {
+    const interviewTranscripts = { 'draft-1': 'Draft text' };
+    const result = buildDraftHydrationState({ prevSlice: { interviewTranscripts } });
+    expect(result.nextSlice.interviewTranscripts).toEqual(interviewTranscripts);
+  });
+
   it('restores draft edits for rendered questions without touching the loaded baseline', () => {
     const applyDraftEntryToSlice = jest.fn(({ targetSlice, questionId, draftEntry }) => {
       targetSlice.answers[questionId] = { value: draftEntry.value };

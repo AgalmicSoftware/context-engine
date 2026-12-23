@@ -139,6 +139,24 @@ const diff: InterviewSavedAnswerDiffDeps = {
   normalizeFieldAudienceMode: (mode) => mode || 'explicit',
 };
 
+it('keeps pending interview material in memory when another saved answer loads', () => {
+  const pending = {
+    ...slice({ answers: { q1: field('Edited') } }),
+    interviewProvenance: { q1: { interviewId: 'i', includeAiProvenance: false } },
+    interviewTranscripts: { i: 'Draft' },
+  };
+  const merged = mergeInterviewSavedAnswerBaseline(
+    pending,
+    slice(),
+    slice({ answers: { q2: field('Agree') } }),
+    ['q2'],
+    diff,
+  );
+  expect(merged.slice).toMatchObject(pending);
+  expect(merged.baseline).not.toHaveProperty('interviewTranscripts');
+  expect(merged.baseline.interviewProvenance).not.toHaveProperty('q1');
+});
+
 it('merges the saved baseline without discarding in-flight local edits or unrelated questions', () => {
   const merged = mergeInterviewSavedAnswerBaseline(
     slice({ answers: { q1: field('local edit'), q2: field('old'), q3: field('unrelated') }, importance: { q1: 0 } }),

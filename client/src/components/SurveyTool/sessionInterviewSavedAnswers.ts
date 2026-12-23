@@ -3,6 +3,7 @@ import { LegacyOwnResponseListingError } from '../../utilities/storage/storageCl
 import { isWorkerCanonicalSessionConfig } from '../../utilities/session/sessionCapabilityProjection';
 import { loadWorkerResponses } from '../../utilities/survey/workerResponseHydration';
 import { isWorkerResponseNewer } from '../../utilities/survey/workerResponseRecency';
+import { copyInterviewDraft } from './surveyToolTypes';
 import { isWithheldConsent } from './sessionInterviewConsent';
 import { surveyQuestionReadsPort } from '../../domains/surveys/surveyQuestionReadsPort';
 import {
@@ -17,7 +18,10 @@ import { tr } from '../../utilities/i18n/translate';
 
 type RecordValue = Record<string, unknown>;
 const fields = ['answers', 'additionalComments', 'importance', 'conviction'] as const;
-export type InterviewSavedSlice = Record<(typeof fields)[number], RecordValue> & { interviewProvenance?: RecordValue };
+export type InterviewSavedSlice = Record<(typeof fields)[number], RecordValue> & {
+  interviewProvenance?: RecordValue;
+  interviewTranscripts?: RecordValue;
+};
 type InputSlice = { [K in keyof InterviewSavedSlice]?: RecordValue | null } & {
   interviewProvenance?: RecordValue | null;
 };
@@ -204,7 +208,7 @@ export const mergeInterviewSavedAnswerBaseline = (
   return {
     slice: {
       ...next,
-      ...(current?.interviewProvenance ? { interviewProvenance: { ...current.interviewProvenance } } : {}),
+      ...copyInterviewDraft(current || {}),
     },
     baseline: {
       ...nextBaseline,

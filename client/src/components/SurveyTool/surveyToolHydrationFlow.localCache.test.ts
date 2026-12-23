@@ -360,8 +360,16 @@ describe('surveyToolHydrationFlow local-cache hydration helpers', () => {
     expect(result.nextBaseline.answers?.q2).toEqual({ value: 'Saved q2' });
   });
 
-  it('keeps saved consent when a newer cached copy was read without its research material', () => {
-    const whole = { includePredictionComparison: true, predictionComparison: { version: 2 }, consentSavedAt: 10 };
+  it.each([
+    { consentWithheld: true, consentSavedAt: 20 },
+    { includePredictionComparison: false, consentSavedAt: 10 },
+  ])('keeps authoritatively saved consent over an incomplete or tied public read %j', (incoming) => {
+    const whole = {
+      includePredictionComparison: true,
+      predictionComparison: { version: 2 },
+      consentSavedAt: 10,
+      consentReadAuthority: 'own',
+    };
     const result = buildLocalCacheRehydrationState({
       renderedQuestionIds: ['q1'],
       baseSlice: { answers: { q1: { value: 'Agree' } }, additionalComments: {}, importance: {}, conviction: {} },
@@ -377,7 +385,7 @@ describe('surveyToolHydrationFlow local-cache hydration helpers', () => {
         additionalComments: {},
         importance: {},
         conviction: {},
-        interviewProvenance: { q1: { consentWithheld: true, consentSavedAt: 20 } },
+        interviewProvenance: { q1: incoming },
       },
       cloneBaseline: (value: unknown) => JSON.parse(JSON.stringify(value)),
       buildDraftAwareCacheHydrationState: ({ cachedAnswer, cachedAdditional }: Record<string, unknown>) => ({

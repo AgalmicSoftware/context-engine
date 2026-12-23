@@ -1,3 +1,4 @@
+import { getChangedInterviewConsentQids } from './sessionInterviewConsent';
 import { isWorkerCanonicalSessionConfig } from '../../utilities/session/sessionCapabilityProjection';
 import { responseValuesEqual, answerValueType, type ResponseValuesEqual } from './responseValueEquality';
 import type {
@@ -169,6 +170,13 @@ export const createSurveyQuestionsResponseStateRuntime = ({
     return Number.isFinite(n) ? n : null;
   };
 
+  const changedConsent = (baseline: SurveyQuestionsLegacyValue, current: SurveyQuestionsLegacyValue) =>
+    getChangedInterviewConsentQids(
+      current.interviewProvenance,
+      stateRef.current.userAnswers,
+      baseline.interviewProvenance,
+    );
+
   /** Whether one question's answer, comment, sliders or encryption differ from the baseline. */
   const isQuestionChanged = (
     baselineSlice: SurveyQuestionsLegacyValue,
@@ -206,11 +214,13 @@ export const createSurveyQuestionsResponseStateRuntime = ({
       addNormalizedIds(currentSlice[field]);
     });
 
+    const consent = changedConsent(baselineSlice, currentSlice);
+    consent.forEach((qid) => idsFromSlices.add(qid));
     const scopedIds: Set<string> = getEditTrackingQuestionIds();
     const ids = scopedIds.size > 0 ? new Set(scopedIds) : idsFromSlices;
     let count = 0;
     ids.forEach((qId: string) => {
-      if (isQuestionChanged(baselineSlice, currentSlice, qId)) count++;
+      if (consent.has(qId) || isQuestionChanged(baselineSlice, currentSlice, qId)) count++;
     });
     return count;
   };
@@ -227,7 +237,8 @@ export const createSurveyQuestionsResponseStateRuntime = ({
       !!currentSlice &&
       !!qId &&
       hasMeaningfulFieldValue(pickField(baselineSlice.answers, qId)) &&
-      !isQuestionChanged(baselineSlice, currentSlice, qId)
+      !isQuestionChanged(baselineSlice, currentSlice, qId) &&
+      (!currentSlice.interviewProvenance || !changedConsent(baselineSlice, currentSlice).has(qId))
     );
   };
 

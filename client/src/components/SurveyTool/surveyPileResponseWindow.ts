@@ -1,3 +1,5 @@
+import { copyInterviewDraft } from './surveyToolTypes';
+
 type PileQuestionLike =
   | {
       id?: unknown;
@@ -12,6 +14,8 @@ export type PileResponseSlice = {
   importance: Record<string, unknown>;
   conviction: Record<string, unknown>;
   additionalComments: Record<string, ResponseFieldState>;
+  interviewProvenance?: Record<string, unknown>;
+  interviewTranscripts?: Record<string, unknown>;
 };
 
 export type BuildEmptyResponseFieldState = (questionId?: string | null, fieldKey?: string) => ResponseFieldState;
@@ -61,6 +65,7 @@ const cloneResponseSlice = (slice: Partial<PileResponseSlice> | null | undefined
   importance: { ...((slice && slice.importance) || {}) },
   conviction: { ...((slice && slice.conviction) || {}) },
   additionalComments: { ...((slice && slice.additionalComments) || {}) },
+  ...copyInterviewDraft(slice || {}),
 });
 
 export const buildPileResponseWindow = ({
@@ -180,13 +185,12 @@ export const buildEnsureVisiblePileResponseStatePlan = ({
     };
   }
 
-  const normalizedSlice = cloneResponseSlice(currentSlice);
   let needsBackfill = false;
   for (const question of visibleWindow.visibleQuestions) {
     const questionId = question?.id;
     if (!questionId) continue;
     const qid = String(questionId);
-    if (!normalizedSlice.answers[qid] || !normalizedSlice.additionalComments[qid]) {
+    if (!currentSlice?.answers?.[qid] || !currentSlice?.additionalComments?.[qid]) {
       needsBackfill = true;
       break;
     }

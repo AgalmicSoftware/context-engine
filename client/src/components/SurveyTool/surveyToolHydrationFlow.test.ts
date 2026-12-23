@@ -10,6 +10,41 @@ import {
 } from './surveyToolHydrationFlow.js';
 
 describe('surveyToolHydrationFlow', () => {
+  it('keeps interview choices for retained questions and their transcripts during a pool change', () => {
+    const consent = {
+      q1: { interviewId: 'i', includeAiProvenance: true },
+      q2: { interviewId: 'i' },
+      q3: { interviewId: 'j' },
+    };
+    const [merged] = buildMergedSurveyResponseState({
+      currentState: [{ interviewProvenance: consent, interviewTranscripts: { i: 'Draft', j: 'Gone' } }],
+      newQuestionPool: [{ id: 'q1' }],
+    });
+    expect(merged).toMatchObject({
+      interviewProvenance: { q1: consent.q1 },
+      interviewTranscripts: { i: 'Draft' },
+    });
+    expect(merged).not.toHaveProperty('interviewProvenance.q2');
+    expect(merged).not.toHaveProperty('interviewTranscripts.j');
+  });
+
+  it('clears choices when the last question leaves the pool before rendered IDs refresh', () => {
+    const [merged] = buildMergedSurveyResponseState({
+      currentState: [
+        {
+          answers: { q1: { value: 'Agree' } },
+          interviewProvenance: { q1: { interviewId: 'i' } },
+          interviewTranscripts: { i: 'Draft' },
+        },
+      ],
+      newQuestionPool: [],
+      renderedQuestionIds: ['q1'],
+    });
+    expect(merged).not.toHaveProperty('interviewProvenance.q1');
+    expect(merged).not.toHaveProperty('interviewTranscripts.i');
+    expect(merged).not.toHaveProperty('answers.q1');
+  });
+
   it('builds survey response state arrays with ensured indexes', () => {
     expect(
       buildSurveyResponseStateArray({

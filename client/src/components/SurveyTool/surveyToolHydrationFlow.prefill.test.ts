@@ -6,6 +6,45 @@ import {
 } from './surveyToolHydrationFlow.js';
 
 describe('surveyToolHydrationFlow prefill helpers', () => {
+  it('keeps pending interview choices and the shared transcript during prefill', () => {
+    const pending = {
+      interviewProvenance: { q1: { interviewId: 'draft-1', includePredictionComparison: false } },
+      interviewTranscripts: { 'draft-1': 'Draft text' },
+    };
+    const seed = { answers: {}, additionalComments: {}, importance: {}, conviction: {}, ...pending };
+    const args = { prevSurveysResponseState: [seed], isDirty: true };
+    for (const result of [buildPrefilledSingleQuestionState(args), buildPrefilledSurveyState(args)]) {
+      expect(result.nextSurveysResponseState[0]).toMatchObject(pending);
+      expect(result.nextBaseline).toBeNull();
+    }
+  });
+
+  it('keeps the last saved single-question consent independent of pending edits', () => {
+    const saved = { q1: { includeAiProvenance: true } };
+    const result = buildPrefilledSingleQuestionState({
+      questionId: 'q1',
+      prevEditBaseline: { interviewProvenance: saved },
+      prevSurveysResponseState: [{ interviewProvenance: { q1: { includeAiProvenance: false } } }],
+      buildSliceFromUserAnswers: () => ({ answers: {} }),
+    });
+    expect(result.nextBaseline?.interviewProvenance).toEqual(saved);
+  });
+
+  it('refreshes saved sharing choices only from a current, complete single answer', () => {
+    const previous = { includeAiProvenance: false, consentSavedAt: 10, consentReadAuthority: 'own' };
+    const newer = { includeAiProvenance: true, consentSavedAt: 11 };
+    const prefill = (incoming: Record<string, unknown>) =>
+      buildPrefilledSingleQuestionState({
+        questionId: 'q1',
+        prevEditBaseline: { interviewProvenance: { q1: previous } },
+        buildSliceFromUserAnswers: () => ({ interviewProvenance: { q1: incoming } }),
+      }).nextBaseline?.interviewProvenance;
+    expect(prefill({ ...newer, consentSavedAt: 9 })).toEqual({ q1: previous });
+    expect(prefill({ ...newer, consentWithheld: true })).toEqual({ q1: previous });
+    expect(prefill({ ...newer, consentSavedAt: 10 })).toEqual({ q1: previous });
+    expect(prefill(newer)).toEqual({ q1: newer });
+  });
+
   it('builds single-question prefill state with ensured survey slots', () => {
     const applyResponseHydrationListToSlice = jest.fn(({ targetSlice, responses, questionIdResolver }) => {
       const questionId = questionIdResolver(responses[0]);
