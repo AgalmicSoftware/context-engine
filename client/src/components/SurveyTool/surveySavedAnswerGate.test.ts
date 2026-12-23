@@ -58,3 +58,14 @@ it('says in the wallet’s own words when the login file is due again, and keeps
     message: 'Could not load your saved answers. Try Submit again to retry.',
   });
 });
+
+it.each(['surveyId', 'questionID', 'surveyIndex'])('stops a pending read after a change of %s', async (field) => {
+  const active = engine();
+  jest.spyOn(savedAnswers, 'loadSessionInterviewSavedAnswers').mockImplementation(async () => {
+    Object.assign(active.props, { [field]: field === 'surveyIndex' ? 1 : 'other' });
+    throw new Error('temporary');
+  });
+  await expect(readOwnAnswersBeforeUpload(active, () => ['q1'], new AbortController().signal)).resolves.toEqual({
+    status: 'stale',
+  });
+});

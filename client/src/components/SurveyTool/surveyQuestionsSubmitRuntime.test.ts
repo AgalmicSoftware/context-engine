@@ -302,6 +302,19 @@ describe('surveyQuestionsSubmitRuntime', () => {
       });
     });
 
+    it('does not ask again if the saved-answer read already renewed the file', async () => {
+      await withWindow(true, async (asked) => {
+        const context = createContext();
+        context.submitSurveyResponse.mockRejectedValue(new Error(due));
+        await expect(createSurveyQuestionsSubmitRuntime(context).encryptAndUpload(null, true)).resolves.toEqual({
+          status: 'failed',
+          message: due,
+        });
+        expect(asked).toHaveLength(0);
+        expect(context.submitSurveyResponse).toHaveBeenCalledTimes(1);
+      });
+    });
+
     it('asks once per Submit: still due after the file, it fails rather than ask again', async () => {
       await withWindow(true, async (asked) => {
         const context = createContext();

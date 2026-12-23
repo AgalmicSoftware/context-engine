@@ -80,8 +80,12 @@ export const buildSessionInterviewActiveSubmitContextToken = (
     String(Boolean(engine.props.loginComplete)),
   ].join('|');
 
+// Two surveys can share questions. A late answer read still belongs to the original editor.
+export const buildSavedAnswerTargetToken = (props: RecordValue) =>
+  JSON.stringify([buildSessionInterviewSubmitContextToken(props), props.surveyId, props.questionID, props.surveyIndex]);
+
 const readActiveSubmitContextToken = (engine: SurveyQuestionsRuntimeEngine) =>
-  buildSessionInterviewActiveSubmitContextToken(engine, buildSessionInterviewSubmitContextToken(engine.props));
+  buildSessionInterviewActiveSubmitContextToken(engine, buildSavedAnswerTargetToken(engine.props));
 
 const mergeSavedAnswersIntoForm = async (
   engine: SurveyQuestionsRuntimeEngine,

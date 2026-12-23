@@ -1,4 +1,10 @@
 import { waitFor } from '@testing-library/react';
+import {
+  LOGIN_FILE_DUE_EVENT,
+  LOGIN_FILE_DUE_TEXT,
+  type LoginFileDueRequest,
+} from '../../utilities/session/loginFileDue';
+import { readOwnAnswersBeforeUpload } from './surveySavedAnswerGate';
 import { createSurveyQuestionsJsonRuntime } from './surveyQuestionsJsonRuntime';
 import { runSurveyQuestionsSubmitController } from './surveyQuestionsSubmitController';
 import { captureSessionRecruitmentSource } from './sessionRecruitmentSource';
@@ -37,6 +43,95 @@ describe('surveyQuestionsJsonRuntime', () => {
     });
     runtime.handlePrimarySubmitClick();
     expect(setState).toHaveBeenCalledWith(expect.objectContaining({ isSubmitting: true, submitCountText: '' }));
+  });
+
+  it.each([
+    'given',
+    'given without invite',
+    'navigated during retry',
+    'declined',
+    'still due',
+    'different account',
+    'edited',
+    'different survey',
+    'unmounted',
+  ])('checks a renewed login file once before continuing the original Submit (%s)', async (outcome) => {
+    const inst = {
+      _isMounted: true,
+      _submitGuard: false,
+      _answerEditRevision: 0,
+      _getEffectiveDraftSlug: () => 'alpha',
+    };
+    const propsRef = {
+      current: {
+        surveyId: 'survey',
+        account: '0xUser',
+        loginComplete: true,
+        isResponsesCacheReady: false,
+        isStandalone: true,
+        sessionConfig: {
+          slug: 'alpha',
+          sessionId: `0x${'1'.repeat(32)}`,
+          corsWorkerUrl: 'https://worker.example',
+          sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE),
+        },
+      },
+    };
+    const read = jest.mocked(readOwnAnswersBeforeUpload);
+    read.mockReset();
+    read.mockResolvedValueOnce({ status: 'failed', message: LOGIN_FILE_DUE_TEXT });
+    read.mockImplementationOnce(async () => {
+      if (outcome === 'navigated during retry') propsRef.current = { ...propsRef.current, surveyId: 'other' };
+      return outcome === 'still due' ? { status: 'failed', message: LOGIN_FILE_DUE_TEXT } : { status: 'ready' };
+    });
+    let guarded = false;
+    const prompt = jest.fn((event: Event) => {
+      const request = (event as CustomEvent<LoginFileDueRequest>).detail;
+      request.take();
+      guarded = inst._submitGuard;
+      if (outcome === 'different account') propsRef.current = { ...propsRef.current, account: 'someone-else' };
+      if (outcome === 'different survey') propsRef.current = { ...propsRef.current, surveyId: 'different' };
+      if (outcome === 'edited') inst._answerEditRevision++;
+      if (outcome === 'unmounted') inst._isMounted = false;
+      request.answer(outcome !== 'declined');
+    });
+    window.addEventListener(LOGIN_FILE_DUE_EVENT, prompt);
+    const encryptAndUpload = jest.fn();
+    const setState = jest.fn();
+    const runtime = createSurveyQuestionsJsonRuntime({
+      buildSurveyQuestionsPrimarySubmitPlan: () => ({ action: 'submit' }),
+      encryptAndUpload,
+      resolveSurveyQuestionsSubmitPendingStats: () => ({ total: 1, encrypted: 0 }),
+      runSurveyQuestionsSubmitController,
+      inst,
+      propsRef,
+      setState,
+      stateRef: { current: { modifiedCount: 1, questionPool: [] } },
+    });
+    try {
+      const invitation = outcome === 'given without invite' ? undefined : 'group-invite';
+      runtime.handlePrimarySubmitClick(invitation);
+      await waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
+      if (outcome.startsWith('given')) {
+        await waitFor(() => expect(encryptAndUpload).toHaveBeenCalledWith(null, true, invitation));
+        expect(encryptAndUpload).toHaveBeenCalledTimes(1);
+      } else {
+        await waitFor(() => expect(inst._submitGuard).toBe(false));
+        expect(encryptAndUpload).not.toHaveBeenCalled();
+        if (outcome === 'declined' || outcome === 'still due')
+          expect(setState).toHaveBeenLastCalledWith(expect.objectContaining({ submissionError: LOGIN_FILE_DUE_TEXT }));
+        if (outcome === 'edited')
+          expect(setState).toHaveBeenLastCalledWith(
+            expect.objectContaining({ submissionError: 'Your answers changed. Press Submit again.' }),
+          );
+      }
+      expect(guarded).toBe(true);
+      expect(read).toHaveBeenCalledTimes(
+        outcome.startsWith('given') || outcome === 'still due' || outcome === 'navigated during retry' ? 2 : 1,
+      );
+    } finally {
+      window.removeEventListener(LOGIN_FILE_DUE_EVENT, prompt);
+    }
   });
 
   it('delegates comment toggles through the runtime strategy when present', () => {
