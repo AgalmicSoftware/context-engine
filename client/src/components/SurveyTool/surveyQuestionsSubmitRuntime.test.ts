@@ -762,37 +762,40 @@ it('ranks submitted consent using the Worker receipt instead of the browser cloc
   });
 });
 
-it('keeps a submitted withdrawal when a public copy with the same timestamp arrives later', async () => {
-  const context = createContext();
-  const createdAt = '2026-10-02T10:00:00.000Z';
-  const withdrawn = { questionID: 'q1', interviewProvenance: { includePredictionComparison: false } };
-  context.prepareJsonAndHash.mockReturnValue({ responses: [withdrawn] });
-  context.submitSurveyResponse.mockResolvedValue({
-    __ceQuestionResponses: [withdrawn],
-    questionResponseRefs: [{ questionId: 'q1', storageRef: { id: 'withdrawal', createdAt } }],
-  });
-  await createSurveyQuestionsSubmitRuntime(context).encryptAndUpload();
-  const { editBaseline } = context.runSurveyQuestionsSubmitSuccessController.mock.calls[0][0];
-  const { nextBaseline } = buildLocalCacheRehydrationState({
-    renderedQuestionIds: ['q1'],
-    prevBaseline: editBaseline,
-    cacheSlice: {
-      interviewProvenance: {
-        q1: {
-          includePredictionComparison: true,
-          consentSavedAt: Date.parse(createdAt),
-          consentStorageRefId: 'earlier',
+it.each(['q1', 'Q1'])(
+  'keeps a submitted withdrawal on %s over a public copy with the same timestamp',
+  async (questionID) => {
+    const context = createContext();
+    const createdAt = '2026-10-02T10:00:00.000Z';
+    const withdrawn = { questionID, interviewProvenance: { includePredictionComparison: false } };
+    context.prepareJsonAndHash.mockReturnValue({ responses: [withdrawn] });
+    context.submitSurveyResponse.mockResolvedValue({
+      __ceQuestionResponses: [withdrawn],
+      questionResponseRefs: [{ questionId: 'q1', storageRef: { id: 'withdrawal', createdAt } }],
+    });
+    await createSurveyQuestionsSubmitRuntime(context).encryptAndUpload();
+    const { editBaseline } = context.runSurveyQuestionsSubmitSuccessController.mock.calls[0][0];
+    const { nextBaseline } = buildLocalCacheRehydrationState({
+      renderedQuestionIds: ['q1'],
+      prevBaseline: editBaseline,
+      cacheSlice: {
+        interviewProvenance: {
+          q1: {
+            includePredictionComparison: true,
+            consentSavedAt: Date.parse(createdAt),
+            consentStorageRefId: 'earlier',
+          },
         },
       },
-    },
-    cloneBaseline: (value: unknown) => JSON.parse(JSON.stringify(value)),
-    buildDraftAwareCacheHydrationState,
-    applyLocalCacheHydrationEntryToSlice: () => false,
-  });
-  expect(nextBaseline.interviewProvenance).toMatchObject({
-    q1: { includePredictionComparison: false, consentStorageRefId: 'withdrawal' },
-  });
-});
+      cloneBaseline: (value: unknown) => JSON.parse(JSON.stringify(value)),
+      buildDraftAwareCacheHydrationState,
+      applyLocalCacheHydrationEntryToSlice: () => false,
+    });
+    expect(nextBaseline.interviewProvenance).toMatchObject({
+      q1: { includePredictionComparison: false, consentStorageRefId: 'withdrawal' },
+    });
+  },
+);
 
 it('marks only the uploaded questions saved and keeps other changes drafted', async () => {
   const context = createContext();

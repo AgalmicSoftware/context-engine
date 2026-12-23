@@ -855,7 +855,7 @@ export const createSurveyQuestionsSubmitRuntime = (
               uploadedQids.has(normalizeQuestionIdKey(response.questionID)),
             )
             .map((response: SurveyQuestionsLegacyValue) => [
-              response.questionID,
+              normalizeQuestionIdKey(response.questionID),
               // A confirmed submission is the person's own choice, even before their next signed-in read.
               buildSavedInterviewConsent({ ...response, _consentOwnRead: true }, readRecency(response.questionID)),
             ]),

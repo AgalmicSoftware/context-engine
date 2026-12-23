@@ -1126,32 +1126,38 @@ export const buildMergedSurveyResponseState = ({
       .filter(Boolean),
   );
 
-  const mergedAnswers: Record<string, unknown> = {};
-  const mergedAdditional: Record<string, unknown> = {};
-  const mergedImportance: Record<string, unknown> = {};
-  const mergedConviction: Record<string, unknown> = {};
+  // The question list can change casing on refresh. Keep the displayed IDs for
+  // fields, and the normalized draft IDs for interview choices and persistence.
+  const byId = (fields: unknown) => {
+    const index = new Map<string, unknown>();
+    if (isRecord(fields)) {
+      for (const [id, value] of Object.entries(fields)) {
+        const key = normalizeQuestionIdKey(id);
+        if (id === key || !index.has(key)) index.set(key, value);
+      }
+    }
+    return index;
+  };
+  const answers = byId(prevSlice.answers);
+  const additional = byId(prevSlice.additionalComments);
+  const importance = byId(prevSlice.importance);
+  const conviction = byId(prevSlice.conviction);
+  const mergedAnswers: UnknownRecord = {};
+  const mergedAdditional: UnknownRecord = {};
+  const mergedImportance: UnknownRecord = {};
+  const mergedConviction: UnknownRecord = {};
 
   allowedIds.forEach((questionId) => {
-    if (prevSlice.answers && prevSlice.answers[questionId]) {
-      mergedAnswers[questionId] = { ...((prevSlice.answers[questionId] as Record<string, unknown>) || {}) };
-    } else if (typeof buildEmptyResponseFieldState === 'function') {
-      mergedAnswers[questionId] = buildEmptyResponseFieldState(questionId);
-    }
-
-    if (prevSlice.additionalComments && prevSlice.additionalComments[questionId]) {
-      mergedAdditional[questionId] = {
-        ...((prevSlice.additionalComments[questionId] as Record<string, unknown>) || {}),
-      };
-    } else if (typeof buildEmptyResponseFieldState === 'function') {
+    const id = normalizeQuestionIdKey(questionId);
+    const answer = answers.get(id);
+    const comment = additional.get(id);
+    if (isRecord(answer)) mergedAnswers[questionId] = { ...answer };
+    else if (buildEmptyResponseFieldState) mergedAnswers[questionId] = buildEmptyResponseFieldState(questionId);
+    if (isRecord(comment)) mergedAdditional[questionId] = { ...comment };
+    else if (buildEmptyResponseFieldState)
       mergedAdditional[questionId] = buildEmptyResponseFieldState(questionId, 'additional');
-    }
-
-    if (prevSlice.importance && Object.prototype.hasOwnProperty.call(prevSlice.importance, questionId)) {
-      mergedImportance[questionId] = prevSlice.importance[questionId];
-    }
-    if (prevSlice.conviction && Object.prototype.hasOwnProperty.call(prevSlice.conviction, questionId)) {
-      mergedConviction[questionId] = prevSlice.conviction[questionId];
-    }
+    if (importance.has(id)) mergedImportance[questionId] = importance.get(id);
+    if (conviction.has(id)) mergedConviction[questionId] = conviction.get(id);
   });
 
   nextSurveysResponseState[normalizedSurveyIndex] = {
@@ -1159,7 +1165,15 @@ export const buildMergedSurveyResponseState = ({
     importance: mergedImportance,
     conviction: mergedConviction,
     additionalComments: mergedAdditional,
-    ...copyInterviewDraft(prevSlice, allowedIds),
+    ...copyInterviewDraft(
+      {
+        interviewProvenance: isRecord(prevSlice.interviewProvenance)
+          ? Object.fromEntries(byId(prevSlice.interviewProvenance))
+          : undefined,
+        interviewTranscripts: prevSlice.interviewTranscripts,
+      },
+      new Set(Array.from(allowedIds, normalizeQuestionIdKey)),
+    ),
   };
 
   return nextSurveysResponseState;
