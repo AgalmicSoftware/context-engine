@@ -166,6 +166,57 @@ describe('SurveySelector pinned Worker question loading', () => {
     expect(peek).not.toHaveBeenCalledWith('questionsCache', 'demo', { clone: false });
   });
 
+  it.each(['empty first', 'at once'])(
+    'keeps a chosen survey open while signing in reloads the list (%s)',
+    async (way) => {
+      const survey = (id: string) => ({ id, title: id, questionIDs: [question.id] });
+      const [a, b] = [survey('a'), survey('b')];
+      const node = { surveys: { a, b } as object };
+      jest.spyOn(cacheScripts, 'readCache').mockImplementation(async () => ({ worker: node }) as never);
+      const selector = new SurveySelector({
+        activeSessionSlug: 'worker-session',
+        sessionSlug: 'worker-session',
+        sessionSlugPinned: true,
+        sessionConfig,
+        network: null,
+        networkChainId: null,
+        isQuestionCacheReady: true,
+        isSurveyCacheReady: true,
+        preventUrlChange: true,
+        SurveyQuestionsComponent: QuestionList,
+      });
+      const shown: unknown[] = [];
+      const editor = () => findElement(selector.render(), (candidate) => candidate.type === QuestionList);
+      selector.setState = jest.fn((update: any, callback?: () => void) => {
+        selector.state = {
+          ...selector.state,
+          ...(typeof update === 'function' ? update(selector.state, selector.props) : update),
+        };
+        shown.push(editor()?.props.surveyId);
+        callback?.();
+      });
+      await selector.fetchSurveys();
+      selector.selectSurvey(1);
+      expect(editor()?.props).toMatchObject({ surveyId: 'b', surveyIndex: 0, surveys: [{ id: 'b' }] });
+
+      shown.length = 0;
+      Object.assign(selector, { props: { ...selector.props, account: '0xabc', loginComplete: true } });
+      if (way === 'empty first') {
+        node.surveys = {};
+        await selector.fetchSurveys();
+      }
+      // The signed-in list may come in another order: never render the survey that took its place.
+      node.surveys = { b, a };
+      await selector.fetchSurveys();
+      expect(new Set(shown)).toEqual(new Set(['b']));
+      expect(editor()?.props).toMatchObject({ surveyId: 'b', surveyIndex: 0, surveys: [{ id: 'b' }] });
+
+      node.surveys = { a };
+      await selector.fetchSurveys();
+      expect(editor()).toBeNull();
+    },
+  );
+
   it('keeps the filter and question list on the pinned Worker session behind the alias', () => {
     const tree = renderDashboard().render();
     const filter = findElement(tree, (candidate) => candidate.type === QuestionFilter);

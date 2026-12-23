@@ -738,19 +738,18 @@ export class SurveySelector extends Component<any, any> {
     // 3. Build List from Cache
     const userSubmittedSurveys = buildSurveySelectorSubmittedSurveyList(surveyBag);
 
-    // 4. Handle Cache Warmup State (Prevent flashing empty during transient re-fetches)
-    // Keep previous list when re-fetch produces empty AND context (slug+network) hasn't changed.
-    // This prevents unmounting SurveyQuestions during login-triggered cache re-reads.
-    const shouldKeepExisting =
-      userSubmittedSurveys.length === 0 &&
-      this.state.surveys &&
-      this.state.surveys.length > 0 &&
-      this._lastFetchSurveysSlug === effectiveSlug &&
-      this._lastFetchSurveysNetId === netIdStr;
+    // Keep a guest's editor mounted through a temporary empty list at sign-in.
+    // Embedded surveys can move in the list, so follow the chosen ID.
+    const chosenId =
+      this.props.preventUrlChange && !this.props.surveyId
+        ? this.state.surveys?.[this.state.selectedSurveyIndex]?.id
+        : undefined;
+    const sameContext = this._lastFetchSurveysSlug === effectiveSlug && this._lastFetchSurveysNetId === netIdStr;
+    const shouldKeepExisting = userSubmittedSurveys.length === 0 && this.state.surveys?.length > 0 && sameContext;
 
     if (shouldKeepExisting) {
       if (requestEpoch !== this._surveySelectorFetchEpoch) return;
-      this.setState(buildSurveySelectorLoadingPatch(false), this.updateSelectedSurvey);
+      this.setState(buildSurveySelectorLoadingPatch(false), chosenId ? undefined : this.updateSelectedSurvey);
       return;
     }
 
@@ -758,7 +757,13 @@ export class SurveySelector extends Component<any, any> {
     // Track context unconditionally so session/network switches always clear stale data.
     this._lastFetchSurveysSlug = effectiveSlug;
     this._lastFetchSurveysNetId = netIdStr;
-    this.setState(buildSurveySelectorLoadedSurveysPatch(userSubmittedSurveys), this.updateSelectedSurvey);
+    const loaded = buildSurveySelectorLoadedSurveysPatch(userSubmittedSurveys);
+    if (chosenId) {
+      const index = sameContext ? userSubmittedSurveys.findIndex((survey) => survey.id === chosenId) : -1;
+      this.setState({ ...loaded, selectedSurveyIndex: index < 0 ? null : index });
+      return;
+    }
+    this.setState(loaded, this.updateSelectedSurvey);
   }
 
   updateSelectedSurvey: () => void = () => {
@@ -1512,12 +1517,13 @@ export class SurveySelector extends Component<any, any> {
               lit={this.props.lit}
               litHooks={this.props.litHooks}
               toggleLoginModal={this.props.toggleLoginModal}
-              surveys={surveys}
+              // The editor owns one response slice. Signing in can reorder the menu.
+              surveys={[selectedSurvey]}
               loginComplete={this.props.loginComplete}
               loginModalToggled={this.props.loginModalToggled}
               pubKey={this.state.pubKey}
               updatePubKey={this.handlePubKeyUpdate}
-              surveyIndex={this.state.selectedSurveyIndex}
+              surveyIndex={0}
               surveyId={selectedSurvey.id}
               cache={this.props.cache}
               updateCache={this.props.updateCache}
