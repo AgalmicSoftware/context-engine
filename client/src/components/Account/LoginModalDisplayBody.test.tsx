@@ -546,9 +546,12 @@ describe('Continue with Google', () => {
 });
 
 describe('The ways in, as cards', () => {
-  it('shows Passkey and Login file under one heading, and none of the old notice', () => {
+  it('groups the sign-in cards accessibly without a visible heading', () => {
     renderBody({});
-    expect(screen.getByRole('heading', { name: 'Choose a sign-in method' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Choose a sign-in method' })).toBe(
+      screen.getByTestId('ce-signin-methods'),
+    );
+    expect(screen.queryByText('Choose a sign-in method')).not.toBeInTheDocument();
     expect(
       within(screen.getByTestId('ce-signin-methods'))
         .getAllByRole('button')

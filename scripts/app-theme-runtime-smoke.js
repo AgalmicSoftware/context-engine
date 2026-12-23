@@ -897,7 +897,7 @@ async function inspectRoute(page, baseUrl, routeCase, viewportName) {
   if (routeCase.requiresReadableLogin) {
     await page.getByRole('button', { name: 'LOG IN', exact: true }).click();
     await page.locator('.modal-login.show').waitFor({ state: 'visible' });
-    await page.getByRole('heading', { name: 'Choose a sign-in method', exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('group', { name: 'Choose a sign-in method', exact: true }).waitFor({ state: 'visible' });
     await assertPasskeyButtonsReadable(page, viewportName);
   }
 
@@ -1483,14 +1483,11 @@ async function inspectRoute(page, baseUrl, routeCase, viewportName) {
         const card = modal?.querySelector('.card');
         const header = modal?.querySelector('.card-header');
         const title = header?.querySelector('div');
-        // The first view: its heading on the dialog itself, and its ways in as cards. The passkey buttons behind
-        // the Passkey card are read in every theme and state by assertPasskeyButtonsReadable.
-        const heading = Array.from(modal?.querySelectorAll('h3') || []).find(
-          (element) => element.textContent?.trim() === 'Choose a sign-in method',
-        );
+        const language = modal?.querySelector('select[aria-label="Language"]');
+        const globe = language?.parentElement.querySelector('svg');
         const method = modal?.querySelector('[data-testid="ce-signin-method-passkey"]');
         const methodCard = method?.parentElement;
-        if (!content || !card || !header || !title || !heading || !method || !methodCard) {
+        if (!content || !card || !header || !title || !language || !globe || !method || !methodCard) {
           return { missing: true };
         }
         const backgroundFor = (element) => {
@@ -1504,11 +1501,17 @@ async function inspectRoute(page, baseUrl, routeCase, viewportName) {
         const headerStyle = window.getComputedStyle(header);
         const titleStyle = window.getComputedStyle(title);
         const methodCardStyle = window.getComputedStyle(methodCard);
+        const picker = language.getBoundingClientRect();
+        const icon = globe.getBoundingClientRect();
         return {
           cardTopGap: card.getBoundingClientRect().top - content.getBoundingClientRect().top,
           methodBackground: methodCardStyle.backgroundColor,
           titleRatio: ratio(titleStyle.color, headerStyle.backgroundColor),
-          headingRatio: ratio(window.getComputedStyle(heading).color, backgroundFor(heading)),
+          languageRatio: ratio(window.getComputedStyle(language).color, backgroundFor(language)),
+          languageHeight: picker.height,
+          globeInside:
+            icon.width > 0 && icon.left > picker.left && icon.right < picker.right &&
+            icon.top > picker.top && icon.bottom < picker.bottom,
           methodRatio: ratio(window.getComputedStyle(method).color, methodCardStyle.backgroundColor),
         };
       })
@@ -3096,9 +3099,11 @@ async function inspectRoute(page, baseUrl, routeCase, viewportName) {
       `Classic 95 login title contrast should be at least 4.5:1; received ${loginContrastState.titleRatio.toFixed(2)}:1`,
     );
     assert.ok(
-      loginContrastState.headingRatio >= 4.5,
-      `Classic 95 sign-in heading contrast should be at least 4.5:1; received ${loginContrastState.headingRatio.toFixed(2)}:1`,
+      loginContrastState.languageRatio >= 4.5,
+      `Classic 95 language picker contrast should be at least 4.5:1; received ${loginContrastState.languageRatio.toFixed(2)}:1`,
     );
+    assert.ok(loginContrastState.languageHeight >= 44, 'The language picker should be a comfortable touch target');
+    assert.ok(loginContrastState.globeInside, 'The globe should be inside the language picker');
     assert.ok(
       loginContrastState.methodRatio >= 4.5,
       `Classic 95 sign-in card contrast should be at least 4.5:1; received ${loginContrastState.methodRatio.toFixed(2)}:1`,

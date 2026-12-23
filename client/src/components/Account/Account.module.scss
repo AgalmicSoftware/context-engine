@@ -397,17 +397,12 @@ h1 {
 
 .preLoginSettingsTopRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
   width: 100%;
-
-  // With the language switcher in it, the row wraps on a narrow screen rather than squeezing the session pill:
-  // the pill keeps its line, and the switcher and the gear, one item, move together.
-  &:has(> .preLoginLanguageAndGear) {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
+  max-width: 560px;
+  margin-inline: auto;
 }
 
 .preLoginLanguageAndGear {
@@ -416,21 +411,40 @@ h1 {
   align-items: center;
   gap: 10px;
   min-width: 0;
+
+  .languageSelect select {
+    height: 54px;
+  }
 }
 
 .preLoginSessionSummary {
   display: flex;
-  flex: 1 1 auto;
-  justify-content: center;
+  flex: 1 1 0;
   min-width: 0;
+}
+
+@media (max-width: 575px) {
+  .preLoginSessionSummary .globalSessionSelector,
+  .preLoginLanguageAndGear {
+    width: 100%;
+  }
+
+  .preLoginSessionSummary .globalSessionLink {
+    margin-inline-start: auto;
+  }
+
+  .preLoginLanguageAndGear .languageSelect {
+    flex: 1 1 0;
+  }
 }
 
 .preLoginSettingsGear {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  flex: none;
+  width: 44px;
+  height: 44px;
   border: none;
   border-radius: var(--ce-radius-pill);
   background: transparent;
@@ -451,30 +465,43 @@ h1 {
   }
 }
 
-// The language switcher: a quiet globe and each language in its own name, beside the gear and in the strip.
-.languageSelect {
+// Keep the full surface, including both icons, part of the native picker.
+#loginModalCard .languageSelect {
+  position: relative;
   display: inline-flex;
-  flex: 0 1 auto;
   align-items: center;
-  gap: 6px;
   min-width: 0;
   margin: 0;
-  color: var(--ce-settings-muted-text);
-  font-size: 0.85rem;
+  color: var(--ce-control-text);
+  font-size: 1rem;
+
+  > svg {
+    position: absolute;
+    pointer-events: none;
+
+    &:first-child {
+      inset-inline-start: 14px;
+    }
+
+    &:last-child {
+      inset-inline-end: 14px;
+      font-size: 0.75rem;
+    }
+  }
 
   select {
+    appearance: none;
     min-width: 0;
-    max-width: 12rem;
-    min-height: 34px;
-    border: var(--ce-settings-control-border-width) solid
-      color-mix(in srgb, var(--ce-settings-control-border) 50%, transparent);
-    border-radius: var(--ce-radius-6);
-    background: var(--ce-settings-control-bg);
-    color: var(--ce-settings-text);
-    font-family: var(--ce-font-button);
-    font-weight: 700;
-    padding: 2px 6px;
+    width: 100%;
+    min-height: 44px;
+    padding-inline: 42px 38px;
+    border: 1px solid var(--ce-document-border);
+    border-radius: var(--ce-radius-8);
+    background: var(--ce-control-face);
+    color: var(--ce-control-text);
+    font: inherit;
     text-overflow: ellipsis;
+    cursor: pointer;
   }
 
   option {
@@ -485,6 +512,20 @@ h1 {
   select:focus-visible {
     outline: 3px solid var(--ce-focus-ring);
     outline-offset: 2px;
+  }
+
+  @media (max-width: 350px) {
+    > svg:first-child {
+      inset-inline-start: 8px;
+    }
+
+    > svg:last-child {
+      inset-inline-end: 8px;
+    }
+
+    select {
+      padding-inline: 30px 24px;
+    }
   }
 }
 
@@ -741,12 +782,7 @@ h1 {
   }
 
   .globalSessionSelector .globalSessionSelectField > select {
-    min-height: 42px;
-  }
-
-  // In the strip the switcher matches its 44px neighbours; beside the gear it keeps the gear's height.
-  .languageSelect select {
-    min-height: 44px;
+    height: 42px;
   }
 
   .settingsConfigToggleButton {
@@ -1059,9 +1095,11 @@ h1 {
 
 .globalSessionSelector .globalSessionSelectField > select {
   grid-area: 1 / 1;
-  width: 0;
+  // WebKit otherwise sizes the field to the longest option. Let the measured label
+  // size the column, then fill that column without covering the adjacent link.
+  max-width: 0;
   min-width: 100%;
-  min-height: 44px;
+  height: 44px;
   padding: 0 6px;
   border: 0;
   border-radius: var(--ce-radius-6);
@@ -2141,6 +2179,13 @@ h1 {
 
 /* Narrow breakpoint: tighten paddings/fonts and scale icons down to prevent horizontal scroll */
 @media (max-width: 480px) {
+  .Web3SettingsModalTitle {
+    margin-left: 10px;
+    font-size: 1.5rem;
+    letter-spacing: 0.1em;
+    overflow-wrap: anywhere;
+  }
+
   .accountWarningContainer {
     padding: 12px;
     max-width: 90vw;
@@ -2660,13 +2705,13 @@ button.passkeyButtonOutline:is(:hover, :focus, :active):not(:disabled) {
   }
 }
 
-// The log-in window's first view: its ways in, side by side. On the dialog itself, so in the dialog's text colour.
-.signInHeading {
-  margin: 4px 0 16px;
-  color: var(--ce-panel-text);
-  font-size: 1.15rem;
-  font-weight: 600;
-  text-align: center;
+// Keep the method cards close to the title without changing the file or passkey forms.
+#loginModalCard .signInBody {
+  padding-top: 4px;
+
+  .accountWarningContainer {
+    padding-block: 0;
+  }
 }
 
 .signInMethods {

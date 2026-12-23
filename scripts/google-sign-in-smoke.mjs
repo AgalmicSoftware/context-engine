@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chromium, webkit } from 'playwright';
 import { readClientSecurityHeaders } from './lib/client-security-headers.js';
+import { inspectSessionSelectorLayout } from './session-selector-layout-smoke.mjs';
 
 const site = 'https://contextengine.sh';
 const folder = 'https://www.googleapis.com/auth/drive.appdata';
@@ -47,10 +48,14 @@ const marker = 'only-a-simulated-provider-answer';
 const session = '/session/demo-sh';
 const engine = process.argv.includes('--webkit') ? webkit : chromium;
 const browser = await engine.launch();
-const cases = ['review', 'mobile', 'list', 'blocked', 'desktop', 'denied', 'setup', 'setup-return'];
+const cases = [
+  'home-desktop', 'home-mobile', 'review', 'mobile', 'list', 'blocked', 'desktop', 'denied', 'setup', 'setup-return',
+];
 try {
   for (const test of cases) {
-    const mobile = ['review', 'mobile', 'list', 'denied', 'setup', 'setup-return'].includes(test);
+    const home = test.startsWith('home-');
+    const popup = test === 'desktop' || test === 'home-desktop';
+    const mobile = ['home-mobile', 'review', 'mobile', 'list', 'denied', 'setup', 'setup-return'].includes(test);
     const context = await browser.newContext({
       serviceWorkers: 'block',
       viewport: { width: mobile ? 390 : 1200, height: 830 },
@@ -65,7 +70,7 @@ try {
     const editing = test.startsWith('setup');
     const start =
       site +
-      (editing ? '/new' : session) +
+      (home ? '/' : editing ? '/new' : session) +
       (test === 'blocked' ? '?worker=' + encodeURIComponent(worker) : '') +
       (test === 'review' ? '#prefill=' + Buffer.from(JSON.stringify(packet)).toString('base64url') : '');
     const blocked = test === 'blocked' || editing;
@@ -79,10 +84,16 @@ try {
     context.on('page', () => {
       popups++;
     });
-    await context.addInitScript((block) => {
+    await context.addInitScript(({ block, returning }) => {
       if (block) window.open = () => null;
-      if (location.origin === 'https://contextengine.sh') localStorage.setItem('ce_onboarding_complete', 'true');
-    }, blocked);
+      if (location.origin !== 'https://contextengine.sh') return;
+      localStorage.setItem('ce_onboarding_complete', 'true');
+      if (returning) {
+        localStorage.setItem('ce:firstVisitRootAboutRedirectConsumed:v20260618b', 'true');
+        localStorage.setItem('ce:primarySessionSlug', 'demo-sh');
+        localStorage.setItem('ce:selectedSessionScope', 'all');
+      }
+    }, { block: blocked, returning: test === 'home-desktop' });
     await context.route('**/*', async (route) => {
       const req = route.request(),
         url = new URL(req.url()),
@@ -152,7 +163,14 @@ try {
             json: { resources: { ai: false, arweave: false, rpc: false, txGas: false } },
           });
         if (path === '/session-config')
-          return route.fulfill({ headers: cors, json: { ok: true, sessionSlug: config.slug, config } });
+          return route.fulfill({
+            headers: cors,
+            json: {
+              ok: true,
+              sessionSlug: config.slug,
+              config: home ? { ...config, googleSignInEnabled: false } : config,
+            },
+          });
         if (path === '/capabilities')
           return route.fulfill({
             headers: cors,
@@ -167,7 +185,7 @@ try {
         return route.fulfill({ status: 404, headers: cors, json: { error: 'Feature unavailable in fixture' } });
       }
       if (url.origin !== site || req.method() !== 'GET') return route.abort();
-      if ([session, session + '/questions', '/new', '/session/new', '/'].includes(path))
+      if ([session, session + '/questions', '/new', '/session/new', '/', '/about'].includes(path))
         return route.fulfill({ headers, path: new URL('index.html', build).pathname });
       if (
         path === '/oauth/google-callback.html' ||
@@ -230,6 +248,17 @@ try {
       } else await id('ce-account-login-button').click();
       const button = page.getByTestId('ce-google-signin-button');
       await button.waitFor();
+      const loginPath = new URL(page.url()).pathname;
+      if (home) {
+        assert.equal(loginPath, mobile ? '/about' : '/');
+        const selector = id('ce-prelogin-session-select');
+        assert.equal(await selector.locator('option:checked').innerText(), 'ALL');
+        await page.evaluate(() => document.fonts.ready);
+        await inspectSessionSelectorLayout(selector, 'settings');
+        assert.equal(await id('ce-session-identity-unavailable').count(), 0);
+        assert(await id('ce-signin-method-passkey').isVisible());
+        assert(await id('ce-login-file-open').isVisible());
+      }
       assert.equal(fundingRequests, 0, 'Signed-out users should not load the test-network funding module');
       if (test === 'setup') {
         let warned = false;
@@ -243,7 +272,7 @@ try {
         assert.equal(await page.getByTestId('ce-wizard-session-name').inputValue(), 'Local draft');
       } else {
         if (editing) page.once('dialog', async (dialog) => dialog.accept());
-        const incoming = test === 'desktop' ? page.waitForEvent('popup') : Promise.resolve(page);
+        const incoming = popup ? page.waitForEvent('popup') : Promise.resolve(page);
         await button.click();
         const google = await incoming;
         await google.getByText('Simulated permission step').waitFor();
@@ -252,7 +281,7 @@ try {
         assert.equal(auth.searchParams.get('redirect_uri'), site + '/oauth/google-callback.html');
         assert.equal(auth.searchParams.get('prompt'), 'select_account');
         const state = auth.searchParams.get('state');
-        assert.match(state, test === 'desktop' ? /^[a-f0-9]{64}$/ : /^tab\.[a-f0-9]{64}$/);
+        assert.match(state, popup ? /^[a-f0-9]{64}$/ : /^tab\.[a-f0-9]{64}$/);
         const proceed = google.getByRole('link', { name: 'Simulated permission step' });
         const callback = await proceed.getAttribute('href');
         await proceed.click({ noWaitAfter: true });
@@ -293,7 +322,7 @@ try {
         } else if (test === 'list') {
           assert.equal(new URL(page.url()).pathname, session + '/questions');
           await id('ce-session-questions-full-header').waitFor();
-        } else assert.equal(new URL(page.url()).pathname, session);
+        } else assert.equal(new URL(page.url()).pathname, home ? loginPath : session);
         if (test === 'blocked') assert.equal(new URL(page.url()).searchParams.get('worker'), worker);
         const stored = await page.evaluate(
           (m) =>
@@ -302,7 +331,7 @@ try {
           marker,
         );
         assert(!stored && !leaked);
-        assert.equal(popups, test === 'desktop' ? 1 : 0);
+        assert.equal(popups, popup ? 1 : 0);
         if (test === 'review') {
           // Submit resumes the review directly. This fixture deliberately
           // refuses /auth/nonce, so it must stop before writing any answer.
