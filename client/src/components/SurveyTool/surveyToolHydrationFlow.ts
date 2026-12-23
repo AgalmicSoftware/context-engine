@@ -2,7 +2,7 @@ import { tr } from '../../utilities/i18n/translate';
 import {
   buildSavedInterviewConsent,
   consentSignature,
-  isWithheldConsent,
+  canRefreshSavedConsent,
   keepConsentWithdrawals,
 } from './sessionInterviewConsent';
 import { buildRenderedIdsSignature, normalizeQuestionIdKey } from './surveyToolSignatures.js';
@@ -2707,16 +2707,6 @@ export const buildPrefilledSurveyState = ({
     nextBaseline: baseline ? { ...baseline, interviewProvenance: prevEditBaseline?.interviewProvenance } : baseline,
     shouldWriteBaseline: !submissionComplete,
   };
-};
-
-// A late or incomplete response cannot replace sharing choices from a newer own-answer read.
-const canRefreshSavedConsent = (previous: UnknownRecord, incoming: UnknownRecord) => {
-  const savedAt = Number(incoming.consentSavedAt) || 0;
-  const previousSavedAt = Number(previous.consentSavedAt) || 0;
-  if (isWithheldConsent(incoming) || savedAt < previousSavedAt) return false;
-  return (
-    savedAt > previousSavedAt || previous.consentReadAuthority !== 'own' || incoming.consentReadAuthority === 'own'
-  );
 };
 
 export const buildPrefilledSingleQuestionState = ({

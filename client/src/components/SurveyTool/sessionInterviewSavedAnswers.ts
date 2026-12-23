@@ -4,7 +4,7 @@ import { isWorkerCanonicalSessionConfig } from '../../utilities/session/sessionC
 import { loadWorkerResponses } from '../../utilities/survey/workerResponseHydration';
 import { isWorkerResponseNewer } from '../../utilities/survey/workerResponseRecency';
 import { copyInterviewDraft } from './surveyToolTypes';
-import { isWithheldConsent } from './sessionInterviewConsent';
+import { canRefreshSavedConsent } from './sessionInterviewConsent';
 import { surveyQuestionReadsPort } from '../../domains/surveys/surveyQuestionReadsPort';
 import {
   buildChangedFieldResolvers,
@@ -212,12 +212,14 @@ export const mergeInterviewSavedAnswerBaseline = (
     },
     baseline: {
       ...nextBaseline,
-      // A copy stripped of research material never replaces consent the page already holds.
+      // A card loaded for an interview follows the same rules as a survey refresh.
       interviewProvenance: {
         ...baseline?.interviewProvenance,
         ...Object.fromEntries(
           Object.entries(saved?.interviewProvenance || {}).filter(
-            ([id, consent]) => !isWithheldConsent(consent) || !Object.hasOwn(baseline?.interviewProvenance || {}, id),
+            ([id, consent]) =>
+              !Object.hasOwn(baseline?.interviewProvenance || {}, id) ||
+              canRefreshSavedConsent(baseline?.interviewProvenance?.[id], consent),
           ),
         ),
       },

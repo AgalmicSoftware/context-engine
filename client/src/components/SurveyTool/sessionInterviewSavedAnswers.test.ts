@@ -331,3 +331,36 @@ it('never lets a copy read without research material replace the consent the pag
   // Where the page holds nothing, the stripped copy is all there is, and stays marked as such.
   expect(merged.baseline.interviewProvenance).toEqual({ q1: whole, q2: withheld });
 });
+
+it('keeps a confirmed withdrawal when loading a card from a stale cache for interview review', () => {
+  const own = {
+    includePredictionComparison: false,
+    consentReadAuthority: 'own',
+    consentSavedAt: 2,
+  };
+  const stale = { includePredictionComparison: true, consentSavedAt: 2 };
+  const newer = {
+    includePredictionComparison: true,
+    consentReadAuthority: 'own',
+    consentSavedAt: 3,
+  };
+  const merged = mergeInterviewSavedAnswerBaseline(
+    slice(),
+    { ...slice(), interviewProvenance: { q1: own, q2: own, q3: own } },
+    {
+      ...slice(),
+      interviewProvenance: {
+        q1: stale,
+        q2: { ...stale, consentSavedAt: 1 },
+        q3: newer,
+      },
+    },
+    ['q1', 'q2', 'q3'],
+    diff,
+  );
+  expect(merged.baseline.interviewProvenance).toEqual({
+    q1: own,
+    q2: own,
+    q3: newer,
+  });
+});
