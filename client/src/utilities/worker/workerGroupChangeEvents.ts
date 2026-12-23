@@ -18,10 +18,21 @@ const normalizeWorkerGroupsChangedDetail = (value: unknown): WorkerGroupsChanged
 const getWindow = (): Window | null =>
   typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? window : null;
 
+// A join can finish while the private gate is still loading. Replay only
+// a recent change for the exact session, once.
+let unread: { detail: WorkerGroupsChangedDetail; at: number } | null = null;
+export const takeWorkerGroupsChange = (sessionSlug: string, sessionId: string, maxAgeMs: number): boolean => {
+  if (!unread || unread.detail.sessionSlug !== sessionSlug || unread.detail.sessionId !== sessionId) return false;
+  const age = Date.now() - unread.at;
+  unread = null;
+  return age >= 0 && age < maxAgeMs;
+};
+
 export const dispatchWorkerGroupsChanged = (value: unknown): WorkerGroupsChangedDetail | null => {
   const detail = normalizeWorkerGroupsChangedDetail(value);
   const target = getWindow();
   if (!detail || !target || typeof target.dispatchEvent !== 'function') return detail;
+  unread = { detail, at: Date.now() };
   try {
     target.dispatchEvent(new CustomEvent<WorkerGroupsChangedDetail>(WORKER_GROUPS_CHANGED_EVENT, { detail }));
   } catch (_) {}

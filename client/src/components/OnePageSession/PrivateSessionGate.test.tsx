@@ -103,7 +103,7 @@ it('signed in but in no group, says so and offers the invite field without a Log
 it('on signing in here, signs in to the Worker and reads the session again once, as a member would be admitted', async () => {
   mockGetWorkerSessionToken.mockResolvedValue('worker-token');
   const reread = jest.fn();
-  const { rerender } = render(<PrivateSessionGate {...props} reread={reread} />);
+  const { rerender, unmount } = render(<PrivateSessionGate {...props} reread={reread} />);
   expect(mockGetWorkerSessionToken).not.toHaveBeenCalled();
   rerender(<PrivateSessionGate {...props} account="0xabc" provider="passkey" reread={reread} />);
   expect(screen.getByText('Checking your account…')).toBeInTheDocument();
@@ -117,12 +117,15 @@ it('on signing in here, signs in to the Worker and reads the session again once,
       prompt: false,
     }),
   );
-  // Coming back to this page within the minute, it stops and says so.
-  rerender(<PrivateSessionGate {...props} account="0xdef" reread={reread} />);
+  // The same account, even with different capitalization, gets just one reread per minute.
+  unmount();
+  const next = render(<PrivateSessionGate {...props} account="0xABC" reread={reread} />);
   await waitFor(() =>
     expect(screen.getByText('Your account isn’t in a group that can see it yet.')).toBeInTheDocument(),
   );
   expect(reread).toHaveBeenCalledTimes(1);
+  next.rerender(<PrivateSessionGate {...props} account="0xdef" reread={reread} />);
+  await waitFor(() => expect(reread).toHaveBeenCalledTimes(2));
 });
 
 it('on opening, never asks for the passkey: Sign in asks, then reads the session again', async () => {
@@ -227,6 +230,49 @@ it('opens from a pasted link, keeping its secret out of the address', async () =
   // The group's invitation reads the new address as a link; it finds the secret, so signing in joins.
   const context = { sessionSlug: 'salon', sessionId, workerUrl: worker, chainId: 0 };
   expect(readAutoJoinLink('/session/salon?joinGroup=rxc', context)?.token).toBe('gp:river-stone-lamp');
+});
+
+it('reads again after a group join even when sign-in just reloaded the same session', async () => {
+  mockGetWorkerSessionToken.mockResolvedValue('worker-token');
+  const reread = jest.fn();
+  const page = render(<PrivateSessionGate {...props} account="0xabc" reread={reread} />);
+  await waitFor(() => expect(reread).toHaveBeenCalledTimes(1));
+  const join = () =>
+    act(() => {
+      dispatchWorkerGroupsChanged({ sessionSlug: 'salon', sessionId });
+    });
+  join();
+  expect(reread).toHaveBeenCalledTimes(2);
+  page.unmount();
+  render(<PrivateSessionGate {...props} account="0xabc" reread={reread} />);
+  await waitFor(() => expect(mockGetWorkerSessionToken).toHaveBeenCalledTimes(2));
+  expect(reread).toHaveBeenCalledTimes(2);
+  join();
+  expect(reread).toHaveBeenCalledTimes(2);
+});
+
+it.each(['previous session', 'expired notification'])('ignores an unrelated join (%s)', (cause) => {
+  holdSignIn('0x00000000000000000000000000000000000000ab');
+  const reread = jest.fn();
+  const clock = cause === 'expired notification' ? jest.spyOn(Date, 'now').mockReturnValue(Date.now() - 61_000) : null;
+  try {
+    dispatchWorkerGroupsChanged({
+      sessionSlug: 'salon',
+      sessionId: cause === 'previous session' ? '0x' + 'd'.repeat(32) : sessionId,
+    });
+  } finally {
+    clock?.mockRestore();
+  }
+  render(<PrivateSessionGate {...props} account="0xabc" reread={reread} />);
+  expect(reread).not.toHaveBeenCalled();
+});
+
+it('reads again when the join finished before the private page was drawn', () => {
+  holdSignIn('0x00000000000000000000000000000000000000ab');
+  const reread = jest.fn();
+  dispatchWorkerGroupsChanged({ sessionSlug: 'salon', sessionId });
+  render(<PrivateSessionGate {...props} account="0xabc" reread={reread} />);
+  expect(reread).toHaveBeenCalledTimes(1);
 });
 
 it('reads the session again when a join completes, but not in a loop', () => {
@@ -384,4 +430,32 @@ it('keeps the refusal and manual Sign in when the new account requires a prompt'
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
   await waitFor(() => expect(params.reread).toHaveBeenCalledTimes(1));
   expect(mockGetWorkerSessionToken).toHaveBeenLastCalledWith(expect.objectContaining({ prompt: true }));
+});
+
+it('allows a different account in the same tab to reread after joining', () => {
+  holdSignIn('0x00000000000000000000000000000000000000ab');
+  const reread = jest.fn();
+  const view = render(<PrivateSessionGate {...props} account="0xabc" reread={reread} />);
+  const joined = () =>
+    act(() => {
+      dispatchWorkerGroupsChanged({ sessionSlug: 'salon', sessionId });
+    });
+  joined();
+  expect(reread).toHaveBeenCalledTimes(1);
+  view.rerender(<PrivateSessionGate {...props} account="0xdef" reread={reread} />);
+  joined();
+  expect(reread).toHaveBeenCalledTimes(2);
+});
+
+it('preserves a pasted link when a join finishes just before sign-in', () => {
+  const reread = jest.fn();
+  const params = { ...props, reread };
+  const view = render(<PrivateSessionGate {...params} />);
+  fireEvent.change(screen.getByLabelText('Invite link'), { target: { value: draftLink() } });
+  act(() => {
+    dispatchWorkerGroupsChanged({ sessionSlug: 'salon', sessionId });
+  });
+  view.rerender(<PrivateSessionGate {...params} account="0xabc" />);
+  expect(screen.getByLabelText('Invite link')).toHaveValue(draftLink());
+  expect(reread).not.toHaveBeenCalled();
 });
