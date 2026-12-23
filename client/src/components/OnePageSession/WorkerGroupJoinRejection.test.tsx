@@ -68,7 +68,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   localStorage.clear();
   sessionStorage.clear();
-  jest.mocked(getWorkerSessionToken).mockImplementation(async () => 'token');
+  jest.mocked(getWorkerSessionToken).mockReset().mockResolvedValue('token');
   jest.mocked(loadPublicWorkerGroups).mockResolvedValue([GROUP] as never);
   jest.mocked(loadWorkerGroupOverview).mockResolvedValue({ groups: [GROUP], memberships: [] } as never);
   jest.mocked(joinWorkerGroup).mockResolvedValue({ group: GROUP, memberCount: 1 } as never);
@@ -99,6 +99,7 @@ const tick = (ms = 30) => act(async () => new Promise((r) => setTimeout(r, ms)))
 // sign-in settle, which can outlast the default wait while the full suite runs.
 const MOUNT_TIMEOUT = { timeout: 5000 };
 jest.setTimeout(20000);
+// Wait outside act so React can render the group. fireEvent wraps the click itself.
 const findJoinButton = () => screen.findByRole('button', { name: 'Sign in to join Community' }, MOUNT_TIMEOUT);
 
 it('G3 double-click on "Sign in to join": one sign-in, one join', async () => {
@@ -123,7 +124,7 @@ it('G4 public discovery, already a member: signing in from "Sign in to join" doe
     memberships: [{ group: GROUP, member: { address: A } }],
   } as never);
   await mountLinked(true);
-  await act(async () => fireEvent.click(await findJoinButton()));
+  fireEvent.click(await findJoinButton());
   expect(await screen.findByRole('button', { name: 'Leave Community' })).toBeInTheDocument();
   await tick(50);
   expect(joinWorkerGroup).not.toHaveBeenCalled();
@@ -132,7 +133,7 @@ it('G4 public discovery, already a member: signing in from "Sign in to join" doe
 it('G5 rejected sign-in, then the error notice Retry: is the earlier Join still executed?', async () => {
   jest.mocked(getWorkerSessionToken).mockRejectedValueOnce(new Error('Sign-in rejected'));
   await mountLinked(true);
-  await act(async () => fireEvent.click(await findJoinButton()));
+  fireEvent.click(await findJoinButton());
   expect(await screen.findByText('Sign-in didn’t work.')).toBeInTheDocument();
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
   await tick(80);
@@ -158,7 +159,7 @@ it('G6 session panel: Join -> rejected sign-in -> account B -> back to A auto-si
   // Let A's render-time sign-in fail first, so the Join click makes the second attempt.
   expect(await screen.findByText('Sign-in was cancelled.', undefined, MOUNT_TIMEOUT)).toBeInTheDocument();
   expect(getWorkerSessionToken).toHaveBeenCalledTimes(1);
-  await act(async () => fireEvent.click(await findJoinButton()));
+  fireEvent.click(await findJoinButton());
   expect(await screen.findByText('Sign-in didn’t work.')).toBeInTheDocument();
   view.rerender(<WorkerSessionGroupsPanel {...props} account={B} />);
   await waitFor(() => expect(getWorkerSessionToken).toHaveBeenCalledTimes(3), MOUNT_TIMEOUT);
