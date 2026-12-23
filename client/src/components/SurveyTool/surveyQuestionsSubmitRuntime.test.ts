@@ -1,3 +1,4 @@
+import { buildDraftAwareCacheHydrationState, buildLocalCacheRehydrationState } from './surveyToolHydrationFlow';
 import { LOGIN_FILE_DUE_EVENT, type LoginFileDueRequest } from '../../utilities/session/loginFileDue';
 import { createSurveyQuestionsSubmitRuntime } from './surveyQuestionsSubmitRuntime';
 import { ethers } from 'ethers';
@@ -758,6 +759,38 @@ it('ranks submitted consent using the Worker receipt instead of the browser cloc
   expect(editBaseline.interviewProvenance.q1).toMatchObject({
     consentSavedAt: Date.parse('2026-10-02T10:00:00.000Z'),
     consentStorageRefId: 'server-ref',
+  });
+});
+
+it('keeps a submitted withdrawal when a public copy with the same timestamp arrives later', async () => {
+  const context = createContext();
+  const createdAt = '2026-10-02T10:00:00.000Z';
+  const withdrawn = { questionID: 'q1', interviewProvenance: { includePredictionComparison: false } };
+  context.prepareJsonAndHash.mockReturnValue({ responses: [withdrawn] });
+  context.submitSurveyResponse.mockResolvedValue({
+    __ceQuestionResponses: [withdrawn],
+    questionResponseRefs: [{ questionId: 'q1', storageRef: { id: 'withdrawal', createdAt } }],
+  });
+  await createSurveyQuestionsSubmitRuntime(context).encryptAndUpload();
+  const { editBaseline } = context.runSurveyQuestionsSubmitSuccessController.mock.calls[0][0];
+  const { nextBaseline } = buildLocalCacheRehydrationState({
+    renderedQuestionIds: ['q1'],
+    prevBaseline: editBaseline,
+    cacheSlice: {
+      interviewProvenance: {
+        q1: {
+          includePredictionComparison: true,
+          consentSavedAt: Date.parse(createdAt),
+          consentStorageRefId: 'earlier',
+        },
+      },
+    },
+    cloneBaseline: (value: unknown) => JSON.parse(JSON.stringify(value)),
+    buildDraftAwareCacheHydrationState,
+    applyLocalCacheHydrationEntryToSlice: () => false,
+  });
+  expect(nextBaseline.interviewProvenance).toMatchObject({
+    q1: { includePredictionComparison: false, consentStorageRefId: 'withdrawal' },
   });
 });
 
