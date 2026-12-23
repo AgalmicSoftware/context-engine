@@ -3,7 +3,8 @@ import { LegacyOwnResponseListingError } from '../../utilities/storage/storageCl
 import { isWorkerCanonicalSessionConfig } from '../../utilities/session/sessionCapabilityProjection';
 import { loadWorkerResponses } from '../../utilities/survey/workerResponseHydration';
 import { isWorkerResponseNewer } from '../../utilities/survey/workerResponseRecency';
-import { isWithheldConsent } from './sessionInterviewConsent';
+import { copyInterviewDraft } from './surveyToolTypes';
+import { buildSavedInterviewConsent, canRefreshSavedConsent, keepConsentWithdrawals } from './sessionInterviewConsent';
 import { surveyQuestionReadsPort } from '../../domains/surveys/surveyQuestionReadsPort';
 import {
   buildChangedFieldResolvers,
@@ -17,7 +18,10 @@ import { tr } from '../../utilities/i18n/translate';
 
 type RecordValue = Record<string, unknown>;
 const fields = ['answers', 'additionalComments', 'importance', 'conviction'] as const;
-export type InterviewSavedSlice = Record<(typeof fields)[number], RecordValue> & { interviewProvenance?: RecordValue };
+export type InterviewSavedSlice = Record<(typeof fields)[number], RecordValue> & {
+  interviewProvenance?: RecordValue;
+  interviewTranscripts?: RecordValue;
+};
 type InputSlice = { [K in keyof InterviewSavedSlice]?: RecordValue | null } & {
   interviewProvenance?: RecordValue | null;
 };
@@ -61,12 +65,27 @@ export const loadSessionInterviewSavedAnswers = async ({
     const latest = new Map<string, (typeof rows)[number]>();
     for (const row of rows) {
       const previous = latest.get(row.questionId);
-      if (
-        ids.includes(row.questionId) &&
-        (!previous || isWorkerResponseNewer(row.timestamp, row.storageRefId, previous))
-      ) {
-        latest.set(row.questionId, row);
+      if (!ids.includes(row.questionId)) continue;
+      const wins = !previous || isWorkerResponseNewer(row.timestamp, row.storageRefId, previous);
+      const winner = wins ? row : previous;
+      // A ref orders answer values deterministically, but it cannot tell us that the
+      // participant chose to share again. Honour withdrawals on either tied revision.
+      if (previous && previous.timestamp === row.timestamp && previous.storageRefId !== row.storageRefId) {
+        const other = wins ? previous : row;
+        const limited = keepConsentWithdrawals(
+          buildSavedInterviewConsent(winner.response),
+          buildSavedInterviewConsent(other.response),
+        );
+        if (limited) {
+          const { responderName = '', ...interviewProvenance } = limited;
+          latest.set(row.questionId, {
+            ...winner,
+            response: { ...winner.response, responderName, interviewProvenance },
+          });
+          continue;
+        }
       }
+      latest.set(row.questionId, winner);
     }
     return [...latest.values()].map((row) => ({
       ...row.response,
@@ -204,16 +223,18 @@ export const mergeInterviewSavedAnswerBaseline = (
   return {
     slice: {
       ...next,
-      ...(current?.interviewProvenance ? { interviewProvenance: { ...current.interviewProvenance } } : {}),
+      ...copyInterviewDraft(current || {}),
     },
     baseline: {
       ...nextBaseline,
-      // A copy stripped of research material never replaces consent the page already holds.
+      // A card loaded for an interview follows the same rules as a survey refresh.
       interviewProvenance: {
         ...baseline?.interviewProvenance,
         ...Object.fromEntries(
           Object.entries(saved?.interviewProvenance || {}).filter(
-            ([id, consent]) => !isWithheldConsent(consent) || !Object.hasOwn(baseline?.interviewProvenance || {}, id),
+            ([id, consent]) =>
+              !Object.hasOwn(baseline?.interviewProvenance || {}, id) ||
+              canRefreshSavedConsent(baseline?.interviewProvenance?.[id], consent),
           ),
         ),
       },

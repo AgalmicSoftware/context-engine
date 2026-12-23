@@ -744,7 +744,7 @@ const publish = async () => {
   await page.getByTestId('ce-admin-backup-file').setInputFiles(backupPath);
   await page.getByRole('status').filter({ hasText: 'Ready to restore' }).waitFor();
   await page.getByTestId('ce-admin-backup-restore').click();
-  await page.getByRole('alert').filter({ hasText: 'Restore requires an empty target session' }).waitFor();
+  await page.getByRole('alert').filter({ hasText: 'This Worker already has data. Check restore status or use a new Worker.' }).waitFor();
   const sourceAdminPage = page;
   // Interrupt cleanup after commit, before the restored config is published.
   let interruptCleanup = true;
@@ -774,8 +774,14 @@ const publish = async () => {
   await page.getByTestId('ce-admin-session-backup').waitFor();
   await page.getByTestId('ce-admin-backup-file').setInputFiles(backupPath);
   await page.getByRole('status').filter({ hasText: 'Ready to restore' }).waitFor();
-  await page.getByLabel('Adopt the backup session ID on a fresh deployment').check();
-  await page.getByTestId('ce-admin-backup-restore').click();
+  const adoptID = page.getByRole('checkbox', { name: /Adopt the backup session ID.*Required/ });
+  const restoreButton = page.getByTestId('ce-admin-backup-restore');
+  assert.equal(await restoreButton.isEnabled(), false, 'A new Worker needs explicit session ID adoption');
+  await page.getByRole('button', { name: 'About Session ID' }).click();
+  await page.getByRole('tooltip').filter({ hasText: 'keeps the original session ID' }).waitFor();
+  assert.equal(await adoptID.isChecked(), false, 'Reading restore help never changes the session ID choice');
+  await adoptID.check();
+  await restoreButton.click();
   await page.getByRole('alert').filter({ hasText: 'Interrupted restore cleanup' }).waitFor({ timeout: 120000 });
   assert.equal(await restoreEnv.GROUP_KV.get(`session:${slug}:config`), null);
   await page.reload({ waitUntil: 'domcontentloaded' });

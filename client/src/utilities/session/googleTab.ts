@@ -12,7 +12,7 @@ export const GOOGLE_INTERVIEW_RETURN = 'ce:googleInterview:v1';
 const QUESTIONS_RETURN = 'ce:googleQuestionSubmit:v1';
 // Points to the current review in its existing browser cache. No transcript or answers travel with sign-in.
 export type InterviewPointer = { scope: string; since: number; submit?: string; invitation?: string };
-type QuestionSubmit = { context: string; answers: string; invitation?: string };
+type QuestionSubmit = { context: string; answers: string; invitation?: string; survey?: { id: string; slug: string } };
 export type GoogleLeaveDetail = {
   interview?: InterviewPointer;
   questions?: QuestionSubmit;
@@ -36,10 +36,10 @@ export const rememberGoogleTabReturn = (request: GoogleReturn, address: string) 
 
 // Only a successful return creates this pointer. Consume it even on a mismatch:
 // neither a reload nor signing in later should send a draft.
-export const takeGoogleQuestionSubmit = (): (QuestionSubmit & { account: string; started: number }) | null => {
+const readGoogleQuestionSubmit = (consume: boolean): (QuestionSubmit & { account: string; started: number }) | null => {
   try {
     const saved = JSON.parse(sessionStorage.getItem(QUESTIONS_RETURN) || 'null');
-    sessionStorage.removeItem(QUESTIONS_RETURN);
+    if (consume) sessionStorage.removeItem(QUESTIONS_RETURN);
     const age = Date.now() - saved?.started;
     if (
       age >= 0 &&
@@ -54,6 +54,15 @@ export const takeGoogleQuestionSubmit = (): (QuestionSubmit & { account: string;
     // Storage disabled or the tab's record is incomplete.
   }
   return null;
+};
+
+export const takeGoogleQuestionSubmit = () => readGoogleQuestionSubmit(true);
+
+// Open the correct editor before it consumes the pending Submit. The survey
+// id stays in this tab and never travels to Google or appears in a link.
+export const returningGoogleSurvey = (slug: string): string => {
+  const survey = readGoogleQuestionSubmit(false)?.survey;
+  return slug && survey?.slug === slug && typeof survey.id === 'string' ? survey.id : '';
 };
 
 export const clearGoogleTabDrafts = () => {
@@ -166,13 +175,22 @@ export const startGoogleTabSignIn = (
 };
 
 /** Only the initiating tab can finish. Consume its request before loading the wallet or contacting Drive. */
-export const takeGoogleTabReturn = (state: string, clientId: string): GoogleReturn | null => {
+export const takeGoogleTabReturn = (
+  state: string,
+  clientId: string,
+  onTimeout?: (destination: string) => void,
+): GoogleReturn | null => {
   try {
     const saved = JSON.parse(window.sessionStorage.getItem(REQUEST) || 'null');
     if (!saved || !/^tab\.[0-9a-f]{64}$/.test(state) || saved.state !== state) return null;
     window.sessionStorage.removeItem(REQUEST);
     const age = Date.now() - saved.started;
-    if (!clientId || saved.clientId !== clientId || !Number.isFinite(age) || age < 0 || age >= WAIT_MS) return null;
+    if (!clientId || saved.clientId !== clientId || !Number.isFinite(age) || age < 0) return null;
+    if (age >= WAIT_MS) {
+      // Keep only the safe way back. The expired request may never sign in or submit a draft.
+      onTimeout?.(returnAddress(saved.destination));
+      return null;
+    }
     const { expectedAddress } = saved;
     if (expectedAddress !== undefined && !/^0x[0-9a-f]{40}$/i.test(expectedAddress)) return null;
     return {

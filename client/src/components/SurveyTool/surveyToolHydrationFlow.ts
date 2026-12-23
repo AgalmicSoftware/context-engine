@@ -2,7 +2,7 @@ import { tr } from '../../utilities/i18n/translate';
 import {
   buildSavedInterviewConsent,
   consentSignature,
-  isWithheldConsent,
+  canRefreshSavedConsent,
   keepConsentWithdrawals,
 } from './sessionInterviewConsent';
 import { buildRenderedIdsSignature, normalizeQuestionIdKey } from './surveyToolSignatures.js';
@@ -10,6 +10,7 @@ import { withoutStaleDraftFields, withoutUnrestorableUnlocks } from './surveyDra
 import { shouldForceOverwriteDraftValues } from './surveyToolDraftState.js';
 import {
   buildEmptyResponseSlice,
+  copyInterviewDraft,
   isSurveyToolRecord as isRecord,
   type DraftPayload,
   type ResponseSlice,
@@ -760,9 +761,7 @@ export const buildDraftHydrationState = ({
     importance: { ...((normalizedPrevSlice.importance as Record<string, unknown>) || {}) },
     conviction: { ...((normalizedPrevSlice.conviction as Record<string, unknown>) || {}) },
     additionalComments: { ...((normalizedPrevSlice.additionalComments as Record<string, unknown>) || {}) },
-    ...(isRecord(normalizedPrevSlice.interviewProvenance)
-      ? { interviewProvenance: { ...(normalizedPrevSlice.interviewProvenance as Record<string, unknown>) } }
-      : {}),
+    ...copyInterviewDraft(normalizedPrevSlice),
   };
 
   let changed = false;
@@ -1102,12 +1101,11 @@ export const buildMergedSurveyResponseState = ({
   buildEmptyResponseFieldState = null,
 }: BuildMergedSurveyResponseStateArgs = {}) => {
   const normalizedSurveyIndex = Math.max(0, Number(surveyIndex) || 0);
-  const pool =
-    Array.isArray(newQuestionPool) && newQuestionPool.length > 0
-      ? newQuestionPool
-      : Array.isArray(renderedQuestionIds)
-        ? renderedQuestionIds.map((id) => ({ id }))
-        : [];
+  const pool = Array.isArray(newQuestionPool)
+    ? newQuestionPool
+    : Array.isArray(renderedQuestionIds)
+      ? renderedQuestionIds.map((id) => ({ id }))
+      : [];
   const nextSurveysResponseState = buildSurveyResponseStateArray({
     prevSurveysResponseState: currentState,
     surveyIndex: normalizedSurveyIndex,
@@ -1128,32 +1126,38 @@ export const buildMergedSurveyResponseState = ({
       .filter(Boolean),
   );
 
-  const mergedAnswers: Record<string, unknown> = {};
-  const mergedAdditional: Record<string, unknown> = {};
-  const mergedImportance: Record<string, unknown> = {};
-  const mergedConviction: Record<string, unknown> = {};
+  // The question list can change casing on refresh. Keep the displayed IDs for
+  // fields, and the normalized draft IDs for interview choices and persistence.
+  const byId = (fields: unknown) => {
+    const index = new Map<string, unknown>();
+    if (isRecord(fields)) {
+      for (const [id, value] of Object.entries(fields)) {
+        const key = normalizeQuestionIdKey(id);
+        if (id === key || !index.has(key)) index.set(key, value);
+      }
+    }
+    return index;
+  };
+  const answers = byId(prevSlice.answers);
+  const additional = byId(prevSlice.additionalComments);
+  const importance = byId(prevSlice.importance);
+  const conviction = byId(prevSlice.conviction);
+  const mergedAnswers: UnknownRecord = {};
+  const mergedAdditional: UnknownRecord = {};
+  const mergedImportance: UnknownRecord = {};
+  const mergedConviction: UnknownRecord = {};
 
   allowedIds.forEach((questionId) => {
-    if (prevSlice.answers && prevSlice.answers[questionId]) {
-      mergedAnswers[questionId] = { ...((prevSlice.answers[questionId] as Record<string, unknown>) || {}) };
-    } else if (typeof buildEmptyResponseFieldState === 'function') {
-      mergedAnswers[questionId] = buildEmptyResponseFieldState(questionId);
-    }
-
-    if (prevSlice.additionalComments && prevSlice.additionalComments[questionId]) {
-      mergedAdditional[questionId] = {
-        ...((prevSlice.additionalComments[questionId] as Record<string, unknown>) || {}),
-      };
-    } else if (typeof buildEmptyResponseFieldState === 'function') {
+    const id = normalizeQuestionIdKey(questionId);
+    const answer = answers.get(id);
+    const comment = additional.get(id);
+    if (isRecord(answer)) mergedAnswers[questionId] = { ...answer };
+    else if (buildEmptyResponseFieldState) mergedAnswers[questionId] = buildEmptyResponseFieldState(questionId);
+    if (isRecord(comment)) mergedAdditional[questionId] = { ...comment };
+    else if (buildEmptyResponseFieldState)
       mergedAdditional[questionId] = buildEmptyResponseFieldState(questionId, 'additional');
-    }
-
-    if (prevSlice.importance && Object.prototype.hasOwnProperty.call(prevSlice.importance, questionId)) {
-      mergedImportance[questionId] = prevSlice.importance[questionId];
-    }
-    if (prevSlice.conviction && Object.prototype.hasOwnProperty.call(prevSlice.conviction, questionId)) {
-      mergedConviction[questionId] = prevSlice.conviction[questionId];
-    }
+    if (importance.has(id)) mergedImportance[questionId] = importance.get(id);
+    if (conviction.has(id)) mergedConviction[questionId] = conviction.get(id);
   });
 
   nextSurveysResponseState[normalizedSurveyIndex] = {
@@ -1161,6 +1165,15 @@ export const buildMergedSurveyResponseState = ({
     importance: mergedImportance,
     conviction: mergedConviction,
     additionalComments: mergedAdditional,
+    ...copyInterviewDraft(
+      {
+        interviewProvenance: isRecord(prevSlice.interviewProvenance)
+          ? Object.fromEntries(byId(prevSlice.interviewProvenance))
+          : undefined,
+        interviewTranscripts: prevSlice.interviewTranscripts,
+      },
+      new Set(Array.from(allowedIds, normalizeQuestionIdKey)),
+    ),
   };
 
   return nextSurveysResponseState;
@@ -2671,6 +2684,7 @@ export const buildPrefilledSurveyState = ({
     importance: { ...((targetSeed.importance as Record<string, unknown>) || {}) },
     conviction: { ...((targetSeed.conviction as Record<string, unknown>) || {}) },
     additionalComments: { ...((targetSeed.additionalComments as Record<string, unknown>) || {}) },
+    ...copyInterviewDraft(targetSeed),
   };
 
   if (typeof applyResponseHydrationListToSlice === 'function') {
@@ -2729,6 +2743,7 @@ export const buildPrefilledSingleQuestionState = ({
     importance: { ...((targetSeed.importance as Record<string, unknown>) || {}) },
     conviction: { ...((targetSeed.conviction as Record<string, unknown>) || {}) },
     additionalComments: { ...((targetSeed.additionalComments as Record<string, unknown>) || {}) },
+    ...copyInterviewDraft(targetSeed),
   };
 
   if (normalizedQuestionId && userAnswer && typeof applyResponseHydrationListToSlice === 'function') {
@@ -2747,9 +2762,13 @@ export const buildPrefilledSingleQuestionState = ({
       ? buildSliceFromUserAnswers(userAnswer, prevEditBaseline || currentSlice)
       : null;
 
+  const previous = asHydrationRecord(prevEditBaseline?.interviewProvenance)[normalizedQuestionId];
+  const incoming = asHydrationRecord(baseline?.interviewProvenance)[normalizedQuestionId];
+  const keepPrevious = isRecord(previous) && (!isRecord(incoming) || !canRefreshSavedConsent(previous, incoming));
   return {
     nextSurveysResponseState,
-    nextBaseline: baseline,
+    nextBaseline:
+      baseline && keepPrevious ? { ...baseline, interviewProvenance: { [normalizedQuestionId]: previous } } : baseline,
     shouldWriteBaseline: !submissionComplete,
   };
 };
@@ -2892,14 +2911,8 @@ export const buildLocalCacheRehydrationState = ({
       const incomingConsent = isRecord(cachedConsent) ? cachedConsent : {};
       const previousSavedAt = Number(previousConsent.consentSavedAt) || 0;
       const incomingSavedAt = Number(incomingConsent.consentSavedAt) || 0;
-      const knownOwnResponse = previousConsent.consentReadAuthority === 'own';
-      // An authoritative own-answer read must not be replaced by an unversioned public cache.
       const canRefresh =
-        !Object.hasOwn(baselineConsent, questionId) ||
-        (incomingSavedAt >= previousSavedAt &&
-          (!knownOwnResponse || incomingSavedAt > 0) &&
-          // A copy stripped of research material never replaces consent the page already holds.
-          !isWithheldConsent(incomingConsent));
+        !Object.hasOwn(baselineConsent, questionId) || canRefreshSavedConsent(previousConsent, incomingConsent);
       if (
         canRefresh &&
         (consentSignature(previousConsent) !== consentSignature(cachedConsent) ||

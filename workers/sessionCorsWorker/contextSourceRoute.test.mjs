@@ -580,6 +580,7 @@ test('an OpenAI session reads a PDF through the Responses API file input', async
   const [call] = h.providerCalls;
   assert.equal(call.url, 'https://api.openai.com/v1/responses');
   assert.equal(call.init.headers.authorization, 'Bearer synthetic-openai-key');
+  assert.equal(call.body.store, false);
   const [filePart, textPart] = call.body.input[0].content;
   assert.deepEqual(filePart, {
     type: 'input_file',
@@ -838,6 +839,7 @@ test('an OpenAI session reads an image through the Responses API image input', a
   });
   const image = await idOf(await h.uploadFile({ name: 'hall.jpg', type: 'image/jpeg', bytes: IMAGE_BYTES }));
   assert.equal((await h.context({ action: 'read-pdf', id: image })).status, 200);
+  assert.equal(h.providerCalls[0].body.store, false);
   const [imagePart, textPart] = h.providerCalls[0].body.input[0].content;
   assert.deepEqual(imagePart, { type: 'input_image', image_url: `data:image/jpeg;base64,${Buffer.from(IMAGE_BYTES).toString('base64')}` });
   assert.deepEqual(textPart, { type: 'input_text', text: IMAGE_READ_PROMPT });

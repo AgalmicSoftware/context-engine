@@ -1,4 +1,5 @@
 /** @file A session backup as the Worker exports it: fetching its pages, checking them, and saving them as one file. */
+import { stableCanonicalSerialize } from '@ce-shared/canonicalJson.mjs';
 import { tr } from '../i18n/translate';
 
 export type BackupPage = {
@@ -22,6 +23,8 @@ export type BackupSummary = {
   chats: number;
   /** Fingerprint of the session's settings, keys, groups and its shorter agent chat histories. */
   settingsDigest: string;
+  /** Verified payload hashes, records and segmented chats, independent of chunk and page boundaries. */
+  contentDigest: string;
 };
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -145,12 +148,14 @@ export const checkBackup = async (pages: BackupPage[], slug: string): Promise<Ba
     bytes: 0,
     chats: 0,
     settingsDigest: '',
+    contentDigest: '',
   };
   const last = pages[pages.length - 1];
   const digest = String(last.snapshotDigest || '');
   if (!/^[0-9a-f]{64}$/.test(digest) || pages.some((page) => page.snapshotDigest !== digest))
     throw bad(tr('its pages do not belong together.'));
   const pieces = new Map<string, Map<number, Uint8Array>>();
+  const content: string[] = [];
   const payloadKeys = new Set<string>();
   const headers: Record<string, unknown>[] = [];
   const counted = { records: 0, payloads: 0, owners: 0, hidden: 0, bytes: 0 };
@@ -162,6 +167,13 @@ export const checkBackup = async (pages: BackupPage[], slug: string): Promise<Ba
     for (const raw of page.entries as unknown[]) {
       const entry = record(raw);
       const key = `${String(entry.target || '')}:${String(entry.id)}`;
+      // Compare the contents across exports even when an edit leaves the totals unchanged.
+      // Chunk boundaries may vary. The payload digest is checked against the bytes below.
+      if (entry.kind === 'payload' && !entry.target) {
+        content.push(stableCanonicalSerialize(['payload', entry.id, entry.sha256, entry.metadata]));
+      } else if (entry.kind === 'record' || entry.kind === 'owner' || entry.kind === 'hidden') {
+        content.push(stableCanonicalSerialize(entry));
+      }
       if (entry.kind === 'chunk') {
         const list = pieces.get(key) || new Map<number, Uint8Array>();
         const { index, base64url } = entry;
@@ -197,7 +209,9 @@ export const checkBackup = async (pages: BackupPage[], slug: string): Promise<Ba
         const scope = String(entry.groupId || '');
         const total = scope ? Number(entry.total) : Number(record(page.manifest).historyCount);
         const seen = chats.get(scope) || { found: 0, total };
-        seen.found += Array.isArray(entry.entries) ? entry.entries.length : 0;
+        const segment = Array.isArray(entry.entries) ? entry.entries : [];
+        for (const chat of segment) content.push(stableCanonicalSerialize(['history', scope, chat]));
+        seen.found += segment.length;
         chats.set(scope, seen);
       } else if (entry.kind === 'record') {
         const resource = String(entry.resource || 'other');
@@ -248,6 +262,7 @@ export const checkBackup = async (pages: BackupPage[], slug: string): Promise<Ba
   summary.bytes = counted.bytes;
   summary.chats = [...chats.values()].reduce((sum, { found }) => sum + found, 0);
   summary.settingsDigest = digest;
+  summary.contentDigest = await sha256OfBlob(new Blob([JSON.stringify(content.sort())]));
   return summary;
 };
 
@@ -264,6 +279,7 @@ export const compareBackupSummaries = (before: BackupSummary, after: BackupSumma
   differ(tr('Hidden items'), before.hidden, after.hidden);
   differ(tr('Stored bytes'), before.bytes, after.bytes);
   differ(tr('Agent chats'), before.chats, after.chats);
+  if (before.contentDigest !== after.contentDigest) lines.push(tr('Stored content changed.'));
   if (before.settingsDigest !== after.settingsDigest) lines.push(tr('Settings, keys, groups or agent chats changed.'));
   return lines;
 };

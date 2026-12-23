@@ -1,6 +1,9 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useState, type ComponentProps } from 'react';
+import WorkerTokenScope from './WorkerTokenScope';
+import { HelpButton } from '../Shared/WorkerGroupJoinChoiceHelp';
+import { AddFullAdmin } from './AdminAdminsPanel';
 import { Button } from 'reactstrap';
-import { buildCloudflareWorkerKeyTemplateUrl } from '../Sessions/cloudflareTokenTemplate';
+import { buildCloudflareWorkerKeyTemplateUrl, workerNameOf } from '../Sessions/cloudflareTokenTemplate';
 import { KNOWN_WORKER_FEATURES } from '../../utilities/worker/workerCapabilities';
 import { WORKER_SELF_UPDATE_FEATURE, type WorkerReleaseTarget } from '../../domains/worker/workerUpdatePlan';
 import { useWorkerRelease, type WorkerUpdated } from './useWorkerRelease';
@@ -8,21 +11,12 @@ import styles from './AdminPage.module.scss';
 import { tr } from '../../utilities/i18n/translate';
 
 const AdminWorkerUpgradeDialog = lazy(() => import('./AdminWorkerUpgradeDialog'));
-// The script name of a workers.dev address; empty for a Worker on another host.
-const workerNameOf = (workerUrl: string): string => {
-  try {
-    const labels = new URL(workerUrl).hostname.split('.');
-    return labels.length === 4 && labels.slice(2).join('.') === 'workers.dev' ? labels[0] : '';
-  } catch {
-    return '';
-  }
-};
-
 type Props = {
   workerUrl: string;
   sessionSlug: string;
   /** With these two, an admin is offered the update this site can make. */
   canAdminWorker?: boolean;
+  adminAccess?: ComponentProps<typeof AddFullAdmin>;
   postSignedRequest?: (args: {
     action: string;
     path: string;
@@ -36,6 +30,7 @@ const AdminWorkerCapabilities = ({
   workerUrl,
   sessionSlug,
   canAdminWorker = false,
+  adminAccess,
   postSignedRequest,
   onUpdated,
 }: Props) => {
@@ -107,31 +102,40 @@ const AdminWorkerCapabilities = ({
       {canAdminWorker && workerName && (
         <details className={styles.workerTokens}>
           <summary>{tr('Share Cloudflare access')}</summary>
-          <p className={styles.inlineResourceStatus}>
-            {tr('In Cloudflare choose Specified Workers, select only {worker} and set the token to expire in 7 days.', {
-              worker: workerName,
+          <WorkerTokenScope worker={workerName} />
+          <div className={styles.tokenChoices}>
+            {(['edit', 'view'] as const).map((access) => {
+              const edit = access === 'edit';
+              const label = edit ? tr('Create edit token') : tr('Create view-only token');
+              return (
+                <div key={access}>
+                  <a
+                    href={buildCloudflareWorkerKeyTemplateUrl({ workerName, access })}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {label}
+                  </a>
+                  <HelpButton label={tr('About {setting}', { setting: label })}>
+                    {edit
+                      ? tr('Choose Editor for updates. Send privately.')
+                      : tr('Choose Metadata Read-Only for checks.')}{' '}
+                    {tr('Set the token to expire in 7 days.')}
+                  </HelpButton>
+                  <small>{edit ? tr('Editor · 7 days') : tr('Metadata Read-Only · 7 days')}</small>
+                </div>
+              );
             })}
-          </p>
-          <div>
-            <a
-              href={buildCloudflareWorkerKeyTemplateUrl({ workerName, access: 'view' })}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {tr('Create view-only token')}
-            </a>
-            <span>{tr('Choose Metadata Read-Only to check the deployment and logs.')}</span>
           </div>
-          <div>
-            <a
-              href={buildCloudflareWorkerKeyTemplateUrl({ workerName, access: 'edit' })}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {tr('Create edit token')}
-            </a>
-            <span>{tr('Choose Editor only for someone you trust to change the Worker.')}</span>
-          </div>
+          {mayUpdate && adminAccess && (
+            <AddFullAdmin
+              key={JSON.stringify([workerUrl, sessionSlug, adminAccess.account])}
+              {...adminAccess}
+              help={tr(
+                'For backups, add the person once as a full admin. Already a full admin? Skip to the edit token.',
+              )}
+            />
+          )}
         </details>
       )}
       {dialog && plan && postSignedRequest && (

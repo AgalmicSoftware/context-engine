@@ -297,9 +297,12 @@ export const buildResponsePayload = (opts: BuildResponsePayloadOptions): Respons
     const importance = opts.getImportanceFromSlice(surveyResponseState, q.id);
     const importanceForPayload = importance !== null ? importance : conviction;
     // Only explicit edits override the latest saved consent. Hydration never creates an edit.
-    const rawInterviewProvenance = hasOwn(asRecord(surveyResponseState.interviewProvenance), q.id)
-      ? surveyResponseState.interviewProvenance?.[q.id]
-      : opts.savedInterviewProvenance?.[q.id];
+    const key = normalizeQuestionIdKey(q.id);
+    const pending = asRecord(surveyResponseState.interviewProvenance);
+    const pendingKey = hasOwn(pending, key) ? key : q.id;
+    const rawInterviewProvenance = hasOwn(pending, pendingKey)
+      ? pending[pendingKey]
+      : (opts.savedInterviewProvenance?.[key] ?? opts.savedInterviewProvenance?.[q.id]);
     const interviewProvenanceRecord = asRecord(rawInterviewProvenance);
     // Built from a copy the Worker stripped of research material, this answer would leave the evaluation without
     // the person choosing to, so it isn't sent. Submit first tries to read it again signed in.

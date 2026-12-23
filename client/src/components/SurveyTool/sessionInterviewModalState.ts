@@ -1,3 +1,4 @@
+import type { RecorderState } from './useSessionInterviewRecorder';
 import { DEFAULT_AI_MODEL } from '../../../../shared/aiDefaults.mjs';
 import {
   INTERVIEW_PREFILL_PASTE_NOTE,
@@ -155,7 +156,7 @@ export const describeResearchCoverage = (coverage: InterviewResearchCoverage | u
 export type InterviewQuestionLoad = 'loading' | 'failed' | 'signIn';
 
 type InterviewStatusInput = {
-  recordingState: 'idle' | 'starting' | 'recording' | 'paused' | 'stopping';
+  recordingState: RecorderState;
   mapping: boolean;
   applying: boolean;
   error: string;
@@ -188,7 +189,7 @@ export const describeInterviewStatus = ({
   readiness,
   openingLoading,
 }: InterviewStatusInput) => {
-  const isStarting = recordingState === 'starting';
+  const isStarting = recordingState === 'starting' || recordingState === 'reconnecting';
   const isRecording = recordingState === 'recording';
   const isPaused = recordingState === 'paused';
   const isStopping = recordingState === 'stopping';

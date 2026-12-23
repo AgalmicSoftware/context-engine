@@ -10,6 +10,7 @@ import * as workerHydration from '../../utilities/survey/workerResponseHydration
 import * as cacheScripts from '../../utilities/cache/cacheScripts.js';
 import * as contractScriptsModule from '../../utilities/web3/chainGateway.js';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
+import { holdClaim, readHeldClaim } from './sessionTranscriptClaim';
 import { createPileViewRuntimeStrategy } from './SurveyPileViewMode';
 import { renderSurveyPileViewMode } from './surveyQuestionsTestHarness';
 
@@ -20,6 +21,8 @@ jest.mock('./SessionListeningPanel', () => ({
   SessionListeningWaveform: () => null,
   formatSessionRecordingElapsed: (seconds: unknown) => `0:${seconds}`,
 }));
+// A new participant gets an empty interview. Its prompt card reads the catalog independently.
+jest.mock('./SessionVoicePrefillCard', () => ({ __esModule: true, default: () => 'Fresh prompt' }));
 jest.mock('./SessionInterviewRecommendedGroups', () => ({ __esModule: true, default: () => null }));
 jest.mock('./useSessionInterviewGroupRecommendations', () => ({
   useSessionInterviewGroupRecommendations: jest.fn(() => ({ availability: 'idle', recommendations: [] })),
@@ -96,10 +99,13 @@ const mockSubmit = () => {
 };
 const settle = (ms = 600) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
 afterEach(() => {
-  expect(globalThis.fetch).not.toHaveBeenCalled();
-  jest.restoreAllMocks();
-  sessionStorage.clear();
-  localStorage.clear();
+  try {
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  } finally {
+    jest.restoreAllMocks();
+    sessionStorage.clear();
+    localStorage.clear();
+  }
 });
 
 const mount = async ({
@@ -226,7 +232,7 @@ it.each([
     { sessionSlug: 'other', activeSessionSlug: 'other', sessionConfig: { ...SESSION_CONFIG, slug: 'other' } },
   ],
   ['Worker', { sessionConfig: { ...SESSION_CONFIG, corsWorkerUrl: 'https://other-worker.example' } }],
-])('drops an in-flight interview submission after the %s changes', async (_label, changes) => {
+])('drops an in-flight interview submission after the %s changes', async (field, changes) => {
   const h = await prepare();
   const gate = deferred();
   const rows = returnedFixture<ReturnType<typeof workerHydration.loadWorkerResponses>>(h.ownLoad.mock.results[0]);
@@ -241,4 +247,30 @@ it.each([
   await act(async () => presentFixture(gate.resolve)(await rows));
   await settle();
   expect(h.upload).not.toHaveBeenCalled();
+  if (field === 'account') {
+    expect(screen.getByText('Fresh prompt')).toBeInTheDocument();
+    expect(screen.queryByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW)).not.toBeInTheDocument();
+  }
 });
+
+it.each(['sign-out', 'switch', 'first sign-in'])(
+  'handles a claimed transcript before review starts on %s',
+  async (change) => {
+    mockCaches();
+    ownAnswersLoad();
+    mockSubmit();
+    const signedIn = change !== 'first sign-in';
+    const h = await mount({ ready: false, account: signedIn ? A : '', loginComplete: signedIn });
+    const claim = { sessionSlug: 'edge', person: 'A', transcript: 'I would like to plant a tree.' };
+    holdClaim(claim);
+    await act(async () => presentFixture(h.getEngine()).setState({ interviewClaim: claim }));
+    await act(async () =>
+      h.view.rerenderSurveyQuestions({
+        account: change === 'sign-out' ? '' : '0x00000000000000000000000000000000000000b2',
+        loginComplete: change !== 'sign-out',
+      }),
+    );
+    expect(readHeldClaim('edge')).toEqual(signedIn ? null : claim);
+    expect(h.getEngine()?.state.interviewClaim).toEqual(signedIn ? null : claim);
+  },
+);

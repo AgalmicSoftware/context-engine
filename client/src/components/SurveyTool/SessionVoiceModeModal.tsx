@@ -131,18 +131,21 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
   // A copied review normally gives way to an account's own one. After signing in from an open
   // interview, offer that exact tab's changes first. If both drafts exist, let the person choose.
   const afterGoogle = returning?.scope === scope && owner === 'account:' + returning.account;
-  const readKept = () => {
+  const readKept = (changedAccount = false) => {
     if (!sessionSlug) return null;
     const now = Date.now();
-    const current = afterGoogle && now - returning.started < WAIT_MS;
-    const local = claim || owner === 'browser' ? null : readKeptReview(sessionSlug, 'browser', now, current);
+    const current = !changedAccount && afterGoogle && now - returning.started < WAIT_MS;
+    const activeClaim = !changedAccount && claim;
+    const local = activeClaim || owner === 'browser' ? null : readKeptReview(sessionSlug, 'browser', now, current);
     if (current && local && local.since === returning.since && fitsLink(local)) {
       return { ...local, copied: true };
     }
-    const kept = claim ? null : readKeptReview(sessionSlug, owner, now, current) || (local?.copied ? local : null);
-    if (kept && fitsLink(kept)) return kept;
+    const kept = activeClaim
+      ? null
+      : readKeptReview(sessionSlug, owner, now, current) || (local?.copied ? local : null);
+    if (kept && (changedAccount || fitsLink(kept))) return kept;
     // A phone may be shared: a new interview from a link or a code ends the one kept signed out on it.
-    if (owner === 'browser' && (claim || prefillPacket)) clearKeptReview(sessionSlug, 'browser');
+    if (!changedAccount && owner === 'browser' && (claim || prefillPacket)) clearKeptReview(sessionSlug, 'browser');
     return null;
   };
   const [keptReview, setKeptReview] = useState<RestoredReview | null>(readKept);
@@ -175,33 +178,50 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
     setContinued(restored);
     setReturning(null);
   }, [resumeSubmit, isOpen, mode, restored]);
+  const continueReview = () => {
+    // The offer may have sat open past the guest limit or been replaced in another tab.
+    const current = readKept();
+    setKeptReview(current);
+    if (current?.owner === 'browser' && current.since === restored?.since) setContinued(current);
+  };
   const chooseAccountDraft = () => {
     clearKeptReview(sessionSlug, 'browser');
     setKeptReview(alternative);
   };
   // Whose key holds the review on screen, which the panel updates as it keeps it.
   const keptForRef = useRef('');
+  const previousOwner = useRef(owner);
   // App navigation unmounts the dialog without pagehide. Flush here, since
   // replacing just the inner panel can mean an intentional discard or new link.
   const flushOnExit = useRef<(() => void) | null>(null);
   React.useLayoutEffect(() => () => flushOnExit.current?.(), []);
   React.useLayoutEffect(() => {
     // One kept for another account is never left on screen; it stays kept for them. Signing in keeps your own.
-    const holder = keptForRef.current || keptReview?.owner || '';
+    const holder = keptForRef.current || keptReview?.owner || previousOwner.current;
+    const changedAccount = previousOwner.current !== owner && previousOwner.current !== 'browser';
+    previousOwner.current = owner;
     // Signing in before choosing leaves the signed-out one unshown, and looks for the account's own.
-    if (afterGoogle || (askFirst && owner !== 'browser')) setKeptReview(readKept());
-    else if ((keptReview || owner !== 'browser') && holder && holder !== owner && holder !== 'browser') {
+    if (!changedAccount && (afterGoogle || (askFirst && owner !== 'browser'))) setKeptReview(readKept());
+    else if (changedAccount || (holder && holder !== owner && holder !== 'browser')) {
       flushOnExit.current = null;
       keptForRef.current = '';
-      setKeptReview(readKept());
+      setHasUnsavedReview(false);
+      setConfirmDiscard(null);
+      setGroupsUnjoined(false);
+      setContinued(null);
+      // The page may still hold the previous person's link or code.
+      setDiscardedPrefill(props.prefillPacket || null);
+      setDiscardedClaim(props.claim || null);
+      setReturning(null);
+      setKeptReview(readKept(true));
       setInterviewVersion((version) => version + 1);
-    } else if (!keptReview && !hasUnsavedReview) {
-      const found = readKept();
-      if (found) setKeptReview(found);
+    } else if (!interviewUnfinished) {
+      // A submission clears storage. A fresh opening must not revive the old in-memory copy.
+      setKeptReview(readKept());
     }
-    // Only a change of who is signed in, or of session, looks again.
+    // Re-read on a fresh opening or a change of identity, never during live edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [owner, sessionSlug, afterGoogle]);
+  }, [owner, sessionSlug, afterGoogle, props.openCount]);
   // A code scanned, or a link with other evidence opened, starts a new interview, which ends the kept one.
   useEffect(() => {
     if (keptReview && !restored) {
@@ -322,7 +342,7 @@ export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps)
                       : tr('This device has an unsubmitted interview review.')}
                   </p>
                   <div className={styles.sessionInterviewActions}>
-                    <Button color="primary" onClick={() => setContinued(restored)}>
+                    <Button color="primary" onClick={continueReview}>
                       {alternative ? tr('Keep this tab’s draft') : tr('Continue it')}
                     </Button>
                     <Button

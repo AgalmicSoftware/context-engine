@@ -400,6 +400,7 @@ try {
       // The switch in Interview settings, with its help, then what the AI may use.
       {
         const { page, failures } = await run('settings');
+        await page.getByRole('button', { name: 'Interview settings', exact: true }).click();
         const toggle = page.getByLabel('Suggest groups to join');
         await toggle.waitFor();
         const row = toggle.locator('xpath=ancestor::div[1]');
@@ -415,7 +416,7 @@ try {
           });
         assert.match(
           await tooltip.innerText(),
-          /They tick any they want, and submitting joins them.*Off, no groups are matched/,
+          /Suggest open groups after an interview or AI prefill[.] Participants choose which ones to join[.]/,
         );
         lowest = Math.min(lowest, await expectReadable(tooltip, `${theme} ${width} setting help`));
         await page.mouse.move(0, 0);

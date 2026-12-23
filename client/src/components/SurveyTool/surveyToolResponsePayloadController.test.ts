@@ -1,3 +1,5 @@
+import { isSurveyToolRecord } from './surveyToolTypes';
+import { buildMergedSurveyResponseState } from './surveyToolHydrationFlow';
 import {
   buildResponsePayload,
   captureInterviewPredictionComparisonSubmissions,
@@ -1198,6 +1200,46 @@ describe('re-saving an answer with research material', () => {
         savedInterviewProvenance: { q1: buildSavedInterviewConsent(record) },
       }),
     );
+
+  it.each([
+    ['q1', 'Q1'],
+    ['Q1', 'q1'],
+  ])('keeps the edited answer and withdrawal when the pool changes %s to %s', (original, id) => {
+    const questionPool = [{ id, type: 'binary', prompt: 'Proceed?' }];
+    const [merged] = buildMergedSurveyResponseState({
+      currentState: [
+        {
+          answers: { [original]: { value: 'Disagree' } },
+          additionalComments: { [original]: { value: 'Changed' } },
+          importance: { [original]: 0 },
+          conviction: { [original]: 4 },
+          interviewProvenance: { [original]: { interviewId: 'Call', includePredictionComparison: false } },
+          interviewTranscripts: { Call: 'Keep', call: 'Drop' },
+        },
+      ],
+      newQuestionPool: questionPool,
+    });
+    if (!isSurveyToolRecord(merged)) throw new Error('Expected a response after the refresh.');
+
+    const response = buildResponsePayload(
+      defaultOpts({
+        questionPool,
+        surveyResponseState: merged,
+        savedInterviewProvenance: { [id]: buildSavedInterviewConsent(stored) },
+      }),
+    ).responses![0];
+    expect(response).not.toHaveProperty('interviewProvenance.predictionComparison');
+    expect(response).not.toHaveProperty('interviewProvenance.originalPrediction');
+    expect(response.answer.value).toBe('Disagree');
+    expect(merged).toMatchObject({
+      additionalComments: { [id]: { value: 'Changed' } },
+      importance: { [id]: 0 },
+      conviction: { [id]: 4 },
+    });
+    expect(merged.interviewProvenance).toEqual({ q1: { interviewId: 'Call', includePredictionComparison: false } });
+    expect(response.questionID).toBe(id);
+    expect(merged.interviewTranscripts).toEqual({ Call: 'Keep' });
+  });
 
   it('keeps the material when the saved answer was read whole', () => {
     const provenance = resave(stored).responses![0].interviewProvenance as Record<string, any>;

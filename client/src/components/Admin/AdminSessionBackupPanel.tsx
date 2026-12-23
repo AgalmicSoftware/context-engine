@@ -1,4 +1,5 @@
 import RecoveryKeyDialog from '../Shared/RecoveryKeyDialog';
+import { HelpButton } from '../Shared/WorkerGroupJoinChoiceHelp';
 import type { RecoveryKeyDisplay } from '../Shared/RecoveryKeyDialog';
 import { useEffect, useRef, useState } from 'react';
 import { Input, Label } from 'reactstrap';
@@ -24,11 +25,17 @@ type Props = {
   sessionSlug: string;
   account?: string;
   canAdminWorker: boolean;
+  freshDeployment?: boolean;
   postSignedRequest: (args: RequestArgs) => Promise<{ data?: unknown }>;
 };
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-const message = (error: unknown) => (error instanceof Error ? error.message : tr('The backup operation failed.'));
+const message = (error: unknown) => {
+  if (record(error).reason === 'backup_target_not_empty') {
+    return tr('This Worker already has data. Check restore status or use a new Worker.');
+  }
+  return error instanceof Error ? error.message : tr('The backup operation failed.');
+};
 // The archive can exceed the JS string limit; only one bounded page is decoded
 // at a time. Reopening the immutable File lets an interrupted import resume.
 async function* readBackupPages(file: File): AsyncGenerator<unknown> {
@@ -64,7 +71,14 @@ async function* readBackupPages(file: File): AsyncGenerator<unknown> {
   }
 }
 
-const BackupForSession = ({ workerUrl, sessionSlug, account, canAdminWorker, postSignedRequest }: Props) => {
+const BackupForSession = ({
+  workerUrl,
+  sessionSlug,
+  account,
+  canAdminWorker,
+  freshDeployment,
+  postSignedRequest,
+}: Props) => {
   const [capabilities, setCapabilities] = useState<WorkerCapabilities | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -125,7 +139,10 @@ const BackupForSession = ({ workerUrl, sessionSlug, account, canAdminWorker, pos
     try {
       await operation();
     } catch (failure) {
-      if (!lifetime.current?.signal.aborted) setError(message(failure));
+      if (!lifetime.current?.signal.aborted) {
+        if (record(failure).reason === 'backup_target_not_empty') setStatus('');
+        setError(message(failure));
+      }
     } finally {
       if (!lifetime.current?.signal.aborted) setBusy(false);
     }
@@ -360,16 +377,12 @@ const BackupForSession = ({ workerUrl, sessionSlug, account, canAdminWorker, pos
     });
   if (!capabilities?.features.includes('session_backup_v1')) return null;
   const unavailable = capabilities.session?.unavailable.find((entry) => entry.operation === 'backup');
+  const adoptLabel = tr('Adopt the backup session ID on a fresh deployment');
   return (
     <section className={styles.panel} data-testid="ce-admin-session-backup">
       <h3 className={styles.panelTitle}>{tr('Backup & restore')}</h3>
       <p className={styles.statusNote}>
         {trRich('Target Worker: {workerUrl}', { workerUrl: <code>{workerUrl}</code> })}
-      </p>
-      <p className={styles.statusNote}>
-        {tr(
-          'Restore requires an empty target session. Abandoning an unfinished restore removes all data it imported. Archives exclude agent credentials, drafts, proposals, Wrapped records, caches, pending submissions, invites and managed signing secrets. Reissue credentials and create fresh invites after restore. Session archives cannot recover managed account keys.',
-        )}
       </p>
       {recoveryDisplay && <RecoveryKeyDialog value={recoveryDisplay} onContinue={() => setRecoveryDisplay(null)} />}
       {capabilities?.features.includes('recovery_key_export') && (
@@ -384,11 +397,7 @@ const BackupForSession = ({ workerUrl, sessionSlug, account, canAdminWorker, pos
         </button>
       )}
 
-      <p className={styles.panelSubtitle}>
-        {tr(
-          'Pause session writes while downloading. Restore to a deployment with the same session slug and recovery key.',
-        )}
-      </p>
+      <p className={styles.panelSubtitle}>{tr('Download when nobody is making changes or submitting answers.')}</p>
       {unavailable && <p className={styles.statusNote}>{describeWorkerUnavailable(unavailable.reason)}</p>}
       <div className={styles.formRow}>
         <button
@@ -404,6 +413,11 @@ const BackupForSession = ({ workerUrl, sessionSlug, account, canAdminWorker, pos
               ? tr('Resume download')
               : tr('Download backup')}
         </button>
+        <HelpButton label={tr('About {setting}', { setting: tr('Download backup') })}>
+          {tr(
+            'Archives exclude agent credentials, drafts, proposals, Wrapped records, caches, pending submissions, invites and managed signing secrets. Reissue credentials and create fresh invites after restore. Session archives cannot recover managed account keys.',
+          )}
+        </HelpButton>
         {downloadCount > 0 && !downloadComplete && (
           <>
             <button
@@ -430,11 +444,14 @@ const BackupForSession = ({ workerUrl, sessionSlug, account, canAdminWorker, pos
           </>
         )}
       </div>
-      <p className={styles.statusNote}>
+      <p className={styles.panelSubtitle}>
         {tr(
-          'For a fresh deployment, enter its Worker URL in admin settings and connect its bootstrap admin wallet. Each page needs an admin signature.',
+          'Updates keep your session in place. To restore a backup, use a new Worker with the same session slug and recovery key.',
         )}
       </p>
+      {activeRestore?.canAbandon === true && (
+        <p className={styles.warningNote}>{tr('Abandoning an unfinished restore removes all data it imported.')}</p>
+      )}
       <div className={styles.formRow}>
         <button
           type="button"
@@ -457,7 +474,14 @@ const BackupForSession = ({ workerUrl, sessionSlug, account, canAdminWorker, pos
           </button>
         )}
       </div>
-      <Label for="admin-session-backup-file">{tr('Backup file')}</Label>
+      <div>
+        <Label for="admin-session-backup-file">{tr('Backup file')}</Label>
+        <HelpButton label={tr('About {setting}', { setting: tr('Backup file') })}>
+          {tr(
+            'For a fresh deployment, enter its Worker URL in admin settings and connect its bootstrap admin wallet. Each page needs an admin signature.',
+          )}
+        </HelpButton>
+      </div>
       <Input
         id="admin-session-backup-file"
         type="file"
@@ -470,19 +494,35 @@ const BackupForSession = ({ workerUrl, sessionSlug, account, canAdminWorker, pos
         }}
         data-testid="ce-admin-backup-file"
       />
-      <Label check className={styles.adoptLabel}>
-        <Input
-          type="checkbox"
-          checked={adoptSessionId}
-          disabled={busy || committed || restorePosition > 0}
-          onChange={(event) => setAdoptSessionId(event.target.checked)}
-        />{' '}
-        {tr('Adopt the backup session ID on a fresh deployment')}
-      </Label>
+      <div className={styles.adoptRow}>
+        <Label check className={styles.adoptLabel}>
+          <Input
+            type="checkbox"
+            required={freshDeployment}
+            checked={adoptSessionId}
+            disabled={busy || committed || restorePosition > 0}
+            onChange={(event) => setAdoptSessionId(event.target.checked)}
+          />
+          <span>
+            {adoptLabel}
+            {freshDeployment && <> ({tr('Required')})</>}
+          </span>
+        </Label>
+        <HelpButton label={tr('About {setting}', { setting: tr('Session ID') })}>
+          {tr('Select this on a new Worker. It keeps the original session ID from the backup.')}
+        </HelpButton>
+      </div>
       <button
         type="button"
         className={styles.actionButton}
-        disabled={busy || !account || committed || !restoreCount || restorePosition === restoreCount}
+        disabled={
+          busy ||
+          !account ||
+          committed ||
+          !restoreCount ||
+          restorePosition === restoreCount ||
+          (freshDeployment && !adoptSessionId)
+        }
         onClick={() => void importBackup()}
         data-testid="ce-admin-backup-restore"
       >

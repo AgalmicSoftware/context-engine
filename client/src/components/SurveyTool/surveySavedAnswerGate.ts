@@ -80,8 +80,12 @@ export const buildSessionInterviewActiveSubmitContextToken = (
     String(Boolean(engine.props.loginComplete)),
   ].join('|');
 
+// Two surveys can share questions. A late answer read still belongs to the original editor.
+export const buildSavedAnswerTargetToken = (props: RecordValue) =>
+  JSON.stringify([buildSessionInterviewSubmitContextToken(props), props.surveyId, props.questionID, props.surveyIndex]);
+
 const readActiveSubmitContextToken = (engine: SurveyQuestionsRuntimeEngine) =>
-  buildSessionInterviewActiveSubmitContextToken(engine, buildSessionInterviewSubmitContextToken(engine.props));
+  buildSessionInterviewActiveSubmitContextToken(engine, buildSavedAnswerTargetToken(engine.props));
 
 const mergeSavedAnswersIntoForm = async (
   engine: SurveyQuestionsRuntimeEngine,
@@ -239,6 +243,19 @@ const untilAborted = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> =>
     work.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
   });
 
+/** Bound both the initial answer read and any last check of saved sharing choices. */
+export const withOwnAnswerReadLimit = async <T>(
+  limit: AbortController,
+  read: (signal: AbortSignal) => Promise<T>,
+): Promise<T> => {
+  const timer = setTimeout(() => limit.abort(), OWN_ANSWER_READ_LIMIT_MS);
+  try {
+    return await untilAborted(read(limit.signal), limit.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 /**
  * The pre-upload gate shared by the pile and the full editor. While a session's
  * response listing is incomplete, an upload must first read the responder's own
@@ -270,15 +287,12 @@ export const readOwnAnswersBeforeUpload = async (
   };
   const stop = () => limit.abort(signal.reason);
   signal.addEventListener('abort', stop, { once: true });
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    limit.abort();
-  }, OWN_ANSWER_READ_LIMIT_MS);
   try {
     // A capped public listing cannot prove that a blank answer is new. The
     // strict own read covers all submitted fields and preserves edits.
-    const saved = await untilAborted(loadSessionInterviewOwnAnswers(engine, questionIds, limit.signal), limit.signal);
+    const saved = await withOwnAnswerReadLimit(limit, (signal) =>
+      loadSessionInterviewOwnAnswers(engine, questionIds, signal),
+    );
     const stopped = interruption();
     if (stopped) return stopped;
     if (saved === null || listQuestionIds().some((id) => !questionIds.includes(id))) {
@@ -295,7 +309,7 @@ export const readOwnAnswersBeforeUpload = async (
     if (isLoginFileDueError(error)) return { status: 'failed', message: String((error as Error).message) };
     return {
       status: 'failed',
-      message: timedOut
+      message: limit.signal.aborted
         ? tr(
             'Your saved answers took too long to load. Nothing was sent and your answers are still here: try Submit again.',
           )
@@ -303,7 +317,6 @@ export const readOwnAnswersBeforeUpload = async (
     };
   } finally {
     if (engine._submitSavedAnswerRead === limit) engine._submitSavedAnswerRead = null;
-    clearTimeout(timer);
     signal.removeEventListener('abort', stop);
   }
 };

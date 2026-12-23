@@ -20,7 +20,7 @@ export type RealtimeInterviewSession = {
   appendInstructions?: (content: string) => boolean;
 };
 
-export type RealtimeInterviewRecordingState = 'recording' | 'paused' | 'stopped';
+export type RealtimeInterviewRecordingState = 'recording' | 'paused' | 'reconnecting' | 'stopped';
 
 /** Trades the browser's SDP offer for OpenAI's answer, saying which API answered. */
 export type RealtimeInterviewConnect = (offer: {
@@ -165,6 +165,12 @@ const stopTracks = (stream: MediaStream | null) => {
   });
 };
 
+// Marks the messages the interviewer falls silent without, so an error about one still ends the interview.
+const NEEDED_EVENT = 'needed-';
+
+// How long a dropped connection may take to come back before the interview ends.
+const DROP_GRACE_MS = 15_000;
+
 // Abort every await, including non-cancellable browser promises; late media grants are stopped separately.
 const abortable = <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> =>
   new Promise((resolve, reject) => {
@@ -249,9 +255,11 @@ export const startSessionRealtimeInterview = async ({
       return;
     }
     const paused = userPaused || !hasInput();
-    audioElement.muted = paused;
-    onStatus(paused ? tr('Paused') : tr('Listening'));
-    onRecordingState(paused ? 'paused' : 'recording');
+    const connected = peer?.connectionState === 'connected';
+    for (const track of microphone.getAudioTracks()) track.enabled = connected && !userPaused;
+    audioElement.muted = paused || !connected;
+    onStatus(paused ? tr('Paused') : connected ? tr('Listening') : tr('Connecting…'));
+    onRecordingState(paused ? 'paused' : connected ? 'recording' : 'reconnecting');
   };
   const remoteStreams = new Set<MediaStream>();
   const timeout = setTimeout(
@@ -260,10 +268,12 @@ export const startSessionRealtimeInterview = async ({
   );
   // i18n-ignore: abort reason, not shown
   const externalAbort = () => controller.abort(new DOMException('Interview cancelled.', 'AbortError'));
+  let dropTimer: ReturnType<typeof setTimeout> | undefined;
   const cleanup = () => {
     if (stopped) return;
     stopped = true;
     clearTimeout(timeout);
+    clearTimeout(dropTimer);
     signal?.removeEventListener('abort', externalAbort);
     stopTracks(stream);
     if (peer) {
@@ -321,6 +331,17 @@ export const startSessionRealtimeInterview = async ({
       started = true;
       sessionEvents.dispatchEvent(new Event('started'));
     } else if (event.type === 'error' || event.type === 'conversation.item.input_audio_transcription.failed') {
+      // Live can reject an optional command or cut off one reply while keeping the call open.
+      // A refused opening or hand-off leaves the interviewer silent and must still end it.
+      const error = asRecord(event.error);
+      if (
+        live &&
+        ready &&
+        event.type === 'error' &&
+        error.type === 'invalid_request_error' &&
+        !trim(error.client_event_id).startsWith(NEEDED_EVENT)
+      )
+        return;
       fail(
         new Error(
           tr(
@@ -334,7 +355,8 @@ export const startSessionRealtimeInterview = async ({
       const id = asRecord(event.delegation).id;
       if (typeof id === 'string') {
         for (const { type, content } of REALTIME_INTERVIEW_HANDOFF_ANSWER) {
-          if (!send({ type, delegation_id: id, content })) break;
+          const eventId = `${NEEDED_EVENT}${id}-${type}`;
+          if (!send({ type, event_id: eventId, delegation_id: id, content })) return connectionFailed();
         }
       }
     }
@@ -406,7 +428,16 @@ export const startSessionRealtimeInterview = async ({
         );
     };
     peer.onconnectionstatechange = () => {
-      if (['failed', 'disconnected', 'closed'].includes(activePeer.connectionState)) connectionFailed();
+      const state = activePeer.connectionState;
+      if (state === 'failed' || state === 'closed') return connectionFailed();
+      // A weak signal often recovers within seconds.
+      if (state === 'disconnected' || (ready && state === 'connecting'))
+        dropTimer ??= setTimeout(connectionFailed, DROP_GRACE_MS);
+      if (state === 'connected') {
+        clearTimeout(dropTimer);
+        dropTimer = undefined;
+      }
+      if (ready) syncRecording();
     };
     if (!microphone.getAudioTracks().some((track) => track.readyState === 'live'))
       throw new Error(tr('No active microphone was found. Connect a microphone and try again.'));
@@ -481,6 +512,7 @@ export const startSessionRealtimeInterview = async ({
         live
           ? {
               type: 'session.instructions.append',
+              event_id: `${NEEDED_EVENT}opening`,
               delegation_id: null,
               content: openingInstruction,
             }
@@ -509,25 +541,19 @@ export const startSessionRealtimeInterview = async ({
     pause: () => {
       if (stopped || userPaused) return;
       userPaused = true;
-      stream?.getAudioTracks().forEach((track) => {
-        track.enabled = false;
-      });
       syncRecording();
     },
     resume: () => {
       if (stopped || !userPaused) return;
       if (
         !stream?.getAudioTracks().some((track) => track.readyState === 'live') ||
-        peer?.connectionState !== 'connected' ||
+        (peer?.connectionState !== 'connected' && dropTimer === undefined) ||
         channel?.readyState !== 'open'
       ) {
         connectionFailed();
         return;
       }
       userPaused = false;
-      stream.getAudioTracks().forEach((track) => {
-        track.enabled = true;
-      });
       syncRecording();
     },
     stop: async () => {

@@ -338,6 +338,57 @@ describe('SessionInterviewRecommendedGroups', () => {
     expect(readPendingAutoJoin()).toEqual(expect.objectContaining({ groupId: 'salon' }));
   });
 
+  it.each(['', account])(
+    'joins a public choice when login and submit finish together (prior account "%s")',
+    async (prior) => {
+      const view = render(element({ account: prior }));
+      fireEvent.click(await screen.findByRole('checkbox', { name: /AI Optimists/ }));
+      view.rerender(element({ ...signedIn, joinRequest: 1, recommendations: [], availability: 'loading' }));
+      expect(await screen.findByText('Joined AI Optimists.')).toBeInTheDocument();
+      expect(joinWorkerGroup).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('joins a checked group when sign-in narrows the suggestions before the catalog refreshes', async () => {
+    const groups = [group(), group({ groupId: 'salon', label: 'Salon' })];
+    const recommendations = [recommendation(), recommendation({ groupId: 'salon' })];
+    jest.mocked(loadPublicWorkerGroups).mockResolvedValueOnce(groups);
+    const view = render(element({ recommendations }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /AI Optimists/ }));
+
+    let finish!: () => void;
+    jest.mocked(loadPublicWorkerGroups).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(groups);
+        }),
+    );
+    view.rerender(element({ ...signedIn, recommendations: [recommendation()] }));
+    expect(loadPublicWorkerGroups).toHaveBeenCalledTimes(2);
+    view.rerender(element({ ...signedIn, recommendations: [recommendation()], joinRequest: 1 }));
+    await act(async () => finish());
+    expect(await screen.findByText('Joined AI Optimists.')).toBeInTheDocument();
+    expect(jest.mocked(joinWorkerGroup).mock.calls.map(([args]) => args.groupId)).toEqual([group().groupId]);
+  });
+
+  it('does not retain a previous account’s suggestions when loading for another person', async () => {
+    const view = render(element(signedIn));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /AI Optimists/ }));
+    await act(async () => {
+      view.rerender(
+        element({
+          account: '0x0000000000000000000000000000000000000002',
+          loginComplete: true,
+          recommendations: [],
+          availability: 'loading',
+          joinRequest: 1,
+        }),
+      );
+    });
+    expect(screen.queryByRole('checkbox', { name: /AI Optimists/ })).toBeNull();
+    expect(joinWorkerGroup).not.toHaveBeenCalled();
+  });
+
   it('never joins for someone signed out', async () => {
     const view = render(element());
     await screen.findByRole('heading', { name: 'Suggested groups (1)' });
@@ -435,6 +486,48 @@ describe('SessionInterviewRecommendedGroups', () => {
     await waitFor(() => expect(screen.queryByText('Joined AI Optimists.')).toBeNull());
     expect(await screen.findByRole('checkbox', { name: /AI Optimists/ })).not.toBeChecked();
   });
+
+  it.each(['account switch', 'sign out', 'session switch', 'unmount'])(
+    'stops a multi-group join on %s',
+    async (change) => {
+      const groups = [group(), group({ groupId: 'maybe', label: 'Maybe' })];
+      jest.mocked(loadPublicWorkerGroups).mockResolvedValue(groups);
+      jest.mocked(loadWorkerGroupOverview).mockResolvedValue(overview(groups));
+      const recommendations = [recommendation(), recommendation({ groupId: 'maybe' })];
+      const onGroupsChanged = jest.fn();
+      let finish!: () => void;
+      jest.mocked(joinWorkerGroup).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve({ group: group(), memberCount: 1 });
+          }),
+      );
+      const view = render(element({ ...signedIn, recommendations, onGroupsChanged }));
+      fireEvent.click(await screen.findByRole('checkbox', { name: /AI Optimists/ }));
+      fireEvent.click(box(/Maybe/));
+      const submit = { recommendations, onGroupsChanged, joinRequest: 1 };
+      view.rerender(element({ ...signedIn, ...submit }));
+      await waitFor(() => expect(joinWorkerGroup).toHaveBeenCalledTimes(1));
+      if (change === 'unmount') view.unmount();
+      else
+        view.rerender(
+          element({
+            ...submit,
+            workerUrl: change === 'session switch' ? 'https://other.example' : workerUrl,
+            account: change === 'account switch' ? '0x0000000000000000000000000000000000000002' : account,
+            loginComplete: change !== 'sign out',
+          }),
+        );
+      await act(async () => finish());
+      expect(joinWorkerGroup).toHaveBeenCalledTimes(1);
+      expect(onGroupsChanged).not.toHaveBeenCalled();
+      expect(dispatchWorkerGroupsChanged).not.toHaveBeenCalled();
+      if (change !== 'unmount') {
+        expect(await screen.findByRole('checkbox', { name: /AI Optimists/ })).not.toBeChecked();
+        expect(screen.queryByText('Joining groups…')).toBeNull();
+      }
+    },
+  );
 
   it('clears one account’s ticks when another signs in', async () => {
     jest.mocked(loadPublicWorkerGroups).mockResolvedValue([group(), group({ groupId: 'maybe', label: 'Maybe' })]);

@@ -35,6 +35,19 @@ test('lists the full admins, then those who only build results, each once', () =
   ]);
 });
 
+test('granting access keeps co-admins from older Worker list formats', () => {
+  const other = '0x' + 'cb'.repeat(20);
+  const helper = '0x' + 'ef'.repeat(20);
+  const old = (adminAddresses: unknown) => ({ ...config, adminAddresses, resultsAdminAddresses: [] });
+  for (const entries of [[FULL, [other]], { addresses: FULL, members: [other] }]) {
+    expect(listConsoleAdmins(old(entries)).map((admin) => admin.address)).toEqual([ORIGINAL, FULL, other]);
+    expect(adminRolePatch(old(entries), helper, 'full')).toEqual({
+      adminAddresses: [FULL.toLowerCase(), other, helper],
+    });
+  }
+  expect(adminRolePatch(old(FULL), helper, 'full')).toEqual({ adminAddresses: [FULL.toLowerCase(), helper] });
+});
+
 test('a role change names only the lists it changes', () => {
   const full = FULL.toLowerCase();
   expect(adminRolePatch(config, RESULTS, 'full')).toEqual({
@@ -117,4 +130,55 @@ test('opens a person from the button on their address, named with their role', a
   show();
   fireEvent.click(screen.getByRole('button', { name: `${RESULTS}: Results admin` }));
   expect(await screen.findByTestId('ce-admin-role-dialog')).toHaveTextContent(RESULTS);
+});
+
+test('only explicitly adds a new public address, after showing the enduring full role', async () => {
+  const save = show();
+  fireEvent.click(screen.getByText('Add an admin'));
+  const entry = screen.getByLabelText('Context Engine address');
+  for (const address of [
+    '',
+    'not an address',
+    '0x' + '0'.repeat(40),
+    ORIGINAL,
+    FULL.toLowerCase(),
+    '0x' + 'Aa'.repeat(20),
+  ]) {
+    fireEvent.change(entry, { target: { value: address } });
+    const submit = screen.queryByRole('button', { name: 'Add full admin' });
+    if (submit) expect(submit).toBeDisabled();
+    else expect(screen.getByText('Already a full admin.')).toBeVisible();
+  }
+  const next = '0x' + 'ab'.repeat(20);
+  fireEvent.change(entry, { target: { value: '  ' + next + '  ' } });
+  const add = screen.getByRole('button', { name: 'Add full admin' });
+  expect(add).toBeEnabled();
+  expect(screen.getByText(/all answers.*settings.*admins/i)).toBeVisible();
+  expect(screen.getByText(/sign.*out/i)).toBeVisible();
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(add);
+  expect(await screen.findByText(/Full admin added/)).toBeVisible();
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(save).toHaveBeenCalledWith(next, 'full');
+});
+
+test('makes an unsuccessful grant retryable and hides adding from non-admins', async () => {
+  const save = jest.fn().mockRejectedValueOnce(new Error('Session changed')).mockResolvedValue(undefined);
+  const { rerender } = render(
+    <AdminAdminsPanel sessionConfig={config} account={ORIGINAL} canChange takesResultsAdmins onSave={save} />,
+  );
+  fireEvent.click(screen.getByText('Add an admin'));
+  const entry = screen.getByLabelText('Context Engine address');
+  fireEvent.change(entry, { target: { value: RESULTS } });
+  const add = screen.getByRole('button', { name: 'Add full admin' });
+  fireEvent.click(add);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Session changed');
+  expect(entry).toHaveValue(RESULTS);
+  fireEvent.click(add);
+  expect(await screen.findByText(/Full admin added/)).toBeVisible();
+  expect(save).toHaveBeenLastCalledWith(RESULTS, 'full');
+  rerender(
+    <AdminAdminsPanel sessionConfig={config} account={RESULTS} canChange={false} takesResultsAdmins onSave={save} />,
+  );
+  expect(screen.queryByText('Add an admin')).not.toBeInTheDocument();
 });

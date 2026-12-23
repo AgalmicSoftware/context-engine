@@ -12,7 +12,7 @@ import {
 } from '../../domains/worker/privateSessionAccess';
 import type { PrivateSessionShell } from '../../utilities/session/sessionWorkerDiscovery';
 import { heldSessionToken } from '../../utilities/worker/workerAuthTokenCache';
-import { subscribeWorkerGroupsChanged } from '../../utilities/worker/workerGroupChangeEvents';
+import { subscribeWorkerGroupsChanged, takeWorkerGroupsChange } from '../../utilities/worker/workerGroupChangeEvents';
 import { SetupField } from '../Sessions/setup/SetupPrimitives';
 import setupStyles from '../Sessions/setup/SessionSetup.module.scss';
 import { tr } from '../../utilities/i18n/translate';
@@ -39,18 +39,23 @@ const ABOUT_LINK = tr(
 );
 // A sign-in, a join or a proof that comes back to the private page twice in a minute isn't going to open it by
 // reloading again: a proof this browser couldn't keep would otherwise reload forever.
-const REREAD_KEY = 'ce:private-session-reread:v1';
+const REREAD_KEY = 'ce:private-session-reread:v2';
 const REREAD_WINDOW_MS = 60_000;
 const SIGN_IN = 'sign-in';
+const GROUP_JOIN = 'group-join';
 type Reread = { target: string; reason: string; at: number };
 
 const recordReread = (target: string, reason: string): 'reload' | 'repeated' | 'unkept' => {
   if (readBlockedStorage().includes('sessionStorage')) return 'unkept';
   try {
-    const last: Reread | null = JSON.parse(sessionStorage.getItem(REREAD_KEY) || 'null');
-    if (last?.target === target && last.reason === reason && Date.now() - Number(last.at) < REREAD_WINDOW_MS)
-      return 'repeated';
-    const next = JSON.stringify({ target, reason, at: Date.now() });
+    const stored = JSON.parse(sessionStorage.getItem(REREAD_KEY) || '[]');
+    const now = Date.now();
+    // A join may admit somebody just after sign-in. Keep both guards across the next reload.
+    const recent: Reread[] = Array.isArray(stored)
+      ? stored.filter((row) => Number.isFinite(row?.at) && row.at <= now && now - row.at < REREAD_WINDOW_MS)
+      : [];
+    if (recent.some((row) => row.target === target && row.reason === reason)) return 'repeated';
+    const next = JSON.stringify([...recent, { target, reason, at: now }]);
     sessionStorage.setItem(REREAD_KEY, next);
     if (sessionStorage.getItem(REREAD_KEY) === next) return 'reload';
   } catch {
@@ -107,7 +112,7 @@ export default function PrivateSessionGate(props: PrivateSessionGateProps) {
     <PrivateSessionGateRuntime
       key={JSON.stringify([target, props.shell, account])}
       {...props}
-      target={target}
+      target={JSON.stringify([target, account])}
       readToken={entry.readToken}
       signedInHere={entry.signedInHere}
       pasted={entry.pasted}
@@ -232,14 +237,14 @@ function PrivateSessionGateRuntime({
   }, []);
 
   // A join (from the link's invitation at sign-in) may admit the visitor: read the session again, once.
-  useEffect(
-    () =>
-      subscribeWorkerGroupsChanged((detail) => {
-        if (detail.sessionSlug !== sessionSlug) return;
-        readAgain(SIGN_IN, 'joinedLocked');
-      }),
-    [sessionSlug, readAgain],
-  );
+  useEffect(() => {
+    if (!signedIn || pasted.trim()) return;
+    const joined = () => {
+      if (takeWorkerGroupsChange(sessionSlug, sessionId, REREAD_WINDOW_MS)) readAgain(GROUP_JOIN, 'joinedLocked');
+    };
+    joined();
+    return subscribeWorkerGroupsChanged(joined);
+  }, [sessionSlug, sessionId, signedIn, pasted, readAgain]);
 
   const submit = () => {
     setPasteError('');

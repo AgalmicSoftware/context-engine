@@ -1,7 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { copyText } from '../../utilities/ui/copyText';
 import AdminWorkerUpgradeDialog from './AdminWorkerUpgradeDialog';
 import { checkBackup, saveBackupFile, type BackupSummary } from '../../utilities/worker/sessionBackupArchive';
 
+jest.mock('../../utilities/ui/copyText', () => ({
+  copyText: jest.fn(async () => true),
+}));
 jest.mock('../Shared/CETooltip', () => () => null);
 jest.mock('../../utilities/worker/sessionBackupArchive', () => ({
   ...jest.requireActual<typeof import('../../utilities/worker/sessionBackupArchive')>(
@@ -23,6 +27,7 @@ const summary = (responses = 2): BackupSummary => ({
   bytes: 10,
   chats: 0,
   settingsDigest: 'settings-1',
+  contentDigest: 'content-1',
 });
 const page = {
   ok: true,
@@ -84,12 +89,34 @@ const begin = () => {
 };
 const choose = async (name: string) => {
   const input = await screen.findByLabelText('Saved backup file');
+  expect(screen.getByText(/Selecting the matching file starts/)).toBeVisible();
   fireEvent.change(input, { target: { files: [new File(['x'], name)] } });
 };
 
 beforeEach(() => {
   jest.mocked(checkBackup).mockReset().mockResolvedValue(summary());
   jest.mocked(saveBackupFile).mockClear();
+});
+
+test('keeps release history optional and offers an edit token named for this Worker', async () => {
+  const { calls } = setup();
+  const changes = screen.getByText('Answers save faster.');
+  expect(changes).not.toBeVisible();
+  const link = screen.getByRole('link', { name: 'Create edit token' });
+  const url = new URL(link.getAttribute('href') || '');
+  expect(url.origin).toBe('https://dash.cloudflare.com');
+  expect(url.searchParams.get('name')).toContain('updateWorker-ce-town-hall-');
+  expect(url.searchParams.get('permissionGroupKeys')).toBe('[]');
+  expect(screen.getByText(/Start from scratch.*Specified Workers/)).toBeVisible();
+  expect(screen.getByText(/Editor.*7 days/)).toBeVisible();
+  expect(screen.getByText('ce-town-hall')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Copy Worker name' }));
+  expect(copyText).toHaveBeenCalledWith('ce-town-hall');
+  expect(await screen.findByRole('button', { name: 'Copied' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Back up and update' })).toBeDisabled();
+  fireEvent.click(screen.getByText('What changes'));
+  expect(changes).toBeVisible();
+  expect(calls).toHaveLength(0);
 });
 
 test('an update checks the token, backs up, updates, then compares the session with the backup', async () => {
@@ -329,4 +356,142 @@ test('a save that fails leaves nothing to reuse: the next try backs up and asks 
   await screen.findByLabelText('Saved backup file');
   expect(uploads()).toHaveLength(0);
   expect(exports()).toHaveLength(2);
+});
+
+describe('saving the backup directly to a file', () => {
+  const picker = () => {
+    const writer = {
+      write: jest.fn(async (_blob: Blob) => {}),
+      close: jest.fn(async () => {}),
+      abort: jest.fn(async () => {}),
+    };
+    const handle = {
+      createWritable: jest.fn(async () => writer),
+      getFile: jest
+        .fn(async () => new File([JSON.stringify(page) + '\n'], 'saved'))
+        .mockResolvedValueOnce(new File([], 'new.jsonl')),
+    };
+    const pick = jest.fn(async (_options: { suggestedName: string }) => handle);
+    Object.defineProperty(window, 'showSaveFilePicker', { value: pick, configurable: true });
+    return { pick, handle, writer };
+  };
+
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'showSaveFilePicker');
+  });
+
+  test('opens Save during the click and reads the closed file before replacing the Worker once', async () => {
+    const { pick, handle, writer } = picker();
+    const { uploads, calls } = setup();
+    begin();
+    expect(pick).toHaveBeenCalledWith(
+      expect.objectContaining({ suggestedName: expect.stringMatching(/^town-hall-backup-.*\.jsonl$/) }),
+    );
+    expect(calls).toHaveLength(0);
+    await screen.findByText(/holds the same answers/);
+    expect(writer.write).toHaveBeenCalledWith(expect.any(Blob));
+    expect(writer.write.mock.calls[0][0].size).toBe(new Blob([JSON.stringify(page) + '\n']).size);
+    expect(writer.close).toHaveBeenCalledTimes(1);
+    expect(handle.getFile).toHaveBeenCalledTimes(2);
+    expect(handle.getFile.mock.invocationCallOrder[1]).toBeGreaterThan(writer.close.mock.invocationCallOrder[0]);
+    expect(calls.map(({ action, body }) => (body.dryRun ? 'dry-run' : action))).toEqual([
+      'dry-run',
+      'export-session-backup',
+      'update-worker',
+      'export-session-backup',
+    ]);
+    expect(uploads()).toHaveLength(1);
+    expect(saveBackupFile).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Saved backup file')).not.toBeInTheDocument();
+  });
+
+  test('cancelling Save makes no request and leaves the token available to try again', async () => {
+    const { pick } = picker();
+    pick.mockRejectedValueOnce(new DOMException('', 'AbortError'));
+    const { calls } = setup();
+    begin();
+    await screen.findByRole('button', { name: 'Back up and update' });
+    expect(screen.getByLabelText(/Cloudflare API token/)).toHaveValue('token-1');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(calls).toHaveLength(0);
+    expect(saveBackupFile).not.toHaveBeenCalled();
+  });
+
+  test('never overwrites an existing backup', async () => {
+    const { handle } = picker();
+    handle.getFile.mockReset().mockResolvedValue(new File(['old'], 'previous.jsonl'));
+    const { uploads } = setup();
+    begin();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/new file/i);
+    expect(handle.createWritable).not.toHaveBeenCalled();
+    expect(uploads()).toHaveLength(0);
+  });
+
+  test.each(['picker', 'write', 'close', 'read', 'mismatch'])(
+    'a failed %s leaves the Worker alone and offers the manual check',
+    async (stage) => {
+      const { pick, handle, writer } = picker();
+      const failure = new Error('disk error');
+      if (stage === 'picker') pick.mockRejectedValueOnce(failure);
+      if (stage === 'write') writer.write.mockRejectedValueOnce(failure);
+      if (stage === 'close') writer.close.mockRejectedValueOnce(failure);
+      if (stage === 'read') handle.getFile.mockRejectedValue(failure);
+      if (stage === 'mismatch') handle.getFile.mockResolvedValue(new File([JSON.stringify(page) + '\n'], 'damaged'));
+      const { uploads } = setup();
+      begin();
+      expect(await screen.findByRole('alert')).toHaveTextContent(/backup/i);
+      expect(uploads()).toHaveLength(0);
+      if (stage === 'write') expect(writer.abort).toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Download and check manually' }));
+      await screen.findByLabelText('Saved backup file');
+      expect(uploads()).toHaveLength(0);
+      expect(pick).toHaveBeenCalledTimes(1);
+      await choose('saved');
+      await screen.findByText(/holds the same answers/);
+      expect(uploads()).toHaveLength(1);
+    },
+  );
+
+  test('reuses the empty destination if Cloudflare asks for the hosting account ID', async () => {
+    const { pick, writer } = picker();
+    const { uploads } = setup((body) => {
+      if (!body.accountId) throw refusal('update_account_unresolved', 'Give the Cloudflare account ID.');
+      return { ok: true, bundle: NEW_BUNDLE };
+    });
+    begin();
+    const field = await screen.findByLabelText(/Cloudflare account ID/);
+    expect(writer.write).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: 'b'.repeat(32) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Back up and update' }));
+    await screen.findByText(/holds the same answers/);
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(uploads()).toHaveLength(1);
+  });
+
+  test('an invalid export is never written to the chosen file', async () => {
+    const { handle } = picker();
+    jest.mocked(checkBackup).mockRejectedValueOnce(new Error('Session changed'));
+    const { uploads } = setup();
+    begin();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Session changed');
+    expect(handle.createWritable).not.toHaveBeenCalled();
+    expect(uploads()).toHaveLength(0);
+  });
+
+  test('closing during readback prevents the update', async () => {
+    const { handle } = picker();
+    let finish!: (file: File) => void;
+    handle.getFile.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { uploads, unmount } = setup();
+    begin();
+    await waitFor(() => expect(finish).toBeDefined());
+    unmount();
+    await act(async () => finish(new File([JSON.stringify(page) + '\n'], 'saved')));
+    expect(uploads()).toHaveLength(0);
+  });
 });

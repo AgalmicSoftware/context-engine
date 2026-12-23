@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from 'reactstrap';
 import { canonicalizeSessionSlug } from '../../utilities/session/canonicalSessionContext.js';
 import {
@@ -189,14 +189,7 @@ export function SessionInterviewRecommendedGroups({
 }: SessionInterviewRecommendedGroupsProps) {
   const helpId = `${useId().replace(/:/g, '')}-groups-help`;
   const summaryRef = useRef<HTMLElement | null>(null);
-  // An edit clears the suggestions until they're refreshed; what was listed stays, ticks and all.
-  const settled = availability !== 'idle' && availability !== 'loading';
-  const keptRef = useRef(recommendations);
-  if (settled || recommendations.length) keptRef.current = recommendations;
-  const listed = keptRef.current;
-  const normalizedRecommendations = useMemo(() => normalizeRecommendations(listed), [listed]);
-  const recommendedKey = normalizedRecommendations.map(({ groupId }) => groupId).join('|');
-  const normalizedAccount = normalizeAddress(account);
+  const normalizedAccount = loginComplete ? normalizeAddress(account) : '';
   const config = toRecord(sessionConfig);
   const sessionSlug = canonicalizeSessionSlug(sessionSlugProp || config.slug);
   const sessionId = resolveWorkerCanonicalSessionIdHex(config);
@@ -207,33 +200,58 @@ export function SessionInterviewRecommendedGroups({
     () => (workerUrl ? readInterviewInviteGroupId(sessionSlug, workerUrl) : ''),
     [sessionSlug, workerUrl],
   );
-  const targetKey = `${sessionId}\n${sessionSlug}\n${workerUrl}\n${normalizedAccount}\n${recommendedKey}`;
+  const sessionKey = `${sessionId}\n${sessionSlug}\n${workerUrl}`;
+  const accountRef = useRef(normalizedAccount);
+  const sessionRef = useRef(sessionKey);
+  const replacingParticipant =
+    sessionRef.current !== sessionKey || Boolean(accountRef.current && accountRef.current !== normalizedAccount);
+  // An edit clears the suggestions until they're refreshed; what was listed stays, ticks and all.
+  const settled = availability !== 'idle' && availability !== 'loading';
+  const keptRef = useRef(recommendations);
+  if (replacingParticipant || settled || recommendations.length) keptRef.current = recommendations;
+  const listed = keptRef.current;
+  const normalizedRecommendations = useMemo(() => normalizeRecommendations(listed), [listed]);
+  const recommendedKey = normalizedRecommendations.map(({ groupId }) => groupId).join('|');
+  const joinTarget = `${sessionKey}\n${normalizedAccount}`;
+  const targetKey = `${joinTarget}\n${recommendedKey}`;
+  // A sign-out and return to the same account must still cancel the original operation.
+  const joinGeneration = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      joinGeneration.current += 1;
+    },
+    [joinTarget],
+  );
   const targetKeyRef = useRef(targetKey);
   targetKeyRef.current = targetKey;
   const [catalog, setCatalog] = useState<CatalogState>({ targetKey: '', overview: emptyOverview, status: 'idle' });
-  const overview = catalog.targetKey === targetKey ? catalog.overview : emptyOverview;
+  // The catalog covers all groups, even when signing in narrows the suggestions.
+  // Keep matching choices during a refresh. Only public data follows a guest into sign-in.
+  const sameCatalog =
+    catalog.targetKey.startsWith(`${joinTarget}\n`) || catalog.targetKey.startsWith(`${sessionKey}\n\n`);
+  const overview = !replacingParticipant && sameCatalog ? catalog.overview : emptyOverview;
   const [ticks, setTicks] = useState<Record<string, boolean>>({});
   const [joinedIds, setJoinedIds] = useState<string[]>([]);
   const [outcome, setOutcome] = useState<JoinOutcome>(idleOutcome);
   // The last submit before another account signed in, which leaves that account nothing to join for.
   const [staleJoinRequest, setStaleJoinRequest] = useState(0);
   // Another account hasn't joined what this one did, submitted, or ticked its groups, as on a shared phone.
-  const accountRef = useRef(normalizedAccount);
   useEffect(() => {
-    if (accountRef.current && accountRef.current !== normalizedAccount) {
+    if (replacingParticipant) {
       setJoinedIds([]);
       setOutcome(idleOutcome);
       setStaleJoinRequest(joinRequest);
       setTicks({});
     }
     accountRef.current = normalizedAccount;
-  }, [joinRequest, normalizedAccount]);
+    sessionRef.current = sessionKey;
+  }, [joinRequest, normalizedAccount, replacingParticipant, sessionKey]);
   const canLoadCatalog = Boolean(workerUrl && sessionId && sessionSlug && normalizedRecommendations.length);
 
   const loadCatalog = useCallback(async () => {
     const requestKey = targetKey;
     if (!canLoadCatalog) return;
-    setCatalog((current) => ({ ...current, targetKey: requestKey, status: 'loading' }));
+    setCatalog((current) => ({ ...current, status: 'loading' }));
     try {
       const credentialToken = authenticated
         ? readCachedInterviewWorkerToken({ sessionConfig, sessionSlug, workerUrl, account: normalizedAccount })
@@ -327,6 +345,7 @@ export function SessionInterviewRecommendedGroups({
     setTicks((current) => ({ ...current, [choice.groupId]: ticked }));
 
   const joinTicked = useCallback(async () => {
+    const generation = joinGeneration.current;
     const { tickedIds: groupIds, choices: shown } = latestRef.current;
     if (!groupIds.length) return;
     const labelOf = (groupId: string, known: WorkerGroupOverview = emptyOverview) =>
@@ -349,10 +368,12 @@ export function SessionInterviewRecommendedGroups({
         workerUrl,
         context: { account, providerLike: provider, chainId: resolveChainId(network, sessionConfig) },
       });
+      if (generation !== joinGeneration.current) return;
       current = await loadWorkerGroupOverview({ workerUrl, credentialToken, sessionId, sessionSlug, fetchImpl });
       const members = membershipGroupIds(current, sessionSlug);
       const joinable = joinableGroupIds(current);
       for (const groupId of groupIds) {
+        if (generation !== joinGeneration.current) return;
         if (members.has(groupId)) {
           joined.push(groupId);
         } else if (!joinable.has(groupId)) {
@@ -371,6 +392,7 @@ export function SessionInterviewRecommendedGroups({
         .filter((groupId) => !joined.includes(groupId))
         .forEach((groupId) => failed.push(formatJoinError(labelOf(groupId, current), error)));
     }
+    if (generation !== joinGeneration.current) return;
     joined.forEach((groupId) => clearWorkerGroupAutoJoinCancellation({ workerUrl, sessionSlug, sessionId, groupId }));
     setJoinedIds((previous) => [...new Set([...previous, ...joined])]);
     setOutcome({ status: 'done', joined: joined.map((groupId) => labelOf(groupId, current)), failed });

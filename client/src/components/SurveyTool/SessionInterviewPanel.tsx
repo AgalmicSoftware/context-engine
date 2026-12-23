@@ -52,7 +52,7 @@ import {
   INTERVIEW_PREFILL_PASTE_NOTE,
 } from './sessionInterview';
 import { checkInterviewPrefillPacket, scopeInterviewPrefillToQuestions } from './sessionInterviewCatalogValidation';
-import { useInterviewFetch, useSessionInterviewRecorder } from './useSessionInterviewRecorder';
+import { interviewNeedsSignIn, useInterviewFetch, useSessionInterviewRecorder } from './useSessionInterviewRecorder';
 import { silentCatalogTicketSource } from './interviewCatalogTicket';
 import {
   resolveSuggestedQuestionAuthoringState,
@@ -330,10 +330,7 @@ export default function SessionInterviewPanel({
   const applyingRef = useRef(false);
   const isStarting = recordingState === 'starting';
   const isRecording = recordingState === 'recording';
-  const isPaused = recordingState === 'paused';
-  const isStopping = recordingState === 'stopping';
-  const isRecorderSessionActive = isRecording || isPaused || isStopping;
-  const isInterviewBusy = isStarting || isRecorderSessionActive;
+  const isInterviewBusy = recordingState !== 'idle';
   const updates = useInterviewQuestionUpdates({
     initialQuestions,
     config: sessionConfig,
@@ -345,6 +342,9 @@ export default function SessionInterviewPanel({
   });
   const questions = updates.questions;
   const authenticatedForSubmit = Boolean(loginComplete && String(account || '').trim());
+  const signInToStart =
+    !authenticatedForSubmit &&
+    (interviewNeedsSignIn(sessionConfig) || (!questions.length && questionLoad === 'signIn'));
   const baseSubmitContextToken = submitContextToken || sessionSlug;
   // Resolve late-loaded session defaults until the participant chooses. Keep that
   // choice through login without carrying it into a different session's review.
@@ -499,6 +499,7 @@ export default function SessionInterviewPanel({
     sessionSlug,
     hasQuestions:
       startingFresh &&
+      !signInToStart &&
       (!authenticatedForSubmit || responseStateReadyForSubmit) &&
       !questions.some((q) => answered(q.id)),
   });
@@ -921,6 +922,7 @@ export default function SessionInterviewPanel({
 
   const startInterview = () => {
     if (isInterviewBusy || mappingRef.current || applying) return;
+    if (signInToStart) return toggleLoginModal?.(true);
     if (prefillPacket?.questionSetHash && validatedPrefillRef.current !== prefillPacket) {
       // Not read yet, or refused: another session's drafts never reach the interviewer.
       try {
@@ -1300,12 +1302,11 @@ export default function SessionInterviewPanel({
           ) : null}
           <SessionInterviewVoiceControls
             wakeLockHeld={recorder.wakeLockHeld}
-            isRecorderSessionActive={isRecorderSessionActive}
-            isPaused={isPaused}
-            isStopping={isStopping}
-            isStarting={isStarting}
+            recordingState={recordingState}
             startLabel={startLabel}
-            startDisabled={mapping || applying || !questions.length || isStarting || interviewOpening.loading}
+            startDisabled={
+              mapping || applying || isStarting || (!signInToStart && (!questions.length || interviewOpening.loading))
+            }
             hasTranscript={hasTranscript}
             showTranscript={showTranscript}
             transcript={transcript}
@@ -1466,7 +1467,7 @@ export default function SessionInterviewPanel({
             <div className={styles.sessionInterviewReviewActions} role="group" aria-label={tr('Response submission')}>
               {researchAvailable || hasAiPrefill || hasSavedAi ? (
                 <div
-                  onChangeCapture={() => setPendingSubmitAfterLogin(false)}
+                  onChangeCapture={resetSubmission}
                   className={`${styles.sessionInterviewConsentGroup} ${submissionInfoOpen ? styles.sessionInterviewConsentGroupOpen : ''}`}
                 >
                   <details

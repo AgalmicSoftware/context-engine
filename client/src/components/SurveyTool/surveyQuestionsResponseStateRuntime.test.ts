@@ -89,6 +89,22 @@ describe('surveyQuestionsResponseStateRuntime', () => {
     expect(runtime.valuesEqual(['a', 'b'], ['b', 'a'])).toBe(false);
   });
 
+  it('keeps interview sharing edits pending until saved and counts an edited answer only once', () => {
+    const runtime = createSurveyQuestionsResponseStateRuntime(createDeps());
+    const stored = {
+      answers: { q1: { value: 'Agree' } },
+      interviewProvenance: { q1: { includeAiProvenance: true } },
+    };
+    const pending = { ...stored, interviewProvenance: { q1: { includeAiProvenance: false } } };
+    expect(runtime.isQuestionSaved(stored, pending, 'q1')).toBe(false);
+    expect(runtime.computeModifiedQuestionsCount(stored, pending)).toBe(1);
+    expect(runtime.computeModifiedQuestionsCount(stored, { ...pending, answers: { q1: { value: 'No' } } })).toBe(1);
+    expect(runtime.isQuestionSaved(pending, pending, 'q1')).toBe(true);
+    expect(runtime.computeModifiedQuestionsCount(pending, pending)).toBe(0);
+    // An ordinary answer edit with no interview metadata makes no change to sharing.
+    expect(runtime.isQuestionSaved(stored, { answers: stored.answers }, 'q1')).toBe(true);
+  });
+
   it('marks a question saved only while its stored answer is unchanged, and counts it pending once it changes', () => {
     const runtime = createSurveyQuestionsResponseStateRuntime(createDeps());
     const slice = (answer: unknown, comment = '') => ({

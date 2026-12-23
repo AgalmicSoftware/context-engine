@@ -380,7 +380,10 @@ test('the site’s check counts the session’s and each group’s agent chats, 
   // A chat a group's agent stores afterwards shows in the comparison.
   await storeChats(s, 1, 'table-3');
   const later = await s.backup();
-  assert.deepEqual(siteCheck.compareBackupSummaries(before.summary, later.summary), ['Agent chats: 522 before, 523 after']);
+  assert.deepEqual(siteCheck.compareBackupSummaries(before.summary, later.summary), [
+    'Agent chats: 522 before, 523 after',
+    'Stored content changed.',
+  ]);
   assert.equal(later.pages.at(-1).manifest.groupHistories, 3);
 });
 

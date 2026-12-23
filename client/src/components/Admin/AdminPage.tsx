@@ -48,6 +48,7 @@ import AdminConsoleTabs, { readConsoleOpen, readConsolePart, type ConsolePart } 
 import AdminAdminsPanel, { adminRolePatch, type AdminRoleChoice } from './AdminAdminsPanel';
 import AdminFoldRow from './AdminFoldRow';
 import AdminOverview from './AdminOverview';
+import { resolveWorkerCanonicalSessionIdHex } from '../../utilities/session/sessionWorkerDiscovery';
 import { fetchSessionSettingsBootstrap } from '../Sessions/settings/sessionSettingsSave';
 import { useWorkerRelease } from './useWorkerRelease';
 import layout from './AdminConsole.module.scss';
@@ -2097,17 +2098,22 @@ const AdminPageRuntime = ({
   const saveAdminRoles = async (address: string, role: AdminRoleChoice) => {
     const savedTo = exactSelectedConfigWorkerUrl;
     if (!savedTo) throw new Error(tr('Worker URL is missing.'));
-    // The Worker replaces each list whole, so the change is worked out from its own copy of them: this page's
-    // copy may be older than a save made in Settings or by another admin. A private session's shell names no
-    // admins, and then this page's copy stands.
+    // Admin lists are replaced whole. Always start from the same session’s current list.
     const held = await fetchSessionSettingsBootstrap({
       sessionSlug: normalizeSlug(selectedSlug),
       workerOrigin: savedTo,
     })
       .then(({ config }) => (config && !config.privateSession && config.adminAddress ? config : null))
       .catch(() => null);
-    const patch = adminRolePatch(held || selectedConfig, address, role);
-    if (!Object.keys(patch).length && !held) return;
+    if (
+      !held ||
+      !selectedWorkerSessionId ||
+      resolveWorkerCanonicalSessionIdHex(held) !== selectedWorkerSessionId ||
+      toStr(held.adminAddress).toLowerCase() !== toStr(selectedConfig?.adminAddress).toLowerCase()
+    ) {
+      throw new Error(tr('Could not refresh the admin list. Reopen this session and try again.'));
+    }
+    const patch = adminRolePatch(held, address, role);
     if (Object.keys(patch).length)
       await postSignedAdminRequest({
         action: 'set-config',
@@ -2116,13 +2122,14 @@ const AdminPageRuntime = ({
         body: { sessionSlug: normalizeSlug(selectedSlug), config: patch },
       });
     // What the page shows afterwards is the Worker's lists with the change, whether or not they needed one.
-    const lists = {
-      ...(held
-        ? { adminAddresses: held.adminAddresses || [], resultsAdminAddresses: held.resultsAdminAddresses || [] }
-        : {}),
-      ...patch,
-    };
-    applyWorkerSettings(lists, savedTo);
+    applyWorkerSettings(
+      {
+        adminAddresses: held.adminAddresses || [],
+        resultsAdminAddresses: held.resultsAdminAddresses || [],
+        ...patch,
+      },
+      savedTo,
+    );
     setSettingsRevision((revision) => revision + 1);
     notify.success(tr('Admins saved.'));
   };
@@ -2317,6 +2324,7 @@ const AdminPageRuntime = ({
         ) : null}
         {part === 'admins' ? (
           <AdminAdminsPanel
+            key={JSON.stringify([selectedSlug, exactSelectedConfigWorkerUrl, selectedWorkerSessionId])}
             sessionConfig={selectedConfig}
             account={account || ''}
             canChange={canAdminWorker && isWorkerCanonicalSession && !!exactSelectedConfigWorkerUrl}
@@ -2486,6 +2494,13 @@ const AdminPageRuntime = ({
                 sessionSlug={normalizeSlug(selectedSlug)}
                 canAdminWorker={canAdminWorker}
                 postSignedRequest={postSignedAdminRequest}
+                adminAccess={
+                  isWorkerCanonicalSession &&
+                  exactSelectedConfigWorkerUrl &&
+                  exactSelectedConfigWorkerUrl === (baseWorkerUrl || selectedConfigWorkerUrl)
+                    ? { sessionConfig: selectedConfig, account: account || '', onSave: saveAdminRoles }
+                    : undefined
+                }
                 onUpdated={workerRelease.noteUpdated}
               />
             </AdminFoldRow>

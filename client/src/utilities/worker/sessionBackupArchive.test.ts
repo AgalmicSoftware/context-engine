@@ -59,6 +59,7 @@ test('a complete backup passes its check and reports what it holds', async () =>
     bytes: 35,
     chats: 0,
     settingsDigest: SETTINGS_DIGEST,
+    contentDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
   });
 });
 
@@ -193,4 +194,55 @@ test.each([
   const pages = goodBackup();
   (pages[0].entries as unknown[]).push({ kind: 'chunk', base64url: 'YQ', ...extra });
   await expect(checkBackup(pages, SLUG)).rejects.toThrow(/damaged/);
+});
+
+test('the update check catches a same-size replacement but tolerates reordered pages of items', async () => {
+  const original = await checkBackup(goodBackup(), SLUG);
+  const edited = goodBackup();
+  edited[0].entries = [{ kind: 'owner', key: 'o:1', value: '1' }, ...item('a1', 'other answer')];
+  const replacement = await checkBackup(edited, SLUG);
+  expect(replacement.bytes).toBe(original.bytes);
+  expect(compareBackupSummaries(original, replacement)).toEqual(['Stored content changed.']);
+  const rearranged = goodBackup();
+  for (const page of rearranged) page.entries = [...(page.entries as unknown[])].reverse();
+  expect(compareBackupSummaries(original, await checkBackup(rearranged, SLUG))).toEqual([]);
+});
+
+test('the update check catches changed ownership even with the same totals', async () => {
+  const original = await checkBackup(goodBackup(), SLUG);
+  const edited = goodBackup();
+  edited[0].entries = [{ kind: 'owner', key: 'o:1', value: '2' }, ...item('a1', 'first answer')];
+  expect(compareBackupSummaries(original, await checkBackup(edited, SLUG))).toEqual(['Stored content changed.']);
+});
+
+test('moving a payload to another page and changing chunk boundaries preserves its contents', async () => {
+  const before = await checkBackup(goodBackup(), SLUG);
+  const pages = goodBackup();
+  const payload = (pages[0].entries as unknown[]).splice(2) as Record<string, unknown>[];
+  (pages[1].entries as unknown[]).push(
+    { ...payload[0], chunkCount: 1 },
+    {
+      kind: 'chunk',
+      id: 'a1',
+      index: 0,
+      base64url: Buffer.from('first answer').toString('base64url'),
+    },
+  );
+  expect(compareBackupSummaries(before, await checkBackup(pages, SLUG))).toEqual([]);
+});
+
+test.each(['', 'group-1'])('compares individual chats in scope %s independently of page segments', async (groupId) => {
+  const withChats = (messages: string[], split = false) => {
+    const pages = goodBackup();
+    const entries = messages.map((text, id) => ({ id, text }));
+    pages.forEach((p) => Object.assign(p.manifest, groupId ? { groupHistories: 1 } : { historyCount: entries.length }));
+    const segment = { kind: 'history', groupId, total: entries.length };
+    (pages[0].entries as unknown[]).push({ ...segment, entries: split ? entries.slice(1) : entries });
+    if (split) (pages[1].entries as unknown[]).push({ ...segment, entries: entries.slice(0, 1) });
+    return checkBackup(pages, SLUG);
+  };
+  const before = await withChats(['one', 'two']);
+  expect(compareBackupSummaries(before, await withChats(['one', 'two'], true))).toEqual([]);
+  expect(compareBackupSummaries(before, await withChats(['one', 'six']))).toEqual(['Stored content changed.']);
+  expect(compareBackupSummaries(before, await withChats(['one', 'six', 'new']))).toContain('Stored content changed.');
 });

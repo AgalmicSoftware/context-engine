@@ -107,6 +107,7 @@ import {
   buildPileLoadResultPlan,
   buildPileQuestionPipelineState,
   keepReachedPileCards,
+  rewordShownPileCards,
 } from './surveyPileQuestionFlow';
 import { arePileQuestionListsEquivalent } from './surveyPileQuestionListEquivalence';
 import { buildPileVisibleResponseSignature as buildPileVisibleResponseSignatureHelper } from './surveyPileResponseSignature';
@@ -1493,6 +1494,24 @@ const runPileComponentDidUpdate = (engine: PileViewModeEngine, prevProps: PileIn
   const providerChanged = prevProps.provider !== engine.props.provider;
   const previousEffectiveSlug = resolveEffectiveSlug(prevProps);
   const nextEffectiveSlug = resolveEffectiveSlug(engine.props);
+  // A claim may be waiting for saved answers before the review starts. Never
+  // carry it or a link's answers across sign-out or an account change.
+  if (
+    prevProps.loginComplete &&
+    prevProps.account &&
+    (accountChanged || !engine.props.loginComplete) &&
+    (engine.state.interviewClaim || engine.state.interviewClaimFrame || engine.state.interviewPrefillPacket)
+  ) {
+    if (engine.state.interviewClaim && readHeldClaim(previousEffectiveSlug)) releaseHeldClaim();
+    engine.setState({
+      interviewClaim: null,
+      interviewClaimFrame: null,
+      interviewPrefillPacket: null,
+      interviewPrefillError: '',
+      interviewPrefillNotice: '',
+      interviewProgressContext: '',
+    });
+  }
   const previousWorkerTarget = resolveSurveyToolWorkerTargetSignature({
     sessionConfig: prevProps.sessionConfig,
     sessionSlug: previousEffectiveSlug,
@@ -1624,6 +1643,9 @@ const runPileComponentDidUpdate = (engine: PileViewModeEngine, prevProps: PileIn
   } else if (updatePlan.cacheUpdatePlan.action === 'skip-live-edits') {
     bumpSurveyPerfCounter('noopSkipCount');
     surveyLog.debug('PileViewMode: skipped rebuild due to pending edits');
+    if (nonceTick || cacheReadyTick || progressSignals.progressCompletedTick) {
+      refreshShownWording(engine).catch((e) => surveyLog.warn('SurveyTool: fallback', e));
+    }
   } else if (updatePlan.cacheUpdatePlan.action === 'show-loading') {
     // Initial load spinner (guarded against loop)
     engine.setState(buildPileLoadingPatch(true));
@@ -2301,6 +2323,60 @@ const checkCacheAgainstBaseline = (engine: PileViewModeEngine) => {
   }
 };
 
+const readPileQuestions = (scopeSlugs: string[], networkIdStr: string) =>
+  loadPileScopeCacheSnapshot({
+    scopeSlugs,
+    networkIdStr,
+    readQuestionsCacheAsync,
+    ensureQuestionsNet,
+    getHighlightedQuestionIdsSet,
+    mergeQuestionResponses,
+    getBlockedQuestionIdsSet,
+    normalizeQuestionIdKey,
+  });
+
+const activePileContext = (engine: PileViewModeEngine) =>
+  buildSessionInterviewActiveSubmitContextToken(engine, buildSessionInterviewSubmitContextToken(engine.props));
+
+// Unsent edits prevent a full rebuild. Refresh just the wording on this person's cards.
+const refreshShownWording = async (engine: PileViewModeEngine) => {
+  const slug = resolveEffectiveSlug(engine.props);
+  const epoch = engine._loadAndSortQuestionsEpoch;
+  const nonce = engine.props.questionsCacheNonce;
+  const context = activePileContext(engine);
+  const { allQuestions } = await readPileQuestions(
+    [slug, ...getExtraQuestionReadSlugs(engine.props, slug)],
+    resolvePileLoadContext(engine.props, slug).networkIdStr || '',
+  );
+  if (
+    !engine._isMounted ||
+    epoch !== engine._loadAndSortQuestionsEpoch ||
+    nonce !== engine.props.questionsCacheNonce ||
+    context !== activePileContext(engine)
+  )
+    return;
+  const answerShape = (question: PileQuestionInput) =>
+    JSON.stringify([
+      String(question.type || '')
+        .trim()
+        .toLowerCase(),
+      getQuestionOptionsForInput(question),
+      pileSelectionLimit(question),
+      normalizeRatingScale(question),
+      readPileField(question, 'voiceCredits'),
+    ]);
+  engine.setState((prev: PileState) => {
+    const shown = prev.pileQuestions || [];
+    // The interview and the filter read this one.
+    const listed = (prev.allQuestionsForFilter || []) as PileQuestionRecord[];
+    const pileQuestions = rewordShownPileCards(shown, allQuestions, answerShape);
+    const allQuestionsForFilter = rewordShownPileCards(listed, allQuestions, answerShape);
+    return pileQuestions === shown && allQuestionsForFilter === listed
+      ? null
+      : { pileQuestions, allQuestionsForFilter };
+  });
+};
+
 const loadAndSortQuestions = async (engine: PileViewModeEngine) => {
   bumpSurveyPerfCounter('loadAndSortQuestionsCount');
   const requestEpoch = Number(engine._loadAndSortQuestionsEpoch || 0) + 1;
@@ -2361,16 +2437,7 @@ const loadAndSortQuestions = async (engine: PileViewModeEngine) => {
       highlightedQuestionIds: hlSet,
       pendingMetadataCount,
       workerListingComplete,
-    } = await loadPileScopeCacheSnapshot({
-      scopeSlugs,
-      networkIdStr: networkID,
-      readQuestionsCacheAsync,
-      ensureQuestionsNet,
-      getHighlightedQuestionIdsSet,
-      mergeQuestionResponses,
-      getBlockedQuestionIdsSet,
-      normalizeQuestionIdKey,
-    });
+    } = await readPileQuestions(scopeSlugs, networkID);
     const allResponses = rawAllResponses as PileQuestionResponsesMap;
     const authoritativeQuestionPoolScope = resolveAuthoritativeQuestionPoolScope(engine.props.questionPool, slug);
     const allQuestions = authoritativeQuestionPoolScope
@@ -2695,11 +2762,9 @@ const readPlainRecord = (value: unknown): Record<string, unknown> =>
 // Interview drafts set answers; they never toggle them. Re-applying the value a
 // binary question already holds would clear it through the pile's toggle.
 export const applySessionInterviewAnswer = async (engine: PileViewModeEngine, questionId: string, answer: unknown) => {
-  const readContext = () =>
-    buildSessionInterviewActiveSubmitContextToken(engine, buildSessionInterviewSubmitContextToken(engine.props));
-  const context = readContext();
+  const context = activePileContext(engine);
   await ensureSessionInterviewCachedAnswers(engine, [questionId]);
-  if (readContext() !== context) throw new Error(tr('The signed-in account or session changed.'));
+  if (activePileContext(engine) !== context) throw new Error(tr('The signed-in account or session changed.'));
   return new Promise<void>((resolve) => {
     const current = readPlainRecord(
       engine.state.surveysResponseState?.[0]?.answers?.[normalizeQuestionIdKey(questionId)],
@@ -2723,9 +2788,7 @@ const INTERVIEW_DRAFT_FIELDS: Record<string, string[]> = {
 // Interview drafts enter the pile only to be uploaded. The returned restore undoes the
 // applied drafts, so one removed or discarded after a failed upload is not sent later.
 export const captureSessionInterviewResponses = (engine: PileViewModeEngine, questionIds: string[]) => {
-  const readContext = () =>
-    buildSessionInterviewActiveSubmitContextToken(engine, buildSessionInterviewSubmitContextToken(engine.props));
-  const context = readContext();
+  const context = activePileContext(engine);
   const ids = [...new Set(questionIds.flatMap((id) => [String(id), normalizeQuestionIdKey(id)]))].filter(Boolean);
   const slice = readPlainRecord(engine.state.surveysResponseState?.[0]);
   const pendingFlags = readPlainRecord(engine.getChangedQidsAndFields?.(0)?.changedMap);
@@ -2744,7 +2807,7 @@ export const captureSessionInterviewResponses = (engine: PileViewModeEngine, que
   return () =>
     new Promise<void>((resolve) => {
       // A reset for another account or session already discarded the applied drafts.
-      if (!engine._isMounted || readContext() !== context) return resolve();
+      if (!engine._isMounted || activePileContext(engine) !== context) return resolve();
       engine.invalidateDiffCaches();
       // A question that was uploaded after all is saved; only unsaved drafts are undone.
       const unsaved = new Set<string>(engine.getChangedQidsAndFields?.(0)?.changedQids || []);

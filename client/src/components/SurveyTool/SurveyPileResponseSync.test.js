@@ -540,6 +540,23 @@ it('tells the responder saved answers did not load and retries the load', async 
   expect(h.engine().state.surveysResponseState[0].additionalComments[QID].value).toBe('Saved comment');
 });
 
+it('keeps a saved comment and ratings when All questions opens before saved answers load', async () => {
+  const h = await fixture();
+  await h.mountList();
+  const answer = () =>
+    screen.getAllByTestId(E2E_TESTIDS.SURVEY_ANSWER_INPUT).find((input) => input.dataset.ceQuestionId === QID);
+  await waitFor(() => expect(answer()).toHaveValue(''));
+
+  // The listing completes after the editor first read the empty cache.
+  h.add('responses', SAVED);
+  await act(async () => h.sync());
+  expect(h.state.isResponsesCacheReady).toBe(true);
+  fireEvent.change(answer(), { target: { value: 'Edited answer' } });
+  await h.click();
+  await waitFor(() => expect(h.submitResponses).toHaveBeenCalledTimes(1));
+  expect(h.submitResponses.mock.calls[0][2]).toMatchObject([{ ...SAVED, answer: { value: 'Edited answer' } }]);
+});
+
 it.each([
   ['a capped listing', { capped: true }],
   ['a failed listing', { failGlobal: () => true }],

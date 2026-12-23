@@ -145,6 +145,24 @@ describe('surveyPileResponseWindow', () => {
     );
   });
 
+  it('keeps pending and saved interview choices separate while adding visible cards', () => {
+    const currentSlice = {
+      interviewProvenance: { q6: { interviewId: 'i', includeAiProvenance: false } },
+      interviewTranscripts: { i: 'Reviewed' },
+    };
+    const currentBaseline = { interviewProvenance: { q6: { interviewId: 'i', includeAiProvenance: true } } };
+    const plan = buildEnsureVisiblePileResponseStatePlan({
+      pileQuestions,
+      activePileIndex: 0,
+      currentSlice,
+      currentBaseline,
+      buildEmptyResponseFieldState,
+    });
+    expect(plan.updates?.surveysResponseState?.[0]).toMatchObject(currentSlice);
+    expect(plan.updates?.editBaseline).toMatchObject(currentBaseline);
+    expect(plan.updates?.editBaseline?.interviewProvenance).not.toBe(currentBaseline.interviewProvenance);
+  });
+
   it('returns a no-op plan when every visible pile card already has response slots', () => {
     const filledPlan = buildEnsureVisiblePileResponseStatePlan({
       pileQuestions,

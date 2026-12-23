@@ -139,6 +139,24 @@ const diff: InterviewSavedAnswerDiffDeps = {
   normalizeFieldAudienceMode: (mode) => mode || 'explicit',
 };
 
+it('keeps pending interview material in memory when another saved answer loads', () => {
+  const pending = {
+    ...slice({ answers: { q1: field('Edited') } }),
+    interviewProvenance: { q1: { interviewId: 'i', includeAiProvenance: false } },
+    interviewTranscripts: { i: 'Draft' },
+  };
+  const merged = mergeInterviewSavedAnswerBaseline(
+    pending,
+    slice(),
+    slice({ answers: { q2: field('Agree') } }),
+    ['q2'],
+    diff,
+  );
+  expect(merged.slice).toMatchObject(pending);
+  expect(merged.baseline).not.toHaveProperty('interviewTranscripts');
+  expect(merged.baseline.interviewProvenance).not.toHaveProperty('q1');
+});
+
 it('merges the saved baseline without discarding in-flight local edits or unrelated questions', () => {
   const merged = mergeInterviewSavedAnswerBaseline(
     slice({ answers: { q1: field('local edit'), q2: field('old'), q3: field('unrelated') }, importance: { q1: 0 } }),
@@ -313,3 +331,70 @@ it('never lets a copy read without research material replace the consent the pag
   // Where the page holds nothing, the stripped copy is all there is, and stays marked as such.
   expect(merged.baseline.interviewProvenance).toEqual({ q1: whole, q2: withheld });
 });
+
+it('keeps a confirmed withdrawal when loading a card from a stale cache for interview review', () => {
+  const own = {
+    includePredictionComparison: false,
+    consentReadAuthority: 'own',
+    consentSavedAt: 2,
+  };
+  const stale = { includePredictionComparison: true, consentSavedAt: 2 };
+  const newer = {
+    includePredictionComparison: true,
+    consentReadAuthority: 'own',
+    consentSavedAt: 3,
+  };
+  const merged = mergeInterviewSavedAnswerBaseline(
+    slice(),
+    { ...slice(), interviewProvenance: { q1: own, q2: own, q3: own } },
+    {
+      ...slice(),
+      interviewProvenance: {
+        q1: stale,
+        q2: { ...stale, consentSavedAt: 1 },
+        q3: newer,
+      },
+    },
+    ['q1', 'q2', 'q3'],
+    diff,
+  );
+  expect(merged.baseline.interviewProvenance).toEqual({
+    q1: own,
+    q2: own,
+    q3: newer,
+  });
+});
+
+it.each([true, false])(
+  'never infers research permission from a tied storage ID (shared first: %s)',
+  async (sharedFirst) => {
+    const row = { questionId: 'q1', responder: '0xabc', timestamp: 20 };
+    const shared = {
+      ...row,
+      storageRefId: 'z',
+      response: {
+        answer: 'stable',
+        interviewProvenance: { source: { platform: 'test' }, predictionComparison: { version: 2 } },
+      },
+    };
+    const withdrawn = {
+      ...row,
+      storageRefId: 'a',
+      response: { answer: 'other', interviewProvenance: { source: { platform: 'test' } } },
+    };
+    const rows = sharedFirst ? [shared, withdrawn] : [withdrawn, shared];
+    jest.mocked(loadWorkerResponses).mockResolvedValueOnce(rows);
+    const options = {
+      ...base,
+      sessionConfig: { sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE) },
+    };
+    const [saved] = (await loadSessionInterviewSavedAnswers(options))!;
+    expect(saved.answer).toBe('stable');
+    expect(saved.interviewProvenance).toMatchObject({ source: { platform: 'test' } });
+    expect(saved.interviewProvenance).not.toHaveProperty('predictionComparison');
+
+    jest.mocked(loadWorkerResponses).mockResolvedValueOnce([...rows, { ...shared, timestamp: 21, storageRefId: 'b' }]);
+    const [newer] = (await loadSessionInterviewSavedAnswers(options))!;
+    expect(newer.interviewProvenance).toHaveProperty('predictionComparison');
+  },
+);

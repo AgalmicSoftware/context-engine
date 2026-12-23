@@ -58,6 +58,18 @@ export const buildSavedInterviewConsent = (value: unknown, metadata: unknown = n
 /** Whether saved consent came from a copy the Worker stripped of research material, and so is unknown. */
 export const isWithheldConsent = (value: unknown): boolean => asRecord(value).consentWithheld === true;
 
+// A late or incomplete response cannot replace sharing choices from a newer own-answer read.
+export const canRefreshSavedConsent = (previousValue: unknown, incomingValue: unknown) => {
+  const previous = asRecord(previousValue);
+  const incoming = asRecord(incomingValue);
+  const savedAt = Number(incoming.consentSavedAt) || 0;
+  const previousSavedAt = Number(previous.consentSavedAt) || 0;
+  if (isWithheldConsent(incoming) || savedAt < previousSavedAt) return false;
+  return (
+    savedAt > previousSavedAt || previous.consentReadAuthority !== 'own' || incoming.consentReadAuthority === 'own'
+  );
+};
+
 export const resolveConsentFlags = (value: unknown) => {
   const record = asRecord(value);
   return {

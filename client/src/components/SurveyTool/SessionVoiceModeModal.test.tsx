@@ -325,6 +325,74 @@ describe('SessionVoiceModeModal', () => {
     expect(mockedMapInterviewEvidenceToResponses).not.toHaveBeenCalled();
   });
 
+  it('keeps Stop available and does not say Listening or offer to resume while reconnecting', async () => {
+    mockVoiceRound('Synthetic answer');
+    render(<SessionVoiceModeModal {...baseProps} mode="interview" />);
+    fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_START));
+    await screen.findByLabelText('Pause interview');
+    const options = mockedStartSessionRealtimeInterview.mock.calls[0][0];
+    act(() => {
+      options.onStatus?.('Connecting…');
+      options.onRecordingState?.('reconnecting');
+    });
+    expect(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_STOP)).toBeEnabled();
+    expect(screen.getByLabelText('Pause interview')).toBeEnabled();
+    expect(screen.queryByText('Listening')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Connecting…').length).toBeGreaterThan(0);
+    act(() => options.onRecordingState?.('recording'));
+    expect(screen.getByText('Listening')).toBeInTheDocument();
+  });
+
+  it('asks a visitor to sign in before using the microphone for a members-only interview', () => {
+    const sessionConfig = {
+      ...buildAllowedSuggestionSessionConfig(),
+      workerAuthority: { version: 1, participantScopes: ['ai', 'storage'], anonymousScopes: [] },
+    };
+    render(
+      <SessionVoiceModeModal
+        {...baseProps}
+        account=""
+        loginComplete={false}
+        mode="interview"
+        sessionConfig={sessionConfig}
+      />,
+    );
+    fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_START));
+    expect(baseProps.toggleLoginModal).toHaveBeenCalledWith(true);
+    expect(mockedStartSessionRealtimeInterview).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    'can sign in from Start and clears the prompt after signing in (hidden questions %s)',
+    async (hidden) => {
+      const sessionConfig = {
+        ...buildAllowedSuggestionSessionConfig(),
+        workerAuthority: { version: 1, participantScopes: ['ai', 'storage'], anonymousScopes: [] },
+      };
+      mockVoiceRound('Synthetic answer');
+      const view = render(
+        <SessionVoiceModeModal
+          {...baseProps}
+          mode="interview"
+          account=""
+          loginComplete={false}
+          sessionConfig={sessionConfig}
+          {...(hidden ? { questionPool: [], questionLoad: 'signIn' as const } : {})}
+        />,
+      );
+      const start = () => screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_START);
+      expect(start()).toBeEnabled();
+      fireEvent.click(start());
+      expect(baseProps.toggleLoginModal).toHaveBeenCalledWith(true);
+      expect(mockedStartSessionRealtimeInterview).not.toHaveBeenCalled();
+      view.rerender(<SessionVoiceModeModal {...baseProps} mode="interview" sessionConfig={sessionConfig} />);
+      expect(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_STATUS)).not.toHaveTextContent('Login required');
+      expect(mockedStartSessionRealtimeInterview).not.toHaveBeenCalled();
+      fireEvent.click(start());
+      await screen.findByLabelText('Pause interview');
+    },
+  );
+
   it('checks readiness and starts with the same signed request path for a member-only interview', async () => {
     const sessionConfig = {
       ...buildAllowedSuggestionSessionConfig(),
@@ -1828,7 +1896,7 @@ describe('SessionVoiceModeModal', () => {
     expect(answered).not.toContain('EVIDENCE-q2');
   });
 
-  it('does not apply signed-in drafts after the hydrated account changes', async () => {
+  it('hides and never applies signed-in drafts when the account changes during hydration', async () => {
     mockedMapInterviewEvidenceToResponses.mockResolvedValue([
       { questionId: 'q1', answer: 'Original prediction', evidence: 'Related memory', confidence: 0.81 },
     ]);
@@ -1867,9 +1935,9 @@ describe('SessionVoiceModeModal', () => {
       />,
     );
 
-    await waitFor(() =>
-      expect(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_STATUS)).toHaveTextContent('Review drafts'),
-    );
+    await waitFor(() => expect(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_STATUS)).toHaveTextContent('Ready'));
+    expect(screen.queryByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW)).not.toBeInTheDocument();
+    expect(screen.queryByText('Original prediction')).not.toBeInTheDocument();
     expect(baseProps.onApplyAnswer).not.toHaveBeenCalled();
     expect(baseProps.onSubmitResponses).not.toHaveBeenCalled();
   });

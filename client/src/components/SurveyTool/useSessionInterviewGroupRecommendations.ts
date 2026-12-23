@@ -36,9 +36,12 @@ export function useSessionInterviewGroupRecommendations({
   workerUrl = '',
   account = '',
 }: UseSessionInterviewGroupRecommendationsArgs): SessionInterviewGroupRecommendationState {
+  const accountKey = String(account || '')
+    .trim()
+    .toLowerCase();
   const availabilityScopeKey = useMemo(
-    () => (active ? [sessionSlug, workerUrl].map((value) => String(value || '')).join('\n') : ''),
-    [active, sessionSlug, workerUrl],
+    () => (active ? [sessionSlug, workerUrl, accountKey].map((value) => String(value || '')).join('\n') : ''),
+    [active, sessionSlug, workerUrl, accountKey],
   );
   const requestKey = useMemo(
     () =>

@@ -1823,7 +1823,9 @@ an unfinished restore whose config has not been published. Nonce rate limits pau
 data remains in memory and the downloaded file; the panel does not save it in
 browser storage. To recover into a fresh deployment, set its Worker URL in
 admin settings, connect its bootstrap admin wallet, select the complete file,
-and enable **Adopt the backup session ID on a fresh deployment**.
+and enable **Adopt the backup session ID on a fresh deployment**. On a new Worker,
+selecting this option enables **Restore from backup** and keeps the original
+session ID. A routine update keeps the session in place and needs no restore.
 
 ### Updating a Worker in place
 
@@ -1894,24 +1896,42 @@ a release that needs either needs a new deployment and a restore.
 In Admin, the **Worker version** card offers the release the site installs:
 on the hosted site its own release, on other builds the pinned one. The dialog
 lists the changes from `client/src/variables/workerReleaseNotes.json`, makes a
-dry run with the token, downloads a backup and checks every stored item in it
+dry run with the token, exports a backup and checks every stored item in it
 against its SHA-256 and the Worker's counts, and the settings, keys and groups
-against the digest every page carries, asks for the saved file back to
-prove it is on the device, updates, waits for `/capabilities` to report the new
-bundle, then exports again and compares the counts and the settings digest with
+against the digest every page carries. Before uploading the new code, the client
+reads back the local file and verifies its SHA-256 against the export. It waits
+for `/capabilities` to report the new bundle, then exports again and compares the contents with
 the backup. When a reply to the update is lost and a retry is answered
 `update_already_current`, the earlier try went through and the dialog goes on
 to that comparison. The card offers the update only to a Worker on its
 `workers.dev` address, where the Worker can name its own script. **Go back** is offered to the pinned release only when every
 release since has `canGoBack: true` in that file.
 
-In **Admin → Hosting → Share Cloudflare access**, choose a view-only token to
-check deployment details, or an edit token for someone you trust to deploy
-code. The link suggests a token name. In Cloudflare select **Specified
-Workers**, choose only the session’s Worker, then choose **Metadata Read-Only**
-for checks or **Editor** for updates. Confirm the summary lists only that
-Worker, set the token to expire in seven days and share it privately.
-Keep the original setup token, AI keys and recovery key private.
+To update it yourself, open **Admin → Hosting → Worker version → Update Worker**.
+Copy the Worker name. **Create edit token** fills in the token name in Cloudflare.
+Choose **Start from scratch**. In the scope menu choose **Specified Workers**,
+search for the copied name and select just that Worker. Check **Editor** and
+select **7 days**. Use **Review token** to confirm the Worker and expiry, then
+**Create token**. Paste the token in Admin. If asked, enter the hosting Cloudflare account ID.
+
+Choose **Back up and update** while the session is quiet. In desktop Chrome or Edge,
+choose a new file and press **Save**. The client verifies the saved backup and
+continues automatically. If the browser downloads a file instead, select it
+once for the same local check. Keep the backup private. It includes participant
+answers. The client compares stored payload hashes, records, ownership and
+hidden items before and after the update.
+
+To have someone else do this, use **Share Cloudflare access** in the same panel.
+
+- For the backup, enter their public Context Engine address and choose **Add full admin**
+  once per session. Skip this if they’re already a full admin. They can read every answer,
+  change settings and manage other admins until removed in **Admins**. Changing full admins
+  signs participants out. Do this when the session is quiet.
+- For deployment, give them an **Editor** token privately using **Create edit token**.
+  Expiry ends the token’s permissions. Their session role continues separately.
+  Keep the original setup token, AI keys and recovery key private.
+- For deployment checks alone, choose **Create view-only token** and select
+  **Metadata Read-Only**. This token cannot update a Worker or grant a session backup.
 
 ### Encrypted Envelope Archive
 

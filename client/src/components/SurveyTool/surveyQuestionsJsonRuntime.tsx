@@ -1,3 +1,4 @@
+import { askForLoginFile, isLoginFileDueError } from '../../utilities/session/loginFileDue';
 import type {
   SurveyQuestionsLegacyRecord,
   SurveyQuestionsLegacyValue,
@@ -6,7 +7,11 @@ import type {
 import type { SurveyQuestionsSubmitPendingStats } from './surveyQuestionsSubmitController.js';
 import { readSessionRecruitmentSource } from './sessionRecruitmentSource';
 import { requestSubmitAfterLogin } from './surveySubmitAfterLogin';
-import { collectSubmitQuestionIds, readOwnAnswersBeforeUpload } from './surveySavedAnswerGate';
+import {
+  buildSavedAnswerTargetToken,
+  collectSubmitQuestionIds,
+  readOwnAnswersBeforeUpload,
+} from './surveySavedAnswerGate';
 import { resolveEditableQuestionList } from './surveyToolResponsePayloadController';
 import { isWorkerCanonicalSessionConfig } from '../../utilities/session/sessionCapabilityProjection';
 import { copyText } from '../../utilities/ui/copyText';
@@ -187,8 +192,12 @@ export const createSurveyQuestionsJsonRuntime = (context: SurveyQuestionsLegacyR
 
   // Like the pile, a Worker session whose response listing is incomplete reads the
   // responder's own saved answers first, so an edit can never blank saved fields.
-  const submitWithSavedAnswers = async (invitation?: string) => {
+  const submitWithSavedAnswers = async (
+    pendingStats: SurveyQuestionsSubmitPendingStats,
+    invitation?: string,
+  ): Promise<unknown> => {
     const props = propsRef.current;
+    let renewed = false;
     if (
       props.loginComplete &&
       props.account &&
@@ -196,20 +205,46 @@ export const createSurveyQuestionsJsonRuntime = (context: SurveyQuestionsLegacyR
       isWorkerCanonicalSessionConfig(props.sessionConfig)
     ) {
       const surveyIndex = props.isStandalone || props.singleQuestionMode ? 0 : Number(props.surveyIndex || 0);
-      // The header shows a Submit's count while it runs; the last Submit's count does not belong to this one.
-      setState({ isSubmitting: true, submissionError: '', submitCountText: '' });
-      const outcome = await readOwnAnswersBeforeUpload(
-        engine,
-        () =>
-          collectSubmitQuestionIds(
-            [
-              ...(props.singleQuestionMode && props.questionID ? [{ id: props.questionID }] : []),
-              ...(Array.isArray(stateRef.current.questionPool) ? stateRef.current.questionPool : []),
-            ],
-            stateRef.current.surveysResponseState?.[surveyIndex],
-          ),
-        new AbortController().signal,
-      );
+      // React can batch an immediate read failure with the start of a resumed Submit.
+      // Report the start directly so the header can recognize the failure and offer a retry.
+      const reading = { isSubmitting: true, submissionError: '', submitCountText: '' };
+      setState(reading);
+      engine?.emitPendingStats?.(pendingStats, reading);
+      const revision = inst._answerEditRevision;
+      const read = () =>
+        readOwnAnswersBeforeUpload(
+          engine,
+          () =>
+            collectSubmitQuestionIds(
+              [
+                ...(props.singleQuestionMode && props.questionID ? [{ id: props.questionID }] : []),
+                ...(Array.isArray(stateRef.current.questionPool) ? stateRef.current.questionPool : []),
+              ],
+              stateRef.current.surveysResponseState?.[surveyIndex],
+            ),
+          new AbortController().signal,
+        );
+      const target = buildSavedAnswerTargetToken(props);
+      const interruption = () => {
+        const current = propsRef.current;
+        if (
+          !inst._isMounted ||
+          !current.loginComplete ||
+          current.account !== props.account ||
+          buildSavedAnswerTargetToken(current) !== target
+        )
+          return { status: 'stale' } as const;
+        if (revision !== inst._answerEditRevision)
+          return { status: 'pending', message: tr('Your answers changed. Press Submit again.') } as const;
+        return null;
+      };
+      let outcome = await read();
+      // The read and upload share one renewal. Only the same editor can resume.
+      if (!interruption() && isLoginFileDueError(outcome) && (await askForLoginFile())) {
+        renewed = true;
+        outcome = interruption() ?? (await read());
+      }
+      if (outcome.status === 'ready') outcome = interruption() ?? outcome;
       if (inst._isMounted) {
         setState({ isSubmitting: false, ...('message' in outcome ? { submissionError: outcome.message } : {}) });
       }
@@ -218,7 +253,7 @@ export const createSurveyQuestionsJsonRuntime = (context: SurveyQuestionsLegacyR
         return outcome;
       }
     }
-    return invitation ? encryptAndUpload(null, false, invitation) : encryptAndUpload();
+    return invitation || renewed ? encryptAndUpload(null, renewed, invitation) : encryptAndUpload();
   };
 
   const handlePrimarySubmitClick = (invitation?: string) => {
@@ -271,7 +306,7 @@ export const createSurveyQuestionsJsonRuntime = (context: SurveyQuestionsLegacyR
         },
         dispatchSubmit: () => {
           if (!propsRef.current.loginComplete) requestSubmitAfterLogin(engine);
-          void submitWithSavedAnswers(typeof invitation === 'string' ? invitation : undefined);
+          void submitWithSavedAnswers(pendingStats, typeof invitation === 'string' ? invitation : undefined);
         },
       },
     });

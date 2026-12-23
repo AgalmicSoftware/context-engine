@@ -26,7 +26,7 @@ export const resolveWorkerGroupAutoJoinContext = (sessionConfig: unknown, sessio
 
 type JoinContext = NonNullable<ReturnType<typeof resolveWorkerGroupAutoJoinContext>>;
 type Target = { context: JoinContext; account: string; key: string };
-type Joining = Target & { wait: () => Promise<boolean> };
+type Joining = Target & { wait: (freshPress: boolean) => Promise<boolean> };
 
 // Only the public destination and the arrival time, never the invitation code.
 export const pendingSubmitInvitation = (sessionSlug: string) => {
@@ -75,5 +75,6 @@ export const groupJoinForSubmit = (
     target.chainId !== context.chainId
   )
     return unavailable;
-  return joining ? joining.wait() : Promise.resolve(true);
+  // A Submit resumed after sign-in belongs to the original press, even if the join already failed.
+  return joining ? joining.wait(!invitation) : Promise.resolve(true);
 };

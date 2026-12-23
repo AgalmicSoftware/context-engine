@@ -63,3 +63,52 @@ it.each([
     ),
   ).toBe(expectation === 'kept' ? 'admin-only plaintext' : '*');
 });
+
+it.each([
+  ['switch account', OTHER, false],
+  ['refresh the same account', ADMIN, true],
+] as const)('single-question draft on concurrent cache refresh and %s', async (_label, account, keep) => {
+  let engine: SurveyQuestionsRuntimeEngine | null = null;
+  const harness = renderSurveyQuestions({
+    account: ADMIN,
+    loginComplete: true,
+    singleQuestionMode: true,
+    questionID: 'q1',
+    sessionSlug: 'example',
+    isResponsesCacheReady: true,
+    questionResponsesNonce: 1,
+    runtimeStrategy: { render: (e) => ((engine = e), null) },
+  });
+  await waitFor(() => expect(engine?._isMounted).toBe(true));
+  const current = () => presentFixture<SurveyQuestionsRuntimeEngine>(engine).state;
+  const draft = {
+    answers: { q1: { value: 'Previous draft' } },
+    additionalComments: {},
+    importance: {},
+    conviction: {},
+    interviewProvenance: { q1: { interviewId: 'i', includeAiProvenance: false } },
+    interviewTranscripts: { i: 'Previous text' },
+  };
+  await act(async () => {
+    presentFixture<SurveyQuestionsRuntimeEngine>(engine).setState({
+      isDirty: true,
+      modifiedCount: 1,
+      surveysResponseState: [draft],
+      editBaseline: { ...draft, answers: { q1: { value: 'Before edit' } } },
+    });
+  });
+  expect(current().surveysResponseState[0]).toMatchObject(draft);
+  expect(current().modifiedCount).toBeGreaterThan(0);
+  await act(async () => {
+    harness.rerenderSurveyQuestions({ account, questionResponsesNonce: 2 });
+  });
+  if (keep) {
+    expect(current().surveysResponseState[0]).toMatchObject(draft);
+  } else {
+    for (const state of [current().surveysResponseState[0], current().editBaseline]) {
+      expect(state ?? {}).not.toHaveProperty('interviewProvenance.q1');
+      expect(state ?? {}).not.toHaveProperty('interviewTranscripts.i');
+      expect(state ?? {}).not.toHaveProperty('answers.q1.value', 'Previous draft');
+    }
+  }
+});

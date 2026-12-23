@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Modal, ModalBody } from 'reactstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
+import { buildCloudflareWorkerKeyTemplateUrl, workerNameOf } from '../Sessions/cloudflareTokenTemplate';
+import WorkerTokenScope from './WorkerTokenScope';
 import CETooltip from '../Shared/CETooltip';
 import dialogStyles from '../Shared/RecoveryKeyDialog.module.scss';
 import type { WorkerReleaseNote, WorkerReleaseTarget } from '../../domains/worker/workerUpdatePlan';
@@ -47,6 +49,30 @@ const message = (failure: unknown) => (failure instanceof Error ? failure.messag
 // The Worker's reasons after which its code may have changed; after any other, the old Worker still runs.
 const MAY_HAVE_CHANGED = ['update_unconfirmed', 'update_rolled_back', 'update_bindings_lost'];
 
+type SaveWindow = Window & {
+  showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>;
+};
+const chooseBackupFile = (slug: string) => {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  return (window as SaveWindow).showSaveFilePicker?.({
+    suggestedName: backupFileName(slug).replace(/\.jsonl$/, '-' + stamp + '.jsonl'),
+  });
+};
+
+// Closing commits the file. Only a fresh read of the saved bytes can authorize the update.
+const writeAndCheckBackup = async (file: FileSystemFileHandle, blob: Blob, sha256: string) => {
+  const stream = await file.createWritable();
+  try {
+    await stream.write(blob);
+    await stream.close();
+  } catch (failure) {
+    await stream.abort().catch(() => {});
+    throw failure;
+  }
+  const saved = await file.getFile();
+  if (saved.size !== blob.size || (await sha256OfBlob(saved)) !== sha256) throw new Error('backup_mismatch');
+};
+
 const AdminWorkerUpgradeDialog = ({
   workerUrl,
   sessionSlug,
@@ -70,6 +96,8 @@ const AdminWorkerUpgradeDialog = ({
   const [updated, setUpdated] = useState('');
   const [differences, setDifferences] = useState<string[] | null>(null);
   const [backedUp, setBackedUp] = useState(false);
+  const [manual, setManual] = useState(false);
+  const destination = useRef<FileSystemFileHandle>();
   const saved = useRef<Saved | null>(null);
   const open = useRef(true);
   useEffect(() => {
@@ -188,21 +216,56 @@ const AdminWorkerUpgradeDialog = ({
       fail(failure);
     }
   };
+  const offerManualDownload = () => {
+    setManual(true);
+    fail(new Error(tr('The backup could not be saved and verified. The update has not started.')));
+  };
   const start = async () => {
     if (saved.current?.confirmed) return update();
     setStep('working');
     setError('');
+    setStatus(tr('Saving…'));
+    // The browser requires the Save dialog to open in the click, before any network requests.
+    if (!manual && !destination.current) {
+      try {
+        destination.current = await chooseBackupFile(sessionSlug);
+      } catch (failure) {
+        if (!open.current) return;
+        if (record(failure).name !== 'AbortError') return offerManualDownload();
+        setStep('ready');
+        setStatus('');
+        return;
+      }
+    }
+    if (!open.current) return;
     try {
       setStatus(tr('Checking the token with Cloudflare…'));
       await request('update-worker', { cloudflareApiToken: token, dryRun: true, ...release });
       const { pages, summary } = await readSession();
       setStatus(tr('Checking the backup…'));
-      const sha256 = await sha256OfBlob(backupBlob(pages));
+      const blob = backupBlob(pages);
+      const sha256 = await sha256OfBlob(blob);
       if (!open.current) return;
-      saveBackupFile(pages, sessionSlug);
-      saved.current = { pages, summary, sha256, confirmed: false };
-      if (!open.current) return;
+      // Keep the empty destination across an Account ID prompt, never across a write.
+      const file = destination.current;
+      if (file) {
+        destination.current = undefined;
+        try {
+          if ((await file.getFile()).size)
+            return fail(new Error(tr('Choose a new file to keep your existing backup.')));
+          if (!open.current) return;
+          await writeAndCheckBackup(file, blob, sha256);
+        } catch {
+          if (open.current) offerManualDownload();
+          return;
+        }
+        if (!open.current) return;
+      } else {
+        saveBackupFile(pages, sessionSlug);
+      }
+      saved.current = { pages, summary, sha256, confirmed: !!file };
       setBackedUp(true);
+      if (file) return update();
       setStatus('');
       setStep('confirm');
     } catch (failure) {
@@ -210,18 +273,29 @@ const AdminWorkerUpgradeDialog = ({
     }
   };
   const confirm = async (file: File | undefined) => {
-    if (!file || !saved.current) return;
+    if (!file || !saved.current || saved.current.confirmed) return;
     setError('');
-    if ((await sha256OfBlob(file)) !== saved.current.sha256)
-      return setError(
-        tr('That file is not the backup just saved. Choose {name} from your downloads.', {
-          name: backupFileName(sessionSlug),
-        }),
-      );
+    setStatus(tr('Checking the backup…'));
+    setStep('working');
+    try {
+      if ((await sha256OfBlob(file)) !== saved.current.sha256)
+        throw new Error(
+          tr('That file is not the backup just saved. Choose {name} from your downloads.', {
+            name: backupFileName(sessionSlug),
+          }),
+        );
+    } catch (failure) {
+      if (!open.current) return;
+      setStep('confirm');
+      setError(message(failure));
+      return;
+    }
+    if (!open.current || saved.current.confirmed) return;
     saved.current.confirmed = true;
     return update();
   };
 
+  const workerName = workerNameOf(workerUrl);
   const back = direction === 'back';
   const working = step === 'working';
   return (
@@ -252,8 +326,8 @@ const AdminWorkerUpgradeDialog = ({
               </CETooltip>
             </p>
             {!back && changes.length > 0 && (
-              <>
-                <h3>{tr('What changes')}</h3>
+              <details>
+                <summary>{tr('What changes')}</summary>
                 {changes.map((note) => (
                   <div key={note.release}>
                     <strong>{note.release}</strong>
@@ -264,7 +338,7 @@ const AdminWorkerUpgradeDialog = ({
                     </ul>
                   </div>
                 ))}
-              </>
+              </details>
             )}
             {!back && earlier && (
               <p>
@@ -274,13 +348,26 @@ const AdminWorkerUpgradeDialog = ({
                 </a>
               </p>
             )}
+            {workerName && (
+              <>
+                <a
+                  style={{ textDecoration: 'underline' }}
+                  href={buildCloudflareWorkerKeyTemplateUrl({ workerName, access: 'edit' })}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {tr('Create edit token')}
+                </a>
+                <WorkerTokenScope worker={workerName} update />
+              </>
+            )}
             <label htmlFor="ce-worker-upgrade-token">
               {tr('Cloudflare API token')}{' '}
               <FontAwesomeIcon icon={faQuestionCircle} id="ce-worker-upgrade-token-tip" tabIndex={0} />
             </label>
             <CETooltip placement="right" trigger="hover focus click" target="ce-worker-upgrade-token-tip">
               {tr(
-                'A token for the Cloudflare account that hosts this session, allowed to edit Workers Scripts. It goes to this session’s Worker for this update only and is not stored.',
+                'Use a token with Editor access to this Worker. The Worker uses it for this update without saving it.',
               )}
             </CETooltip>
             <input
@@ -318,7 +405,13 @@ const AdminWorkerUpgradeDialog = ({
               disabled={!token.trim() || accountIdWrong}
               onClick={start}
             >
-              {backedUp ? tr('Try again') : back ? tr('Back up and go back') : tr('Back up and update')}
+              {backedUp
+                ? tr('Try again')
+                : manual
+                  ? tr('Download and check manually')
+                  : back
+                    ? tr('Back up and go back')
+                    : tr('Back up and update')}
             </button>
             <button type="button" onClick={() => onClose(null)}>
               {tr('Cancel')}
@@ -328,7 +421,7 @@ const AdminWorkerUpgradeDialog = ({
         {step === 'confirm' && (
           <>
             <p>
-              {tr('The backup was saved as {name}. Choose that file to confirm it is on this device.', {
+              {tr('Choose the backup you just downloaded, {name}. Selecting the matching file starts the update.', {
                 name: backupFileName(sessionSlug),
               })}
             </p>

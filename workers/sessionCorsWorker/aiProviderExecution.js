@@ -242,6 +242,7 @@ export const proxyOpenAI = async ({
     ? {
         model: defaultModel,
         input: messages || prompt || '',
+        store: false,
       }
     : {
         model: defaultModel,

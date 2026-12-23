@@ -352,7 +352,15 @@ function SessionInterviewDraftCardContent({
       <button
         type="button"
         className={styles.removeButton}
-        onClick={() => onSelect(false)}
+        // Blurring an editor above this card can move Remove between press and release.
+        // Delay the focus change until the click so dragging away still cancels it.
+        onMouseDown={(event) => {
+          if (event.button === 0) event.preventDefault();
+        }}
+        onClick={(event) => {
+          event.currentTarget.focus({ preventScroll: true });
+          onSelect(false);
+        }}
         aria-label={tr('Remove draft for {prompt}', { prompt })}
         title={tr('Remove draft')}
         disabled={disabled}

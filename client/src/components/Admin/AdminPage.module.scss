@@ -1404,6 +1404,30 @@ $card-shadow: var(--ce-card-shadow);
   }
 }
 
+.tokenScope {
+  overflow-wrap: anywhere;
+  > span {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  strong {
+    min-width: 0;
+    user-select: all;
+  }
+  > span > button {
+    flex: none;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    margin: 0;
+    padding: 0.4rem;
+    border: 1px solid var(--ce-border-button);
+    border-radius: 0.3rem;
+    color: var(--ce-authoring-control-text);
+    background: var(--ce-authoring-control-bg);
+  }
+}
+
 .workerTokens {
   overflow-wrap: anywhere;
   margin-top: 0.75rem;
@@ -1411,15 +1435,27 @@ $card-shadow: var(--ce-card-shadow);
     cursor: pointer;
     font-weight: 600;
   }
-  > div {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem 0.75rem;
-    align-items: center;
-    margin-top: 0.65rem;
+  > p {
+    margin: 0.65rem 0 0;
   }
-  span {
-    flex: 1 1 13rem;
+}
+
+.tokenChoices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.75rem 1rem;
+  max-width: 36rem;
+  margin-top: 0.5rem;
+  > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    min-width: 0;
+  }
+  small {
+    grid-column: 1;
+    margin-top: 0.2rem;
+    text-align: center;
   }
   a {
     display: inline-flex;
@@ -1436,4 +1472,42 @@ $card-shadow: var(--ce-card-shadow);
   a:focus-visible {
     text-decoration: underline;
   }
+}
+
+.addAdmin {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.65rem 0;
+  min-width: 0;
+
+  label,
+  p {
+    margin: 0;
+  }
+  p:empty {
+    display: none;
+  }
+  label {
+    font-weight: 600;
+  }
+  textarea:global(.form-control) {
+    min-width: 0;
+    min-height: 44px;
+    overflow-wrap: anywhere;
+    font-size: 1rem;
+    font-family: var(--ce-font-mono, monospace);
+  }
+  button {
+    justify-self: start;
+  }
+  [role='alert'] {
+    color: var(--ce-status-danger-text);
+  }
+}
+
+.workerTokens .addAdmin {
+  max-width: 36rem;
+  border-top: 1px solid var(--ce-border-button);
+  margin-top: 1rem;
+  padding-top: 0.75rem;
 }

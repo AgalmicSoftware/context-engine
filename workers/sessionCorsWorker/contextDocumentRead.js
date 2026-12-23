@@ -78,6 +78,7 @@ export const buildContextReadRequest = ({
     : {
       model,
       max_output_tokens: maxTokens,
+      store: false,
       ...(isOpenAiReasoningModel(model)
         ? { reasoning: { effort: fitReasoningEffort(model, reasoningEffort || 'low') } }
         : {}),
