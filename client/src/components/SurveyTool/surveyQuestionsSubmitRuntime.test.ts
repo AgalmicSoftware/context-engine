@@ -1,5 +1,6 @@
 import { buildDraftAwareCacheHydrationState, buildLocalCacheRehydrationState } from './surveyToolHydrationFlow';
 import { LOGIN_FILE_DUE_EVENT, type LoginFileDueRequest } from '../../utilities/session/loginFileDue';
+import { runSurveyQuestionsSubmitFailureController } from './surveyQuestionsSubmitController';
 import { createSurveyQuestionsSubmitRuntime } from './surveyQuestionsSubmitRuntime';
 import { ethers } from 'ethers';
 import { webcrypto } from 'crypto';
@@ -11,6 +12,7 @@ import type { SurveyQuestionsLegacyRecord } from './surveyQuestionsTypes';
 import { cloneSessionModePreset, SESSION_MODE_PRESET_IDS } from '../../utilities/session/sessionModeProfile';
 import { resendPendingDraftTextDeletes, syncDraftText } from './sessionInterviewDraftText';
 import { loadSessionInterviewSavedAnswers } from './sessionInterviewSavedAnswers';
+import { OWN_ANSWER_READ_LIMIT_MS } from './surveySavedAnswerGate';
 import { isWithheldConsent } from './sessionInterviewConsent';
 
 jest.mock('./sessionInterviewSavedAnswers', () => ({
@@ -196,6 +198,18 @@ const createContext = (overrides: SurveyQuestionsLegacyRecord = {}): SurveyQuest
   ...overrides,
 });
 
+const sharingContext = () => {
+  jest.mocked(loadSessionInterviewSavedAnswers).mockReset();
+  const context = createContext();
+  context.propsRef.current.sessionConfig = makeWorkerConfig(
+    'https://a.example.com',
+    '0x00112233445566778899aabbccddeeff',
+  );
+  const shared = { predictionComparison: { version: 2 }, consentSavedAt: 20000, consentStorageRefId: 'z' };
+  context.stateRef.current.editBaseline = { interviewProvenance: { q1: shared, q2: shared } };
+  return context;
+};
+
 describe('surveyQuestionsSubmitRuntime', () => {
   it('keeps the operation across failed and partial attempts and clears it after saving everything', async () => {
     const context = createContext();
@@ -262,6 +276,25 @@ describe('surveyQuestionsSubmitRuntime', () => {
         window.removeEventListener(LOGIN_FILE_DUE_EVENT, listen);
       }
     };
+
+    it.each([true, false])('resumes a sharing check only if the file is renewed (%s)', async (renew) => {
+      await withWindow(renew, async (asked) => {
+        const context = sharingContext();
+        const typed = context.stateRef.current.surveysResponseState[2];
+        jest
+          .mocked(loadSessionInterviewSavedAnswers)
+          .mockRejectedValueOnce(new Error(due))
+          .mockResolvedValueOnce([{ questionID: 'q1', _consentOwnRead: true, _responseTimestamp: 21 }]);
+        const result = await createSurveyQuestionsSubmitRuntime(context).encryptAndUpload();
+        expect(asked).toHaveLength(1);
+        expect(result.status).toBe(renew ? 'submitted' : 'failed');
+        expect(context.submitSurveyResponse).toHaveBeenCalledTimes(renew ? 1 : 0);
+        if (!renew) {
+          expect(context.clearDraftFor).not.toHaveBeenCalled();
+          expect(context.stateRef.current.surveysResponseState[2]).toEqual(typed);
+        }
+      });
+    });
 
     it('waits for the file, then goes ahead as one Submit with one outcome', async () => {
       await withWindow(true, async (asked) => {
@@ -1423,6 +1456,7 @@ describe('answers loaded without their research material', () => {
   // signed out, so their saved research choices are unknown.
   const withheld = { consentWithheld: true, consentSavedAt: 1 };
   const setUp = () => {
+    jest.mocked(loadSessionInterviewSavedAnswers).mockReset();
     const context = createContext();
     context.stateRef.current.editBaseline = { interviewProvenance: { q1: withheld, q2: withheld } };
     const seen: unknown[] = [];
@@ -1477,5 +1511,103 @@ describe('answers loaded without their research material', () => {
     expect(context.stateRef.current.surveysResponseState[2]).toEqual(typed);
     expect(context.runSurveyQuestionsSubmitFailureController).toHaveBeenCalled();
     expect(context.runSurveyQuestionsSubmitFailureController.mock.calls[0][0].error.message).toMatch(/need a sign-in/);
+  });
+});
+
+describe('sharing on an ordinary edit', () => {
+  it.each([{ consentStorageRefId: 'z' }, { consentStorageRefId: '' }, { consentReadAuthority: 'own' }])(
+    'rechecks carried sharing even with stale metadata %j',
+    async (meta) => {
+      const context = sharingContext();
+      const held = context.stateRef.current.editBaseline.interviewProvenance;
+      held.q1 = { ...held.q1, ...meta };
+      const upload = context.submitSurveyResponse.getMockImplementation();
+      context.submitSurveyResponse.mockImplementationOnce((...args: unknown[]) => {
+        expect(context.stateRef.current.editBaseline.interviewProvenance.q1).not.toHaveProperty('predictionComparison');
+        return upload(...args);
+      });
+      jest
+        .mocked(loadSessionInterviewSavedAnswers)
+        .mockResolvedValueOnce([
+          { questionID: 'Q1', _consentOwnRead: true, _responseTimestamp: 20, _responseStorageRefId: 'a' },
+        ]);
+      await expect(createSurveyQuestionsSubmitRuntime(context).encryptAndUpload()).resolves.toMatchObject({
+        status: 'submitted',
+      });
+      expect(loadSessionInterviewSavedAnswers).toHaveBeenCalledWith(expect.objectContaining({ questionIds: ['q1'] }));
+      expect(context.stateRef.current.editBaseline.interviewProvenance.q1).not.toHaveProperty('predictionComparison');
+      expect(context.stateRef.current.editBaseline.interviewProvenance.q2).toHaveProperty('predictionComparison');
+    },
+  );
+
+  it('ends an unresponsive read and leaves Submit available for retry', async () => {
+    const context = sharingContext();
+    context.runSurveyQuestionsSubmitFailureController = runSurveyQuestionsSubmitFailureController;
+    jest.useFakeTimers();
+    try {
+      const read = jest.mocked(loadSessionInterviewSavedAnswers).mockImplementationOnce(() => new Promise(() => {}));
+      const outcome = createSurveyQuestionsSubmitRuntime(context).encryptAndUpload();
+      await jest.advanceTimersByTimeAsync(OWN_ANSWER_READ_LIMIT_MS + 1);
+      expect(read.mock.calls[0][0].signal.aborted).toBe(true);
+      await expect(outcome).resolves.toMatchObject({ status: 'failed' });
+      expect(context.inst._submitGuard).toBeFalsy();
+      expect(context.submitSurveyResponse).not.toHaveBeenCalled();
+      expect(context.clearDraftFor).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps a later explicit opt-in on a verified answer', async () => {
+    const context = sharingContext();
+    jest.mocked(loadSessionInterviewSavedAnswers).mockResolvedValueOnce([
+      {
+        questionID: 'q1',
+        _consentOwnRead: true,
+        _responseTimestamp: 21,
+        interviewProvenance: { predictionComparison: { version: 2 }, source: { platform: 'openai' } },
+      },
+    ]);
+    await expect(createSurveyQuestionsSubmitRuntime(context).encryptAndUpload()).resolves.toMatchObject({
+      status: 'submitted',
+    });
+    expect(context.stateRef.current.editBaseline.interviewProvenance.q1).toMatchObject({
+      predictionComparison: { version: 2 },
+      source: { platform: 'openai' },
+    });
+  });
+
+  it('does not apply an old reply to a different account', async () => {
+    const context = sharingContext();
+    jest.mocked(loadSessionInterviewSavedAnswers).mockImplementationOnce(async () => {
+      context.propsRef.current.account = '0xdef';
+      return [{ questionID: 'q1', _consentOwnRead: true, _responseTimestamp: 21 }];
+    });
+    await expect(createSurveyQuestionsSubmitRuntime(context).encryptAndUpload()).resolves.toMatchObject({
+      status: 'stale',
+    });
+    expect(context.submitSurveyResponse).not.toHaveBeenCalled();
+    expect(context.setState).not.toHaveBeenCalledWith(expect.objectContaining({ editBaseline: expect.anything() }));
+  });
+
+  it('keeps the edit unsent when the previous sharing choice cannot be verified', async () => {
+    const context = sharingContext();
+    jest.mocked(loadSessionInterviewSavedAnswers).mockRejectedValueOnce(new Error('Unavailable'));
+    await expect(createSurveyQuestionsSubmitRuntime(context).encryptAndUpload()).resolves.toMatchObject({
+      status: 'failed',
+    });
+    expect(context.submitSurveyResponse).not.toHaveBeenCalled();
+    expect(context.clearDraftFor).not.toHaveBeenCalled();
+  });
+
+  it('does not reread a sharing choice the participant just made', async () => {
+    const context = sharingContext();
+    context.stateRef.current.surveysResponseState[2].interviewProvenance = {
+      q1: { includePredictionComparison: false },
+    };
+    await expect(createSurveyQuestionsSubmitRuntime(context).encryptAndUpload()).resolves.toMatchObject({
+      status: 'submitted',
+    });
+    expect(loadSessionInterviewSavedAnswers).not.toHaveBeenCalled();
   });
 });

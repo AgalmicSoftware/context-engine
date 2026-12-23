@@ -4,7 +4,7 @@ import { isWorkerCanonicalSessionConfig } from '../../utilities/session/sessionC
 import { loadWorkerResponses } from '../../utilities/survey/workerResponseHydration';
 import { isWorkerResponseNewer } from '../../utilities/survey/workerResponseRecency';
 import { copyInterviewDraft } from './surveyToolTypes';
-import { canRefreshSavedConsent } from './sessionInterviewConsent';
+import { buildSavedInterviewConsent, canRefreshSavedConsent, keepConsentWithdrawals } from './sessionInterviewConsent';
 import { surveyQuestionReadsPort } from '../../domains/surveys/surveyQuestionReadsPort';
 import {
   buildChangedFieldResolvers,
@@ -65,12 +65,27 @@ export const loadSessionInterviewSavedAnswers = async ({
     const latest = new Map<string, (typeof rows)[number]>();
     for (const row of rows) {
       const previous = latest.get(row.questionId);
-      if (
-        ids.includes(row.questionId) &&
-        (!previous || isWorkerResponseNewer(row.timestamp, row.storageRefId, previous))
-      ) {
-        latest.set(row.questionId, row);
+      if (!ids.includes(row.questionId)) continue;
+      const wins = !previous || isWorkerResponseNewer(row.timestamp, row.storageRefId, previous);
+      const winner = wins ? row : previous;
+      // A ref orders answer values deterministically, but it cannot tell us that the
+      // participant chose to share again. Honour withdrawals on either tied revision.
+      if (previous && previous.timestamp === row.timestamp && previous.storageRefId !== row.storageRefId) {
+        const other = wins ? previous : row;
+        const limited = keepConsentWithdrawals(
+          buildSavedInterviewConsent(winner.response),
+          buildSavedInterviewConsent(other.response),
+        );
+        if (limited) {
+          const { responderName = '', ...interviewProvenance } = limited;
+          latest.set(row.questionId, {
+            ...winner,
+            response: { ...winner.response, responderName, interviewProvenance },
+          });
+          continue;
+        }
       }
+      latest.set(row.questionId, winner);
     }
     return [...latest.values()].map((row) => ({
       ...row.response,

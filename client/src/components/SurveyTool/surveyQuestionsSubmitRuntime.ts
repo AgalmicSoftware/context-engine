@@ -1,7 +1,13 @@
 import { tr } from '../../utilities/i18n/translate';
 import { groupJoinForSubmit } from '../../domains/worker/workerGroupAutoJoinContext';
 import { askForLoginFile, isLoginFileDueError } from '../../utilities/session/loginFileDue';
-import { buildSavedInterviewConsent, isWithheldConsent } from './sessionInterviewConsent';
+import {
+  buildSavedInterviewConsent,
+  canRefreshSavedConsent,
+  isWithheldConsent,
+  resolveConsentFlags,
+} from './sessionInterviewConsent';
+import { withOwnAnswerReadLimit } from './surveySavedAnswerGate';
 import { loadSessionInterviewSavedAnswers } from './sessionInterviewSavedAnswers';
 import { planDraftTextSync, resendPendingDraftTextDeletes, syncDraftText } from './sessionInterviewDraftText';
 import { indexSubmittedWorkerResponses } from '../../utilities/survey/workerResponseRecency';
@@ -256,28 +262,58 @@ export const createSurveyQuestionsSubmitRuntime = (
     ].join('|');
   };
 
-  // Saved answers read without a sign-in lack their research material, so the person's saved research choices are
-  // unknown and an upload built from them would drop it. They pressed Submit, so their own answers are read again
-  // signed in (this may ask them to sign) before anything is built; if that fails, the upload refuses.
-  const restoreWithheldConsent = async (submitContext: SurveyQuestionsLegacyValue) => {
+  // A public listing can omit research details or still contain an older opt-in.
+  // Verify any shared choices an ordinary edit would carry forward against the
+  // participant's own answers. An explicit choice in this review takes precedence.
+  const restoreSavedConsent = async (submitContext: SurveyQuestionsLegacyValue, changed: Set<string>) => {
     const baseline = stateRef.current.editBaseline;
     const held: Record<string, unknown> = baseline?.interviewProvenance || {};
-    const withheld = Object.keys(held).filter((qid) => isWithheldConsent(held[qid]));
-    if (!withheld.length || !submitContext.account) return;
-    const rows = await loadSessionInterviewSavedAnswers({
-      questionIds: withheld,
-      account: submitContext.account,
-      provider: submitContext.provider,
-      sessionSlug: submitContext.effectiveDraftSlug,
-      sessionConfig: resolveEffectiveResponseGateConfig(submitContext.effectiveDraftSlug, submitContext.props),
-      signal: new AbortController().signal,
-    }).catch(() => null);
+    const pending = stateRef.current.surveysResponseState?.[submitContext.surveyIndex]?.interviewProvenance || {};
+    const verify = new Map<string, unknown>();
+    if (submitContext.workerTargetKey) {
+      for (const id of changed) {
+        const qid = normalizeQuestionIdKey(id);
+        const saved = (held[qid] ?? held[id]) as Record<string, unknown> | undefined;
+        if (!saved || Object.hasOwn(pending, qid) || Object.hasOwn(pending, id)) continue;
+        // Another tab may have withdrawn sharing since our last personal read.
+        if (saved.responderName || Object.values(resolveConsentFlags(saved)).some(Boolean)) verify.set(qid, saved);
+      }
+    }
+    const wanted = new Set(verify.keys());
+    for (const id of Object.keys(held)) if (isWithheldConsent(held[id])) wanted.add(normalizeQuestionIdKey(id));
+    if (!wanted.size || !submitContext.account) return;
+    const limit = new AbortController();
+    inst._submitSavedAnswerRead = limit;
+    const rows = await withOwnAnswerReadLimit(limit, (signal) =>
+      loadSessionInterviewSavedAnswers({
+        questionIds: [...wanted],
+        account: submitContext.account,
+        provider: submitContext.provider,
+        sessionSlug: submitContext.effectiveDraftSlug,
+        sessionConfig: resolveEffectiveResponseGateConfig(submitContext.effectiveDraftSlug, submitContext.props),
+        signal,
+      }),
+    )
+      .catch((error) => {
+        if (isLoginFileDueError(error)) throw error;
+        return null;
+      })
+      .finally(() => {
+        if (inst._submitSavedAnswerRead === limit) inst._submitSavedAnswerRead = null;
+      });
+    if (limit.signal.aborted || stateRef.current.editBaseline !== baseline || !isSubmitContextCurrent(submitContext))
+      throw new Error(tr('Could not load your saved answers. Try Submit again to retry.'));
     const restored = Object.fromEntries(
       (rows || [])
         .map((row) => [normalizeQuestionIdKey(row.questionID), buildSavedInterviewConsent(row)] as const)
-        .filter(([qid, consent]) => withheld.includes(qid) && !isWithheldConsent(consent)),
+        .filter(([qid, consent]) => wanted.has(qid) && !isWithheldConsent(consent)),
     );
-    if (!Object.keys(restored).length || stateRef.current.editBaseline !== baseline) return;
+    for (const [qid, saved] of verify) {
+      if (!restored[qid] || !canRefreshSavedConsent(saved, restored[qid])) {
+        throw new Error(tr('Your research choices need a sign-in to load: submit again and approve it.'));
+      }
+    }
+    if (!Object.keys(restored).length) return;
     const editBaseline = { ...baseline, interviewProvenance: { ...held, ...restored } };
     // The payload is built from stateRef before React renders this.
     stateRef.current = { ...stateRef.current, editBaseline };
@@ -510,7 +546,7 @@ export const createSurveyQuestionsSubmitRuntime = (
         ),
       );
       if (!changedQids.size) throw new Error(tr('No new or changed responses to submit.'));
-      await restoreWithheldConsent(submitContext);
+      await restoreSavedConsent(submitContext, changedQids);
 
       // Local state tracker to ensure baseline syncs with encrypted data even if React is slow
       let activeSlice: SurveyQuestionsLegacyValue = stateRef.current.surveysResponseState?.[surveyIndex] || {

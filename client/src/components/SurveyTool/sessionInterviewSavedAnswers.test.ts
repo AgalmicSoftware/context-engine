@@ -364,3 +364,37 @@ it('keeps a confirmed withdrawal when loading a card from a stale cache for inte
     q3: newer,
   });
 });
+
+it.each([true, false])(
+  'never infers research permission from a tied storage ID (shared first: %s)',
+  async (sharedFirst) => {
+    const row = { questionId: 'q1', responder: '0xabc', timestamp: 20 };
+    const shared = {
+      ...row,
+      storageRefId: 'z',
+      response: {
+        answer: 'stable',
+        interviewProvenance: { source: { platform: 'test' }, predictionComparison: { version: 2 } },
+      },
+    };
+    const withdrawn = {
+      ...row,
+      storageRefId: 'a',
+      response: { answer: 'other', interviewProvenance: { source: { platform: 'test' } } },
+    };
+    const rows = sharedFirst ? [shared, withdrawn] : [withdrawn, shared];
+    jest.mocked(loadWorkerResponses).mockResolvedValueOnce(rows);
+    const options = {
+      ...base,
+      sessionConfig: { sessionModeProfile: cloneSessionModePreset(SESSION_MODE_PRESET_IDS.FAST_CHEAP_CLOUDFLARE) },
+    };
+    const [saved] = (await loadSessionInterviewSavedAnswers(options))!;
+    expect(saved.answer).toBe('stable');
+    expect(saved.interviewProvenance).toMatchObject({ source: { platform: 'test' } });
+    expect(saved.interviewProvenance).not.toHaveProperty('predictionComparison');
+
+    jest.mocked(loadWorkerResponses).mockResolvedValueOnce([...rows, { ...shared, timestamp: 21, storageRefId: 'b' }]);
+    const [newer] = (await loadSessionInterviewSavedAnswers(options))!;
+    expect(newer.interviewProvenance).toHaveProperty('predictionComparison');
+  },
+);
