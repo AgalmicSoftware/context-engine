@@ -26,6 +26,7 @@ import {
   rememberWorkerGroupAutoJoinCancellation,
 } from '../../domains/worker/workerGroupAutoJoinPreference';
 import {
+  isBusyWorkerGroupError,
   isRefusedWorkerGroupError,
   REFUSED_WORKER_GROUP_JOIN_MESSAGE,
   workerGroupJoinErrorMessage,
@@ -225,10 +226,21 @@ function AutoJoinIntent({
       } catch (error) {
         fail(error);
         if (isWorkerSignInNeededError(error)) return 'signIn';
+        const status = error instanceof Error && 'status' in error ? Number(error.status) : 0;
+        if (
+          !isRefusedWorkerGroupError(error) &&
+          (error instanceof TypeError ||
+            isBusyWorkerGroupError(error) ||
+            status === 408 ||
+            status === 429 ||
+            (status >= 500 && status < 600))
+        )
+          return 'retry';
       }
     };
     let stopListening: (() => void) | undefined;
     let pending: Promise<boolean> | undefined;
+    let retryOnSubmit = false;
     // The notification covers the whole tab. Only resume for this account and session.
     const resume = async () => {
       const cached = await getCachedWorkerSessionToken(signIn);
@@ -245,6 +257,8 @@ function AutoJoinIntent({
           stopListening = subscribeWorkerSessionToken(resume);
           // The saved-answer read may have signed in just before we subscribed.
           void resume();
+        } else if (active && status === 'retry') {
+          retryOnSubmit = true;
         } else {
           untrack(joined);
         }
@@ -261,7 +275,13 @@ function AutoJoinIntent({
       };
     });
     const firstAttempt = ensureJoined(asked);
-    const waitForJoin = async () => {
+    const waitForJoin = async (freshPress: boolean) => {
+      // Keep a failed attempt for callers already waiting on it. Only a new
+      // press can start another membership check after a temporary failure.
+      if (freshPress && retryOnSubmit) {
+        retryOnSubmit = false;
+        pending = undefined;
+      }
       await firstAttempt;
       // A returning passkey may still need a prompt when reading public
       // answers required none. Submit is an explicit press for this account.
@@ -271,7 +291,7 @@ function AutoJoinIntent({
       key: autoJoinIntentKey(intent),
       context: { sessionSlug, sessionId, workerUrl, chainId },
       account,
-      wait: () => Promise.race([waitForJoin(), cancelled]),
+      wait: (freshPress) => Promise.race([waitForJoin(freshPress), cancelled]),
     });
     return cancelRef.current;
   }, [

@@ -781,6 +781,46 @@ describe('WorkerGroupAutoJoin', () => {
     },
   );
 
+  it.each(['offline', 'overview', 'busy', 'cancelled', 'refused'])(
+    'retries a transient failure only on a fresh Submit (%s)',
+    async (cause) => {
+      const initial = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (url: RequestInfo | URL) => {
+        if (cause === 'overview' && String(url).includes('/groups/list'))
+          return response({ reason: 'worker_group_projection_unavailable' }, 503);
+        if (!String(url).includes('/groups/join')) return initial(url);
+        if (cause === 'busy') return response({ reason: 'worker_group_coordination_unavailable' }, 503);
+        if (cause === 'refused') return response({ reason: 'worker_group_join_refused' }, 403);
+        throw new TypeError('Failed to fetch');
+      });
+      render(<WorkerGroupAutoJoin {...props} account="" loginComplete={false} />).rerender(
+        <WorkerGroupAutoJoin {...props} />,
+      );
+      await tick(10000);
+      const key = pendingSubmitInvitation(props.sessionSlug);
+      expect(key).toBeTruthy();
+      const count = joins().length;
+      if (cause === 'overview') expect(count).toBe(0);
+      else expect(count).toBeGreaterThan(0);
+      fetchMock.mockImplementation(initial);
+      expect(await groupJoinForSubmit(props, key)).toBe(false);
+      expect(joins()).toHaveLength(count);
+      if (cause === 'cancelled') fireEvent.click(screen.getByRole('button', { name: 'Cancel auto-join' }));
+      if (cause === 'cancelled' || cause === 'refused') {
+        expect(groupJoinForSubmit(props)).toBeNull();
+        expect(joins()).toHaveLength(count);
+        return;
+      }
+      const first = groupJoinForSubmit(props);
+      const second = groupJoinForSubmit(props);
+      await tick();
+      expect(await first).toBe(true);
+      expect(await second).toBe(true);
+      expect(joins()).toHaveLength(count + 1);
+      expect(groupJoinForSubmit(props)).toBeNull();
+    },
+  );
+
   it('asks once on Submit for a returning passkey when public answers needed no sign-in', async () => {
     getToken.mockImplementation(async (options) => {
       if (!options?.prompt) throw new WorkerSignInNeededError();
