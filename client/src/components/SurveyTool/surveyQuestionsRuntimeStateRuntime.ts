@@ -186,14 +186,14 @@ export const createSurveyQuestionsRuntimeStateRuntime = (
     }
   };
 
-  const emitPendingStats = (stats: SurveyQuestionsPendingStatsInput) => {
+  const emitPendingStats = (stats: SurveyQuestionsPendingStatsInput, submit = stateRef.current) => {
     if (typeof propsRef.current.onPendingStatsChange !== 'function') return;
     const total = Number(stats?.total || 0);
     const encrypted = Number(stats?.encrypted || 0);
     const submittedSinceLastEdit = !!stateRef.current.submittedSinceLastEdit;
-    const isSubmitting = !!stateRef.current.isSubmitting;
-    const submitCountText = String(stateRef.current.submitCountText || '');
-    const submitError = String(stateRef.current.submissionError || '');
+    const isSubmitting = !!submit.isSubmitting;
+    const submitCountText = String(submit.submitCountText || '');
+    const submitError = String(submit.submissionError || '');
     const last = inst._lastPendingStats;
     if (
       last?.total === total &&

@@ -327,6 +327,8 @@ try {
             // The fixture refuses /auth/nonce. Only a resumed Submit should
             // reach the saved-answer check and offer a retry.
             await page.getByRole('alert').filter({ hasText: 'Try Submit again to retry' }).waitFor();
+            assert(await id('ce-survey-submit').filter({ visible: true }).first().isEnabled());
+            assert.equal(await answer.inputValue(), draftText);
           }
         }
         if (test === 'mobile') {

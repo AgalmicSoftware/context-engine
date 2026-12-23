@@ -192,7 +192,10 @@ export const createSurveyQuestionsJsonRuntime = (context: SurveyQuestionsLegacyR
 
   // Like the pile, a Worker session whose response listing is incomplete reads the
   // responder's own saved answers first, so an edit can never blank saved fields.
-  const submitWithSavedAnswers = async (invitation?: string): Promise<unknown> => {
+  const submitWithSavedAnswers = async (
+    pendingStats: SurveyQuestionsSubmitPendingStats,
+    invitation?: string,
+  ): Promise<unknown> => {
     const props = propsRef.current;
     let renewed = false;
     if (
@@ -202,8 +205,11 @@ export const createSurveyQuestionsJsonRuntime = (context: SurveyQuestionsLegacyR
       isWorkerCanonicalSessionConfig(props.sessionConfig)
     ) {
       const surveyIndex = props.isStandalone || props.singleQuestionMode ? 0 : Number(props.surveyIndex || 0);
-      // The header shows a Submit's count while it runs; the last Submit's count does not belong to this one.
-      setState({ isSubmitting: true, submissionError: '', submitCountText: '' });
+      // React can batch an immediate read failure with the start of a resumed Submit.
+      // Report the start directly so the header can recognize the failure and offer a retry.
+      const reading = { isSubmitting: true, submissionError: '', submitCountText: '' };
+      setState(reading);
+      engine?.emitPendingStats?.(pendingStats, reading);
       const revision = inst._answerEditRevision;
       const read = () =>
         readOwnAnswersBeforeUpload(
@@ -300,7 +306,7 @@ export const createSurveyQuestionsJsonRuntime = (context: SurveyQuestionsLegacyR
         },
         dispatchSubmit: () => {
           if (!propsRef.current.loginComplete) requestSubmitAfterLogin(engine);
-          void submitWithSavedAnswers(typeof invitation === 'string' ? invitation : undefined);
+          void submitWithSavedAnswers(pendingStats, typeof invitation === 'string' ? invitation : undefined);
         },
       },
     });
