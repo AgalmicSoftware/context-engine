@@ -84,6 +84,7 @@ describe('useSessionInterviewGroupRecommendations', () => {
     jest.clearAllMocks();
     jest
       .mocked(loadJoinableInterviewGroups)
+      .mockReset()
       .mockResolvedValue(
         ready([group('old-group', 'Old group'), group('new-group', 'New group'), group('third', 'Third')]),
       );
@@ -137,6 +138,30 @@ describe('useSessionInterviewGroupRecommendations', () => {
       workerUrl,
       account: address,
     });
+  });
+
+  it('refreshes available groups on sign-in and account change even for the same request', async () => {
+    const shared = props();
+    const { result, rerender } = renderHook(
+      (hookProps: HookProps) => useSessionInterviewGroupRecommendations(hookProps),
+      { initialProps: shared },
+    );
+    await waitFor(() => expect(result.current.recommendations).toEqual([choseNewGroup]));
+    for (const account of [
+      '0x000000000000000000000000000000000000000a',
+      '0x000000000000000000000000000000000000000b',
+    ]) {
+      const next = deferred<InterviewGroupCandidateLoadResult>();
+      jest.mocked(loadJoinableInterviewGroups).mockReturnValueOnce(next.promise);
+      rerender({ ...shared, account });
+      expect(result.current).toEqual({ availability: 'loading', recommendations: [] });
+      expect(loadJoinableInterviewGroups).toHaveBeenLastCalledWith(expect.objectContaining({ account }));
+      await act(async () => next.resolve(ready([])));
+      expect(result.current.availability).toBe('empty');
+      rerender({ ...shared, account: account.toUpperCase() });
+      expect(result.current.availability).toBe('empty');
+    }
+    expect(loadJoinableInterviewGroups).toHaveBeenCalledTimes(3);
   });
 
   it('keeps one lookup while the page re-renders with new config objects', async () => {
