@@ -1894,11 +1894,11 @@ a release that needs either needs a new deployment and a restore.
 In Admin, the **Worker version** card offers the release the site installs:
 on the hosted site its own release, on other builds the pinned one. The dialog
 lists the changes from `client/src/variables/workerReleaseNotes.json`, makes a
-dry run with the token, downloads a backup and checks every stored item in it
+dry run with the token, exports a backup and checks every stored item in it
 against its SHA-256 and the Worker's counts, and the settings, keys and groups
-against the digest every page carries, asks for the saved file back to
-prove it is on the device, updates, waits for `/capabilities` to report the new
-bundle, then exports again and compares the counts and the settings digest with
+against the digest every page carries. Before uploading the new code, the client
+reads back the local file and verifies its SHA-256 against the export. It waits
+for `/capabilities` to report the new bundle, then exports again and compares the contents with
 the backup. When a reply to the update is lost and a retry is answered
 `update_already_current`, the earlier try went through and the dialog goes on
 to that comparison. The card offers the update only to a Worker on its
@@ -1906,14 +1906,17 @@ to that comparison. The card offers the update only to a Worker on its
 release since has `canGoBack: true` in that file.
 
 To update it yourself, open **Admin → Hosting → Worker version → Update Worker**.
-**Create edit token** opens Cloudflare and suggests a name. Choose **Specified Workers**,
-the Worker shown in Admin and **Editor**. Set a seven-day expiry. Check that the summary
-lists only that Worker. If asked, use the Account ID of the hosting Cloudflare account.
+Copy the Worker name. **Create edit token** opens Cloudflare with the token name
+filled in. Choose **Start from scratch → Specified Workers**, select just that
+Worker and choose **Editor** for **7 days**. Review the scope before creating the
+token. Paste it in Admin. If asked, enter the hosting Cloudflare account ID.
 
-**Back up and update** downloads and checks a full session backup before uploading.
-Select the downloaded file to start the update. Keep the backup private. It includes
-participant answers. The client checks the new version and compares a second export
-with the first, including stored payload hashes, records, ownership and hidden items.
+Choose **Back up and update** while the session is quiet. In desktop Chrome or Edge,
+choose a new file and press **Save**. The client verifies the saved backup and
+continues automatically. If the browser downloads a file instead, select it
+once for the same local check. Keep the backup private. It includes participant
+answers. The client compares stored payload hashes, records, ownership and
+hidden items before and after the update.
 
 To have someone else do this, use **Share Cloudflare access** in the same panel.
 

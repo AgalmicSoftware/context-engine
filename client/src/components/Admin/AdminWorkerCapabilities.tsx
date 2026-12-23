@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState, type ComponentProps } from 'react';
+import WorkerTokenScope from './WorkerTokenScope';
 import { AddFullAdmin } from './AdminAdminsPanel';
 import { Button } from 'reactstrap';
 import { buildCloudflareWorkerKeyTemplateUrl, workerNameOf } from '../Sessions/cloudflareTokenTemplate';
@@ -108,11 +109,7 @@ const AdminWorkerCapabilities = ({
               <AddFullAdmin key={JSON.stringify([workerUrl, sessionSlug, adminAccess.account])} {...adminAccess} />
             </>
           )}
-          <p className={styles.inlineResourceStatus}>
-            {tr('In Cloudflare choose Specified Workers, select only {worker} and set the token to expire in 7 days.', {
-              worker: workerName,
-            })}
-          </p>
+          <WorkerTokenScope worker={workerName} />
           <div>
             <a
               href={buildCloudflareWorkerKeyTemplateUrl({ workerName, access: 'edit' })}

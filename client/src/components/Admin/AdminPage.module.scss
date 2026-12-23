@@ -1404,6 +1404,30 @@ $card-shadow: var(--ce-card-shadow);
   }
 }
 
+.tokenScope {
+  overflow-wrap: anywhere;
+  > span {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  strong {
+    min-width: 0;
+    user-select: all;
+  }
+  > span > button {
+    flex: none;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    margin: 0;
+    padding: 0.4rem;
+    border: 1px solid var(--ce-border-button);
+    border-radius: 0.3rem;
+    color: var(--ce-authoring-control-text);
+    background: var(--ce-authoring-control-bg);
+  }
+}
+
 .workerTokens {
   overflow-wrap: anywhere;
   margin-top: 0.75rem;

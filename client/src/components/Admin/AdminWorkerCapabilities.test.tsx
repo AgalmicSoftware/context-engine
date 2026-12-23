@@ -96,14 +96,14 @@ test('going back is offered only when the plan allows it', async () => {
   expect(await screen.findByRole('button', { name: 'dialog back 1.1.0' })).toBeInTheDocument();
 });
 
-test('a Worker without the update route, or a visitor who is not an admin, gets no button', async () => {
+test('a Worker without the update route gets no update actions and visitors get no controls', async () => {
   worker([]);
   offer({ update: '1.3.0', back: '1.1.0' });
   const { unmount } = render(
     <AdminWorkerCapabilities workerUrl="https://ce-sample.example.workers.dev" sessionSlug="sample" {...admin} />,
   );
   expect(await screen.findByText(/cannot update itself yet/)).toBeInTheDocument();
-  expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Update Worker|Go back/ })).not.toBeInTheDocument();
   unmount();
   worker(['worker_self_update_v1']);
   render(<AdminWorkerCapabilities workerUrl="https://admin-worker.test" sessionSlug="sample" />);
@@ -128,7 +128,10 @@ test('admins choose a named, view-only or edit token without a preselected accou
     expect(new URL(href).searchParams.get('name')).toContain('contextEngine-' + action + '-ce-town-hall-');
     expect(link).toHaveAttribute('rel', 'noreferrer');
   }
-  expect(screen.getByText(/Specified Workers.*ce-town-hall.*7 days/)).toBeVisible();
+  expect(screen.getByText(/Start from scratch.*Specified Workers/)).toBeVisible();
+  expect(screen.getByText('ce-town-hall')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Copy Worker name' })).toBeVisible();
+  expect(screen.getByText(/7 days/)).toBeVisible();
   expect(screen.getByText(/Metadata Read-Only/)).toBeVisible();
   expect(screen.getByText(/Editor/)).toBeVisible();
   rerender(<AdminWorkerCapabilities workerUrl="https://ce-town-hall.example.workers.dev" sessionSlug="sample" />);
