@@ -5,6 +5,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCopy, faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
 import { MAX_RESULTS_ADMINS } from '@ce-shared/sessionConfigEdits.mjs';
 import CETooltip from '../Shared/CETooltip';
+import { HelpButton } from '../Shared/WorkerGroupJoinChoiceHelp';
 import dialogStyles from '../Shared/RecoveryKeyDialog.module.scss';
 import {
   isSessionAdmin,
@@ -80,9 +81,9 @@ type Props = {
   onSave: (address: string, role: AdminRoleChoice) => Promise<void>;
 };
 
-type GrantProps = Pick<Props, 'sessionConfig' | 'account' | 'onSave'>;
+type GrantProps = Pick<Props, 'sessionConfig' | 'account' | 'onSave'> & { help?: string };
 
-export const AddFullAdmin = ({ sessionConfig, account, onSave }: GrantProps) => {
+export const AddFullAdmin = ({ sessionConfig, account, onSave, help }: GrantProps) => {
   const [address, setAddress] = useState('');
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState('');
@@ -104,11 +105,16 @@ export const AddFullAdmin = ({ sessionConfig, account, onSave }: GrantProps) => 
   };
   return (
     <section className={pageStyles.addAdmin}>
-      <label htmlFor="ce-admin-public-address">{tr('Context Engine address')}</label>
+      <div>
+        <label htmlFor="ce-admin-public-address">{tr('Context Engine address')}</label>
+        {help && (
+          <HelpButton label={tr('About {setting}', { setting: tr('Context Engine address') })}>{help}</HelpButton>
+        )}
+      </div>
       <Input
         id="ce-admin-public-address"
         type="textarea"
-        rows={2}
+        rows={address ? 2 : 1}
         placeholder="0x…"
         value={address}
         autoComplete="off"
@@ -130,7 +136,8 @@ export const AddFullAdmin = ({ sessionConfig, account, onSave }: GrantProps) => 
             ? tr('Already a full admin.')
             : address && !valid
               ? tr('Enter a valid public address starting with 0x.')
-              : tr(
+              : valid &&
+                tr(
                   'Full admins can read all answers, change settings and manage admins until removed. Adding an admin signs all participants out.',
                 )}
       </p>

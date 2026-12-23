@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState, type ComponentProps } from 'react';
 import WorkerTokenScope from './WorkerTokenScope';
+import { HelpButton } from '../Shared/WorkerGroupJoinChoiceHelp';
 import { AddFullAdmin } from './AdminAdminsPanel';
 import { Button } from 'reactstrap';
 import { buildCloudflareWorkerKeyTemplateUrl, workerNameOf } from '../Sessions/cloudflareTokenTemplate';
@@ -101,35 +102,40 @@ const AdminWorkerCapabilities = ({
       {canAdminWorker && workerName && (
         <details className={styles.workerTokens}>
           <summary>{tr('Share Cloudflare access')}</summary>
-          {mayUpdate && adminAccess && (
-            <>
-              <p>
-                {tr('For backups, add the person once as a full admin. Already a full admin? Skip to the edit token.')}
-              </p>
-              <AddFullAdmin key={JSON.stringify([workerUrl, sessionSlug, adminAccess.account])} {...adminAccess} />
-            </>
-          )}
           <WorkerTokenScope worker={workerName} />
-          <div>
-            <a
-              href={buildCloudflareWorkerKeyTemplateUrl({ workerName, access: 'edit' })}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {tr('Create edit token')}
-            </a>
-            <span>{tr('Choose Editor for updates. Send privately.')}</span>
+          <div className={styles.tokenChoices}>
+            {(['edit', 'view'] as const).map((access) => {
+              const edit = access === 'edit';
+              const label = edit ? tr('Create edit token') : tr('Create view-only token');
+              return (
+                <div key={access}>
+                  <a
+                    href={buildCloudflareWorkerKeyTemplateUrl({ workerName, access })}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {label}
+                  </a>
+                  <HelpButton label={tr('About {setting}', { setting: label })}>
+                    {edit
+                      ? tr('Choose Editor for updates. Send privately.')
+                      : tr('Choose Metadata Read-Only for checks.')}{' '}
+                    {tr('Set the token to expire in 7 days.')}
+                  </HelpButton>
+                  <small>{edit ? tr('Editor · 7 days') : tr('Metadata Read-Only · 7 days')}</small>
+                </div>
+              );
+            })}
           </div>
-          <div>
-            <a
-              href={buildCloudflareWorkerKeyTemplateUrl({ workerName, access: 'view' })}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {tr('Create view-only token')}
-            </a>
-            <span>{tr('Choose Metadata Read-Only for checks.')}</span>
-          </div>
+          {mayUpdate && adminAccess && (
+            <AddFullAdmin
+              key={JSON.stringify([workerUrl, sessionSlug, adminAccess.account])}
+              {...adminAccess}
+              help={tr(
+                'For backups, add the person once as a full admin. Already a full admin? Skip to the edit token.',
+              )}
+            />
+          )}
         </details>
       )}
       {dialog && plan && postSignedRequest && (

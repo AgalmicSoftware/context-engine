@@ -87,6 +87,64 @@ test('downloads all pages and resumes after a lost export reply', async () => {
   expect(screen.getByRole('status')).toHaveTextContent('Downloaded 2 pages');
 });
 
+test('restore help explains a fresh target without selecting the option or changing the session', async () => {
+  const post = jest.fn();
+  render(<AdminSessionBackupPanel {...props} postSignedRequest={post} />);
+  const option = await screen.findByRole('checkbox', { name: /Adopt the backup session ID/ });
+  expect(screen.getByText(/Updates keep your session in place.*new Worker.*slug and recovery key/)).toBeVisible();
+  expect(
+    screen.queryByText(/empty target session|Abandoning an unfinished restore|Archives exclude/),
+  ).not.toBeInTheDocument();
+  const downloadHelp = screen.getByRole('button', { name: 'About Download backup' });
+  fireEvent.focus(downloadHelp);
+  expect(await screen.findByText(/Archives exclude agent credentials/)).toBeVisible();
+  fireEvent.blur(downloadHelp);
+  expect(screen.queryByText(/keeps the original session ID/)).not.toBeInTheDocument();
+  const hint = screen.getByRole('button', { name: 'About Session ID' });
+  fireEvent.click(hint);
+  expect(await screen.findByText(/keeps the original session ID/)).toBeVisible();
+  expect(option).not.toBeChecked();
+  expect(post).not.toHaveBeenCalled();
+});
+
+test('an occupied destination points to restore status or a new Worker, never clearing this one', async () => {
+  const post = jest.fn().mockRejectedValue(
+    Object.assign(new Error('Restore requires an empty target session.'), {
+      reason: 'backup_target_not_empty',
+    }),
+  );
+  render(<AdminSessionBackupPanel {...props} postSignedRequest={post} />);
+  await chooseFile([page(0, true)]);
+  fireEvent.click(await screen.findByRole('button', { name: 'Restore from backup' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'This Worker already has data. Check restore status or use a new Worker.',
+  );
+  expect(screen.queryByText(/Restoring page/)).not.toBeInTheDocument();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId('ce-admin-backup-abandon')).not.toBeInTheDocument();
+});
+
+test('an initial restore waits for explicit session ID adoption, including with help closed', async () => {
+  const post = jest.fn().mockResolvedValue({
+    data: { ok: true, complete: true, counts: { written: 1, skipped: 0, conflicts: 0 } },
+  });
+  render(<AdminSessionBackupPanel {...props} freshDeployment canAdminWorker={false} postSignedRequest={post} />);
+  await chooseFile([page(0, true)]);
+  const option = screen.getByRole('checkbox', { name: /Adopt the backup session ID.*Required/ });
+  const restore = screen.getByTestId('ce-admin-backup-restore');
+  expect(option).toBeRequired();
+  expect(option).not.toBeChecked();
+  expect(restore).toBeDisabled();
+  fireEvent.click(restore);
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(option);
+  expect(restore).toBeEnabled();
+  fireEvent.click(restore);
+  await screen.findByText(/Restore complete/);
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post.mock.calls[0][0].body.adoptSessionId).toBe(true);
+});
+
 test('imports every page with identity adoption and reports conflicts', async () => {
   const post = jest
     .fn()
@@ -245,10 +303,12 @@ test('offers abandonment after the Worker reports an unfinished restore', async 
     .mockResolvedValueOnce({ data: { ok: true, complete: true } });
   render(<AdminSessionBackupPanel {...props} postSignedRequest={post} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Check restore status' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Abandon restore' }));
+  const abandon = await screen.findByRole('button', { name: 'Abandon restore' });
+  expect(screen.getByText(/Abandoning an unfinished restore removes all data it imported/)).toBeVisible();
+  fireEvent.click(abandon);
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Restore abandoned'));
   expect(screen.getByRole('status')).toHaveTextContent('All data written by this restore was removed');
-  expect(screen.getByText(/Restore requires an empty target session/)).toBeVisible();
+  expect(screen.queryByText(/Abandoning an unfinished restore/)).not.toBeInTheDocument();
   expect(post.mock.calls[1][0].action).toBe('abandon-session-backup');
   expect(post.mock.calls[1][0].body.archiveId).toBe('unfinished');
   expect(screen.queryByRole('button', { name: 'Abandon restore' })).not.toBeInTheDocument();

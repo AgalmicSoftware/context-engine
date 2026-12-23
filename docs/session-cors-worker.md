@@ -1823,7 +1823,9 @@ an unfinished restore whose config has not been published. Nonce rate limits pau
 data remains in memory and the downloaded file; the panel does not save it in
 browser storage. To recover into a fresh deployment, set its Worker URL in
 admin settings, connect its bootstrap admin wallet, select the complete file,
-and enable **Adopt the backup session ID on a fresh deployment**.
+and enable **Adopt the backup session ID on a fresh deployment**. On a new Worker,
+selecting this option enables **Restore from backup** and keeps the original
+session ID. A routine update keeps the session in place and needs no restore.
 
 ### Updating a Worker in place
 
@@ -1906,10 +1908,11 @@ to that comparison. The card offers the update only to a Worker on its
 release since has `canGoBack: true` in that file.
 
 To update it yourself, open **Admin → Hosting → Worker version → Update Worker**.
-Copy the Worker name. **Create edit token** opens Cloudflare with the token name
-filled in. Choose **Start from scratch → Specified Workers**, select just that
-Worker and choose **Editor** for **7 days**. Review the scope before creating the
-token. Paste it in Admin. If asked, enter the hosting Cloudflare account ID.
+Copy the Worker name. **Create edit token** fills in the token name in Cloudflare.
+Choose **Start from scratch**. In the scope menu choose **Specified Workers**,
+search for the copied name and select just that Worker. Check **Editor** and
+select **7 days**. Use **Review token** to confirm the Worker and expiry, then
+**Create token**. Paste the token in Admin. If asked, enter the hosting Cloudflare account ID.
 
 Choose **Back up and update** while the session is quiet. In desktop Chrome or Edge,
 choose a new file and press **Save**. The client verifies the saved backup and

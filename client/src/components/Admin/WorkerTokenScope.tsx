@@ -26,7 +26,7 @@ export default function WorkerTokenScope({ worker, update = false }: { worker: s
           <FontAwesomeIcon icon={copied === worker ? faCheck : faCopy} />
         </button>
       </span>
-      {update ? tr('Editor → 7 days → Review token') : tr('Set the token to expire in 7 days.')}
+      {update && tr('Editor → 7 days → Review token')}
     </p>
   );
 }

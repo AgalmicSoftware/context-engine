@@ -1438,15 +1438,24 @@ $card-shadow: var(--ce-card-shadow);
   > p {
     margin: 0.65rem 0 0;
   }
+}
+
+.tokenChoices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.75rem 1rem;
+  max-width: 36rem;
+  margin-top: 0.5rem;
   > div {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem 0.75rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    margin-top: 0.65rem;
+    min-width: 0;
   }
-  span {
-    flex: 1 1 13rem;
+  small {
+    grid-column: 1;
+    margin-top: 0.2rem;
+    text-align: center;
   }
   a {
     display: inline-flex;
@@ -1475,10 +1484,13 @@ $card-shadow: var(--ce-card-shadow);
   p {
     margin: 0;
   }
+  p:empty {
+    display: none;
+  }
   label {
     font-weight: 600;
   }
-  textarea {
+  textarea:global(.form-control) {
     min-width: 0;
     min-height: 44px;
     overflow-wrap: anywhere;
@@ -1491,4 +1503,11 @@ $card-shadow: var(--ce-card-shadow);
   [role='alert'] {
     color: var(--ce-status-danger-text);
   }
+}
+
+.workerTokens .addAdmin {
+  max-width: 36rem;
+  border-top: 1px solid var(--ce-border-button);
+  margin-top: 1rem;
+  padding-top: 0.75rem;
 }

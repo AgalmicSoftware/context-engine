@@ -23,6 +23,7 @@ export default function AdminSessionBackupRecovery({
       sessionSlug={sessionSlug}
       account={account}
       canAdminWorker={false}
+      freshDeployment
       postSignedRequest={(args) =>
         postSignedAdminWorkerRequest({
           ...args,

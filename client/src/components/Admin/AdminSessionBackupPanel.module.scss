@@ -62,8 +62,15 @@
 
 .formRow {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.formRow + .panelSubtitle {
+  margin: 1rem 0 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--ce-authoring-panel-muted);
 }
 
 .statusNote,
@@ -83,11 +90,17 @@
   background: var(--ce-response-disagree-bg);
 }
 
+.adoptRow {
+  display: flex;
+  align-items: flex-start;
+  margin: 12px 0;
+}
+
 .panel .adoptLabel {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  margin: 12px 0;
+  margin: 0;
 
   input {
     position: static;

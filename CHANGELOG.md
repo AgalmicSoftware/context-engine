@@ -4,7 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [0.10.0] - 2026-12-22
 
-- Add a full session admin from Admins or Hosting. Hosting also links to the Cloudflare token form for the selected Worker.
+- Add a full session admin from Admins or Hosting. Hosting shows which Cloudflare role and expiry to select for each token.
+- Explain backup and restore options in Admin. On a new Worker, confirm the original session ID before restoring.
 - Check stored content against the verified backup after a Worker update, including changes that leave record and byte counts unchanged.
 - Keep signed-in interview drafts in the same browser until submission or discard. Guest drafts still expire after one hour.
 - Allow voice interviews to reconnect after brief network drops. A manual pause stays in effect.
