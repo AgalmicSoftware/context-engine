@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import fs from 'fs';
 import path from 'path';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import SessionInterviewDraftCard from './SessionInterviewDraftCard';
 import QuadraticAllocationInput from './QuadraticAllocationInput';
 import MultichoiceQuestionInput from './MultichoiceQuestionInput';
@@ -274,6 +275,43 @@ describe('SessionInterviewDraftCard readable draft editors', () => {
     expect(onEdit).toHaveBeenLastCalledWith({ answer: [0, 0], userEditedFields: [] });
     expect(screen.getByRole('button', { name: 'Reset' })).toBeDisabled();
     expect(screen.getByLabelText('AI-proposed response')).toBeInTheDocument();
+  });
+
+  it('keeps the editor open through a press on another draft’s Remove button and waits for the click', async () => {
+    const user = userEvent.setup();
+    const onSelect = jest.fn();
+    const card = (id: string) => {
+      const draft = { questionId: id, answer: 'Draft' };
+      return (
+        <SessionInterviewDraftCard
+          draft={draft}
+          edited={draft}
+          selected
+          existing={false}
+          disabled={false}
+          onSelect={(selected) => onSelect(id, selected)}
+          onEdit={jest.fn()}
+        />
+      );
+    };
+    render(
+      <>
+        {card('first')}
+        {card('second')}
+      </>,
+    );
+    await user.click(screen.getByRole('button', { name: /Draft answer for first/ }));
+    const editor = screen.getByRole('textbox');
+    const remove = screen.getByRole('button', { name: 'Remove draft for second' });
+    await user.pointer({ keys: '[MouseLeft>]', target: remove });
+    expect(editor).toHaveFocus();
+    expect(onSelect).not.toHaveBeenCalled();
+    await user.pointer({ keys: '[/MouseLeft]', target: document.body });
+    expect(onSelect).not.toHaveBeenCalled();
+    await user.click(remove);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith('second', false);
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
   it('shows full prose by default and enters edit mode by keyboard without Agent/User labels', () => {

@@ -179,6 +179,15 @@ try {
     await card('q1').screenshot({ animations: 'disabled', path: path.join(output, `earlier-${theme}-${width}.png`) });
     await locked.screenshot({ animations: 'disabled', path: path.join(output, `locked-${theme}-${width}.png`) });
     assert.equal(await tab.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, 'No sideways scroll');
+
+    // Blurring a tall editor shortens the card. Remove must stay under the pointer until the click.
+    await comment.click();
+    const editor = card('q1').getByRole('textbox');
+    await editor.fill('Keep this edit.\n\n\n\n');
+    await locked.getByTestId('ce-session-interview-draft-remove').click();
+    assert.equal(await locked.count(), 0, 'One click removes the second draft while editing the first');
+    assert.equal(await comment.innerText(), 'Keep this edit.');
+    assert.equal(await card('q3').count(), 1);
     assert.deepEqual(failures, []);
     const low = results.reduce((min, entry) => (entry.ratio < min.ratio ? entry : min));
     for (const entry of results) assert(entry.ratio >= MIN_CONTRAST, `${theme} ${width} ${entry.name}: ${entry.ratio}:1`);
