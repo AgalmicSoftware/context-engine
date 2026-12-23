@@ -399,13 +399,16 @@ it('preserves the original timestamp for a Google return after restoring and edi
   expect(JSON.parse(kept(`account:${alice}`)!).savedAt).toBe(firstKept);
 });
 
-it('clears the account’s kept review on discard after signing out', async () => {
+it('hides a fresh account review on sign-out and leaves it intact for that account', async () => {
   const view = await startReview();
   view.rerender(modal({ account: '', loginComplete: false }, prefillPacket));
-  fireEvent.click(screen.getByRole('button', { name: 'Discard interview' }));
-  const confirmation = await screen.findByRole('dialog', { name: 'Discard this interview?' });
-  fireEvent.click(within(confirmation).getByRole('button', { name: 'Discard interview' }));
-  await waitFor(() => expect(kept(`account:${alice}`)).toBeNull());
+  expect(screen.queryByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW)).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Discard interview' })).not.toBeInTheDocument();
+  expect(kept(`account:${alice}`)).toContain('Disagree');
+  expect(kept('browser')).toBeNull();
+  view.rerender(modal());
+  await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
+  expect(answer('b1')).toHaveValue('Disagree');
 });
 
 it('takes a restored review that moved to an account off the screen when that account signs out', async () => {

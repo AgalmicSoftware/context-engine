@@ -1896,7 +1896,7 @@ describe('SessionVoiceModeModal', () => {
     expect(answered).not.toContain('EVIDENCE-q2');
   });
 
-  it('does not apply signed-in drafts after the hydrated account changes', async () => {
+  it('hides and never applies signed-in drafts when the account changes during hydration', async () => {
     mockedMapInterviewEvidenceToResponses.mockResolvedValue([
       { questionId: 'q1', answer: 'Original prediction', evidence: 'Related memory', confidence: 0.81 },
     ]);
@@ -1935,9 +1935,9 @@ describe('SessionVoiceModeModal', () => {
       />,
     );
 
-    await waitFor(() =>
-      expect(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_STATUS)).toHaveTextContent('Review drafts'),
-    );
+    await waitFor(() => expect(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_STATUS)).toHaveTextContent('Ready'));
+    expect(screen.queryByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW)).not.toBeInTheDocument();
+    expect(screen.queryByText('Original prediction')).not.toBeInTheDocument();
     expect(baseProps.onApplyAnswer).not.toHaveBeenCalled();
     expect(baseProps.onSubmitResponses).not.toHaveBeenCalled();
   });

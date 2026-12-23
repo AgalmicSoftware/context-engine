@@ -1494,6 +1494,24 @@ const runPileComponentDidUpdate = (engine: PileViewModeEngine, prevProps: PileIn
   const providerChanged = prevProps.provider !== engine.props.provider;
   const previousEffectiveSlug = resolveEffectiveSlug(prevProps);
   const nextEffectiveSlug = resolveEffectiveSlug(engine.props);
+  // A claim may be waiting for saved answers before the review starts. Never
+  // carry it or a link's answers across sign-out or an account change.
+  if (
+    prevProps.loginComplete &&
+    prevProps.account &&
+    (accountChanged || !engine.props.loginComplete) &&
+    (engine.state.interviewClaim || engine.state.interviewClaimFrame || engine.state.interviewPrefillPacket)
+  ) {
+    if (engine.state.interviewClaim && readHeldClaim(previousEffectiveSlug)) releaseHeldClaim();
+    engine.setState({
+      interviewClaim: null,
+      interviewClaimFrame: null,
+      interviewPrefillPacket: null,
+      interviewPrefillError: '',
+      interviewPrefillNotice: '',
+      interviewProgressContext: '',
+    });
+  }
   const previousWorkerTarget = resolveSurveyToolWorkerTargetSignature({
     sessionConfig: prevProps.sessionConfig,
     sessionSlug: previousEffectiveSlug,
