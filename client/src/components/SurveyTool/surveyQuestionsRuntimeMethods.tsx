@@ -827,7 +827,8 @@ export const createSurveyQuestionsRuntimeMethods = (
   const runDefaultComponentDidUpdate = async (prevProps: SurveyQuestionsProps, prevState: SurveyQuestionsState) => {
     const workerTargetChanged =
       resolveWorkerTargetForProps(prevProps).key !== resolveWorkerTargetForProps(propsRef.current).key;
-    if (prevProps.account !== propsRef.current.account || workerTargetChanged) {
+    const ownerChanged = prevProps.account !== propsRef.current.account || workerTargetChanged;
+    if (ownerChanged) {
       delete inst._submitOperationId;
       delete inst._submitOperationContextKey;
       delete inst._submitOperationTimestamp;
@@ -1036,7 +1037,8 @@ export const createSurveyQuestionsRuntimeMethods = (
         },
       });
 
-      if (identityChanged && !workerTargetChanged) {
+      // A simultaneous refresh must not let the dirty-edit guard skip the account reset below.
+      if (identityChanged && !ownerChanged) {
         // Reset submissionComplete when switching questions so fetch logic isn't blocked
         setState(
           buildResponseLoadingResetState(
@@ -1045,7 +1047,7 @@ export const createSurveyQuestionsRuntimeMethods = (
         );
         await fetchSingleQuestionData(); // merge-safe
       } else if (
-        !workerTargetChanged &&
+        !ownerChanged &&
         (cacheTick || groupContextChanged || retryMaskedOnReadiness || shouldRetrySingleQuestionBootstrap)
       ) {
         // Don’t rebuild while user has pending edits; keeps “Submit (X)” stable
@@ -1060,7 +1062,7 @@ export const createSurveyQuestionsRuntimeMethods = (
         ); // merge-safe
       }
 
-      if (propsRef.current.account !== prevProps.account || workerTargetChanged) {
+      if (ownerChanged) {
         // Clear live form state before fetching for new account.
         // We use a callback to ensure rehydration happens on the reset (empty) state,
         // followed by the fetch which merges on-chain data into the draft.
