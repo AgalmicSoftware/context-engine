@@ -24,6 +24,7 @@ import PileQuestionActionMenu from './PileQuestionActionMenu';
 import SavedAnswersFailedNotice from './SavedAnswersFailedNotice';
 import { SubmitCountLabel } from './SubmitCountLabel';
 import { submittingLabel } from './surveyToolDraftState';
+import { usePileCardTop } from './usePileCardTop';
 import styles from './SurveyTool.module.scss';
 import { E2E_TESTIDS } from '../../utilities/e2eTestIds.js';
 import { readGroupReadHeader } from '../../utilities/worker/workerGroupReadProof';
@@ -714,30 +715,7 @@ const PileInteractionUnit = ({
   className: string;
   children: React.ReactNode;
 }): React.ReactElement => {
-  const unitRef = React.useRef<HTMLDivElement>(null);
-  React.useLayoutEffect(() => {
-    const unit = unitRef.current;
-    if (!unit || typeof ResizeObserver === 'undefined') return undefined;
-    // The card's own top, so a notice above it inside the unit (saved answers that failed to load) counts too.
-    const readTop = () => {
-      const card = unit.querySelector(`:scope > .${styles.pileCardContainer}`) || unit;
-      return `${Math.round(card.getBoundingClientRect().top + window.scrollY)}px`;
-    };
-    let frame = 0;
-    unit.style.setProperty('--pile-card-top', readTop());
-    const observer = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const top = readTop();
-        if (unit.style.getPropertyValue('--pile-card-top') !== top) unit.style.setProperty('--pile-card-top', top);
-      });
-    });
-    observer.observe(document.body);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-    };
-  }, []);
+  const unitRef = usePileCardTop(styles.pileCardContainer);
   return (
     <div ref={unitRef} className={className}>
       {children}

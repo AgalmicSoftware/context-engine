@@ -163,6 +163,41 @@ async function manualEntry(browser, viewport, refused) {
   }
 }
 
+// Keep a finger over Context while each of the two sections above it arrives.
+async function openDuringLoad(page, href) {
+  async function hold(pattern) {
+    let release;
+    const ready = new Promise(resolve => { release = resolve; });
+    await page.route(pattern, async route => {
+      await ready;
+      await route.continue();
+    });
+    return { requested: page.waitForRequest(pattern), release };
+  }
+  const groups = await hold(/\/GroupsSection(?:-[^/]+\.js|\.tsx)(?:\?.*)?$/);
+  const questions = await hold(/\/SurveyPage(?:-[^/]+\.js|\.tsx)(?:\?.*)?$/);
+  try {
+    await Promise.all([groups.requested, questions.requested, page.goto(href, { waitUntil: 'domcontentloaded' })]);
+    const toggle = page.getByTestId('ce-demo-documents-toggle');
+    await toggle.scrollIntoViewIfNeeded();
+    const initialBox = await toggle.boundingBox();
+    assert(initialBox);
+    const check = async () => {
+      const stillUnderFinger = await toggle.evaluate((button, { x, y, width, height }) =>
+        button.contains(document.elementFromPoint(x + width / 2, y + height / 2)), initialBox);
+      assert(stillUnderFinger, 'Context must remain clickable at the original tap point');
+    };
+    await check();
+    groups.release();
+    await page.getByTestId('ce-session-groups-toggle').waitFor();
+    await check();
+    return check;
+  } finally {
+    groups.release();
+    questions.release();
+  }
+}
+
 async function visit(browser, viewport) {
   const password = randomBytes(18).toString('hex');
   const { session, original } = await prepare(password);
@@ -222,10 +257,13 @@ async function visit(browser, viewport) {
       await route.continue();
     }, { times: 1 });
   }
-  await before.page.goto(invite.href);
+  let checkContext;
+  if (!registered && viewport.width < 768) checkContext = await openDuringLoad(before.page, invite.href);
+  else await before.page.goto(invite.href);
   assert.equal((await (await listing).json()).items.length, 0);
   const notice = before.page.getByText(/Sign in to join the group and check again/);
   await notice.waitFor({ timeout: 6500 });
+  await checkContext?.();
   const inset = await notice.evaluate((node) => {
     const text = document.createRange();
     text.selectNodeContents(node);

@@ -16,6 +16,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 
 import LazyFallback from '../Shared/LazyFallback';
+import { usePileCardTop } from '../SurveyTool/usePileCardTop';
 import { formatPolisReportSessionInfo } from '../PolisReport/polisReportSessionInfo';
 import { hasSessionContext, normalizeSessionContext, type SessionContext } from '@ce-shared/sessionContext.mjs';
 import { lazyWithRetry } from '../../utilities/ui/lazyImportRetry.js';
@@ -28,6 +29,7 @@ import type { DebateAtlasBuild } from '../../domains/debateAtlas/debateAtlasType
 import type { RiskMatrixBuild } from '../../domains/riskMatrix/riskMatrixTypes';
 import styles from './OnePageSession.module.scss';
 import WorkerGroupsLoading from './WorkerGroupsLoading';
+import { SESSION_GROUPS_SECTION_ID } from './sessionSectionIds';
 import OnePageSessionAutoMintAlerts, { type OnePageSessionAutoMintAlertsProps } from './OnePageSessionAutoMintAlerts';
 import SessionContextSources from './SessionContextSources';
 import SessionAgentUseOption from './SessionAgentUseOption';
@@ -39,6 +41,15 @@ import { sessionAgentSettingOf } from '@ce-shared/sessionAgent.mjs';
 import { tr } from '../../utilities/i18n/translate';
 import { trRich } from '../../utilities/i18n/translateRich';
 import { signInToLoadAnswers } from '../../utilities/worker/signInToLoadAnswers';
+
+function LoadingQuestionCard() {
+  const cardRef = usePileCardTop();
+  return (
+    <div className={styles.loadingQuestionCard} ref={cardRef}>
+      <LazyFallback label={tr('Loading...')} minHeight="var(--loading-card-space)" />
+    </div>
+  );
+}
 
 const SurveyPage = React.lazy(() => import('../SurveyTool/SurveyPage'));
 const MemoSurveyPage = React.memo((props: Record<string, unknown>) => <SurveyPage {...props} />);
@@ -656,7 +667,7 @@ export default function OnePageSessionStandardShell({
             </div>
           </div>
         ) : (
-          <Suspense fallback={<LazyFallback label={tr('Loading...')} minHeight="20vh" />}>
+          <Suspense fallback={<LoadingQuestionCard />}>
             <MemoSurveyPage
               onViewSessionResults={onViewSessionResults}
               onViewSessionGroups={onViewSessionGroups}
@@ -760,40 +771,45 @@ export default function OnePageSessionStandardShell({
       )}
 
       <div className={sectionsGridClassName}>
-        <Suspense fallback={<WorkerGroupsLoading />}>
-          <OnePageSessionGroupsSection
-            sectionRef={groupsSectionRef}
-            requestedGroupId={requestedGroupId}
-            onRequestedGroupHandled={onRequestedGroupHandled}
-            account={account}
-            autoMintingMode={autoMintingMode}
-            blockLimits={blockLimits}
-            contracts={contracts}
-            defaultFeaturedSBTs={defaultFeaturedSBTs}
-            defaultSbtTags={defaultSbtTags}
-            embeddedGroupsSessionConfig={embeddedGroupsSessionConfig}
-            embeddedGroupsSessionSlug={embeddedGroupsSessionSlug}
-            ensureLightSbtDiscovery={ensureLightSbtDiscovery}
-            ensureLightSbtUniverse={ensureLightSbtUniverse}
-            isSBTCacheReady={isSBTCacheReady}
-            loginComplete={loginComplete}
-            network={network}
-            networkChainId={networkChainId}
-            provider={provider}
-            refreshSbtData={refreshSbtData}
-            resolvedSessionConfig={resolvedSessionConfig}
-            sbtRealtimeCoverageBySlug={sbtRealtimeCoverageBySlug}
-            sbtScanProgressBySlug={sbtScanProgressBySlug}
-            sessionInfo={sessionInfo}
-            sessionName={sessionName}
-            showEmbeddedCreateGroup={showEmbeddedCreateGroup}
-            showGroups={showGroups}
-            toggleLoginModal={toggleLoginModal}
-            onGroupsViewAll={onGroupsViewAll}
-            onToggleEmbeddedCreateGroup={onToggleEmbeddedCreateGroup}
-            onToggleGroups={onToggleGroups}
-          />
-        </Suspense>
+        <div
+          ref={groupsSectionRef}
+          id={SESSION_GROUPS_SECTION_ID}
+          className={`${styles.sectionContainer} ${styles.groupsSection} ${showGroups ? styles.sectionExpanded : ''}`}
+        >
+          <Suspense fallback={<WorkerGroupsLoading />}>
+            <OnePageSessionGroupsSection
+              requestedGroupId={requestedGroupId}
+              onRequestedGroupHandled={onRequestedGroupHandled}
+              account={account}
+              autoMintingMode={autoMintingMode}
+              blockLimits={blockLimits}
+              contracts={contracts}
+              defaultFeaturedSBTs={defaultFeaturedSBTs}
+              defaultSbtTags={defaultSbtTags}
+              embeddedGroupsSessionConfig={embeddedGroupsSessionConfig}
+              embeddedGroupsSessionSlug={embeddedGroupsSessionSlug}
+              ensureLightSbtDiscovery={ensureLightSbtDiscovery}
+              ensureLightSbtUniverse={ensureLightSbtUniverse}
+              isSBTCacheReady={isSBTCacheReady}
+              loginComplete={loginComplete}
+              network={network}
+              networkChainId={networkChainId}
+              provider={provider}
+              refreshSbtData={refreshSbtData}
+              resolvedSessionConfig={resolvedSessionConfig}
+              sbtRealtimeCoverageBySlug={sbtRealtimeCoverageBySlug}
+              sbtScanProgressBySlug={sbtScanProgressBySlug}
+              sessionInfo={sessionInfo}
+              sessionName={sessionName}
+              showEmbeddedCreateGroup={showEmbeddedCreateGroup}
+              showGroups={showGroups}
+              toggleLoginModal={toggleLoginModal}
+              onGroupsViewAll={onGroupsViewAll}
+              onToggleEmbeddedCreateGroup={onToggleEmbeddedCreateGroup}
+              onToggleGroups={onToggleGroups}
+            />
+          </Suspense>
+        </div>
 
         {showContextSection && (
           <div

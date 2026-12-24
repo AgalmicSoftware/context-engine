@@ -19,7 +19,6 @@ import {
   resolveGroupCreationPolicy,
 } from '../../utilities/session/groupCreationPolicy';
 import styles from './OnePageSession.module.scss';
-import { SESSION_GROUPS_SECTION_ID } from './sessionSectionIds';
 import WorkerGroupsLoading from './WorkerGroupsLoading';
 import WorkerSessionGroupsPanel from './WorkerSessionGroupsPanel';
 import LinkedWorkerGroup, { type LinkedWorkerGroupReference } from './LinkedWorkerGroup';
@@ -29,7 +28,6 @@ import { tr } from '../../utilities/i18n/translate';
 const SBTsPage = lazyWithRetry(() => import('../SBTs/SBTsPage'));
 
 export type GroupsSectionProps = {
-  sectionRef?: React.Ref<HTMLDivElement>;
   requestedGroupId?: string;
   onRequestedGroupHandled?: () => void;
   account: unknown;
@@ -108,7 +106,6 @@ const readConfiguredOnChainConditions = (sessionConfig: unknown): ConfiguredOnCh
 };
 
 const OnePageSessionGroupsSection = ({
-  sectionRef,
   requestedGroupId = '',
   onRequestedGroupHandled,
   account,
@@ -177,11 +174,7 @@ const OnePageSessionGroupsSection = ({
     (usesWorkerNativeGroups && (participantGroupCreationEnabled || canAttemptWorkerGroupCreate));
 
   return (
-    <div
-      ref={sectionRef}
-      id={SESSION_GROUPS_SECTION_ID}
-      className={`${styles.sectionContainer} ${showGroups ? styles.sectionExpanded : ''}`}
-    >
+    <>
       <div
         className={`${styles.sectionHeaderRow} ${styles.groupsHeaderRow} ${usesWorkerNativeGroups ? styles.workerGroupsHeaderRow : ''}`}
       >
@@ -354,7 +347,7 @@ const OnePageSessionGroupsSection = ({
           )}
         </div>
       ) : null}
-    </div>
+    </>
   );
 };
 
