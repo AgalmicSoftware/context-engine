@@ -13,6 +13,7 @@ import {
 import {
   autoJoinIntentKey,
   clearPendingAutoJoin,
+  isAutoJoinRoutePending,
   loadAutoJoinSessionConfig,
   readAutoJoinLink,
   readPendingAutoJoin,
@@ -31,7 +32,7 @@ import {
   REFUSED_WORKER_GROUP_JOIN_MESSAGE,
   workerGroupJoinErrorMessage,
 } from '../../domains/worker/workerGroupBusy';
-import { workerOffersGroupJoinChoices } from '@ce-shared/workerGroupJoin.mjs';
+import { parseGroupInviteToken, workerOffersGroupJoinChoices } from '@ce-shared/workerGroupJoin.mjs';
 import { isKnownPrivateSession } from '../../utilities/worker/workerGroupReadProof';
 import WorkerGroupAutoJoinNotice from './WorkerGroupAutoJoinNotice';
 import WorkerGroupCodeField, { WORKER_GROUP_INVITE_NEEDED } from './WorkerGroupCodeField';
@@ -420,7 +421,7 @@ export default function WorkerGroupAutoJoin(props: Props) {
     : '';
   const configRef = useRef(props.sessionConfig);
   configRef.current = props.sessionConfig;
-  const [intent, setIntent] = useState(readPendingAutoJoin);
+  const [intent, setIntent] = useState<WorkerGroupAutoJoinIntent | null>(null);
   const intentKey = intent ? autoJoinIntentKey(intent) : '';
   const consumedKey = useRef('');
   const onConsumed = useCallback(() => {
@@ -436,11 +437,12 @@ export default function WorkerGroupAutoJoin(props: Props) {
       resolveWorkerGroupAutoJoinContext(configRef.current, props.sessionSlug),
     );
     removeGroupInviteFromAddress();
-    if (!incoming) return;
+    // The host captures a fresh link in its layout effect. Reading during render
+    // can pin the previous password over the one just opened in this tab.
+    const pending = readPendingAutoJoin();
     setIntent((current) => {
-      // The host saves a link's invite in a layout effect that a hidden first render can delay past this
-      // component's first read of the tab, so compare with what the tab holds now, not with nothing.
-      const previous = current ?? readPendingAutoJoin();
+      const previous = pending ?? current;
+      if (!incoming) return previous;
       if (
         previous &&
         consumedKey.current !== autoJoinIntentKey(previous) &&
@@ -455,8 +457,23 @@ export default function WorkerGroupAutoJoin(props: Props) {
     });
   }, [location, contextKey, props.sessionSlug]);
 
+  // Let the page load this guest's session. Pin the identity as soon as its
+  // shell arrives, but wait for the proof before asking for the group list.
+  const shell = (props.sessionConfig as { privateSession?: unknown } | null)?.privateSession;
+  const guest =
+    !props.account && intent?.token && parseGroupInviteToken(intent.token)?.kind === 'password' ? intent : null;
+  const waitingForSession = !!guest && isAutoJoinRoutePending(location, currentContext, guest);
+  // The URL may change one render before the current session does.
+  const waitingForProof = !!(
+    guest &&
+    shell &&
+    currentContext &&
+    currentContext.sessionSlug === guest.sessionSlug &&
+    new URL(currentContext.workerUrl).origin === guest.workerOrigin
+  );
+
   useEffect(() => {
-    if (!intent) return undefined;
+    if (!intent || waitingForSession) return undefined;
     const controller = new AbortController();
     setError('');
     const accept = (config: unknown) => {
@@ -478,8 +495,10 @@ export default function WorkerGroupAutoJoin(props: Props) {
           stored?.sessionSlug === intent.sessionSlug &&
           stored.groupId === intent.groupId &&
           !stored.token;
-        savePendingAutoJoin({ ...(dropped ? withoutToken : intent), sessionId: context.sessionId });
-        setResolved({ key: intentKey, config, context });
+        const pinned = { ...(dropped ? withoutToken : intent), sessionId: context.sessionId };
+        savePendingAutoJoin(pinned);
+        if (dropped || !intent.sessionId) setIntent(pinned);
+        if (!waitingForProof) setResolved({ key: intentKey, config, context });
       }
     };
     const context = resolveWorkerGroupAutoJoinContext(configRef.current, intent.sessionSlug);
@@ -499,10 +518,11 @@ export default function WorkerGroupAutoJoin(props: Props) {
     return () => controller.abort();
     // An invitation owns its config independently of the currently viewed route.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [intentKey, retry]);
+  }, [intentKey, retry, waitingForSession, waitingForProof]);
 
   if (!intent) return null;
-  if (resolved?.key === intentKey)
+  const waiting = waitingForSession || waitingForProof;
+  if (!waiting && resolved?.key === intentKey)
     return (
       <AutoJoinIntent
         key={intentKey}
@@ -516,8 +536,11 @@ export default function WorkerGroupAutoJoin(props: Props) {
     );
   return (
     <WorkerGroupAutoJoinNotice
-      groupLabel={intent.groupId}
-      message={error || tr('Preparing your group invitation…')}
+      groupLabel={waiting ? undefined : intent.groupId}
+      message={
+        error ||
+        (waitingForProof && shell === 'invite_invalid' ? tr('Invite link') : tr('Preparing your group invitation…'))
+      }
       isError={!!error}
     >
       {error ? (

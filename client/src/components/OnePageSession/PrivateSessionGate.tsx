@@ -4,13 +4,19 @@ import { readBlockedStorage } from '../../storageFallback';
 
 import {
   followPastedPrivateInvite,
+  forgetRefusedPrivateInvite,
   keepPrivateSessionProof,
   readHeldPrivateInvite,
   readPastedPrivateInvite,
   replaceRefusedPrivateProof,
   type PrivateInvite,
 } from '../../domains/worker/privateSessionAccess';
-import type { PrivateSessionShell } from '../../utilities/session/sessionWorkerDiscovery';
+import { readAutoJoinLink, savePendingAutoJoin } from '../../domains/worker/workerGroupAutoJoinIntent';
+import WorkerCanonicalSessionBootstrapBoundary from '../Sessions/WorkerCanonicalSessionBootstrapBoundary';
+import type {
+  PrivateSessionShell,
+  WorkerCanonicalSessionBootstrap,
+} from '../../utilities/session/sessionWorkerDiscovery';
 import { heldSessionToken } from '../../utilities/worker/workerAuthTokenCache';
 import { subscribeWorkerGroupsChanged, takeWorkerGroupsChange } from '../../utilities/worker/workerGroupChangeEvents';
 import { SetupField } from '../Sessions/setup/SetupPrimitives';
@@ -28,6 +34,8 @@ export type PrivateSessionGateProps = {
   account: unknown;
   provider?: unknown;
   toggleLoginModal?: unknown;
+  /** A guest can reopen the session with its read proof without restarting the whole page. */
+  onInviteResolved?: (bootstrap: WorkerCanonicalSessionBootstrap) => void;
   /** Reads the session again; the page reloads by default. */
   reread?: () => void;
 };
@@ -135,6 +143,7 @@ function PrivateSessionGateRuntime({
   account,
   provider,
   toggleLoginModal,
+  onInviteResolved,
   reread = () => window.location.reload(),
 }: PrivateSessionGateProps & {
   target: string;
@@ -148,6 +157,7 @@ function PrivateSessionGateRuntime({
   // An automatic reload would discard what the visitor has yet to open.
   const [arrivedWithDraft] = useState(() => !!pasted.trim());
   const [pasteError, setPasteError] = useState('');
+  const [checkingInvite, setCheckingInvite] = useState(false);
   const rereadRef = useRef(reread);
   rereadRef.current = reread;
   const signedIn = !!String(account || '').trim();
@@ -164,12 +174,19 @@ function PrivateSessionGateRuntime({
     [target],
   );
 
+  // Only a page reload needs the cross-navigation guard. A visitor may leave and
+  // return during an in-place check, which is cancelled when the gate unmounts.
+  const checkProof = (header: string) => {
+    if (!signedIn && onInviteResolved) setCheckingInvite(true);
+    else readAgain(proofReason(header), 'unkept');
+  };
+
   const open = async (invite: PrivateInvite) => {
     const check = ++checkedFor.current;
     setPhase('opening');
     try {
       const header = await keepPrivateSessionProof({ ...session, ...invite });
-      if (check === checkedFor.current) readAgain(proofReason(header), 'unkept');
+      if (check === checkedFor.current) checkProof(header);
     } catch (failure) {
       if (check !== checkedFor.current) return;
       const message = failure instanceof Error ? failure.message : '';
@@ -210,13 +227,19 @@ function PrivateSessionGateRuntime({
   useEffect(() => {
     const check = checkedFor.current;
     if (!arrivedWithDraft) {
+      // A short link's Worker is known only now. Bind its password to the
+      // verified session even if the optional group banner is still loading.
+      if (onInviteResolved) {
+        const incoming = readAutoJoinLink(window.location.href, session);
+        if (incoming?.sessionId && incoming.token) savePendingAutoJoin(incoming);
+      }
       if (shell === 'invite_invalid') {
         // Clear the refused proof first. A newer link takes precedence over retrying a fresh sign-in.
         setPhase('opening');
         void replaceRefusedPrivateProof(session)
           .then((header) => {
             if (check !== checkedFor.current) return;
-            if (header) readAgain(proofReason(header), 'unkept');
+            if (header) checkProof(header);
             else if (signedInHere && !readSignedIn) void signInAndRead(false);
             else setPhase('invalid');
           })
@@ -245,6 +268,31 @@ function PrivateSessionGateRuntime({
     joined();
     return subscribeWorkerGroupsChanged(joined);
   }, [sessionSlug, sessionId, signedIn, pasted, readAgain]);
+
+  const finishInviteCheck = useCallback(
+    (result: WorkerCanonicalSessionBootstrap) => {
+      if (result.config.privateSession === shell) {
+        // Reopening to the same locked state must not retry forever.
+        setCheckingInvite(false);
+        if (shell === 'invite_invalid') forgetRefusedPrivateInvite({ sessionSlug, workerUrl });
+        setPhase(shell === 'invite_invalid' ? 'invalid' : 'unkept');
+        return;
+      }
+      onInviteResolved?.(result);
+    },
+    [onInviteResolved, sessionSlug, shell, workerUrl],
+  );
+
+  if (checkingInvite) {
+    return (
+      <WorkerCanonicalSessionBootstrapBoundary
+        sessionSlug={sessionSlug}
+        workerQueryValue={workerUrl}
+        expectedSessionId={sessionId}
+        onResolved={finishInviteCheck}
+      />
+    );
+  }
 
   const submit = () => {
     setPasteError('');

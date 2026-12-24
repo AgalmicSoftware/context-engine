@@ -29,9 +29,10 @@ const sameOrigin = (a: string, b: string) => {
 };
 
 /** The group password this tab holds for the session, from its invite link; null without one. */
-export const readHeldPrivateInvite = ({ sessionSlug, workerUrl }: Omit<Session, 'sessionId'>): PrivateInvite | null => {
+export const readHeldPrivateInvite = ({ sessionSlug, sessionId, workerUrl }: Session): PrivateInvite | null => {
   const intent = readPendingAutoJoin();
   if (!intent?.token || intent.sessionSlug !== sessionSlug || !sameOrigin(intent.workerOrigin, workerUrl)) return null;
+  if (intent.sessionId && intent.sessionId.toLowerCase() !== sessionId.toLowerCase()) return null;
   return parseGroupInviteToken(intent.token)?.kind === 'password'
     ? { groupId: intent.groupId, token: intent.token }
     : null;

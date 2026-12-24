@@ -111,7 +111,10 @@ export const removeGroupInviteFromAddress = () => {
     `${pathname}${search}${rest.length ? `#${rest.join('&')}` : ''}`,
   );
 };
-type Context = ReturnType<typeof resolveWorkerGroupAutoJoinContext>;
+type Context = Pick<
+  NonNullable<ReturnType<typeof resolveWorkerGroupAutoJoinContext>>,
+  'sessionSlug' | 'sessionId' | 'workerUrl'
+> | null;
 
 export const autoJoinIntentKey = (intent: WorkerGroupAutoJoinIntent) =>
   `${intent.workerOrigin}:${intent.sessionSlug}:${intent.groupId}:${intent.createdAt}`;
@@ -244,6 +247,16 @@ export const readAutoJoinLink = (path: string, context: Context): WorkerGroupAut
   } catch {
     return null;
   }
+};
+
+export const isAutoJoinRoutePending = (path: string, context: Context, intent: WorkerGroupAutoJoinIntent) => {
+  const target = readLinkTarget(path);
+  if (!target || target.sessionSlug !== intent.sessionSlug || target.groupId !== intent.groupId) return false;
+  // A short link has no Worker until the directory resolves it. A password
+  // remembered by the tab must not start a competing lookup at the old Worker.
+  if (!target.url.searchParams.has('worker')) return context?.sessionSlug !== target.sessionSlug;
+  const link = readAutoJoinLink(path, context);
+  return link?.workerOrigin === intent.workerOrigin && !link.sessionId;
 };
 
 export const loadAutoJoinSessionConfig = async (intent: WorkerGroupAutoJoinIntent, signal: AbortSignal) => {

@@ -2600,6 +2600,10 @@ group, a member or a password refuses on the next request.
   asks the group's coordinator whether it is that `group_password` group's
   current signer. A read spends nothing and cannot be used to join. A one-use
   code makes no read invite: its holder joins first.
+  When a signed-out visitor opens a password link, the session page uses the
+  session ID from the first lookup to make the proof. It requests the session
+  again from the same Worker with that proof, without reloading the page.
+  Reading the session does not sign the visitor in or join the group.
 - **Who is refused, and how.** The shell, for `GET /session-config`: `ok`,
   `sessionSlug`, `privateSession` (`invite_required` or `invite_invalid`),
   `signedIn` (whether a bearer sent with the request counted, so a client whose
