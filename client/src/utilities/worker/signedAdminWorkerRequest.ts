@@ -66,7 +66,8 @@ export const normalizeAdminWorkerFetchError = ({
   const detail = toStr(responseError).trim();
   const detailLower = detail.toLowerCase();
   if (
-    (Number(responseStatus || 0) === 403 && detailLower.includes('origin')) ||
+    // The word itself: a refused backup asks for the "original" archive.
+    (Number(responseStatus || 0) === 403 && /\borigin\b/.test(detailLower)) ||
     detailLower.includes('origin not allowed')
   ) {
     // i18n-ignore: mirrors the Worker's refusal text, which this file matches
