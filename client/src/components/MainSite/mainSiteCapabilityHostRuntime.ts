@@ -1,12 +1,26 @@
 import { getDemoSessionConfigBySlug, normalizeSessionSlug } from '../../domains/sessions/sessionConfig.js';
 import type { MainSiteSessionConfigLike } from '../../utilities/session/mainSiteSessionConfig.js';
 import { resolveSessionCapabilityProjection } from '../../utilities/session/sessionCapabilityProjection';
+import { subscribeWorkerSessionToken } from '../../utilities/worker/workerAuth';
+import { heldSessionToken } from '../../utilities/worker/workerAuthTokenCache';
 import { getChainById } from '../../variables/chains.js';
 import type { SessionConfigLike } from '../shellTypes';
 import type { AppShell } from './AppShell';
 import { initializeMainSiteWorkerCanonicalCaches } from './mainSiteWorkerCanonicalCacheRuntime.js';
 import { mergeMainSiteSessionDisplayConfig } from './routeSessionResolution.js';
 import { getWorkerCanonicalRouteController } from './workerCanonicalRouteController.js';
+
+// Every new session read resets the same readiness flags and clears prior non-fatal errors.
+export const EMPTY_CACHE_READINESS = {
+  isSBTCacheReady: false,
+  isSurveyCacheReady: false,
+  isQuestionCacheReady: false,
+  isResponsesCacheReady: false,
+  isAllCachesReady: false,
+  cacheHasLoaded: false,
+  surveyCacheInitializationError: false,
+  questionCacheInitializationError: false,
+};
 
 type LogError = (message: string, error: unknown) => void;
 
@@ -79,16 +93,7 @@ export const initializeMainSiteWorkerCanonicalCachesForGroup = async (
   const cacheReinitRunToken = host.startCacheReinitRun();
   const isCurrent = () => host.isCacheReinitRunActive(cacheReinitRunToken);
   if (resetReadiness) {
-    host.setReadinessStateIfChanged({
-      isSBTCacheReady: false,
-      isSurveyCacheReady: false,
-      isQuestionCacheReady: false,
-      isResponsesCacheReady: false,
-      isAllCachesReady: false,
-      cacheHasLoaded: false,
-      surveyCacheInitializationError: false,
-      questionCacheInitializationError: false,
-    });
+    host.setReadinessStateIfChanged(EMPTY_CACHE_READINESS);
   }
 
   try {
@@ -114,6 +119,17 @@ export const initializeMainSiteWorkerCanonicalCachesForGroup = async (
         },
         host.checkAllCachesReady,
       );
+      // A login retry can succeed after this load has failed. Only resume for the same Worker.
+      const worker = sessionConfig?.corsWorkerUrl;
+      const before = heldSessionToken(worker, cacheSlug);
+      const stop = subscribeWorkerSessionToken(() => {
+        const token = heldSessionToken(worker, cacheSlug);
+        if (!token || token === before) return;
+        stop();
+        if (isCurrent())
+          void initializeMainSiteWorkerCanonicalCachesForGroup(host, slug, { resetReadiness: true }, logError);
+      });
+      host.stopFailedCacheRetry = stop;
     }
   }
   return true;
