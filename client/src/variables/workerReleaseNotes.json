@@ -1,5 +1,14 @@
 [
   {
+    "release": "0.10.1",
+    "date": "2026-12-24",
+    "canGoBack": true,
+    "changes": [
+      "The website opens replacement invitations in the same tab and reloads questions after sign-in recovers.",
+      "If an interview submission loses its reply, the website checks saved answers before retrying. These fixes need no Worker update."
+    ]
+  },
+  {
     "release": "0.10.0",
     "date": "2026-12-22",
     "canGoBack": true,
@@ -7,7 +16,8 @@
       "After a verified full backup, update the Worker to request that OpenAI not save new Responses API calls for drafts and file analysis. This does not remove past requests or change provider logging.",
       "The website lets you add a full admin for backups, open Cloudflare to create an edit token and check stored content after updating.",
       "The website keeps signed-in interview drafts until submission or discard and handles brief interruptions. These fixes also work with older Workers."
-    ]
+    ],
+    "commit": "e46d357435ae890506a45779b1ecf85baf9c46f3"
   },
   {
     "release": "0.9.82",

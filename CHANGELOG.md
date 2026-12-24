@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.10.1] - 2026-12-24
+
+- Open private invitations without a reload. Keep the newest invite active when someone opens a replacement link in the same tab.
+- Show Google sign-in on the homepage when enabled. Keep each session’s sign-in choices and reload its questions when sign-in recovers.
+- Retry private interview drafts as a signed-in member. After a lost reply, check saved answers before retrying so edits and sharing choices are preserved.
+- Keep Context in place as questions load. Make Context, Groups and Results accessible by keyboard.
+- Show updated questions in Admin in the same order as the cards. Report a damaged backup when restore fails.
+
 ## [0.10.0] - 2026-12-22
 
 - Add a full session admin from Admins or Hosting. Hosting shows which Cloudflare role and expiry to select for each token.
