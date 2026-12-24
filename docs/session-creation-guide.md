@@ -1307,6 +1307,10 @@ Removing the session restriction does not remove older per-question rules.
 
 - In **Content → Questions → Published questions**, use the pencil and
   **Save wording** for corrections. Existing answers stay on the same question.
+  Check the order after a correction. A revised question can move to the
+  end of **Published questions** and the cards. On Worker 0.10.0 or later,
+  choose **Question order → As the session lists them** for interviews
+  to follow the list. The default asks the newest unanswered questions first.
   Admins can see earlier wording under **History**. If this is the first time
   sharing a correction with invited readers, review the group name and tick
   the sharing box before saving. Start a new question for

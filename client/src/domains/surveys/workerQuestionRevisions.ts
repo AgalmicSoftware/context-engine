@@ -49,7 +49,12 @@ const readQuestionVersions = async (input: WorkerCanonicalMetadataHydrationInput
     if ('hidden' in row) continue;
     const versions = byId.get(row.id);
     if (!versions) byId.set(row.id, [row]);
-    else if (row.uploadAuthority === 'admin') versions.push(row);
+    else if (row.uploadAuthority === 'admin') {
+      // The cards use the winning revision's position. Move its whole history there in Admin too.
+      byId.delete(row.id);
+      versions.push(row);
+      byId.set(row.id, versions);
+    }
   }
   const wording = (row: WorkerCanonicalMetadataRow): Wording => ({
     prompt: readString(row.payload.prompt),
