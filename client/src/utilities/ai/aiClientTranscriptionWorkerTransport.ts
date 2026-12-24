@@ -3,7 +3,7 @@ import { GROUP_TRANSCRIPTION_MODEL } from '../../../../shared/aiDefaults.mjs';
 import { audioFileExtension } from '../audio/audioFileExtension';
 import { normalizeSpeakerTurns, type KnownSpeaker, type SpeakerTranscriptTurn } from '../audio/speakerTranscript';
 import { createNamedAudioFile } from './aiClientAudioTranscription';
-import { fetchWorkerWithAuth } from '../worker/workerAuth.js';
+import { fetchWorkerWithAuth, hasWorkerAccount } from '../worker/workerAuth.js';
 import { shouldFallbackToAuthenticatedFlow } from '../worker/workerAuthFallbackPolicy.js';
 import { defaultStrictAllowDemoFallback } from '../worker/workerSessionResolution.js';
 
@@ -158,7 +158,11 @@ const requestAudioTranscription = async (
   const signInNeeded =
     prompt === false &&
     (resp.status === 401 ||
-      (resp.status === 403 && (await shouldFallbackToAuthenticatedFlow(resp, { fallbackOnGateUnavailable: true }))));
+      (resp.status === 403 &&
+        (await shouldFallbackToAuthenticatedFlow(resp, {
+          fallbackOnGateUnavailable: true,
+          signedIn: hasWorkerAccount(),
+        }))));
   let data: unknown = {};
   try {
     data = await resp.json();

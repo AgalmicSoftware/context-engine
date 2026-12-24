@@ -2366,7 +2366,10 @@ describe('workerAuth fetchWorkerWithAuth', () => {
         reason: 'private_response_owner_required',
       },
     ],
-  ])('signs in for a Cloudflare storage denial that requires a principal (%s)', async (status, denial) => {
+    // A member without the current invite, as after a password change, is admitted by their sign-in.
+    [403, { error: 'This session is private.', reason: 'private_session_invite_required' }],
+    [403, { error: 'This invite link no longer opens this session.', reason: 'private_session_invite_invalid' }],
+  ])('signs in for a denial that requires a principal (%s, %j)', async (status, denial) => {
     fetchRuntime.fetch = jest
       .fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>()
       .mockResolvedValueOnce(jsonResp(status, denial)) // anonymous storage read
