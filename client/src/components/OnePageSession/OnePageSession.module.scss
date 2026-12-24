@@ -221,6 +221,26 @@
   margin: 0 0 24px;
 }
 
+// Keep the controls below the card in place while the question and group modules load.
+.loadingQuestionCard {
+  --loading-card-space: 468px;
+
+  @media (max-width: 768px) {
+    // Match the phone card and controls together, including the card's minimum height.
+    --loading-card-space: max(314px, calc(100vh - var(--pile-card-top, 129px) - 6px));
+    --loading-card-space: max(314px, calc(100svh - var(--pile-card-top, 129px) - 6px));
+  }
+}
+
+.groupsSection > .workerGroupsLoadingState {
+  min-height: 44px;
+  margin: 0;
+
+  svg {
+    font-size: 1.25rem;
+  }
+}
+
 .agentListError {
   color: var(--ce-status-danger-text);
   margin-top: 10px;
@@ -1251,6 +1271,16 @@
   justify-content: center;
   gap: 6px;
   min-width: 0;
+}
+
+// Outranks the themes' own button font.
+.sectionHeader .sectionHeaderText.sectionHeaderButton {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
 
 .sectionExpanded .sectionHeaderText {
@@ -2539,6 +2569,12 @@
   .sectionsGridTwoUp {
     gap: 8px;
     margin-top: 28px;
+  }
+
+  // Keep the row even as Suspense swaps its children. Otherwise WebKit scrolls up mid-tap.
+  .groupsSection:not(.sectionExpanded) {
+    display: grid;
+    grid-template: minmax(44px, auto) / minmax(0, 1fr);
   }
 
   .sectionsGrid .sectionContainer {

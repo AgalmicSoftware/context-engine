@@ -246,4 +246,16 @@ describe('transcription through worker authentication', () => {
       jest.mocked(fetchRuntime.fetch).mock.calls.filter(([url]) => String(url).endsWith('/transcribe')),
     ).toHaveLength(1);
   });
+
+  it.each([true, false])('says what lifts a refused invite in the background (signed in: %s)', async (signedIn) => {
+    const refusal = 'This invite link no longer opens this session.';
+    if (!signedIn) storeGetState.mockReturnValue({ profile: {}, sessionState: {} });
+    fetchRuntime.fetch = jest.fn<ReturnType<FetchFixture>, Parameters<FetchFixture>>(async (url) =>
+      String(url).endsWith('/auth/nonce')
+        ? jsonResponse(200, { nonce: 'fixture-nonce' })
+        : jsonResponse(403, { error: refusal, reason: 'private_session_invite_invalid' }),
+    );
+    await expect(upload({ prompt: false })).rejects.toThrow(signedIn ? SIGN_IN_TO_SEND : refusal);
+    expect(mockSignMessage).not.toHaveBeenCalled();
+  });
 });

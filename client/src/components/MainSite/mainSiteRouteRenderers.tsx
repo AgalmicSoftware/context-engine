@@ -173,6 +173,11 @@ const privateSessionEntry = (
       <InitialRouteBoundary fallback={<LazyFallback label={tr('Loading Session...')} />} resetKey={fullPath}>
         <div data-testid={rootId}>
           <PrivateSessionGate
+            onInviteResolved={
+              rootId === E2E_TESTIDS.PAGE_SESSION_ROOT
+                ? getWorkerCanonicalRouteController(host).handleBootstrapResolved
+                : undefined
+            }
             sessionSlug={normalizeSessionSlug(config.slug || slug)}
             sessionId={resolveWorkerCanonicalSessionIdHex(config)}
             workerUrl={workerOrigin || config.corsWorkerUrl || ''}

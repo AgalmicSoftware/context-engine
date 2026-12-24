@@ -1736,4 +1736,48 @@ describe('published question wording', () => {
     await expect(correctPublishedQuestion(input, question, 'Edited', deps)).rejects.toThrow('refused');
     expect(deps.uploadData).toHaveBeenCalledTimes(1);
   });
+  it('orders published question wordings by each winning admin revision to match participant presentation', async () => {
+    const q1Id = '0x' + '1'.repeat(64);
+    const q2Id = '0x' + '2'.repeat(64);
+    const q3Id = '0x' + '3'.repeat(64);
+    const makeRow = (ref: string, resourceId: string, sec: number, authority = 'admin') => {
+      const item = buildListedItem(ref, 'questions', `2026-08-12T12:00:0${sec}.000Z`);
+      return {
+        ...item,
+        metadata: {
+          ...item.metadata,
+          resourceId,
+          uploadAuthority: authority,
+          encrypted: false,
+          payloadAccessControl: { gate: 'none', encryption: 'none' },
+        },
+      };
+    };
+    const items = [
+      makeRow('cf-q1-v1', q1Id, 1),
+      makeRow('cf-q2-v1', q2Id, 2),
+      makeRow('cf-q3-v1', q3Id, 3),
+      makeRow('cf-q1-v2', q1Id, 4),
+    ];
+    const payloads: Record<string, Record<string, unknown>> = {
+      'cf-q1-v1': { ...initial, id: q1Id, prompt: 'First question?' },
+      'cf-q2-v1': { ...initial, id: q2Id, prompt: 'Second question?' },
+      'cf-q3-v1': { ...initial, id: q3Id, prompt: 'Third question?' },
+      'cf-q1-v2': { ...initial, id: q1Id, prompt: 'First question (clarified)?' },
+    };
+    const deps = {
+      ...setup().deps,
+      listSessionStorageRefsPage: jest.fn(async () => ({ items, listComplete: true, cursor: null })),
+      readSessionStorageBatch: jest.fn(async ({ ids }: { ids: string[] }) => ids.map((k) => payloads[k])),
+    };
+    const published = await loadPublishedQuestionWordings(input, deps);
+    const hydrated = mergeWorkerCanonicalQuestionMetadata(
+      null,
+      (await loadWorkerCanonicalQuestions(input, deps)).rows,
+      resolveWorkerCanonicalCacheIdentity({ sessionConfig: input.sessionConfig, sessionSlug: input.sessionSlug }),
+      input.sessionConfig,
+    ) as { worker: { questions: Record<string, unknown> } };
+    expect(published.map((q) => q.id)).toEqual([q2Id, q3Id, q1Id]);
+    expect(published.map((q) => q.id)).toEqual(Object.keys(hydrated.worker.questions));
+  });
 });

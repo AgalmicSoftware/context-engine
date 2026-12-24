@@ -1,7 +1,7 @@
 import type React from 'react';
 import type { InterviewQuestionControls } from './SessionInterviewDraftCard';
 import type SessionInterviewSuggestions from './SessionInterviewSuggestions';
-import type { InterviewSubmitResult } from './sessionInterviewDraftSubmit';
+import type { CaptureInterviewResponses, InterviewSubmitResult } from './sessionInterviewDraftSubmit';
 import type { InterviewConsentOverrides } from './sessionInterviewConsent';
 import type { InterviewSavedAnswerLoader } from './useInterviewSavedAnswers';
 import type { InterviewDraftResponse, InterviewPrefillPacket, SessionVoiceMode } from './sessionInterview';
@@ -20,7 +20,7 @@ type InterviewDraftApplicationProps = InterviewQuestionControls & {
   onApplyAdditional: (questionId: string, comments: string) => void | Promise<void>;
   onApplyImportance: (questionId: string, importance: number) => void | Promise<void>;
   onApplyConviction: (questionId: string, conviction: number) => void | Promise<void>;
-  onCaptureResponses?: (questionIds: string[]) => () => void | Promise<void>;
+  onCaptureResponses?: CaptureInterviewResponses;
   onRecordProvenance?: (
     drafts: InterviewDraftResponse[],
     source: InterviewPrefillPacket['source'] | null,

@@ -80,6 +80,7 @@ import {
 } from '../../utilities/session/resourceKeys.js';
 import { getWorkerSessionToken, clearAllWorkerSessionTokens } from '../../utilities/worker/workerAuth.js';
 import type { WorkerResourcePresence } from '../../utilities/worker/workerResourcePresence';
+import { stripPublicUrlBasePath } from '../../utilities/ui/publicUrl';
 import { resolveActiveSessionSlug, resolveSessionSlugFromPathname } from '../../utilities/session/sessionNaming.js';
 import { wasUserExplicitlyDisconnected } from '../../utilities/web3/wagmiDisconnectState.js';
 import { notify } from '../../utilities/ui/notify.js';
@@ -1446,8 +1447,15 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
     });
   };
 
+  // First visits land on /about. On either landing page, ALL's background session is not a login choice.
+  isAllSessionsHome = () =>
+    this.props.selectedSessionScope === 'all' &&
+    typeof window !== 'undefined' &&
+    ['/', '/about', '/about/'].includes(stripPublicUrlBasePath(window.location.pathname));
+
   /** The Worker session in view, as its Worker and slug; '' with none in view or for an on-chain session. */
   googleSwitchKey = () => {
+    if (this.isAllSessionsHome()) return '';
     const { agentWorkerUrl, sessionSlug, workerCanonical } = this.getAgentTokenLoginSessionContext();
     return workerCanonical && agentWorkerUrl && sessionSlug ? `${agentWorkerUrl} ${sessionSlug}` : '';
   };
@@ -2757,11 +2765,13 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
 
   getModalDisplay = () => {
     const activeSessionSlug = this.getActiveSessionSlug();
+    const allSessionsHome = this.isAllSessionsHome();
     const googleSwitchKey = this.googleSwitchKey();
     const activeSessionConfig = this.getDisplaySessionConfig(activeSessionSlug);
     const activeSessionCapabilities = this._sessionCapabilityProjectionResolver(activeSessionConfig);
     const hasConcreteActiveSession = !!normalizeSettingsSessionSlug(activeSessionSlug);
     const sessionIdentityUnavailable =
+      !allSessionsHome &&
       hasConcreteActiveSession &&
       (activeSessionCapabilities.source === 'missing' || activeSessionCapabilities.source === 'invalid_profile');
     const isValidatedPasskeyOnlyWorkerSession =
@@ -2798,7 +2808,7 @@ export class LoginAndSettingsModal extends Component<LoginAndSettingsModalProps,
       handleLoginFileBack: this.handleLoginFileBack,
       // Left out where the selected session turned the offer off; with none selected the site alone decides.
       handleGoogleSignIn: googleSignInOffered(
-        this.getDisplaySessionConfig(this.getActiveSessionSlug()),
+        allSessionsHome ? undefined : activeSessionConfig,
         googleSwitchKey ? { keepsChoice: this.state.googleSwitchSession === googleSwitchKey } : null,
       )
         ? this.handleGoogleSignIn

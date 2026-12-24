@@ -379,7 +379,7 @@ const LoginModalDisplayBody = ({
   );
   if (!loginComplete && !loginInProgress) {
     return (
-      <CardBody>
+      <CardBody className={view === '' ? styles.signInBody : undefined}>
         <div className={styles.accountWarningContainer}>
           {sessionIdentityUnavailable || showWalletIdentity || showTestnetOnly ? (
             <div className={styles.accountWarningMessage}>
@@ -410,40 +410,42 @@ const LoginModalDisplayBody = ({
           ) : null}
 
           {view === '' ? (
-            <>
-              <h3 className={styles.signInHeading}>{tr('Choose a sign-in method')}</h3>
-              <div className={styles.signInMethods} data-testid="ce-signin-methods">
-                {handleGoogleSignIn ? (
-                  <MethodCard
-                    testId="ce-google-signin-button"
-                    name={tr('Continue with Google')}
-                    icon={<GoogleMark />}
-                    // i18n-ignore: Google's own name
-                    label="Google"
-                    help={
-                      <Help id="ce-google-signin-help" label={tr('About Google sign-in')} text={GOOGLE_SIGN_IN_HELP} />
-                    }
-                    onClick={handleGoogleSignIn}
-                  />
-                ) : null}
+            <div
+              className={styles.signInMethods}
+              data-testid="ce-signin-methods"
+              role="group"
+              aria-label={tr('Choose a sign-in method')}
+            >
+              {handleGoogleSignIn ? (
                 <MethodCard
-                  testId="ce-signin-method-passkey"
-                  icon={<FontAwesomeIcon icon={faFingerprint} />}
-                  label={tr('Passkey')}
-                  help={<Help id="ce-signin-passkey-help" label={tr('About passkeys')} text={PASSKEY_HELP} />}
-                  onClick={() => onSignInMethod('passkey')}
-                  focused={signInMethodLeft === 'passkey'}
+                  testId="ce-google-signin-button"
+                  name={tr('Continue with Google')}
+                  icon={<GoogleMark />}
+                  // i18n-ignore: Google's own name
+                  label="Google"
+                  help={
+                    <Help id="ce-google-signin-help" label={tr('About Google sign-in')} text={GOOGLE_SIGN_IN_HELP} />
+                  }
+                  onClick={handleGoogleSignIn}
                 />
-                <MethodCard
-                  testId="ce-login-file-open"
-                  icon={<FontAwesomeIcon icon={faFile} />}
-                  label={tr('Login file')}
-                  help={<Help id="ce-signin-file-help" label={tr('About login files')} text={LOGIN_FILE_HELP} />}
-                  onClick={() => onSignInMethod('file')}
-                  focused={signInMethodLeft === 'file'}
-                />
-              </div>
-            </>
+              ) : null}
+              <MethodCard
+                testId="ce-signin-method-passkey"
+                icon={<FontAwesomeIcon icon={faFingerprint} />}
+                label={tr('Passkey')}
+                help={<Help id="ce-signin-passkey-help" label={tr('About passkeys')} text={PASSKEY_HELP} />}
+                onClick={() => onSignInMethod('passkey')}
+                focused={signInMethodLeft === 'passkey'}
+              />
+              <MethodCard
+                testId="ce-login-file-open"
+                icon={<FontAwesomeIcon icon={faFile} />}
+                label={tr('Login file')}
+                help={<Help id="ce-signin-file-help" label={tr('About login files')} text={LOGIN_FILE_HELP} />}
+                onClick={() => onSignInMethod('file')}
+                focused={signInMethodLeft === 'file'}
+              />
+            </div>
           ) : null}
 
           {view === 'passkey' ? (

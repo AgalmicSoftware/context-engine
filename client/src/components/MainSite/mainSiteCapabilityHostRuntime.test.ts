@@ -1,4 +1,6 @@
+import { waitFor } from '@testing-library/react';
 import { cloneSessionModePreset } from '../../utilities/session/sessionModeProfile';
+import * as tokenCache from '../../utilities/worker/workerAuthTokenCache';
 import type { AppShell } from './AppShell';
 import { initializeMainSiteWorkerCanonicalCachesForGroup } from './mainSiteCapabilityHostRuntime';
 
@@ -101,5 +103,25 @@ describe('initializeMainSiteWorkerCanonicalCachesForGroup', () => {
       questionCacheInitializationError: true,
       surveyCacheInitializationError: true,
     });
+  });
+
+  it('loads the questions again once a later sign-in succeeds', async () => {
+    const host = createHost(async () => {});
+    host.initializeQuestionCacheForGroup.mockRejectedValueOnce(new Error('Sign-in failed'));
+    await initializeMainSiteWorkerCanonicalCachesForGroup(host as unknown as AppShell, 'worker-init', {}, jest.fn());
+    expect(host.state.questionCacheInitializationError).toBe(true);
+
+    // A sign-in to another session must not make this one ask for its own.
+    const heldToken = jest.spyOn(tokenCache, 'heldSessionToken').mockReturnValue('');
+    window.dispatchEvent(new Event('ce:worker-session-token'));
+    expect(host.initializeQuestionCacheForGroup).toHaveBeenCalledTimes(1);
+
+    heldToken.mockReturnValue('token');
+    window.dispatchEvent(new Event('ce:worker-session-token'));
+    await waitFor(() => expect(host.state.questionCacheInitializationError).toBe(false));
+    expect(heldToken).toHaveBeenLastCalledWith(WORKER_CONFIG.corsWorkerUrl, 'worker-init');
+
+    window.dispatchEvent(new Event('ce:worker-session-token'));
+    expect(host.initializeQuestionCacheForGroup).toHaveBeenCalledTimes(2);
   });
 });

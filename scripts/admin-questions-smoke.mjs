@@ -72,11 +72,14 @@ const interceptCopy = () => {
 const uploadsBy = (person) => person.browserRequests.filter(r => r.path === '/storage/upload' && r.method === 'POST');
 
 // Reading the group's context is independent of sharing older questions.
-async function readInvitedContext({ page, browserRequests }) {
+async function readInvitedContext({ page, browserRequests, documentLoads }) {
   const toggle = page.getByTestId('ce-demo-documents-toggle');
   await toggle.click();
   await page.getByTestId('ce-session-context').getByText(background, { exact: true }).waitFor();
   assert(await page.getByTestId('ce-account-login-button').isVisible());
+  assert.equal(documentLoads(), 1, 'A password invite opens without restarting the page');
+  assert.equal(browserRequests.filter(r => r.path === '/session-config' && r.method === 'GET').length, 2,
+    'One session lookup and one Worker-verified invite lookup');
   assert(!browserRequests.some(r => r.path === '/groups/join' || r.path === '/auth/login'));
   await toggle.click();
 }
@@ -160,6 +163,41 @@ async function manualEntry(browser, viewport, refused) {
   }
 }
 
+// Keep a finger over Context while each of the two sections above it arrives.
+async function openDuringLoad(page, href) {
+  async function hold(pattern) {
+    let release;
+    const ready = new Promise(resolve => { release = resolve; });
+    await page.route(pattern, async route => {
+      await ready;
+      await route.continue();
+    });
+    return { requested: page.waitForRequest(pattern), release };
+  }
+  const groups = await hold(/\/GroupsSection(?:-[^/]+\.js|\.tsx)(?:\?.*)?$/);
+  const questions = await hold(/\/SurveyPage(?:-[^/]+\.js|\.tsx)(?:\?.*)?$/);
+  try {
+    await Promise.all([groups.requested, questions.requested, page.goto(href, { waitUntil: 'domcontentloaded' })]);
+    const toggle = page.getByTestId('ce-demo-documents-toggle');
+    await toggle.scrollIntoViewIfNeeded();
+    const initialBox = await toggle.boundingBox();
+    assert(initialBox);
+    const check = async () => {
+      const stillUnderFinger = await toggle.evaluate((button, { x, y, width, height }) =>
+        button.contains(document.elementFromPoint(x + width / 2, y + height / 2)), initialBox);
+      assert(stillUnderFinger, 'Context must remain clickable at the original tap point');
+    };
+    await check();
+    groups.release();
+    await page.getByTestId('ce-session-groups-toggle').waitFor();
+    await check();
+    return check;
+  } finally {
+    groups.release();
+    questions.release();
+  }
+}
+
 async function visit(browser, viewport) {
   const password = randomBytes(18).toString('hex');
   const { session, original } = await prepare(password);
@@ -178,7 +216,9 @@ async function visit(browser, viewport) {
     requests.push(browserRequests);
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(error.message));
-    return { page, wallet: fixture.wallet, browserRequests };
+    let documentLoads = 0;
+    page.on('domcontentloaded', () => { documentLoads += 1; });
+    return { page, wallet: fixture.wallet, browserRequests, documentLoads: () => documentLoads };
   };
   const admin = await open('admin');
   const { page } = admin;
@@ -209,10 +249,21 @@ async function visit(browser, viewport) {
     const url = new URL(response.url());
     return url.pathname === '/storage/list' && url.searchParams.get('resource') === 'questions' && response.status() === 200;
   });
-  await before.page.goto(invite.href);
+  if (registered) {
+    // The directory invite must admit the guest even before the optional banner downloads.
+    const banner = url => url.origin === baseUrl && /\/WorkerGroupAutoJoin(?:-[^/]+\.js|\.tsx)$/.test(url.pathname);
+    await before.page.route(banner, async route => {
+      await listing.catch(() => {});
+      await route.continue();
+    }, { times: 1 });
+  }
+  let checkContext;
+  if (!registered && viewport.width < 768) checkContext = await openDuringLoad(before.page, invite.href);
+  else await before.page.goto(invite.href);
   assert.equal((await (await listing).json()).items.length, 0);
   const notice = before.page.getByText(/Sign in to join the group and check again/);
   await notice.waitFor({ timeout: 6500 });
+  await checkContext?.();
   const inset = await notice.evaluate((node) => {
     const text = document.createRange();
     text.selectNodeContents(node);
@@ -224,7 +275,8 @@ async function visit(browser, viewport) {
   assert.equal(await before.page.getByText(prompt, { exact: true }).count(), 0);
   await readInvitedContext(before);
   await assertNoSidewaysScroll(before.page, 'Invite before sharing');
-  await before.page.context().close();
+  // Keep this tab's read proof to exercise a replacement link after the password changes.
+  await before.page.goto('about:blank');
   const uploads = () => requests[0].filter(r => r.path === '/storage/upload' && r.status === 200).length;
   assert.equal(uploads(), 0);
   await share.check();
@@ -343,6 +395,13 @@ async function visit(browser, viewport) {
   const next = new URL(await page.evaluate(() => window.copied[2]));
   assert.equal(next.searchParams.get('worker'), registered ? null : workerOrigin);
   assert(decodeURIComponent(next.hash) === '#groupInvite=gp:' + replacement);
+  const previousLoads = before.documentLoads();
+  await before.page.goto(next.href);
+  await before.page.getByText(correction, { exact: true }).first().waitFor();
+  assert.equal(before.documentLoads(), previousLoads + 1, 'A new link replaces the old proof in place');
+  assert(!before.page.url().includes(replacement));
+  assert(!before.browserRequests.some(r => r.path === '/groups/join' || r.path === '/auth/login'));
+  await before.page.context().close();
   assert((await session.groupsOf(member.wallet)).includes(groupId));
   assert.deepEqual(errors, []);
   assertNoHiddenFaults(session, requests.flat(), 'Group invite, submission and correction');

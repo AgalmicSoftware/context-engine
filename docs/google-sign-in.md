@@ -38,10 +38,12 @@ The email in the top right shows which Google account they are in.
 
 ### What the site shows
 
-- The log-in window opens on "Choose a sign-in method", with one card for each
-  way in: **Google**, **Passkey** and **Login file**. On a phone, a session
-  opens Google in the same tab and returns you to the session. On desktop,
-  Google opens in a separate window when the browser allows it.
+- The log-in window opens with **Google**, **Passkey** and **Login file**.
+  On the homepage and About page, **All** uses the site's Google setting.
+  Selecting a specific session uses that session's setting.
+  On a phone, Google opens in the same tab and returns you to the page
+  you started on. On desktop, Google opens in a separate window when the
+  browser allows it.
   The help button on the Google card says "Your login file is kept in
   your Google account. Anyone with access to that Google account can sign in."
   A site with no Google client, and a session that left Google out, show the

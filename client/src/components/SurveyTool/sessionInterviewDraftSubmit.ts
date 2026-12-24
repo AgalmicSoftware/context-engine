@@ -17,6 +17,11 @@ export type InterviewSubmitResult =
 
 type SubmitStatusSetter = (status: string) => void;
 
+type RestoreInterviewResponses = () => void | Promise<void>;
+export type CaptureInterviewResponses = (
+  ids: string[],
+) => RestoreInterviewResponses | Promise<RestoreInterviewResponses>;
+
 type RunInterviewDraftSubmitInput = {
   activeSubmitContextToken: string;
   authenticatedForSubmit: boolean;
@@ -47,7 +52,7 @@ type RunInterviewDraftSubmitInput = {
   onApplyAnswer: (questionId: string, answer: unknown) => void | Promise<void>;
   onApplyConviction: (questionId: string, conviction: number) => void | Promise<void>;
   onApplyImportance: (questionId: string, importance: number) => void | Promise<void>;
-  onCaptureResponses?: (questionIds: string[]) => () => void | Promise<void>;
+  onCaptureResponses?: CaptureInterviewResponses;
   onRecordProvenance?: (
     drafts: InterviewDraftResponse[],
     source: InterviewPrefillPacket['source'] | null,
@@ -189,9 +194,10 @@ export const runInterviewDraftSubmit = async ({
 
   setStatus(tr('Submitting'));
   // Applied drafts stay in the form only once saved; any other outcome restores what it held.
-  const restoreResponses = onCaptureResponses?.(applied.map((draft) => draft.questionId));
+  let restoreResponses: RestoreInterviewResponses | undefined;
   let saved = false;
   try {
+    if (onCaptureResponses) restoreResponses = await onCaptureResponses(applied.map((draft) => draft.questionId));
     for (const original of applied) {
       if (!isSubmitContextCurrent(attemptToken)) return;
       // Earlier kept reviews can contain just an edit patch. The selected card owns the id.

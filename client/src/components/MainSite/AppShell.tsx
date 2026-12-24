@@ -176,6 +176,7 @@ import { isStaticNonCacheRoute, isWorkerAdminRoute } from './routeConfig.js';
 import { createMainSiteRouteRenderers } from './mainSiteRouteRenderers.js';
 import { createMainSiteSessionScanPolicy } from './mainSiteSessionScanPolicyBinding.js';
 import {
+  EMPTY_CACHE_READINESS,
   initializeMainSiteWorkerCanonicalCachesForGroup,
   resolveMainSiteDisplaySessionChainId,
   resolveMainSiteDisplaySessionConfig,
@@ -505,18 +506,7 @@ const getMainSiteRuntimeWindow = (): (Window & MainSiteRuntimeFlags) | null =>
 
 export class AppShell extends Component<MainSiteProps, MainSiteState> {
   state: MainSiteState = {
-    // Cache readiness flags
-    isSBTCacheReady: false,
-    isSurveyCacheReady: false,
-    isQuestionCacheReady: false,
-    isResponsesCacheReady: false,
-    isAllCachesReady: false,
-
-    // Non-fatal cache init errors (surface in UI, but allow cached data to render).
-    surveyCacheInitializationError: false,
-    questionCacheInitializationError: false,
-
-    cacheHasLoaded: false,
+    ...EMPTY_CACHE_READINESS,
     sbtCacheRevision: 0,
     sbtScanTick: 0,
     sbtScanProgressBySlug: {},
@@ -973,7 +963,11 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
     return true;
   };
 
+  stopFailedCacheRetry?: () => void;
+
   startCacheReinitRun = () => {
+    this.stopFailedCacheRetry?.();
+    this.stopFailedCacheRetry = undefined;
     const token = (Number(this._cacheReinitRunSeq) || 0) + 1;
     this._cacheReinitRunSeq = token;
     this._activeCacheReinitRunToken = token;
@@ -2548,6 +2542,7 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
   }
 
   componentWillUnmount() {
+    this.stopFailedCacheRetry?.();
     stopCeRuntimeStats();
     this._mounted = false;
     this._sessionPathResolver.destroy();
@@ -2799,16 +2794,7 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
 
       // Reset readiness flags & update active session slug immediately.
       this.props.changeActiveSessionSlug(nextActiveSlug);
-      this.setReadinessStateIfChanged({
-        isSBTCacheReady: false,
-        isSurveyCacheReady: false,
-        isQuestionCacheReady: false,
-        isResponsesCacheReady: false,
-        isAllCachesReady: false,
-        cacheHasLoaded: false,
-        surveyCacheInitializationError: false,
-        questionCacheInitializationError: false,
-      });
+      this.setReadinessStateIfChanged(EMPTY_CACHE_READINESS);
 
       // Reset slug-scoped cacheHasLoaded and switch listeners/caches in the same order used for demo routes
       (async () => {
@@ -3008,16 +2994,7 @@ export class AppShell extends Component<MainSiteProps, MainSiteState> {
     mainSiteLog.log('handleNetworkChange() - re-initializing caches for new network');
     const cacheReinitRunToken = this.startCacheReinitRun();
     const isCacheReinitRunActive = () => this.isCacheReinitRunActive(cacheReinitRunToken);
-    this.setReadinessStateIfChanged({
-      isSBTCacheReady: false,
-      isSurveyCacheReady: false,
-      isQuestionCacheReady: false,
-      isResponsesCacheReady: false,
-      isAllCachesReady: false,
-      cacheHasLoaded: false,
-      surveyCacheInitializationError: false,
-      questionCacheInitializationError: false,
-    });
+    this.setReadinessStateIfChanged(EMPTY_CACHE_READINESS);
 
     const slug = this.getActiveSessionSlug();
     const pathname = this.getCurrentPathname();

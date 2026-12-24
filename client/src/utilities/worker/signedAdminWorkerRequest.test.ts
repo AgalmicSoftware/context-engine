@@ -73,6 +73,24 @@ describe('postSignedAdminWorkerRequest', () => {
     await expect(request).rejects.not.toHaveProperty('noResponse');
   });
 
+  it('reports a refused backup in the words the Worker gave, not as a blocked origin', async () => {
+    const refuse = (error: string) =>
+      postSignedAdminWorkerRequest({
+        action: 'import-session-backup',
+        path: '/admin/import-session-backup',
+        workerUrl: 'https://worker.example.test',
+        retryAttempts: 1,
+        signAdminAction: async () => ({ nonce: 'nonce-1', signature: 'signature-1' }),
+        fetchImpl: async () => new Response(JSON.stringify({ error }), { status: 403 }),
+      });
+
+    const damaged = 'Backup page authentication failed. Use the original unmodified archive.';
+    await expect(refuse(damaged)).rejects.toMatchObject({ message: damaged });
+    await expect(refuse('Untrusted origin.')).rejects.toMatchObject({
+      message: expect.stringContaining('allowOrigins'),
+    });
+  });
+
   it('marks a request that got no response, so a caller can tell it from a refusal', async () => {
     const request = postSignedAdminWorkerRequest({
       action: 'debate-atlas/build',

@@ -443,7 +443,7 @@ describe('LoginAndSettingsModal rendered auth flow', () => {
     render(tree);
 
     expect(getSessionConfigBySlugOrDefault).toHaveBeenCalledWith('demo-sh');
-    expect(screen.getByRole('heading', { name: 'Choose a sign-in method' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Choose a sign-in method' })).toBeInTheDocument();
     expect(screen.queryByText('Account uses a passkey:')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Ethereum wallet' })).not.toBeInTheDocument();
     expect(screen.queryByText('test network only')).not.toBeInTheDocument();
@@ -498,6 +498,51 @@ describe('LoginAndSettingsModal rendered auth flow', () => {
       if (original === undefined) delete process.env.REACT_APP_CE_GOOGLE_CLIENT_ID;
       else process.env.REACT_APP_CE_GOOGLE_CLIENT_ID = original;
     }
+  });
+
+  it('uses the site Google choice for ALL on the homepage, even when a background session opts out', () => {
+    const original = process.env.REACT_APP_CE_GOOGLE_CLIENT_ID;
+    const href = window.location.href;
+    const config = buildPureWorkerSessionConfig({ googleSignInEnabled: false });
+    readWorkerCapabilities.mockResolvedValue({ legacy: false, features: [] });
+    getSessionConfigBySlugOrDefault.mockReturnValue(config);
+    const display = (path, selectedSessionScope = 'all') => {
+      window.history.replaceState({}, '', path);
+      const subject = new LoginAndSettingsModal(
+        buildProps({ activeSessionSlug: config.slug, selectedSessionScope, sessionConfig: config }),
+      );
+      subject.loadGoogleSwitch();
+      const { unmount } = render(subject.getModalDisplay());
+      const offered = !!screen.queryByRole('button', { name: 'Continue with Google' });
+      unmount();
+      return offered;
+    };
+    try {
+      process.env.REACT_APP_CE_GOOGLE_CLIENT_ID = 'site.apps.googleusercontent.com';
+      expect(display('/')).toBe(true);
+      expect(display('/about')).toBe(true);
+      expect(readWorkerCapabilities).not.toHaveBeenCalled();
+      expect(display('/', 'active')).toBe(false);
+      expect(display('/session/demo-sh')).toBe(false);
+      expect(display('/session/demo-sh/about')).toBe(false);
+      expect(display('/admin')).toBe(false);
+      process.env.REACT_APP_CE_GOOGLE_CLIENT_ID = 'off';
+      expect(display('/')).toBe(false);
+    } finally {
+      window.history.replaceState({}, '', href);
+      if (original === undefined) delete process.env.REACT_APP_CE_GOOGLE_CLIENT_ID;
+      else process.env.REACT_APP_CE_GOOGLE_CLIENT_ID = original;
+    }
+  });
+
+  it('keeps the homepage usable when the background session did not load', () => {
+    const subject = new LoginAndSettingsModal(
+      buildProps({ activeSessionSlug: 'missing', selectedSessionScope: 'all' }),
+    );
+    render(subject.getModalDisplay());
+    expect(screen.queryByTestId('ce-session-identity-unavailable')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ce-signin-method-passkey')).toBeInTheDocument();
+    expect(screen.getByTestId('ce-login-file-open')).toBeInTheDocument();
   });
 
   it("asks a Worker session's Worker whether it keeps the Google choice, and only notes a yes", async () => {
@@ -594,7 +639,7 @@ describe('LoginAndSettingsModal rendered auth flow', () => {
     const tree = subject.getModalDisplay();
     render(tree);
 
-    expect(screen.getByRole('heading', { name: 'Choose a sign-in method' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Choose a sign-in method' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Ethereum wallet' })).not.toBeInTheDocument();
     expect(screen.getByTestId('ce-advanced-wallet-access')).toHaveTextContent('Advanced on-chain access');
     expect(screen.getByTestId('ce-advanced-wallet-access')).toHaveTextContent(

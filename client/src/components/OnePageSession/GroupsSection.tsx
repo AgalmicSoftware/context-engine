@@ -19,7 +19,7 @@ import {
   resolveGroupCreationPolicy,
 } from '../../utilities/session/groupCreationPolicy';
 import styles from './OnePageSession.module.scss';
-import { SESSION_GROUPS_SECTION_ID } from './sessionSectionIds';
+import { renderSectionHeading } from './sectionHeading';
 import WorkerGroupsLoading from './WorkerGroupsLoading';
 import WorkerSessionGroupsPanel from './WorkerSessionGroupsPanel';
 import LinkedWorkerGroup, { type LinkedWorkerGroupReference } from './LinkedWorkerGroup';
@@ -29,7 +29,6 @@ import { tr } from '../../utilities/i18n/translate';
 const SBTsPage = lazyWithRetry(() => import('../SBTs/SBTsPage'));
 
 export type GroupsSectionProps = {
-  sectionRef?: React.Ref<HTMLDivElement>;
   requestedGroupId?: string;
   onRequestedGroupHandled?: () => void;
   account: unknown;
@@ -60,13 +59,6 @@ export type GroupsSectionProps = {
   onToggleEmbeddedCreateGroup: (event?: React.MouseEvent<HTMLElement>) => void;
   onToggleGroups: () => void;
 };
-
-const renderSectionHeading = (title: React.ReactNode, subtitle: React.ReactNode) => (
-  <span className={styles.sectionHeaderText}>
-    <span className={styles.sectionHeaderTitle}>{title}</span>
-    {subtitle ? <span className={styles.sectionHeaderSubtitle}>{subtitle}</span> : null}
-  </span>
-);
 
 type ConfiguredOnChainCondition = {
   chainId: number;
@@ -108,7 +100,6 @@ const readConfiguredOnChainConditions = (sessionConfig: unknown): ConfiguredOnCh
 };
 
 const OnePageSessionGroupsSection = ({
-  sectionRef,
   requestedGroupId = '',
   onRequestedGroupHandled,
   account,
@@ -177,11 +168,7 @@ const OnePageSessionGroupsSection = ({
     (usesWorkerNativeGroups && (participantGroupCreationEnabled || canAttemptWorkerGroupCreate));
 
   return (
-    <div
-      ref={sectionRef}
-      id={SESSION_GROUPS_SECTION_ID}
-      className={`${styles.sectionContainer} ${showGroups ? styles.sectionExpanded : ''}`}
-    >
+    <>
       <div
         className={`${styles.sectionHeaderRow} ${styles.groupsHeaderRow} ${usesWorkerNativeGroups ? styles.workerGroupsHeaderRow : ''}`}
       >
@@ -194,6 +181,7 @@ const OnePageSessionGroupsSection = ({
           {renderSectionHeading(
             usesRegistryGroups ? t('sbts') : tr('Groups'),
             showGroups ? null : tr('Join or Create'),
+            showGroups,
           )}
           {showGroups ? (
             <div
@@ -354,7 +342,7 @@ const OnePageSessionGroupsSection = ({
           )}
         </div>
       ) : null}
-    </div>
+    </>
   );
 };
 

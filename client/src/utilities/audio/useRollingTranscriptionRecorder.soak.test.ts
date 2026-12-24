@@ -164,6 +164,8 @@ const mockWorker = {
   },
 };
 jest.mock('../worker/workerAuth.js', () => ({
+  // The recorder signs in before its first upload and stays signed in after reload.
+  hasWorkerAccount: () => true,
   fetchWorkerWithAuth: (_url: string, init: RequestInit) => mockWorker.transcribe(init),
 }));
 

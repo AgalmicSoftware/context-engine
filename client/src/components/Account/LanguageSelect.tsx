@@ -1,7 +1,7 @@
 /** @file LanguageSelect.tsx: the language switcher, beside the sign-in window's gear and in the settings strip. */
 import React from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faGlobe } from '@fortawesome/free-solid-svg-icons';
+import { faChevronDown, faGlobe } from '@fortawesome/free-solid-svg-icons';
 import { chooseLanguage, OFFERED_LANGUAGES } from '../../utilities/i18n/language';
 import { getActiveLanguage, SOURCE_LANGUAGE, tr } from '../../utilities/i18n/translate';
 import styles from './Account.module.scss';
@@ -40,6 +40,7 @@ const LanguageSelect = (): React.ReactElement | null => {
           </option>
         ))}
       </select>
+      <FontAwesomeIcon icon={faChevronDown} aria-hidden="true" />
     </label>
   );
 };

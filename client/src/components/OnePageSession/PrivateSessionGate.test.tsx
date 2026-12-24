@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+import * as discovery from '../../utilities/session/sessionWorkerDiscovery';
 import PrivateSessionGate from './PrivateSessionGate';
 import * as privateAccess from '../../domains/worker/privateSessionAccess';
 import {
   readAutoJoinLink,
   readPendingAutoJoin,
+  removeGroupInviteFromAddress,
   savePendingAutoJoin,
 } from '../../domains/worker/workerGroupAutoJoinIntent';
 import { dispatchWorkerGroupsChanged } from '../../utilities/worker/workerGroupChangeEvents';
@@ -14,7 +16,11 @@ import {
   clearAllTokenCaches,
   writeTokenCache,
 } from '../../utilities/worker/workerAuthTokenCache';
-import { readGroupReadHeader, saveGroupReadHeader } from '../../utilities/worker/workerGroupReadProof';
+import {
+  forgetGroupReadHeader,
+  readGroupReadHeader,
+  saveGroupReadHeader,
+} from '../../utilities/worker/workerGroupReadProof';
 import { WorkerSignInNeededError } from '../../utilities/worker/workerAuth';
 
 jest.mock('../../domains/worker/workerGroupSecrets', () => ({
@@ -73,6 +79,7 @@ const holdInvite = (token = 'gp:river-stone-lamp') =>
 beforeEach(() => {
   mockGetWorkerSessionToken.mockReset();
   clearAllTokenCaches();
+  forgetGroupReadHeader(worker, 'salon');
   localStorage.clear();
   sessionStorage.clear();
   window.history.replaceState(null, '', '/session/salon');
@@ -164,6 +171,164 @@ it('turns the invite this tab holds into a kept read proof, then reads the sessi
   expect(readGroupReadHeader(worker, 'salon')).toBe(proof);
   // The invite stays for the join at sign-in.
   expect(readPendingAutoJoin()?.token).toBe('gp:river-stone-lamp');
+});
+
+const guestResult = (
+  privateSession?: 'invite_required' | 'invite_invalid',
+): discovery.WorkerCanonicalSessionBootstrap => ({
+  sessionId,
+  sessionSlug: 'salon',
+  workerOrigin: worker,
+  configRevision: 'one',
+  config: { slug: 'salon', sessionId, corsWorkerUrl: worker, ...(privateSession ? { privateSession } : {}) },
+});
+
+describe('checking a password invite in place', () => {
+  const resolved = jest.fn();
+  const reread = jest.fn();
+  const openGuest = (shell: 'invite_required' | 'invite_invalid' = 'invite_required') =>
+    render(<PrivateSessionGate {...props} shell={shell} onInviteResolved={resolved} reread={reread} />);
+
+  beforeEach(() => {
+    resolved.mockReset();
+    reread.mockReset();
+    holdInvite();
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('verifies the same Worker and session, leaving the join for sign-in', async () => {
+    const fetchSession = jest.spyOn(discovery, 'fetchWorkerCanonicalSessionBootstrap').mockResolvedValue(guestResult());
+    openGuest();
+    await waitFor(() => expect(resolved).toHaveBeenCalledWith(guestResult()));
+    expect(fetchSession).toHaveBeenCalledWith(
+      expect.objectContaining({ workerQueryValue: worker, expectedSessionId: sessionId, sessionSlug: 'salon' }),
+    );
+    expect(readGroupReadHeader(worker, 'salon')).toBe(proof);
+    expect(readPendingAutoJoin()?.token).toBe('gp:river-stone-lamp');
+    expect(mockGetWorkerSessionToken).not.toHaveBeenCalled();
+    expect(reread).not.toHaveBeenCalled();
+  });
+
+  it.each(['', '/questions'])('opens a directory link on /session/salon%s before the banner loads', async (route) => {
+    sessionStorage.clear();
+    window.history.replaceState({}, '', `/session/salon${route}?joinGroup=readers#groupInvite=gp%3Anewer-river-stone`);
+    removeGroupInviteFromAddress();
+    expect(readPendingAutoJoin()).toBeNull();
+    jest.spyOn(discovery, 'fetchWorkerCanonicalSessionBootstrap').mockResolvedValue(guestResult());
+    openGuest();
+    await waitFor(() => expect(resolved).toHaveBeenCalledWith(guestResult()));
+    expect(window.location.pathname).toBe(`/session/salon${route}`);
+    expect(window.location.hash).toBe('');
+    expect(readPendingAutoJoin()).toMatchObject({
+      groupId: 'readers',
+      sessionId,
+      workerOrigin: worker,
+      token: 'gp:newer-river-stone',
+    });
+    expect(readGroupReadHeader(worker, 'salon')).toBe(`readers:0x${'cd'.repeat(65)}`);
+    expect(reread).not.toHaveBeenCalled();
+  });
+
+  it('leaves a pending invitation bound to its original session if the same Worker now serves another', async () => {
+    const pending = readPendingAutoJoin();
+    const fetchSession = jest.spyOn(discovery, 'fetchWorkerCanonicalSessionBootstrap').mockResolvedValue(guestResult());
+    render(<PrivateSessionGate {...props} sessionId={`0x${'5b'.repeat(16)}`} onInviteResolved={resolved} />);
+    await act(async () => {});
+    expect(fetchSession).not.toHaveBeenCalled();
+    expect(readGroupReadHeader(worker, 'salon')).toBe('');
+    expect(readPendingAutoJoin()).toEqual(pending);
+  });
+
+  it('stops after a single check if the Worker still requires an invite', async () => {
+    const fetchSession = jest
+      .spyOn(discovery, 'fetchWorkerCanonicalSessionBootstrap')
+      .mockResolvedValue(guestResult('invite_required'));
+    openGuest();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/invite didn’t open/);
+    expect(screen.getByLabelText('Invite link')).toBeVisible();
+    expect(fetchSession).toHaveBeenCalledTimes(1);
+    expect(resolved).not.toHaveBeenCalled();
+    expect(reread).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    'checks a replacement link in place after an older proof fails (accepted %s)',
+    async (accepted) => {
+      holdInvite('gp:newer-river-stone');
+      const invitedGroup = readPendingAutoJoin()?.groupId;
+      saveGroupReadHeader({ workerUrl: worker, sessionSlug: 'salon', sessionId, header: proof });
+      const fetchSession = jest
+        .spyOn(discovery, 'fetchWorkerCanonicalSessionBootstrap')
+        .mockResolvedValue(guestResult(accepted ? undefined : 'invite_invalid'));
+      openGuest('invite_invalid');
+      await waitFor(() => expect(fetchSession).toHaveBeenCalledTimes(1));
+      if (accepted) {
+        await waitFor(() => expect(resolved).toHaveBeenCalledWith(guestResult()));
+        expect(readGroupReadHeader(worker, 'salon')).toBe(`${invitedGroup}:0x${'cd'.repeat(65)}`);
+        expect(readPendingAutoJoin()?.token).toBe('gp:newer-river-stone');
+      } else {
+        expect(await screen.findByRole('alert')).toHaveTextContent(/no longer works/);
+        expect(readGroupReadHeader(worker, 'salon')).toBe('');
+        expect(readPendingAutoJoin()?.token).toBeUndefined();
+        expect(resolved).not.toHaveBeenCalled();
+      }
+      expect(reread).not.toHaveBeenCalled();
+    },
+  );
+
+  // Only the part after "#" differs from the refused link, so the browser doesn't load the page again.
+  it('opens a new link followed over the page that refused the old one', async () => {
+    sessionStorage.clear();
+    window.history.replaceState({}, '', `/session/salon?joinGroup=readers&worker=${encodeURIComponent(worker)}`);
+    jest.spyOn(discovery, 'fetchWorkerCanonicalSessionBootstrap').mockResolvedValue(guestResult());
+    openGuest('invite_invalid');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/no longer works/);
+    act(() => {
+      window.location.hash = '#groupInvite=gp%3Anewer-river-stone';
+    });
+    await waitFor(() => expect(resolved).toHaveBeenCalledWith(guestResult()));
+    expect(readGroupReadHeader(worker, 'salon')).toBe(`readers:0x${'cd'.repeat(65)}`);
+    expect(reread).not.toHaveBeenCalled();
+  });
+
+  it('checks a newer link followed while an older one is still being checked', async () => {
+    window.history.replaceState({}, '', `/session/salon?joinGroup=readers&worker=${encodeURIComponent(worker)}`);
+    const fetchSession = jest
+      .spyOn(discovery, 'fetchWorkerCanonicalSessionBootstrap')
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce(guestResult());
+    openGuest();
+    await waitFor(() => expect(fetchSession).toHaveBeenCalledTimes(1));
+    act(() => {
+      window.location.hash = '#groupInvite=gp%3Anewer-river-stone';
+    });
+    await waitFor(() => expect(resolved).toHaveBeenCalledWith(guestResult()));
+    expect(fetchSession).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets a visitor return immediately after leaving during verification and ignores the late result', async () => {
+    let finish!: (value: discovery.WorkerCanonicalSessionBootstrap) => void;
+    const fetchSession = jest
+      .spyOn(discovery, 'fetchWorkerCanonicalSessionBootstrap')
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(guestResult());
+    const first = openGuest();
+    await waitFor(() => expect(fetchSession).toHaveBeenCalledTimes(1));
+    first.unmount();
+    expect(fetchSession.mock.calls[0][0].signal?.aborted).toBe(true);
+    openGuest();
+    await waitFor(() => expect(resolved).toHaveBeenCalledWith(guestResult()));
+    await act(async () => finish(guestResult('invite_invalid')));
+    expect(resolved).toHaveBeenCalledTimes(1);
+    expect(reread).not.toHaveBeenCalled();
+  });
 });
 
 it('when the Worker refuses the proof sent, forgets the proof and the invite and says so plainly', async () => {

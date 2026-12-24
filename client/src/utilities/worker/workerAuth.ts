@@ -790,6 +790,8 @@ export const subscribeWorkerSessionToken = (listener: () => void): (() => void) 
   return () => window.removeEventListener(WORKER_SESSION_TOKEN_EVENT, listener);
 };
 
+export const hasWorkerAccount = () => !!getCurrentWorkerAuthStoreAddress();
+
 /** The Worker token this browser already holds for the signed-in person, or '': unlike getWorkerSessionToken,
  *  a missing or expired one never starts a sign-in. */
 export const getCachedWorkerSessionToken = async (options: WorkerSessionTokenOptions = {}): Promise<string> => {
@@ -1209,6 +1211,7 @@ export const fetchWorkerWithAuth = async (
     const shouldFallback =
       (await shouldFallbackToAuthenticatedFlow(anonymousResponse, {
         requestApiKey,
+        signedIn: !startedSignedOut,
         fallbackOnGateUnavailable: opts.fallbackOnGateUnavailable === true,
       })) ||
       (anonymousResponse.ok && (await opts.anonymousRefused?.(anonymousResponse.clone())) === true);

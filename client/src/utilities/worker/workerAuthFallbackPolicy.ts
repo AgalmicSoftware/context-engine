@@ -99,7 +99,7 @@ export const readResponseErrorMessage = async (response?: WorkerAuthTextResponse
 
 export const shouldFallbackToAuthenticatedFlow = async (
   response?: WorkerAuthTextResponse | null,
-  { requestApiKey = '', fallbackOnGateUnavailable = false } = {},
+  { requestApiKey = '', fallbackOnGateUnavailable = false, signedIn = false } = {},
 ): Promise<boolean> => {
   const status = Number(response?.status || 0);
   const errorMessage = await readResponseErrorMessage(response);
@@ -113,11 +113,17 @@ export const shouldFallbackToAuthenticatedFlow = async (
     return true;
   }
   if (status !== 401 && status !== 403) return false;
-  // Private storage's structured denial needs a signed principal before its
-  // rules can be evaluated. Other rule failures must not prompt another login.
+  // These structured denials need a signed principal before their rules can be
+  // evaluated. Other rule failures must not prompt another login.
   try {
     const body = JSON.parse(toStr(await response?.clone?.().text?.()));
     if (body?.reason === 'missing_principal' || body?.reason === 'private_response_owner_required') return true;
+    // A returning member can read by membership even after the group changes its password.
+    if (
+      signedIn &&
+      (body?.reason === 'private_session_invite_required' || body?.reason === 'private_session_invite_invalid')
+    )
+      return true;
   } catch (_) {}
   if (shouldFallbackForAnonymousDeny(normalizedError)) {
     return true;
