@@ -211,14 +211,15 @@ describe('checking a password invite in place', () => {
     expect(reread).not.toHaveBeenCalled();
   });
 
-  it('opens a directory link without waiting for the lazy group banner to load', async () => {
+  it.each(['', '/questions'])('opens a directory link on /session/salon%s before the banner loads', async (route) => {
     sessionStorage.clear();
-    window.history.replaceState({}, '', '/session/salon?joinGroup=readers#groupInvite=gp%3Anewer-river-stone');
+    window.history.replaceState({}, '', `/session/salon${route}?joinGroup=readers#groupInvite=gp%3Anewer-river-stone`);
     removeGroupInviteFromAddress();
     expect(readPendingAutoJoin()).toBeNull();
     jest.spyOn(discovery, 'fetchWorkerCanonicalSessionBootstrap').mockResolvedValue(guestResult());
     openGuest();
     await waitFor(() => expect(resolved).toHaveBeenCalledWith(guestResult()));
+    expect(window.location.pathname).toBe(`/session/salon${route}`);
     expect(window.location.hash).toBe('');
     expect(readPendingAutoJoin()).toMatchObject({
       groupId: 'readers',
@@ -276,6 +277,36 @@ describe('checking a password invite in place', () => {
       expect(reread).not.toHaveBeenCalled();
     },
   );
+
+  // Only the part after "#" differs from the refused link, so the browser doesn't load the page again.
+  it('opens a new link followed over the page that refused the old one', async () => {
+    sessionStorage.clear();
+    window.history.replaceState({}, '', `/session/salon?joinGroup=readers&worker=${encodeURIComponent(worker)}`);
+    jest.spyOn(discovery, 'fetchWorkerCanonicalSessionBootstrap').mockResolvedValue(guestResult());
+    openGuest('invite_invalid');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/no longer works/);
+    act(() => {
+      window.location.hash = '#groupInvite=gp%3Anewer-river-stone';
+    });
+    await waitFor(() => expect(resolved).toHaveBeenCalledWith(guestResult()));
+    expect(readGroupReadHeader(worker, 'salon')).toBe(`readers:0x${'cd'.repeat(65)}`);
+    expect(reread).not.toHaveBeenCalled();
+  });
+
+  it('checks a newer link followed while an older one is still being checked', async () => {
+    window.history.replaceState({}, '', `/session/salon?joinGroup=readers&worker=${encodeURIComponent(worker)}`);
+    const fetchSession = jest
+      .spyOn(discovery, 'fetchWorkerCanonicalSessionBootstrap')
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce(guestResult());
+    openGuest();
+    await waitFor(() => expect(fetchSession).toHaveBeenCalledTimes(1));
+    act(() => {
+      window.location.hash = '#groupInvite=gp%3Anewer-river-stone';
+    });
+    await waitFor(() => expect(resolved).toHaveBeenCalledWith(guestResult()));
+    expect(fetchSession).toHaveBeenCalledTimes(2);
+  });
 
   it('lets a visitor return immediately after leaving during verification and ignores the late result', async () => {
     let finish!: (value: discovery.WorkerCanonicalSessionBootstrap) => void;

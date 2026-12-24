@@ -9,7 +9,7 @@ import {
   removeGroupInviteFromAddress,
   savePendingAutoJoin,
 } from './workerGroupAutoJoinIntent';
-import { followPastedPrivateInvite } from './privateSessionAccess';
+import { followPastedPrivateInvite, readPastedPrivateInvite } from './privateSessionAccess';
 
 beforeEach(() => sessionStorage.clear());
 const intent = () => ({
@@ -58,6 +58,45 @@ it('captures a fresh browser link before bootstrap but rejects ambiguous workers
     '/session/alpha?joinGroup=attendees',
   ])
     expect(readAutoJoinLink(path, null)).toBeNull();
+});
+
+describe('session invite destinations', () => {
+  const session = { sessionSlug: 'alpha', sessionId: 'one', workerUrl: 'https://worker.example' };
+  const invite = (path: string, extra = '') =>
+    `/session/${path}?joinGroup=attendees${extra}#groupInvite=gp%3Asand-river-stone`;
+  it.each([
+    'alpha/',
+    'alpha/questions',
+    'alpha/questions/results/',
+    'alpha/about',
+    'alpha/settings',
+    'alpha/docs',
+    'alpha/docs/guide',
+  ])('keeps the same group opening or pasting a link to %s', (path) => {
+    const expected = { groupId: 'attendees', token: 'gp:sand-river-stone' };
+    expect(readAutoJoinLink(invite(path), session)).toMatchObject({ ...expected, sessionId: 'one' });
+    expect(readPastedPrivateInvite(invite(path), session)).toEqual({
+      ...expected,
+      path: `/session/${path}?joinGroup=attendees`,
+    });
+  });
+  it.each(['alpha/admin', 'alpha/questions/extra', 'new', 'alpha%2Fquestions', '%E0%A4%A', 'alpha/other'])(
+    'ignores unrelated or malformed routes like %s',
+    (path) => {
+      expect(readAutoJoinLink(invite(path, '&worker=https://worker.example'), session)).toBeNull();
+      expect(() => readPastedPrivateInvite(invite(path), session)).toThrow('another session');
+    },
+  );
+  it('accepts a pasted full link only for the open session’s Worker', () => {
+    const full = invite('alpha/questions', '&worker=https://worker.example');
+    expect(readPastedPrivateInvite(full, session)).toMatchObject({ groupId: 'attendees' });
+    for (const extra of [
+      '&worker=https://other.example',
+      '&worker=https://worker.example&worker=https://other.example',
+    ]) {
+      expect(() => readPastedPrivateInvite(invite('alpha/questions', extra), session)).toThrow('another session');
+    }
+  });
 });
 
 it('reads a link’s invite from the fragment and keeps it with the invitation', () => {

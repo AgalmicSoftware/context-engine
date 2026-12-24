@@ -187,16 +187,29 @@ export const clearPendingAutoJoin = (intent: WorkerGroupAutoJoinIntent) => {
   }
 };
 
+// Share the route check between the startup fragment capture and the private session's paste field.
+const readSessionInviteSlug = (pathname: string): string | null => {
+  const prefix = buildPublicRoute('/session/');
+  if (!pathname.startsWith(prefix)) return null;
+  const route = /^([^/]+)(?:\/(?:questions(?:\/results)?|about|settings|docs(?:\/.*)?))?\/?$/i.exec(
+    pathname.slice(prefix.length),
+  );
+  if (!route) return null;
+  try {
+    const slug = decodeURIComponent(route[1]);
+    return slug && slug !== 'new' && !slug.includes('/') && canonicalizeSessionSlug(slug) === slug ? slug : null;
+  } catch {
+    return null;
+  }
+};
+
 // The session and group a session link names, or null.
 const readLinkTarget = (path: string) => {
   try {
     const url = new URL(path, 'https://session.invalid');
-    const prefix = buildPublicRoute('/session/');
-    if (!url.pathname.startsWith(prefix)) return null;
-    const rawSlug = decodeURIComponent(url.pathname.slice(prefix.length).replace(/\/$/, ''));
-    const sessionSlug = canonicalizeSessionSlug(rawSlug);
+    const sessionSlug = readSessionInviteSlug(url.pathname);
     const groupId = readWorkerGroupAutoJoinId(url.search);
-    if (!sessionSlug || sessionSlug !== rawSlug || rawSlug.includes('/') || !groupId) return null;
+    if (!sessionSlug || !groupId) return null;
     return { url, sessionSlug, groupId };
   } catch {
     return null;

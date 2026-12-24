@@ -4,6 +4,7 @@ import {
   holdGroupInviteForLink,
   readGroupInviteFragment,
   readPendingAutoJoin,
+  readAutoJoinLink,
   savePendingAutoJoin,
 } from './workerGroupAutoJoinIntent';
 import {
@@ -11,7 +12,6 @@ import {
   readGroupReadHeader,
   saveGroupReadHeader,
 } from '../../utilities/worker/workerGroupReadProof';
-import { buildPublicRoute } from '../../utilities/ui/publicUrl';
 import { tr } from '../../utilities/i18n/translate';
 
 // A private session's Worker answers a visitor it can't admit with a shell config that says so. The page then
@@ -59,16 +59,13 @@ const buildProof = async ({ sessionId, groupId, token }: { sessionId: string } &
 };
 
 /** Makes and keeps the session's read proof from a held group password, and returns it. About a second on a phone. */
-export const keepPrivateSessionProof = async ({
-  sessionSlug,
-  sessionId,
-  workerUrl,
-  groupId,
-  token,
-}: Session & PrivateInvite): Promise<string> => {
+export const keepPrivateSessionProof = async (
+  { sessionSlug, sessionId, workerUrl, groupId, token }: Session & PrivateInvite,
+  isCurrent: () => boolean = () => true,
+): Promise<string> => {
   const header = await buildProof({ sessionId, groupId, token });
   if (!header) throw new Error(tr('That invite can’t open this session. Ask the host for an invite link.'));
-  saveGroupReadHeader({ workerUrl, sessionSlug, sessionId, header });
+  if (isCurrent()) saveGroupReadHeader({ workerUrl, sessionSlug, sessionId, header });
   return header;
 };
 
@@ -77,10 +74,15 @@ export const keepPrivateSessionProof = async ({
  * still open the session, so its proof replaces the refused one; the same proof again means the held invite is the
  * refused one, and both are forgotten. Returns the new proof, or '' once the invite is forgotten.
  */
-export const replaceRefusedPrivateProof = async (session: Session): Promise<string> => {
+export const replaceRefusedPrivateProof = async (
+  session: Session,
+  isCurrent: () => boolean = () => true,
+): Promise<string> => {
   const refused = readGroupReadHeader(session.workerUrl, session.sessionSlug);
   const held = readHeldPrivateInvite(session);
   const header = refused && held ? await buildProof({ sessionId: session.sessionId, ...held }).catch(() => null) : null;
+  // A different invite might have arrived while this one was being checked.
+  if (!isCurrent()) return '';
   if (header && header !== refused) {
     saveGroupReadHeader({ ...session, header });
     return header;
@@ -95,7 +97,7 @@ export type PastedInvite = { path: string; groupId: string; token: string };
  * A pasted invite link for this session: its group and its secret. Throws a plain message for anything else, never
  * repeating what was pasted.
  */
-export const readPastedPrivateInvite = (text: string, sessionSlug: string): PastedInvite => {
+export const readPastedPrivateInvite = (text: string, session: Session): PastedInvite => {
   let url: URL;
   try {
     url = new URL(text.trim(), window.location.origin);
@@ -105,8 +107,8 @@ export const readPastedPrivateInvite = (text: string, sessionSlug: string): Past
   const token = readGroupInviteFragment(url.hash);
   const groupId = readWorkerGroupAutoJoinId(url.search);
   if (!groupId || !token) throw new Error(tr('Paste the whole invite link, including the part after #.'));
-  if (url.pathname.replace(/\/$/, '') !== buildPublicRoute(`/session/${encodeURIComponent(sessionSlug)}`))
-    throw new Error(tr('That invite link is for another session.'));
+  // A matching slug alone cannot identify a Worker after a restore to a different host.
+  if (!readAutoJoinLink(url.href, session)?.sessionId) throw new Error(tr('That invite link is for another session.'));
   if (parseGroupInviteToken(token)?.kind !== 'password')
     throw new Error(tr('That invite can’t open this session. Ask the host for an invite link.'));
   return { path: `${url.pathname}${url.search}`, groupId, token };

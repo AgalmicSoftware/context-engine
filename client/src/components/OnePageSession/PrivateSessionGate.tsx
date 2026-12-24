@@ -11,7 +11,12 @@ import {
   replaceRefusedPrivateProof,
   type PrivateInvite,
 } from '../../domains/worker/privateSessionAccess';
-import { readAutoJoinLink, savePendingAutoJoin } from '../../domains/worker/workerGroupAutoJoinIntent';
+import {
+  readAutoJoinLink,
+  readGroupInviteFragment,
+  removeGroupInviteFromAddress,
+  savePendingAutoJoin,
+} from '../../domains/worker/workerGroupAutoJoinIntent';
 import WorkerCanonicalSessionBootstrapBoundary from '../Sessions/WorkerCanonicalSessionBootstrapBoundary';
 import type {
   PrivateSessionShell,
@@ -183,9 +188,11 @@ function PrivateSessionGateRuntime({
 
   const open = async (invite: PrivateInvite) => {
     const check = ++checkedFor.current;
+    // Ends the check of an older link, whose answer would otherwise stand for this one.
+    setCheckingInvite(false);
     setPhase('opening');
     try {
-      const header = await keepPrivateSessionProof({ ...session, ...invite });
+      const header = await keepPrivateSessionProof({ ...session, ...invite }, () => check === checkedFor.current);
       if (check === checkedFor.current) checkProof(header);
     } catch (failure) {
       if (check !== checkedFor.current) return;
@@ -236,7 +243,7 @@ function PrivateSessionGateRuntime({
       if (shell === 'invite_invalid') {
         // Clear the refused proof first. A newer link takes precedence over retrying a fresh sign-in.
         setPhase('opening');
-        void replaceRefusedPrivateProof(session)
+        void replaceRefusedPrivateProof(session, () => check === checkedFor.current)
           .then((header) => {
             if (check !== checkedFor.current) return;
             if (header) checkProof(header);
@@ -258,6 +265,23 @@ function PrivateSessionGateRuntime({
     // The runtime is keyed by session, shell and account. Typing in the field must not repeat the check.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // A new link followed over this page changes only the part after "#", so the browser doesn't load it again.
+  useEffect(() => {
+    const followed = (event: HashChangeEvent) => {
+      // Use the event URL even if the router already removed the fragment from the address.
+      const url = new URL(event.newURL || window.location.href);
+      if (!readGroupInviteFragment(url.hash)) return;
+      const incoming = readAutoJoinLink(url.href, session);
+      if (url.href === window.location.href) removeGroupInviteFromAddress();
+      if (!incoming?.sessionId || !incoming.token) return;
+      savePendingAutoJoin(incoming);
+      const held = readHeldPrivateInvite(session);
+      if (held) void open(held);
+    };
+    window.addEventListener('hashchange', followed);
+    return () => window.removeEventListener('hashchange', followed);
+  });
 
   // A join (from the link's invitation at sign-in) may admit the visitor: read the session again, once.
   useEffect(() => {
@@ -297,7 +321,7 @@ function PrivateSessionGateRuntime({
   const submit = () => {
     setPasteError('');
     try {
-      const invite = readPastedPrivateInvite(pasted, sessionSlug);
+      const invite = readPastedPrivateInvite(pasted, session);
       followPastedPrivateInvite(invite, session);
       setPasted('');
       void open(invite);
