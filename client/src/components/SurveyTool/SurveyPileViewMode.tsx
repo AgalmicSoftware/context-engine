@@ -1,4 +1,6 @@
 import { askForLoginFile, isLoginFileDueError } from '../../utilities/session/loginFileDue';
+import { isWorkerCanonicalSessionConfig } from '../../utilities/session/sessionCapabilityProjection';
+import { planDraftTextSync, syncDraftText } from './sessionInterviewDraftText';
 import { requestSubmitAfterLogin } from './surveySubmitAfterLogin';
 import {
   getChangedInterviewConsentQids,
@@ -2097,8 +2099,18 @@ export const recordInterviewProvenance = (
         // A shared transcript is kept once for the interview; its answers name it, and the upload puts it on
         // one of them that isn't encrypted.
         const sharedTranscript = capInterviewTranscript(String(consentOverrides?.transcript || ''));
+        // A failed submit restores the editor, but keeps the upload bytes for this account and session.
+        // Reuse their generated metadata so an unchanged retry after a lost reply gets the same receipt.
+        const previousUpload = (id: string) =>
+          engine._submitOperationPayloads?.get(normalizeQuestionIdKey(id))?.payload?.interviewProvenance;
+        const previousInterview =
+          sharedTranscript &&
+          drafts
+            .map((draft) => previousUpload(draft.questionId))
+            .find((previous) => previous?.transcript === sharedTranscript);
         const interviewId = sharedTranscript
-          ? `interview-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+          ? previousInterview?.interviewId ||
+            `interview-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
           : '';
         if (interviewId) {
           slice.interviewTranscripts = {
@@ -2207,7 +2219,7 @@ export const recordInterviewProvenance = (
                 }
               : {}),
             ...(name ? { responderName: name } : {}),
-            appliedAt: Date.now(),
+            appliedAt: previousUpload(draft.questionId)?.appliedAt ?? Date.now(),
           };
         });
         slice.interviewProvenance = provenance;
@@ -2960,6 +2972,101 @@ const handlePileSubmitClick = async (
     : engine.encryptAndUpload(overrideChangedQids);
 };
 
+// After a lost receipt the form still holds the pre-submit answer. Refresh it *before*
+// applying the review: choosing that original answer again can now be a real edit.
+const prepareInterviewResponses = async (engine: PileViewModeEngine, ids: string[]) => {
+  if (
+    ids.some((id) => engine._submitOperationPayloads?.has(normalizeQuestionIdKey(id))) &&
+    isWorkerCanonicalSessionConfig(engine.props.sessionConfig)
+  ) {
+    if (engine._pileOwnAnswersSubmitController) throw new Error(tr('Your saved answers are already being loaded.'));
+    const controller = new AbortController();
+    engine._pileOwnAnswersSubmitController = controller;
+    try {
+      const read = () => readOwnAnswersBeforeUpload(engine, () => ids, controller.signal);
+      let outcome = await read();
+      if (isLoginFileDueError(outcome) && (await askForLoginFile()) && !controller.signal.aborted)
+        outcome = await read();
+      if (outcome.status !== 'ready') {
+        throw new Error('message' in outcome ? outcome.message : tr('The signed-in account or session changed.'));
+      }
+    } finally {
+      if (engine._pileOwnAnswersSubmitController === controller) engine._pileOwnAnswersSubmitController = null;
+    }
+  }
+  return captureSessionInterviewResponses(engine, ids);
+};
+
+const confirmSavedInterviewSelection = (engine: PileViewModeEngine, questionIds: string[]) => {
+  if (!engine.props.loginComplete || engine.state.isSubmitting || !questionIds.length) return false;
+  const pending = new Set(
+    Array.from(engine.getChangedQidsAndFields?.(0)?.changedQids || [], (id) => normalizeQuestionIdKey(id)),
+  );
+  const current = engine.state.surveysResponseState?.[0];
+  const consentChanges = getChangedInterviewConsentQids(
+    current?.interviewProvenance,
+    engine.state.userAnswers,
+    engine.state.editBaseline?.interviewProvenance,
+  );
+  // A zero edit count alone cannot prove that drafts were saved. A partial read
+  // may cover only some questions. Check the other ones against the saved form.
+  const savedRows = engine.state.userAnswers ? engine.buildSliceFromUserAnswers(engine.state.userAnswers) : null;
+  const fieldValue = (entry: unknown) => (entry && typeof entry === 'object' && 'value' in entry ? entry.value : entry);
+  const confirmed = new Set<string>();
+  for (const id of questionIds) {
+    const key = normalizeQuestionIdKey(id);
+    if (pending.has(key) || consentChanges.has(key)) continue;
+    const saved = savedRows && Object.hasOwn(savedRows.answers || {}, id) ? savedRows : engine.state.editBaseline;
+    if (
+      Object.hasOwn(saved?.answers || {}, id) &&
+      (['answers', 'additionalComments', 'importance', 'conviction'] as const).every((field) =>
+        engine.valuesEqual(
+          fieldValue(saved?.[field]?.[id]),
+          fieldValue(current?.[field]?.[id]),
+          id,
+          field === 'answers' ? 'answer' : 'additional',
+        ),
+      )
+    )
+      confirmed.add(key);
+  }
+  // An own-answer read can stand in for a lost receipt, even for only part of
+  // a batch. Finish the separate text operation for those exact saved rows.
+  const attempts = engine._submitOperationPayloads;
+  if (attempts?.size && confirmed.size) {
+    const rows = readPlainRecord(engine.state.userAnswers).responses;
+    const uploaded = (Array.isArray(rows) ? rows : []).filter((item: unknown) => {
+      const row = readPlainRecord(item);
+      const record = readPlainRecord(row.interviewProvenance);
+      const key = normalizeQuestionIdKey(row.questionID || row.questionId);
+      if (!confirmed.has(key) || row._consentOwnRead !== true || !attempts.has(key)) return false;
+      const previous = attempts.get(key)?.payload?.interviewProvenance;
+      attempts.delete(key);
+      return (
+        !record.draftTextConsent ||
+        (previous?.draftTextConsent === true && previous.appliedAt && previous.appliedAt === record.appliedAt)
+      );
+    });
+    if (uploaded.length) {
+      const { sessionConfig, account } = engine.props;
+      const plan = planDraftTextSync({
+        sessionConfig,
+        uploaded,
+        drafts: readPlainRecord(current?.interviewProvenance),
+        earlier: engine.state.editBaseline?.interviewProvenance || {},
+      });
+      if (plan.put.length || plan.remove.length)
+        void syncDraftText(plan, {
+          sessionConfig,
+          sessionSlug: resolveEffectiveSlug(engine.props),
+          account: String(account).toLowerCase(),
+          prompt: false,
+        }).catch((error: unknown) => surveyLog.warn('[SurveyQuestions] AI draft text update failed:', error));
+    }
+  }
+  return questionIds.every((id) => confirmed.has(normalizeQuestionIdKey(id)));
+};
+
 const handlePileSubmitWithOwnAnswers = async (
   engine: PileViewModeEngine,
   overrideChangedQids: Set<string> | null = null,
@@ -3014,6 +3121,10 @@ const handlePileSubmitWithOwnAnswers = async (
       return outcome;
     }
     engine.setState({ pileSubmitTempText: '' });
+    // The read itself can confirm a previous upload whose acknowledgement was lost.
+    if (overrideChangedQids && confirmSavedInterviewSelection(engine, [...overrideChangedQids])) {
+      return { status: 'already-saved' as const };
+    }
     return await (invitation
       ? engine.encryptAndUpload(overrideChangedQids, false, invitation)
       : engine.encryptAndUpload(overrideChangedQids));
@@ -3053,48 +3164,7 @@ export const submitSessionInterviewResponses = async (
   questionIds: string[] = [],
   invitation?: string,
 ) => {
-  // A zero edit count alone cannot prove that drafts were saved. Check the
-  // persisted responses for every selected question before accepting a no-op.
-  // Only the selection counts: an unrelated pending edit isn't part of this submit.
-  const pendingQuestionIds = new Set(
-    Array.from(engine.getChangedQidsAndFields?.(0)?.changedQids || [], (id) => normalizeQuestionIdKey(id)),
-  );
-  const selectionPending = questionIds.some((id) => pendingQuestionIds.has(normalizeQuestionIdKey(id)));
-  if (engine.props.loginComplete && !engine.state.isSubmitting && !selectionPending && questionIds.length) {
-    // Saved rows cover only what the last upload or saved-answer read touched;
-    // any other question is checked against the saved answers loaded into the form.
-    const savedRows = engine.state.userAnswers ? engine.buildSliceFromUserAnswers(engine.state.userAnswers) : null;
-    const savedFor = (id: string) =>
-      savedRows && Object.hasOwn(savedRows.answers || {}, id) ? savedRows : engine.state.editBaseline;
-    const current = engine.state.surveysResponseState?.[0];
-    const fieldValue = (entry: unknown) => {
-      return entry && typeof entry === 'object' && 'value' in entry ? entry.value : entry;
-    };
-    const consentChanges = getChangedInterviewConsentQids(
-      current?.interviewProvenance,
-      engine.state.userAnswers,
-      engine.state.editBaseline?.interviewProvenance,
-    );
-    if (
-      !questionIds.some((id) => consentChanges.has(normalizeQuestionIdKey(id))) &&
-      questionIds.every((id) => {
-        const saved = savedFor(id);
-        return (
-          Object.hasOwn(saved?.answers || {}, id) &&
-          (['answers', 'additionalComments', 'importance', 'conviction'] as const).every((field) =>
-            engine.valuesEqual(
-              fieldValue(saved?.[field]?.[id]),
-              fieldValue(current?.[field]?.[id]),
-              id,
-              field === 'answers' ? 'answer' : 'additional',
-            ),
-          )
-        );
-      })
-    ) {
-      return { status: 'already-saved' as const };
-    }
-  }
+  if (confirmSavedInterviewSelection(engine, questionIds)) return { status: 'already-saved' as const };
   // Use the same complete own-answer baseline as manual Submit while the
   // public listing is pending or capped; never bypass the saved-answer read.
   const submitContext = buildSessionInterviewSubmitContextToken(engine.props);
@@ -4231,7 +4301,7 @@ const renderPileViewMode = (engine: PileViewModeEngine) => {
                   })
                 }
                 onRecordProvenance={engine.recordInterviewProvenance}
-                onCaptureResponses={(questionIds: string[]) => captureSessionInterviewResponses(engine, questionIds)}
+                onCaptureResponses={(questionIds: string[]) => prepareInterviewResponses(engine, questionIds)}
                 onLoadSavedResponses={(questionIds, signal, onOtherSession) =>
                   loadSessionInterviewOwnAnswers(engine, questionIds, signal, onOtherSession)
                 }

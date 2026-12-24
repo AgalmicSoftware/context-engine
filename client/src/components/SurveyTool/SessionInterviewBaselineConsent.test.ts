@@ -246,6 +246,78 @@ it.each([
   40000,
 );
 
+// The upload's request ID covers the whole record, so a changed one is stored again when only its reply was lost.
+it('sends the same record again when a failed submit is retried', async () => {
+  mockCaches();
+  mockOwnAnswerListing(false);
+  const submitResponses = mockSubmit();
+  const getEngine = await mountPileEngine();
+  await renderModal(getEngine, packet({}));
+  await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_REVIEW);
+  submitResponses.mockRejectedValueOnce(new Error('The reply was lost.'));
+  fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_APPLY));
+  await waitFor(() => expect(submitResponses).toHaveBeenCalledTimes(1));
+  await settle();
+  fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_APPLY));
+  await waitFor(() => expect(submitResponses).toHaveBeenCalledTimes(2));
+  const [first, second] = submitResponses.mock.calls.map((call) => cacheFixtureArray(call[2])[0]);
+  expect(readCacheFixture(first, ['interviewProvenance', 'appliedAt'])).toEqual(expect.any(Number));
+  expect(second).toEqual(first);
+}, 20000);
+
+it('reads the latest committed answer before restoring the original choice after a lost reply', async () => {
+  mockCaches();
+  jest.spyOn(sessionCapabilities, 'isWorkerCanonicalSessionConfig').mockReturnValue(true);
+  let answer = 'Agree';
+  const payload = {
+    ...savedNamedAi,
+    responderName: '',
+    interviewProvenance: {
+      ...savedNamedAi.interviewProvenance,
+      source: packet({}).source,
+      questionSetHash: packet({}).questionSetHash,
+      promptVersion: packet({}).promptVersion,
+    },
+  };
+  const load = jest.spyOn(workerHydration, 'loadWorkerResponses').mockImplementation(async () => {
+    await ownRead;
+    return [
+      {
+        questionId: 'q1',
+        responder: A,
+        timestamp: answer === 'Agree' ? 1000 : 2000,
+        storageRefId: 'stored-' + answer,
+        response: { ...payload, answer: field(answer) },
+      },
+    ];
+  });
+  const send = mockSubmit();
+  const getEngine = await mountPileEngine();
+  await renderModal(getEngine, packet({}));
+  await editDraftBeforeSavedAnswerLoads(getEngine, 'Disagree');
+  send.mockImplementationOnce(async () => {
+    answer = 'Disagree';
+    throw new Error('The reply was lost.');
+  });
+  await submitAndCapture(send);
+  expect(answer).toBe('Disagree');
+  const reads = load.mock.calls.length;
+  fireEvent.click(
+    within(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_DRAFT)).getByRole('radio', { name: 'Agree' }),
+  );
+  // A failed confirmation cannot discard the selected answer or report it as saved.
+  load.mockRejectedValueOnce(new Error('Offline'));
+  fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_APPLY));
+  await settle();
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('Could not load your saved answers. Try Submit again to retry.')).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_APPLY));
+  await settle();
+  expect(load.mock.calls.length).toBeGreaterThan(reads);
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  expect(readCacheFixture(send, ['mock', 'calls', 1, 2, 0, 'answer', 'value'])).toBe('Agree');
+}, 20000);
+
 const mockOwnAnswerListing = (available: boolean) => {
   if (!available) {
     jest.spyOn(savedAnswersLoader, 'loadSessionInterviewSavedAnswers').mockResolvedValue(null);

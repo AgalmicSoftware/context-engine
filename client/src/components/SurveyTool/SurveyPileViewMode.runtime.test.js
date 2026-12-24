@@ -1,3 +1,5 @@
+import * as savedAnswerGate from './surveySavedAnswerGate';
+import * as adminText from './sessionInterviewDraftText';
 import * as savedAnswersLoader from './sessionInterviewSavedAnswers';
 import { responseValuesEqual } from './responseValueEquality';
 import React from 'react';
@@ -1450,6 +1452,98 @@ describe('SurveyPileViewMode runtime surface', () => {
     expect(engine.getSessionInterviewResponseReadinessToken).toHaveBeenCalledTimes(1);
     expect(engine.handlePileSubmitClick).toHaveBeenCalledTimes(3);
   });
+
+  it.each([true, false])('finishes admin draft text on a confirmed retry (consent: %s)', async (keep) => {
+    const provenance = { appliedAt: 42, ...(keep ? { draftTextConsent: true, predictionComparison: {} } : {}) };
+    const row = {
+      questionID: 'q1',
+      type: 'freeform',
+      answer: { value: 'Yes' },
+      interviewProvenance: provenance,
+      _consentOwnRead: true,
+    };
+    const applied = { ...provenance, originalPrediction: { answer: 'Suggested' } };
+    const engine = {
+      props: {
+        account: '0xABC',
+        loginComplete: true,
+        sessionSlug: 'demo',
+        sessionConfig: { slug: 'demo', interviewMode: { researchEnabled: true, keepDraftTextForAdmins: true } },
+      },
+      state: {
+        userAnswers: { responses: [row] },
+        surveysResponseState: [{ answers: { q1: row.answer }, interviewProvenance: { q1: applied } }],
+        editBaseline: { answers: { q1: row.answer }, interviewProvenance: { q1: provenance } },
+      },
+      _submitOperationPayloads: new Map([['q1', { payload: row }]]),
+      buildSliceFromUserAnswers: () => ({ answers: { q1: row.answer } }),
+      valuesEqual: (a, b) => a === b,
+      getChangedQidsAndFields: () => ({ changedQids: new Set() }),
+      encryptAndUpload: jest.fn(),
+    };
+    const sync = jest.spyOn(adminText, 'syncDraftText').mockResolvedValue();
+    try {
+      expect(await submitSessionInterviewResponses(engine, ['q1'])).toEqual({ status: 'already-saved' });
+      expect(engine.encryptAndUpload).not.toHaveBeenCalled();
+      expect(sync).toHaveBeenCalledTimes(1);
+      expect(sync.mock.calls[0][0]).toEqual(
+        keep ? { put: [{ questionId: 'q1', aiAnswer: 'Suggested' }], remove: [] } : { put: [], remove: ['q1'] },
+      );
+      expect(sync.mock.calls[0][1]).toMatchObject({ account: '0xabc', sessionSlug: 'demo', prompt: false });
+      expect(engine._submitOperationPayloads.has('q1')).toBe(false);
+      await submitSessionInterviewResponses(engine, ['q1']);
+      expect(sync).toHaveBeenCalledTimes(1);
+      // A listing alone must never replay an admin-text update. A newer saved
+      // consent also can't authorise this attempt's draft text.
+      engine._submitOperationPayloads.set('q1', { payload: row });
+      row._consentOwnRead = false;
+      await submitSessionInterviewResponses(engine, ['q1']);
+      expect(engine._submitOperationPayloads.has('q1')).toBe(true);
+      if (keep) {
+        row._consentOwnRead = true;
+        engine._submitOperationPayloads.set('q1', {
+          payload: { interviewProvenance: { ...provenance, appliedAt: 40 } },
+        });
+        await submitSessionInterviewResponses(engine, ['q1']);
+      }
+      expect(sync).toHaveBeenCalledTimes(1);
+    } finally {
+      sync.mockRestore();
+    }
+  });
+
+  it.each([true, false])(
+    'checks an interview retry against answers read just before upload (all saved: %s)',
+    async (match) => {
+      let loaded = false;
+      const engine = {
+        props: { loginComplete: true },
+        state: {
+          surveysResponseState: [{ answers: { q1: { value: 'Agree' } } }],
+          editBaseline: { answers: {} },
+        },
+        valuesEqual: (a, b) => a === b,
+        getSubmitCount: () => (loaded && match ? 0 : 1),
+        getChangedQidsAndFields: () => ({ changedQids: new Set(loaded && match ? [] : ['q1']) }),
+        getSessionInterviewResponseReadinessToken: () => '',
+        setState: (state) => Object.assign(engine.state, state),
+        encryptAndUpload: jest.fn().mockResolvedValue({ status: 'submitted' }),
+      };
+      const read = jest.spyOn(savedAnswerGate, 'readOwnAnswersBeforeUpload').mockImplementationOnce(async () => {
+        engine.state.editBaseline.answers.q1 = { value: match ? 'Agree' : 'Disagree' };
+        loaded = true;
+        return { status: 'ready' };
+      });
+      try {
+        expect(await submitSessionInterviewResponses(engine, ['q1'])).toEqual({
+          status: match ? 'already-saved' : 'submitted',
+        });
+        expect(engine.encryptAndUpload).toHaveBeenCalledTimes(match ? 0 : 1);
+      } finally {
+        read.mockRestore();
+      }
+    },
+  );
 
   it('checks questions the last upload left out against the saved baseline', async () => {
     const engine = {
