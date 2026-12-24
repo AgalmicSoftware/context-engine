@@ -1273,6 +1273,16 @@
   min-width: 0;
 }
 
+// Outranks the themes' own button font.
+.sectionHeader .sectionHeaderText.sectionHeaderButton {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
 .sectionExpanded .sectionHeaderText {
   align-self: center;
 }

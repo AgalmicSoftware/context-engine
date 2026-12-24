@@ -30,6 +30,7 @@ import type { RiskMatrixBuild } from '../../domains/riskMatrix/riskMatrixTypes';
 import styles from './OnePageSession.module.scss';
 import WorkerGroupsLoading from './WorkerGroupsLoading';
 import { SESSION_GROUPS_SECTION_ID } from './sessionSectionIds';
+import { renderSectionHeading } from './sectionHeading';
 import OnePageSessionAutoMintAlerts, { type OnePageSessionAutoMintAlertsProps } from './OnePageSessionAutoMintAlerts';
 import SessionContextSources from './SessionContextSources';
 import SessionAgentUseOption from './SessionAgentUseOption';
@@ -209,13 +210,6 @@ type OnePageSessionStandardShellProps = {
   onToggleStatusImagePreview: OnePageSessionAutoMintAlertsProps['onToggleStatusImagePreview'];
   onViewAllQuestionsClick: () => void;
 };
-
-const renderSectionHeading = (title: React.ReactNode, subtitle?: React.ReactNode) => (
-  <span className={styles.sectionHeaderText}>
-    <span className={styles.sectionHeaderTitle}>{title}</span>
-    {subtitle ? <span className={styles.sectionHeaderSubtitle}>{subtitle}</span> : null}
-  </span>
-);
 
 const DEBATE_ATLAS_VIEW_OPTION: ResultsViewOption = { key: 'debateAtlas', label: tr('Atlas'), icon: '🗺️' };
 const RISK_MATRIX_VIEW_OPTION: ResultsViewOption = { key: 'riskMatrix', label: tr('Risk Matrix'), icon: '⚠️' };
@@ -828,7 +822,7 @@ export default function OnePageSessionStandardShell({
                 ) : (
                   <FontAwesomeIcon icon={faCaretDown} className={styles.sectionToggleIcon} />
                 )}
-                {renderSectionHeading(tr('Context'), showDocuments ? null : tr('View'))}
+                {renderSectionHeading(tr('Context'), showDocuments ? null : tr('View'), showDocuments)}
                 {showDocuments && (
                   <div
                     className={`${styles.tooltip} ${styles.sectionHeaderTooltip}`}
@@ -940,7 +934,7 @@ export default function OnePageSessionStandardShell({
               ) : (
                 <FontAwesomeIcon icon={faCaretDown} className={styles.sectionToggleIcon} />
               )}
-              {renderSectionHeading(tr('Results'), showResults ? null : tr('View'))}
+              {renderSectionHeading(tr('Results'), showResults ? null : tr('View'), showResults)}
               {showResults && (
                 <div
                   className={`${styles.tooltip} ${styles.sectionHeaderTooltip}`}

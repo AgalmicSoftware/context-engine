@@ -1712,6 +1712,29 @@ describe('OnePageSession view gating', () => {
     }
   });
 
+  it('opens and closes each section with a button a keyboard can reach', async () => {
+    render(
+      <OnePageSession
+        {...buildProps()}
+        slug="demo"
+        sessionConfig={{ ...buildProps().sessionConfig, slug: 'demo', sessionName: 'Context Engine' }}
+      />,
+    );
+    expect(await screen.findByTestId('survey-page-pile')).toBeInTheDocument();
+    for (const [testId, title] of [
+      [E2E_TESTIDS.SESSION_GROUPS_TOGGLE, /^Groups/],
+      ['ce-demo-documents-toggle', /^Context/],
+      [E2E_TESTIDS.SESSION_RESULTS_TOGGLE, /^Results/],
+    ] as const) {
+      const toggle = () => within(screen.getByTestId(testId)).getByRole('button', { name: title });
+      expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(toggle());
+      expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.click(toggle());
+      expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+    }
+  });
+
   it('keeps both words in compact expandable-section headings at the same size', () => {
     const scss = fs.readFileSync(path.join(__dirname, 'OnePageSession.module.scss'), 'utf8');
     const compactSectionHeaderBlock = extractMediaBlock(
