@@ -1,12 +1,21 @@
 [
   {
+    "release": "0.10.2",
+    "date": "2026-12-24",
+    "canGoBack": true,
+    "changes": [
+      "Interview links keep sign-in visible. No Worker update is needed."
+    ]
+  },
+  {
     "release": "0.10.1",
     "date": "2026-12-24",
     "canGoBack": true,
     "changes": [
       "The website opens replacement invitations in the same tab and reloads questions after sign-in recovers.",
       "If an interview submission loses its reply, the website checks saved answers before retrying. These fixes need no Worker update."
-    ]
+    ],
+    "commit": "f78def41778c5377add257288d5947e5d8512b0b"
   },
   {
     "release": "0.10.0",

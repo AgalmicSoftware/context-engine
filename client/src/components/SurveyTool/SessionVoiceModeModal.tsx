@@ -56,13 +56,18 @@ const UNSAVED_HELP = tr(
 );
 
 export default function SessionVoiceModeModal(props: SessionVoiceModeModalProps) {
-  const { isOpen, mode, onSelectMode, onClose, questionPool = [], context } = props;
+  const { mode, onSelectMode, onClose, questionPool = [], context } = props;
+  // A direct interview link can finish loading while sign-in is already open.
+  // Wait behind it, but keep an existing interview mounted when it asks for sign-in.
+  const [hasOpened, setHasOpened] = useState(false);
+  const isOpen = props.isOpen && (hasOpened || !props.loginModalToggled);
   const keptHelpId = `ce-kept-audio-help-${useId().replace(/:/g, '')}`;
   // Dismissed until the dialog next closes, so it never covers the page for good.
   const [keptDismissed, setKeptDismissed] = useState(false);
   // The choice Back left, which takes focus when the two choices return, so focus doesn't drop to the page.
   const [backFrom, setBackFrom] = useState<SessionVoiceMode | null>(null);
   useEffect(() => {
+    setHasOpened(isOpen);
     if (isOpen) setKeptDismissed(false);
     else setBackFrom(null);
   }, [isOpen]);

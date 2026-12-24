@@ -325,6 +325,25 @@ describe('SessionVoiceModeModal', () => {
     expect(mockedMapInterviewEvidenceToResponses).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])(
+    'waits behind an earlier login, then opens the interview (signed in = %s)',
+    async (signedIn) => {
+      const guest = { ...baseProps, account: '', loginComplete: false };
+      const view = render(<SessionVoiceModeModal {...guest} mode="interview" loginModalToggled />);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+      const person = signedIn ? baseProps : guest;
+      view.rerender(<SessionVoiceModeModal {...person} mode="interview" loginModalToggled={false} />);
+      const start = await screen.findByTestId(E2E_TESTIDS.SESSION_INTERVIEW_START);
+      expect(start).toBeVisible();
+
+      // A login requested from the open interview must leave that interview mounted.
+      view.rerender(<SessionVoiceModeModal {...person} mode="interview" loginModalToggled />);
+      expect(screen.getByTestId(E2E_TESTIDS.SESSION_INTERVIEW_START)).toBe(start);
+      expect(baseProps.onClose).not.toHaveBeenCalled();
+    },
+  );
+
   it('keeps Stop available and does not say Listening or offer to resume while reconnecting', async () => {
     mockVoiceRound('Synthetic answer');
     render(<SessionVoiceModeModal {...baseProps} mode="interview" />);
@@ -984,7 +1003,7 @@ describe('SessionVoiceModeModal', () => {
       <SessionVoiceModeModal
         {...baseProps}
         mode="interview"
-        loginModalToggled
+        loginModalToggled={false}
         loginComplete={false}
         account=""
         prefillPacket={prefillPacket}
