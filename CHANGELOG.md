@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.10.2] - 2026-12-24
+
+- Keep sign-in visible when a direct interview link finishes loading. An interview already in progress stays open during sign-in.
+
 ## [0.10.1] - 2026-12-24
 
 - Open private invitations without a reload. Keep the newest invite active when someone opens a replacement link in the same tab.
